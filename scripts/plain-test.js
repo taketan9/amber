@@ -82,6 +82,26 @@ const KEEP = [
     /機械的/,
 ];
 
+/// **要件定義の「依頼と検査」の表の「頼まれたこと」の列は見ない。**
+///
+/// あの列は本人の言葉をそのまま写したもので、言い換えない決まり
+/// （`docs/design/00-intro/writing-rules.md` 5章）── 台帳（`REQUESTS*.md`）を
+/// 見ないのと同じ理由。台帳から移した行が、そのまま設計書に入る。
+///
+/// **外すのは三つ目の列だけ。** 同じ行の「要件」と「検査」の列は、開発者が
+/// 書いたものなので見る。行ごと外すと、そこに混ざった言葉が見逃される。
+const ASKED = /^docs\/design\/10-requirements\//;
+
+/// 「頼まれたこと」の列の、行の中での始まりと終わり。その列でなければ null。
+function askedCell(file, section, line) {
+    if (!ASKED.test(file) || !/依頼と検査/.test(section)) return null;
+    if (!/^\|\s*\d+\s*\|/.test(line)) return null;
+    const bars = [];
+    for (let i = line.indexOf('|'); i >= 0; i = line.indexOf('|', i + 1)) bars.push(i);
+    if (bars.length < 4) return null;
+    return [bars[2] + 1, bars[3]];
+}
+
 /// その場所が、直さないと決めたものの中に入っているか。
 function kept(line, at, word) {
     for (const k of KEEP) {
@@ -156,10 +176,14 @@ function main() {
     const bad = [];
     for (const f of files) {
         const text = fs.readFileSync(path.join(ROOT, f), 'utf8');
+        let section = '';
         for (const [n, line, fence] of comments(f, text)) {
+            if (!fence && /^#{2,}\s/.test(line)) section = line;
+            const asked = askedCell(f, section, line);
             for (const [word, instead] of PLAIN) {
                 for (let at = line.indexOf(word); at >= 0; at = line.indexOf(word, at + 1)) {
                     if (kept(line, at, word)) continue;
+                    if (asked && asked[0] <= at && at + word.length <= asked[1]) continue;
                     bad.push({ f, n, word, instead, line: line.trim() });
                     break;
                 }
