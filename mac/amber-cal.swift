@@ -101,23 +101,18 @@ case "month":
     var rows: [[String: Any]] = []
     for e in store.events(matching: store.predicateForEvents(withStart: from, end: to, calendars: nil)) {
         guard let start = e.startDate else { continue }
-        // **終日で何日かにまたがるものは、その日ぶんぜんぶに置く** ──
-        // 出張や休みは、開始日にだけ出ても役に立たない（iPhone と同じ）。
-        if e.isAllDay {
-            var d = cal.startOfDay(for: start)
-            let last = e.endDate ?? start
-            while d <= last && d < to {
-                if d >= from {
-                    rows.append(one(e, day.string(from: d), nil, nil))
-                }
-                guard let next = cal.date(byAdding: .day, value: 1, to: d) else { break }
-                d = next
-            }
-        } else {
-            // **終わりの時刻も渡す** ── 週と日の表では、それが高さになる。
-            let till = e.endDate.map { clock.string(from: $0) }
-            rows.append(one(e, day.string(from: start), clock.string(from: start), till))
-        }
+        let end = e.endDate ?? start
+        // **一件を一行で渡す。日ごとに並べるのは core**（`calspread`・依頼 718）。
+        // 前はここで並べていて、**終日の予定しか何日にも置いていなかった** ──
+        // 時刻つきで日をまたぐ予定が、始まりの日にしか出なかった（iPhone と同じ形）。
+        // 終わりの日（`end`）と終日か（`allDay`）を足して、画面が core に訊く。
+        // **終わりの時刻も渡す** ── 週と日の表では、それが高さになる。
+        var row = one(e, day.string(from: start),
+                      e.isAllDay ? nil : clock.string(from: start),
+                      e.isAllDay ? nil : clock.string(from: end))
+        row["end"] = day.string(from: end)
+        row["allDay"] = e.isAllDay
+        rows.append(row)
     }
     out(["days": rows])
 

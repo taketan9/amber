@@ -932,6 +932,31 @@ pub fn call(method: &str, p: &serde_json::Value) -> anyhow::Result<serde_json::V
             Ok(serde_json::json!({ "from": got.word(), "hex": got.hex() }))
         }
 
+        // **端末の予定表の予定を、日ごとに並べる**（依頼 718）。並べ方はノートの
+        // 予定と同じ決まり（`month::spread`）── iPhone 版と Mac の道具は、ここに
+        // 訊く。返すのは「何番目の予定を、どの日に、何時で」だけで、予定そのものは
+        // 呼ぶ側が持ったまま。
+        "calspread" => {
+            let day = |v: &serde_json::Value| chrono::NaiveDate::parse_from_str(v.as_str().unwrap_or(""), "%Y-%m-%d").ok();
+            let clock = |v: &serde_json::Value| chrono::NaiveTime::parse_from_str(v.as_str().unwrap_or(""), "%H:%M").ok();
+            let from = day(&p["from"]).ok_or_else(|| anyhow::anyhow!("from は YYYY-MM-DD です"))?;
+            let to = day(&p["to"]).ok_or_else(|| anyhow::anyhow!("to は YYYY-MM-DD です"))?;
+            let mut slots = Vec::new();
+            for (i, e) in p["events"].as_array().map(|a| a.as_slice()).unwrap_or(&[]).iter().enumerate() {
+                let Some(start) = day(&e["start"]) else { continue };
+                let end = day(&e["end"]).unwrap_or(start);
+                for (d, at) in crate::month::spread(start, clock(&e["at"]), end, clock(&e["endAt"]),
+                                                    e["allDay"].as_bool().unwrap_or(false), from, to) {
+                    slots.push(serde_json::json!({
+                        "i": i,
+                        "day": d.format("%Y-%m-%d").to_string(),
+                        "at": at.map(|t| t.format("%H:%M").to_string()),
+                    }));
+                }
+            }
+            Ok(serde_json::json!({ "slots": slots }))
+        }
+
         // **名前で呼べる八色**（依頼 540）。選ぶ丸を並べるために、画面も
         // 同じ表を持っている ── 三つが揃っているかは
         // `scripts/colors-test.js` が見る。
@@ -2319,6 +2344,22 @@ mod tests {
         )
         .unwrap();
         assert_eq!(shy["rows"][0]["writable"], false);
+    }
+
+    /// 依頼 718。iPhone 版と Mac の道具が訊く入口。
+    #[test]
+    fn 端末の予定を日ごとに並べる操作は_何番目の予定をどの日に何時で返す() {
+        let out = call("calspread", &serde_json::json!({
+            "from": "2026-11-01", "to": "2026-11-30",
+            "events": [
+                { "start": "2026-11-28", "at": "09:00", "end": "2026-11-30", "endAt": "10:00", "allDay": false },
+                { "start": "2026-11-03", "allDay": true },
+            ],
+        })).unwrap();
+        let got: Vec<String> = out["slots"].as_array().unwrap().iter().map(|s| format!("{} {} {}",
+            s["i"], s["day"].as_str().unwrap(), s["at"].as_str().unwrap_or("-"))).collect();
+        assert_eq!(got, ["0 2026-11-28 09:00", "0 2026-11-29 -", "0 2026-11-30 10:00", "1 2026-11-03 -"]);
+        assert!(call("calspread", &serde_json::json!({ "from": "x", "to": "2026-11-30" })).is_err());
     }
 
     #[test]

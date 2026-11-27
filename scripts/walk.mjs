@@ -1327,6 +1327,113 @@ await step('カレンダー：予定表ごとに色が分かれる', `
         calShelfColors = JSON.parse(もと);
     }`, true);
 
+// **左の列：カレンダーを開いているあいだは、カレンダーだけが選ばれる**
+// （RQ-F-CAL-03・依頼 510・554）。ほかの行き先を押したら、カレンダーは閉じる。
+await step('カレンダー：開いているあいだは左の列でカレンダーだけが選ばれ、ほかの行き先を押すと閉じる', `
+    await cmdCalendar();
+    await new Promise((g) => setTimeout(g, 500));
+    const on = () => [...el('rail').querySelectorAll('.dest.on')].map((d) => d.dataset.kind);
+    if (el('cal').hidden) return 'カレンダーが開いていません';
+    const opened = on();
+    if (opened.length !== 1 || opened[0] !== 'cal') return '開いているのに、ほかの行き先も選ばれています: ' + opened.join('、');
+    const all = el('rail').querySelector('.dest[data-kind="all"]');
+    if (!all) return '「すべてのノート」の行がありません';
+    all.click();
+    await new Promise((g) => setTimeout(g, 400));
+    if (!el('cal').hidden) return '「すべてのノート」を押しても、カレンダーが閉じません';
+    const after = on();
+    if (after.includes('cal')) return '閉じたのに、カレンダーが選ばれたままです';
+    if (!after.includes('all')) return '「すべてのノート」が選ばれていません: ' + after.join('、');
+    return true;`, true);
+
+// **グループカレンダーがあるときの絞り込み**（RQ-F-CAL-22・依頼 529）。
+// 本物の Google は使えないので、グループカレンダーは模擬の値を入れる。
+await step('カレンダー：グループカレンダーがあるとき、両方・自分だけ・グループで絞り込める', `
+    const もとG = groupCal, もとS = calSide, もとSlots = calSlots, もとHide = calHide;
+    try {
+        groupCal = { name: '走査のグループ', id: 'g-walk' };
+        calHide = [];
+        calSlots = [
+            { kind: 'here', from: '走査のグループ', title: 'グループの予定', day: '2026-09-09' },
+            { kind: 'here', from: '自分の予定表', title: '自分の予定', day: '2026-09-09' },
+            { kind: 'once', from: '', title: 'ノートの予定', day: '2026-09-09' },
+        ];
+        const 見える = (side) => { calSide = side; return calShown().map((x) => x.title).sort().join('、'); };
+        const both = 見える('both'), me = 見える('me'), group = 見える('group');
+        if (both !== 'グループの予定、ノートの予定、自分の予定') return '両方で全部が出ていません: ' + both;
+        if (me !== 'ノートの予定、自分の予定') return '自分だけにグループの予定が混ざっています: ' + me;
+        if (group !== 'グループの予定') return 'グループにほかの予定が混ざっています: ' + group;
+        return true;
+    } finally { groupCal = もとG; calSide = もとS; calSlots = もとSlots; calHide = もとHide; }`, true);
+
+// **予定を登録するときの行き先**（RQ-F-CAL-24・依頼 544）。どちらも選ばれて
+// いない状態で開き、選ぶまで「登録する」を押せない。グループなら「だれの」が出る。
+await step('カレンダー：グループカレンダーがあるとき、行き先を選ぶまで登録できない', `
+    const もとG = groupCal;
+    groupCal = { name: '走査のグループ', id: 'g-walk' };
+    try {
+        const p = askEvent('予定を登録する（走査）', '');
+        await new Promise((g) => setTimeout(g, 300));
+        if (el('evform').hidden) return '登録の画面が開きません';
+        if (el('evwhere').hidden) return '「どこに入れる」が出ていません';
+        if (!el('evok').disabled) return '行き先を選ぶ前に「登録する」が押せます';
+        const grp = el('evwhere').querySelector('[data-to="group"]');
+        const me = el('evwhere').querySelector('[data-to="me"]');
+        if (!grp || !me) return '「自分だけ」と「グループと共有」の選択肢がそろっていません';
+        grp.click();
+        await new Promise((g) => setTimeout(g, 200));
+        if (el('evwho').hidden) return 'グループを選んでも「だれの」が出ません';
+        if (el('evok').disabled) return 'グループを選んでも「登録する」が押せません';
+        me.click();
+        await new Promise((g) => setTimeout(g, 200));
+        if (!el('evwho').hidden) return '自分だけにしても「だれの」が残っています';
+        el('evcancel').click();
+        await p;
+        return true;
+    } finally { groupCal = もとG; }`, true);
+
+// **人のタグは、メモ欄の最後の一行から読む**（RQ-F-CAL-12・依頼 523）。
+// タグを読むのはグループの予定だけ。人が書いた文章は、タグとして読まない。
+await step('カレンダー：グループの予定は、メモ欄の最後の一行から人のタグを読む', `
+    const もとG = groupCal;
+    groupCal = { name: '走査のグループ', id: 'g-walk' };
+    try {
+        const 予定 = [
+            { kind: 'here', from: '走査のグループ', notes: '駅前で待ち合わせ。#持ち物 は傘\\n#太郎 #花子' },
+            { kind: 'here', from: '自分の予定表', notes: '#太郎' },
+        ];
+        await readCalTags(予定);
+        const tags = (予定[0].tags || []).join('、');
+        if (tags !== '太郎、花子') return 'メモ欄の最後の一行のタグを読めていません: ' + tags;
+        if (予定[1].tags && 予定[1].tags.length) return 'グループでない予定からタグを読んでいます: ' + 予定[1].tags.join('、');
+        return true;
+    } finally { groupCal = もとG; }`, true);
+
+// **Mac の予定表の予定を、日ごとの予定にする**（RQ-F-CAL-09・12・13・依頼 718）。
+// 並べるのは core（`calspread`）。メモ欄と終わりの時刻を落とさない ── 前は
+// 両方とも捨てていて、メモ欄の色とタグが効かず、週と日の表で長さが出なかった。
+// 本物の Mac の予定表には書かない（本人のカレンダーに入る）ので、Mac の道具が
+// 返す形の行を、ここで作って渡す。
+await step('カレンダー：Mac の予定表の、日をまたぐ予定は終わりの日まで並び、メモ欄と終わりの時刻を落とさない', `
+    const rows = [
+        { day: '2026-11-28', at: '09:00', to: '10:00', end: '2026-11-30', allDay: false,
+          title: '旅行', id: 'e1', place: '', from: '自宅', notes: '' },
+        { day: '2026-11-10', at: '14:00', to: '15:30', end: '2026-11-10', allDay: false,
+          title: '面談', id: 'e2', place: '', from: '自宅', notes: '準備する\\n#色:カーマイン' },
+        { day: '2026-11-02', at: null, to: null, end: '2026-11-04', allDay: true,
+          title: '出張', id: 'e3', place: '', from: '自宅', notes: '' },
+    ];
+    const got = await hereSlots(rows, 2026, 11);
+    const 並び = (t) => got.filter((x) => x.title === t).map((x) => x.day + ' ' + (x.at || '-')).join('、');
+    if (並び('旅行') !== '2026-11-28 09:00、2026-11-29 -、2026-11-30 10:00') return '日をまたぐ予定の並びが違います: ' + 並び('旅行');
+    if (並び('出張') !== '2026-11-02 -、2026-11-03 -、2026-11-04 -') return '終日の予定の並びが違います: ' + 並び('出張');
+    const 面談 = got.find((x) => x.title === '面談');
+    if (!面談) return '一日の予定が出ていません';
+    if (面談.to !== '15:30') return '終わりの時刻を落としています: ' + 面談.to;
+    if (!面談.notes.includes('#色:カーマイン')) return 'メモ欄を落としています';
+    if (got.find((x) => x.title === '旅行' && x.day === '2026-11-28').to !== null) return '日をまたぐ予定に、その日の終わりの時刻を付けています';
+    return true;`, true);
+
 await step('カレンダー：みんなの表は人ごとに色が違い、右押しで色を選べる', `
     calView = 'week'; calGroup = true; calDay = '2026-09-09';
     const was = teamPeople;

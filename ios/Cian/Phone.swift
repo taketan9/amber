@@ -116,24 +116,35 @@ enum Phone {
         let clock = DateFormatter()
         clock.dateFormat = "HH:mm"
 
-        var out: [Calendaring.Slot] = []
+        // **日ごとに並べるのは core**（`calspread`・依頼 718）。ここでは一件を
+        // 一つの問いにして渡し、返ってきた「何番目を、どの日に、何時で」を予定にする。
+        //
+        // 前はここで並べていて、**終日の予定しか何日にも置いていなかった** ──
+        // 時刻つきで日をまたぐ予定（11/28 09:00〜11/30 10:00）が、始まりの日に
+        // しか出なかった（シミュレータで登録して見つけた・2026-11-28）。
+        // ノートの予定と同じ決まりで並べるので、二日目から先は時刻なし。
+        var events: [EKEvent] = []
+        var asks: [[String: Any]] = []
         for e in found {
             guard let start = e.startDate else { continue }
-            // **終日で何日かにまたがるものは、その日ぶんぜんぶに置く**
-            // ── 出張や休みは、始まった日にだけ出ても役に立たない。
-            if e.isAllDay {
-                var d = cal.startOfDay(for: start)
-                let last = e.endDate ?? start
-                while d <= last && d < to {
-                    if d >= from {
-                        out.append(slot(e, day.string(from: d), nil))
-                    }
-                    guard let next = cal.date(byAdding: .day, value: 1, to: d) else { break }
-                    d = next
-                }
-            } else {
-                out.append(slot(e, day.string(from: start), clock.string(from: start)))
-            }
+            let end = e.endDate ?? start
+            events.append(e)
+            asks.append([
+                "start": day.string(from: start),
+                "at": e.isAllDay ? "" : clock.string(from: start),
+                "end": day.string(from: end),
+                "endAt": e.isAllDay ? "" : clock.string(from: end),
+                "allDay": e.isAllDay,
+            ])
+        }
+        let last = cal.date(byAdding: .day, value: -1, to: to) ?? to
+        guard let got = try? Cian.call("calspread", [
+            "from": day.string(from: from), "to": day.string(from: last), "events": asks,
+        ]), let rows = got["slots"] as? [[String: Any]] else { return [] }
+        var out: [Calendaring.Slot] = []
+        for r in rows {
+            guard let i = r["i"] as? Int, i < events.count, let d = r["day"] as? String else { continue }
+            out.append(slot(events[i], d, r["at"] as? String))
         }
         return out
     }

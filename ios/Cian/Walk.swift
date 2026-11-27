@@ -326,6 +326,20 @@ enum Walk {
                 }
                 return nil
             }
+            // **時刻つきで日をまたぐ予定は、終わりの日まで並ぶ**（RQ-F-CAL-09・依頼 718）。
+            // 前は終日の予定しか何日にも置いていなかった ── シミュレータで
+            // 11/28 09:00〜11/30 10:00 を登録したら、28 日にしか出なかった。
+            // 並べ方は core（`calspread`）で、二日目から先は時刻なし。
+            step("iPhone の予定表：時刻つきで日をまたぐ予定は、終わりの日まで並ぶ") {
+                let name = "走査の旅行 \(Int(Date().timeIntervalSince1970))"
+                try Phone.add(title: name, day: "2026-09-14", at: "09:00", end: "10:00", until: "2026-09-16")
+                let got = Phone.month(2026, 9).filter { $0.title == name }
+                defer { if let one = got.first { try? Phone.drop(one.path) } }
+                let seen = got.map { "\($0.day) \($0.at ?? "-")" }.sorted()
+                let want = ["2026-09-14 09:00", "2026-09-15 -", "2026-09-16 10:00"]
+                if seen != want { return "並びが違います: \(seen.joined(separator: "、"))" }
+                return nil
+            }
         } else {
             step("iPhone の予定表") { "許可されていません（走査の前に grant していますか）" }
         }

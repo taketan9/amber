@@ -104,6 +104,40 @@ fn spans(start: chrono::NaiveDate, until: Option<chrono::NaiveDate>,
     out
 }
 
+/// 端末の予定表の予定を、日ごとに並べる（RQ-F-CAL-09・依頼 718）。
+///
+/// **ノートの予定（`of`）と同じ決まりで並べる** ── 始まりの日は始まりの時刻、
+/// 二日目から先は時刻なし、終わる日は終わりの時刻、最大百日。終日の予定は、
+/// どの日も時刻なし。
+///
+/// 前は iPhone 版（`Phone.swift`）と Mac の道具（`amber-cal.swift`）がそれぞれ
+/// 並べていて、**終日の予定しか何日にも置いていなかった** ── 時刻つきで日を
+/// またぐ予定（夜勤の 22:00〜翌 2:00、時刻を入れた旅行）は、始まりの日にしか
+/// 出なかった。並べ方を三か所に書くと、いつかずれる。
+///
+/// **真夜中ちょうどに終わる予定（22:00〜24:00）は、前の日で終わったものとして
+/// 扱う** ── 次の日に「00:00」の予定が一つ出るのは誤り。
+pub fn spread(start: chrono::NaiveDate, start_at: Option<chrono::NaiveTime>,
+              end: chrono::NaiveDate, end_at: Option<chrono::NaiveTime>, all_day: bool,
+              from: chrono::NaiveDate, to: chrono::NaiveDate)
+              -> Vec<(chrono::NaiveDate, Option<chrono::NaiveTime>)> {
+    let midnight = chrono::NaiveTime::from_hms_opt(0, 0, 0);
+    let (end, end_at) = if !all_day && end > start && end_at == midnight {
+        (end.pred_opt().unwrap_or(end), None)
+    } else {
+        (end, end_at)
+    };
+    let mut out = Vec::new();
+    if start >= from && start <= to {
+        out.push((start, if all_day { None } else { start_at }));
+    }
+    for d in spans(start, Some(end), from, to) {
+        let at = if !all_day && d == end { end_at } else { None };
+        out.push((d, at));
+    }
+    out
+}
+
 /// その日にあるもの、一つ。
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Slot {
@@ -316,6 +350,39 @@ mod tests {
         let stop = std::sync::atomic::AtomicBool::new(false);
         let limits = crate::survey::Limits { depth: 4, rows: 200, hidden: false, ..Default::default() };
         crate::survey::survey(root, limits, &stop).rows
+    }
+
+    /// 依頼 718。端末の予定表の予定も、ノートと同じ決まりで並ぶ。
+    #[test]
+    fn 端末の予定も_日をまたぐと終わりの日まで並び_あいだは時刻なし() {
+        let d = |s: &str| chrono::NaiveDate::parse_from_str(s, "%Y-%m-%d").unwrap();
+        let t = |s: &str| chrono::NaiveTime::parse_from_str(s, "%H:%M").ok();
+        let (from, to) = (d("2026-11-01"), d("2026-11-30"));
+        let show = |v: Vec<(chrono::NaiveDate, Option<chrono::NaiveTime>)>| -> Vec<String> {
+            v.into_iter().map(|(day, at)| format!("{} {}", day,
+                at.map(|x| x.format("%H:%M").to_string()).unwrap_or_else(|| "-".into()))).collect()
+        };
+        // 時刻つきで三日にまたがる（実機で始まりの日にしか出なかった形）。
+        assert_eq!(show(super::spread(d("2026-11-28"), t("09:00"), d("2026-11-30"), t("10:00"), false, from, to)),
+                   ["2026-11-28 09:00", "2026-11-29 -", "2026-11-30 10:00"]);
+        // 一日で終わるものは、一つだけ。
+        assert_eq!(show(super::spread(d("2026-11-10"), t("14:00"), d("2026-11-10"), t("15:00"), false, from, to)),
+                   ["2026-11-10 14:00"]);
+        // 終日で三日（どの日も時刻なし）。
+        assert_eq!(show(super::spread(d("2026-11-02"), None, d("2026-11-04"), None, true, from, to)),
+                   ["2026-11-02 -", "2026-11-03 -", "2026-11-04 -"]);
+        // 真夜中ちょうどに終わるものは、次の日に出さない。
+        assert_eq!(show(super::spread(d("2026-11-12"), t("22:00"), d("2026-11-13"), t("00:00"), false, from, to)),
+                   ["2026-11-12 22:00"]);
+        // 夜勤（翌朝に終わる）は、次の日に終わりの時刻で出る。
+        assert_eq!(show(super::spread(d("2026-11-12"), t("22:00"), d("2026-11-13"), t("02:00"), false, from, to)),
+                   ["2026-11-12 22:00", "2026-11-13 02:00"]);
+        // 月をまたぐものは、その月のぶんだけ。
+        assert_eq!(show(super::spread(d("2026-10-30"), t("09:00"), d("2026-11-02"), t("10:00"), false, from, to)),
+                   ["2026-11-01 -", "2026-11-02 10:00"]);
+        // 終わりが始まりより前（壊れた予定）は、始まりの日だけ。
+        assert_eq!(show(super::spread(d("2026-11-20"), t("09:00"), d("2026-11-18"), t("10:00"), false, from, to)),
+                   ["2026-11-20 09:00"]);
     }
 
     #[test]

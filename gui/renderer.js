@@ -10965,11 +10965,39 @@ async function hereFor(y, m) {
     if (!hereOn) return [];
     const got = await window.amber.cal(['month', y, m]);
     if (!got || got.error) return [];
-    return (got.days || []).map((r) => ({
-        day: r.day, at: r.at, title: r.title,
-        // **パスの代わりに、OS の言う名札を持つ** ── 直すときに要る。
-        path: r.id, kind: 'here', place: r.place, from: r.from,
+    return hereSlots(got.days || [], y, m);
+}
+
+/// Mac の道具が返した予定（一件一行）を、日ごとの予定にする（依頼 718）。
+///
+/// **日ごとに並べるのは core**（`calspread`）── ノートの予定と同じ決まりで、
+/// 二日目から先は時刻なし。前は Mac の道具が並べていて、時刻つきで日を
+/// またぐ予定が始まりの日にしか出なかった。
+///
+/// **メモ欄（`notes`）と終わりの時刻（`to`）を落とさない。** 前はここで二つとも
+/// 捨てていた ── メモ欄に書いた色とタグが Mac の予定表の予定に効かず
+/// （`readCalTags` はメモ欄の無い予定を飛ばす）、週と日の表では長さが
+/// 出なかった。Mac の道具は依頼 524 からメモ欄を返していた（書いたのに届かない）。
+async function hereSlots(rows, y, m) {
+    const pad = (n) => String(n).padStart(2, '0');
+    const from = y + '-' + pad(m) + '-01';
+    const to = y + '-' + pad(m) + '-' + pad(new Date(y, m, 0).getDate());
+    const events = rows.map((r) => ({
+        start: r.day, at: r.at || '', end: r.end || r.day, endAt: r.to || '', allDay: !!r.allDay,
     }));
+    let got;
+    try { got = await ask('calspread', { from, to, events }); } catch { return []; }
+    return (got.slots || []).map((s) => {
+        const r = rows[s.i];
+        // 一日で終わる予定だけ、終わりの時刻で高さを付ける。日をまたぐものは、
+        // その日の中で終わりが分からないので付けない（ノートの予定と同じ）。
+        const oneDay = (r.end || r.day) === r.day;
+        return {
+            day: s.day, at: s.at || null, to: oneDay ? (r.to || null) : null, title: r.title,
+            // **パスの代わりに、OS の言う名札を持つ** ── 直すときに要る。
+            path: r.id, kind: 'here', place: r.place, from: r.from, notes: r.notes || '',
+        };
+    });
 }
 
 /* ── デスクトップ版ができること、ひとつの表 ── */
