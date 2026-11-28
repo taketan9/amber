@@ -105,7 +105,9 @@ export async function run(src) {
     // **CDP が値の代わりにエラーを返した**（描く側が消えた・作り直された）。
     // ここを素通りすると「返り値が undefined」になり、何が起きたか読めない。
     if (r.error) {
-        const killed = wasKilled();
+        // 止められたことをアプリがログに書くのは、CDP が答えたあとのことがある
+        // （2026-11-28 に「Promise was collected」とだけ出た）── 少し待ってから見る。
+        const killed = wasKilled() || (await sleep(1500), wasKilled());
         if (killed) return { bad: killed, killed: true };
         return { bad: 'デスクトップ版が答えずにエラーを返しました: ' + String(r.error.message || r.error.code) };
     }
