@@ -84,7 +84,7 @@ struct Ringing: View {
         var out = text
         let f = DateFormatter()
         f.dateFormat = "yyyy-MM-dd HH:mm"
-        out = (try? store.field(out, "remind", onceOn ? f.string(from: when) : nil)) ?? out
+        out = (try? Self.written(out, had: r, once: onceOn ? f.string(from: when) : nil, store)) ?? out
 
         var next = Reminder()
         next.once = onceOn ? f.string(from: when) : ""
@@ -99,6 +99,18 @@ struct Ringing: View {
         text = out
         Bell.set(note, next)
         dismiss()
+    }
+
+    /// 「一度だけ知らせる」を前書きの `remind:` に書く。
+    ///
+    /// **終日の予定には触れない**（依頼 724）。この画面が読めるのは時刻のある
+    /// 一度きりだけで、終日の予定（`remind: 2026-12-05`）があっても「一度だけ
+    /// 知らせる」はオフで開く。そのまま「決定」すると `remind:` を消していた ──
+    /// カレンダーの予定が、通知の画面を開いて閉じただけで消える。
+    static func written(_ text: String, had: Reminder, once: String?, _ store: NotesStore) throws -> String {
+        if let once { return try store.field(text, "remind", once) }
+        if !had.day.isEmpty { return text }
+        return try store.field(text, "remind", nil)
     }
 
     private func date(_ s: String) -> Date? {

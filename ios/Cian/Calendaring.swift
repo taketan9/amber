@@ -946,13 +946,37 @@ struct Calendaring: View {
     private func count() {
         guard !store.rootPath.isEmpty else { return }
         let want = months
+        let got = Self.gather(store, want)
+        if let all = got.slots { slots = readTags(all) }
+        if let why = got.trouble { trouble = why }
+        // よその予定表は、あとから足す ── 一つも読めなくても、自分のぶんは出る。
+        Task { @MainActor in
+            var more: [Slot] = []
+            for (y, m) in want { more += await Away.month(y, m) }
+            guard want.map({ "\($0.0)-\($0.1)" }) == months.map({ "\($0.0)-\($0.1)" }) else { return }   // 月を替えたあとの答えは捨てる（週・日の表でも同じ）
+            slots = (slots.filter { !$0.isAway } + more).sorted {
+                ($0.day, $0.at == nil ? 1 : 0, $0.at ?? "", $0.title)
+                    < ($1.day, $1.at == nil ? 1 : 0, $1.at ?? "", $1.title)
+            }
+        }
+    }
+
+    /// 保存ディレクトリのノートの予定と、この iPhone の予定表の予定を集める。
+    ///
+    /// 保存ディレクトリごとに訊いて足す（依頼 511）── どの日のノートも、
+    /// どこに置いてあっても同じ表に出る。
+    ///
+    /// **一つが読めなくても、ほかは集める**（依頼 729・デスクトップ版の `drawCal` と同じ）。
+    /// 前は一つ目で失敗すると、そこで集めるのをやめていた ── 消えた保存ディレクトリが
+    /// 一つあるだけで、ほかの保存ディレクトリの予定も、この iPhone の予定表の予定も
+    /// 表から消えた。読めなかったことは `trouble` で言う。
+    static func gather(_ store: NotesStore, _ want: [(Int, Int)]) -> (slots: [Slot]?, trouble: String?) {
         var all: [Slot] = []
-        do {
-            // 保存ディレクトリごとに訊いて足す（依頼 511）── どの日のノートも、
-            // どこに置いてあっても同じ表に出る。
-            for (y, m) in want {
-                for p in store.places {
-                    guard let url = store.url(of: p) else { continue }
+        var bad: String?
+        for (y, m) in want {
+            for p in store.places {
+                guard let url = store.url(of: p) else { continue }
+                do {
                     let got = try Cian.call("month", [
                         "path": url.path, "year": y, "month": m,
                     ])
@@ -964,24 +988,14 @@ struct Calendaring: View {
                              kind: $0["kind"] as? String ?? "note",
                              color: $0["color"] as? String ?? "")
                     }
+                } catch {
+                    bad = "「\(p.name)」の予定を読めません: " + error.localizedDescription
                 }
-                // この iPhone の予定表（許可されているときだけ）。
-                all += Phone.month(y, m)
             }
-            slots = readTags(all)
-        } catch {
-            trouble = error.localizedDescription
+            // この iPhone の予定表（許可されているときだけ）。
+            all += Phone.month(y, m)
         }
-        // よその予定表は、あとから足す ── 一つも読めなくても、自分のぶんは出る。
-        Task { @MainActor in
-            var more: [Slot] = []
-            for (y, m) in want { more += await Away.month(y, m) }
-            guard want.map({ "\($0.0)-\($0.1)" }) == months.map({ "\($0.0)-\($0.1)" }) else { return }   // 月を替えたあとの答えは捨てる（週・日の表でも同じ）
-            slots = (slots.filter { !$0.isAway } + more).sorted {
-                ($0.day, $0.at == nil ? 1 : 0, $0.at ?? "", $0.title)
-                    < ($1.day, $1.at == nil ? 1 : 0, $1.at ?? "", $1.title)
-            }
-        }
+        return (all, bad)
     }
 
     /// **だれの用事かを、メモ欄から読む**（依頼 547・デスクトップ版の `readCalTags` と同じ）。
@@ -1407,6 +1421,9 @@ struct EventForm: View {
                     if !who.contains(name) { who.append(name) }
                 }
             }
+            // **直したら、言い分を消す**（依頼 728）── 題を入れたあとも「タイトルを
+            // 入れてください」が残っていた。残った文は、いまの入力について嘘をつく。
+            .onChange(of: [title, start, till, String(allDay), String(manyDays), Self.ymd(until)]) { _, _ in said = "" }
             .onAppear {
                 allDay = at.isEmpty
                 if !at.isEmpty { start = at }
@@ -1424,9 +1441,11 @@ struct EventForm: View {
     }
 
     private func go() {
-        let t = title.trimmingCharacters(in: .whitespacesAndNewlines)
-        if t.isEmpty { said = "タイトルを入れてください"; return }
-        if !allDay && till <= start { said = "終了は開始より後にしてください"; return }
+        if let why = Self.check(title: title, allDay: allDay, start: start, till: till,
+                                day: day, lastDay: manyDays ? Self.ymd(until) : day) {
+            said = why
+            return
+        }
         at = allDay ? "" : start
         end = allDay ? "" : till
         toGroup = toG
@@ -1443,6 +1462,21 @@ struct EventForm: View {
     }
 
     /// `Date` を `yyyy-MM-dd` に（前書きに書く形）。
+    /// 登録してよいかを確かめる。だめなら、画面に出す文を返す。
+    ///
+    /// **夜をまたぐ予定（22:00〜翌 02:00）も登録できる**（依頼 728）── 前は
+    /// 「日をまたぐ」をオンにしても時刻だけを比べて「終了は開始より後に」と
+    /// 断っていた。終わりの日が後なら、時刻の前後は問わない。
+    /// **「いつまで」が始まりの日より前なら断る** ── 前は黙って通り、iOS の
+    /// 予定表へは一日だけで入り、ノートには逆さの `until:` が残った。
+    static func check(title: String, allDay: Bool, start: String, till: String,
+                      day: String, lastDay: String) -> String? {
+        if title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { return "タイトルを入れてください" }
+        if lastDay < day { return "「いつまで」は開始の日より後にしてください" }
+        if !allDay && lastDay == day && till <= start { return "終了は開始より後にしてください" }
+        return nil
+    }
+
     static func ymd(_ d: Date) -> String {
         let f = DateFormatter()
         f.calendar = Calendar(identifier: .gregorian)

@@ -37,6 +37,10 @@ final class Desk: ObservableObject {
         var stamp = ""
         /// 保存した時点の本文。「変わった」と「開いただけ」を見分けるため。
         var saved = ""
+        /// 保存した時点の前書き（依頼 722）。**本文だけを比べると、前書きだけの
+        /// 変更（「タグ設定」「通知設定」）が保存されない** ── 画面とベルは
+        /// 変わるので、気づけない。三か月そうだった。
+        var savedHead = ""
         var reading = true
         /// 錠（依頼 629）。**core が答えたそのまま** ── 前書きの `locked: true` か、
         /// 上のフォルダの目印。デスクトップ版と同じ判断を二度書かない。
@@ -88,7 +92,7 @@ final class Desk: ObservableObject {
         var id: String { note.path }
         /// 書き出したときのファイルの中身。
         var whole: String { head + text }
-        var dirty: Bool { loaded && text != saved }
+        var dirty: Bool { loaded && (text != saved || head != savedHead) }
 
         /// 編集画面の caret が、**ファイルの何行目**にあるか（前書きを含む）。
         /// core の行番号はファイルの行、この画面が持っているのは本文だけ。
@@ -155,7 +159,17 @@ final class Desk: ObservableObject {
     /// 左隣にする。そこから来たから ── 端へ飛ぶ閉じ方は、
     /// 居場所を見失わせる。
     /// 棚（閉じるときに名前を揃えるのに要る・依頼 502）。`ContentView` が渡す。
-    weak var store: NotesStore?
+    /// 渡されたら、ノートを移した・フォルダの名前を変えた・消したを知らせてもらう
+    /// （依頼 730）。一覧の側の操作も、開いているタブに付いてくる。
+    weak var store: NotesStore? {
+        didSet {
+            store?.relink = { [weak self] from, to in
+                guard let self, let store = self.store else { return }
+                self.relink(from: from, to: to, store)
+            }
+            store?.dropped = { [weak self] path in self?.forget(path) }
+        }
+    }
 
     func close(_ id: String) {
         guard let at = tabs.firstIndex(where: { $0.id == id }) else { return }
@@ -179,6 +193,7 @@ final class Desk: ObservableObject {
         tabs[at].head = head
         tabs[at].text = body
         tabs[at].saved = body
+        tabs[at].savedHead = head
         // **開いた姿を、戻る先の一段目にしておく。** 空のままだと最初の
         // 保存が「積むのではなく憶えるだけ」で終わり、開いてから最初の
         // 一手だけ戻せない（デスクトップ版の `openNote` も同じ場所で同じことをする）。
@@ -215,6 +230,7 @@ final class Desk: ObservableObject {
             tabs[now].head = head
             tabs[now].text = body
             tabs[now].saved = body
+            tabs[now].savedHead = head
             tabs[now].stamp = stamp
             tabs[now].base = head + body
         }
@@ -275,6 +291,7 @@ final class Desk: ObservableObject {
             guard let now = tabs.firstIndex(where: { $0.id == id }) else { return nil }
             tabs[now].stamp = fresh
             tabs[now].saved = tabs[now].text
+            tabs[now].savedHead = tabs[now].head
             // 書けた ── ここでファイルと一致したので、土台を進める。
             tabs[now].base = tabs[now].whole
             redraw(id, store)
@@ -297,6 +314,7 @@ final class Desk: ObservableObject {
             tabs[now].head = head
             tabs[now].text = body
             tabs[now].saved = body
+            tabs[now].savedHead = head
             tabs[now].base = got.text
             tabs[now].came = got.came
             tabs[now].both = got.both
@@ -427,6 +445,38 @@ final class Desk: ObservableObject {
     }
 
     // ── ファイル名は題に合わせる（依頼 502・デスクトップ版の settleName の写し）──
+
+    /// 開いているノートを、別のフォルダへ移す。**打ちかけは先に書く** ── 移した
+    /// あとはタブを新しい場所で読み直すので、書いていないぶんが消える。
+    func move(_ id: String, to book: String?, _ store: NotesStore) throws {
+        guard let at = tabs.firstIndex(where: { $0.id == id }) else { return }
+        _ = try save(id, store)
+        try store.move(tabs[at].note, to: book)
+    }
+
+    /// **消えたノートのタブを、何も書かずに外す**（依頼 730）。`close` は閉じる前に
+    /// 名前を題に揃える（`settle`）── 消えたファイルには、それをしない。
+    func forget(_ id: String) {
+        guard let at = tabs.firstIndex(where: { $0.id == id }) else { return }
+        tabs.remove(at: at)
+        if showing == id {
+            let next = min(max(0, at - 1), tabs.count - 1)
+            showing = tabs.indices.contains(next) ? tabs[next].id : ""
+        }
+    }
+
+    /// **パスが変わったノートのタブを、新しい場所に繋ぎ直す**（依頼 730）。
+    /// `from` がフォルダなら、その中のタブをぜんぶ（フォルダの改名）。
+    func relink(from: String, to: String, _ store: NotesStore) {
+        for t in tabs {
+            let p = t.note.path
+            if p == from {
+                moved(from: p, to: to, store)
+            } else if p.hasPrefix(from + "/") {
+                moved(from: p, to: to + p.dropFirst(from.count), store)
+            }
+        }
+    }
 
     /// 離れるときに、そのノートの名前を題に揃える（打ちかけなら触らない）。
     func settle(_ id: String, _ store: NotesStore) {
@@ -749,7 +799,9 @@ struct DeskView: View {
             // 間引いてある ── 打鍵ごとの保存は、一文で 40 回ファイルを
             // 書き直すことになり、同期フォルダではそれが向こうの端末に
             // 40 回気づかせることになる。
-            .onChange(of: here?.text ?? "") { _, _ in if autoWrite { later() } }
+            // 前書きだけの変更（タグ・通知）も保存の合図にする（依頼 722）── 本文だけを
+            // 見ていると、「タグ設定」で付けたタグが自動保存されない。
+            .onChange(of: here?.whole ?? "") { _, _ in if autoWrite { later() } }
             // 離れる瞬間も保存に値する ── 端末は断りなくアプリを止められる
             // ので、タイマーだけの保存では最後に打ったものが失われる。
             //
@@ -941,8 +993,8 @@ struct DeskView: View {
 
     /// 開いているノートを、別のフォルダへ。
     private func moveHere(_ book: String?) {
-        guard let note = here?.note else { return }
-        do { try store.move(note, to: book) } catch { trouble = error.localizedDescription }
+        guard let id = here?.id else { return }
+        do { try desk.move(id, to: book, store) } catch { trouble = error.localizedDescription }
     }
 
     /// **いまの姿を、一世代として残す。** 自動保存だと世代が打キーの切れ目で

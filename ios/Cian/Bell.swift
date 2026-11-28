@@ -4,6 +4,9 @@ import UserNotifications
 /// そのノートが通知してほしいと言っている内容。
 struct Reminder: Equatable {
     var once: String = ""
+    /// 時刻の無い一度きり（終日の予定・`remind: 2026-12-05`）。鳴らす時刻が無いので
+    /// OS には預けないが、**「通知設定」で消してはいけない**（依頼 724）。
+    var day: String = ""
     /// "", "daily", "weekly", "monthly"
     var kind: String = ""
     /// 曜日（0 = 月曜）または月の何日か。
@@ -20,6 +23,7 @@ struct Reminder: Equatable {
 
     init(_ o: [String: Any]) {
         once = o["once"] as? String ?? ""
+        day = o["day"] as? String ?? ""
         last = o["last"] as? String ?? ""
         due = o["due"] as? [String] ?? []
         if let e = o["every"] as? [String: Any] {
@@ -68,6 +72,12 @@ enum Bell {
     ///
     /// キーはノートのパス。登録し直しても積み上がらず置き換わる ── 5 回編集
     /// したノートが 5 回鳴ってはいけない。
+    #if DEBUG
+    /// 総ざらいが見るための控え（依頼 723）── 走査はアプリを入れ直すので、通知の
+    /// 許可が無く、OS は登録を断る。**何を預けようとしたか**だけを、ここで見る。
+    static var asked: [String] = []
+    #endif
+
     static func set(_ note: Note, _ r: Reminder) {
         let c = UNUserNotificationCenter.current()
         let ids = ["\(note.path)#once", "\(note.path)#every"]
@@ -82,7 +92,14 @@ enum Bell {
         // なる。
         body.userInfo = ["path": note.path]
 
-        if !r.once.isEmpty, let at = parts(r.once) {
+        // **過ぎた時刻には仕掛けない**（依頼 723）── 開くたびに全ノートを預け直す
+        // ので、昔の一度きりを積むと、OS が一つのアプリに許す数（64 件）を
+        // 過ぎた予定で埋めてしまう。
+        if !r.once.isEmpty, let at = parts(r.once),
+           let when = Calendar.current.date(from: at), when > Date() {
+            #if DEBUG
+            asked.append(ids[0])
+            #endif
             let t = UNCalendarNotificationTrigger(dateMatching: at, repeats: false)
             c.add(UNNotificationRequest(identifier: ids[0], content: body, trigger: t))
         }

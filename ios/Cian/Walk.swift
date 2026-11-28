@@ -630,6 +630,127 @@ enum Walk {
                 desk.closeOthers(id)
                 return desk.tabs.count == 1 ? nil : "ほかを閉じられません（\(desk.tabs.count)）"
             }
+            // **前書きだけを変えても、保存される**（依頼 722）。「タグ設定」と
+            // 「通知設定」は前書きだけを書き換える（`adopt`）。保存が要るかを本文
+            // だけで見ていたので、どちらもファイルに残らなかった ── 画面とベルは
+            // 変わるので、気づけない。画面と同じ道（`Desk`）で押す。
+            // **ノートに書いてある時刻の予定は、開いたときに OS へ預ける**（依頼 723）。
+            // 前は「通知設定」の画面からしか預けていなかった ── カレンダーから
+            // 書いた予定も、同期で届いた予定も鳴らなかった。過ぎた予定は預けない。
+            step("通知：ノートに書いてある時刻の予定は、開いたときに預ける（過ぎたものは預けない）") {
+                let f = DateFormatter()
+                f.dateFormat = "yyyy-MM-dd HH:mm"
+                let soon = f.string(from: Date().addingTimeInterval(3600))
+                let past = f.string(from: Date().addingTimeInterval(-3600))
+                guard let a = try store.make(titled: "届いた予定の試し"),
+                      let b = try store.make(titled: "過ぎた予定の試し") else { return "作れませんでした" }
+                defer { try? store.remove(a); try? store.remove(b) }
+                for (n, when) in [(a, soon), (b, past)] {
+                    let (text, stamp) = try store.open(n)
+                    _ = try store.save(n, text: try store.field(text, "remind", when), stamp: stamp)
+                }
+                store.reload()
+                Bell.asked = []
+                store.catchUp()
+                if !Bell.asked.contains("\(a.path)#once") { return "これからの予定を預けていません" }
+                if Bell.asked.contains("\(b.path)#once") { return "過ぎた予定まで預けています" }
+                return nil
+            }
+            // **「通知設定」で、終日の予定を消さない**（依頼 724）。画面は時刻のある
+            // 一度きりしか読めないので、終日の予定があっても「一度だけ知らせる」は
+            // オフで開く。そのまま決めると `remind:` が消えていた。
+            step("通知設定：終日の予定があるノートで、オフのまま決めても予定は消えない") {
+                let text = "---\ntitle: 終日\nremind: 2026-12-05\n---\n# 終日\n"
+                let had = try store.reminder(of: text)
+                if had.day != "2026-12-05" { return "終日の予定を読めていません: \(had.day)" }
+                let kept = try Ringing.written(text, had: had, once: nil, store)
+                if !kept.contains("remind: 2026-12-05") { return "終日の予定が消えました" }
+                let none = try Ringing.written("---\ntitle: x\nremind: 2026-12-05 09:00\n---\n", had: Reminder(), once: nil, store)
+                if none.contains("remind:") { return "時刻のある一度きりをオフにしても消えません" }
+                let set = try Ringing.written(text, had: had, once: "2026-12-05 09:00", store)
+                return set.contains("remind: 2026-12-05 09:00") ? nil : "オンにした時刻が書かれていません"
+            }
+            // **登録の画面の確かめ方**（依頼 728）。夜をまたぐ予定を断っていた。
+            step("予定の登録：夜をまたぐ予定は通し、逆さの「いつまで」は断る") {
+                let ok = { (start: String, till: String, last: String) in
+                    EventForm.check(title: "夜勤", allDay: false, start: start, till: till,
+                                             day: "2026-12-05", lastDay: last)
+                }
+                if let why = ok("22:00", "02:00", "2026-12-06") { return "夜をまたぐ予定を断りました: \(why)" }
+                if ok("10:00", "09:00", "2026-12-05") == nil { return "同じ日の逆さの時刻を通しました" }
+                if ok("09:00", "10:00", "2026-12-04") == nil { return "始まりより前の「いつまで」を通しました" }
+                if ok("09:00", "10:00", "2026-12-05") != nil { return "ふつうの予定を断りました" }
+                return nil
+            }
+            // **開いているノートをフォルダへ移しても、タブが新しい場所を指す**
+            // （依頼 730）。ファイルは動いても、タブが古いパスのままだと、そのあとの
+            // 保存が古い場所へ行く ── 「パスを二か所で持つ」型。
+            step("フォルダへ移動：開いているノートを移しても、そのあとの編集は新しい場所に保存される") {
+                guard let p = store.places.first(where: { $0.id == store.placeId }),
+                      let root = store.url(of: p) else { return "保存ディレクトリが無い" }
+                try FileManager.default.createDirectory(at: root.appendingPathComponent("移動先"), withIntermediateDirectories: true)
+                guard let n = try store.make(titled: "移す試し") else { return "作れませんでした" }
+                let old = n.path
+                desk.open(n, store)
+                try desk.load(old, store)
+                try desk.move(old, to: "移動先", store)
+                let new = root.appendingPathComponent("移動先/移す試し.md").path
+                defer {
+                    desk.close(desk.current?.id ?? old)
+                    try? FileManager.default.removeItem(atPath: new)
+                    try? FileManager.default.removeItem(atPath: old)
+                    try? FileManager.default.removeItem(at: root.appendingPathComponent("移動先"))
+                    store.reload()
+                }
+                guard let at = desk.tabs.firstIndex(where: { $0.id == new }) else {
+                    return "タブが新しい場所を指していません（\(desk.tabs.map(\.id).map { ($0 as NSString).lastPathComponent })）"
+                }
+                desk.tabs[at].text += "\n移したあとの一行\n"
+                try desk.save(new, store)
+                if FileManager.default.fileExists(atPath: old) { return "古い場所にファイルができました" }
+                let text = try String(contentsOfFile: new, encoding: .utf8)
+                return text.contains("移したあとの一行") ? nil : "新しい場所に編集が入っていません"
+            }
+            // **一覧の側から移しても・フォルダの名前を変えても、開いているタブが付いてくる**
+            // （依頼 730）。一覧の「移す」・引っぱり込み・共有・フォルダの改名は、
+            // どれも開いているタブに知らせていなかった。消したノートのタブは閉じる。
+            step("フォルダへ移動：一覧から移しても・フォルダの名前を変えても、開いているタブが付いてくる") {
+                guard let p = store.places.first(where: { $0.id == store.placeId }),
+                      let root = store.url(of: p) else { return "保存ディレクトリが無い" }
+                let fm = FileManager.default
+                try fm.createDirectory(at: root.appendingPathComponent("付いてくる"), withIntermediateDirectories: true)
+                defer {
+                    try? fm.removeItem(at: root.appendingPathComponent("付いてくる"))
+                    try? fm.removeItem(at: root.appendingPathComponent("付いてきた"))
+                    store.reload()
+                }
+                guard let n = try store.make(titled: "付いてくる試し") else { return "作れませんでした" }
+                desk.open(n, store)
+                try desk.load(n.path, store)
+                try store.move(n, to: "付いてくる")
+                let moved = root.appendingPathComponent("付いてくる/付いてくる試し.md").path
+                if !desk.tabs.contains(where: { $0.id == moved }) { return "一覧から移したのに、タブが古い場所のまま" }
+                try store.rename("付いてくる", to: "付いてきた")
+                let renamed = root.appendingPathComponent("付いてきた/付いてくる試し.md").path
+                if !desk.tabs.contains(where: { $0.id == renamed }) { return "フォルダの名前を変えたのに、タブが古い場所のまま" }
+                guard let now = store.notes.first(where: { $0.path == renamed }) else { return "移したノートが一覧に無い" }
+                try store.remove(now)
+                return desk.tabs.contains(where: { $0.id == renamed }) ? "消したノートのタブが残っています" : nil
+            }
+            step("タグ設定と通知設定：前書きだけを変えても、ファイルに保存される") {
+                guard let n = try store.make(titled: "前書きだけの試し") else { return "作れませんでした" }
+                defer { desk.close(n.path); try? store.remove(n) }
+                desk.open(n, store)
+                try desk.load(n.path, store)
+                guard let whole = desk.tabs.first(where: { $0.id == n.path })?.whole else { return "タブがありません" }
+                desk.adopt(n.path, try store.tagged(whole, ["前書きの試し"]), store)
+                if desk.tabs.first(where: { $0.id == n.path })?.dirty != true {
+                    return "前書きを変えても、保存が要らないことになっています"
+                }
+                try desk.save(n.path, store)
+                let (text, _) = try store.open(n)
+                return text.contains("前書きの試し") ? nil : "タグがファイルに入っていません"
+            }
         }
 
         // ── 五。「表示」画面の網（位置 × 操作・`Mesh`） ────
@@ -826,6 +947,29 @@ enum Walk {
             if store.notes.filter(store.here).count != 2 { return "二つ目の中が \(store.notes.filter(store.here).count) 本" }
             if store.places[1].sync != "none" { return "足した直後に同期する設定になっています" }
             return nil
+        }
+        // **一つの保存ディレクトリが読めなくても、ほかの予定は出る**（依頼 729）。
+        // 前は一つ目で失敗すると、そこで集めるのをやめていた ── 残りの保存
+        // ディレクトリの予定も、この iPhone の予定表の予定も出なかった。
+        step("カレンダー：保存ディレクトリが一つ消えても、ほかの予定は表に出る") {
+            let gone = FileManager.default.temporaryDirectory
+                .appendingPathComponent("消える-\(Int(Date().timeIntervalSince1970))", isDirectory: true)
+            try FileManager.default.createDirectory(at: gone, withIntermediateDirectories: true)
+            let here = store.placeId
+            store.add(gone, named: "消える")
+            defer {
+                if let p = store.places.first(where: { $0.name == "消える" }) { _ = store.remove(place: p.id) }
+                store.enter(here)
+            }
+            try FileManager.default.removeItem(at: gone)
+            guard let first = store.places.first, let firstURL = store.url(of: first) else { return "一つ目が無い" }
+            let mark = firstURL.appendingPathComponent("消えない予定.md")
+            try "---\ntitle: 消えない予定\nremind: 2026-12-10 09:00\n---\n# 消えない予定\n".write(to: mark, atomically: true, encoding: .utf8)
+            defer { try? FileManager.default.removeItem(at: mark) }
+            let got = Calendaring.gather(store, [(2026, 12)])
+            guard let slots = got.slots else { return "一つが読めないだけで、表が空になりました（\(got.trouble ?? "")）" }
+            if !slots.contains(where: { $0.title == "消えない予定" }) { return "一つ目の予定が出ていません" }
+            return got.trouble == nil ? "読めなかったことを言いません" : nil
         }
         step("保存ディレクトリ：二つ目で作ると、二つ目に出来る") {
             guard let n = try store.make(titled: "二つ目の新しいノート") else { return "作れません" }

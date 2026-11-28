@@ -928,6 +928,11 @@ final class NotesStore: ObservableObject {
     func rename(_ book: String, to name: String) throws {
         guard let root else { return }
         _ = try Cian.call("book", ["path": root.path, "book": book, "name": name])
+        // 開いているタブに知らせる（依頼 730）── フォルダの中のノートは、ぜんぶパスが変わる。
+        let parent = (book as NSString).deletingLastPathComponent
+        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        let fresh = parent.isEmpty ? trimmed : parent + "/" + trimmed
+        relink?(root.appendingPathComponent(book).path, root.appendingPathComponent(fresh).path)
         // 改名したフォルダの中にいる場合、古いパスはもう存在しない
         // 場所になる ── 何も出さずに、1 つ上へ移る。
         if at == book || at.hasPrefix(book + "/") {
@@ -1218,8 +1223,16 @@ final class NotesStore: ObservableObject {
         guard root != nil else { return }
         var made = 0
         for note in notes {
-            guard let r = try? Cian.call("remind", ["path": note.path]),
-                  let due = r["due"] as? [String], !due.isEmpty else { continue }
+            guard let r = try? Cian.call("remind", ["path": note.path]) else { continue }
+            // **時刻のある予定を、OS に預け直す**（依頼 723・RQ-F-CAL-16）。
+            // 前は「通知設定」の画面で決めたときにしか預けていなかったので、
+            // カレンダーから書いた予定・デスクトップ版で書いた予定・同期で届いた
+            // 予定は、どれも鳴らなかった。開くたびに、ノートに書いてあるとおりに
+            // 置き直す（キーはノートのパスなので、積み上がらず置き換わる）。
+            // 予定が消えたノートは取り消す ── 残すと「消したのに鳴った」になる。
+            let plan = Reminder(r)
+            if plan.once.isEmpty && !plan.repeats { Bell.clear(note) } else { Bell.set(note, plan) }
+            guard let due = r["due"] as? [String], !due.isEmpty else { continue }
             for day in due {
                 if (try? Cian.call("carryout", ["path": note.path, "on": day])) != nil { made += 1 }
             }
@@ -1529,9 +1542,18 @@ final class NotesStore: ObservableObject {
         // 渡るときは渡さない ── 向こうの帳画面に、外のパスを書かせない。
         var p: [String: Any] = ["path": note.path, "dir": dir.path]
         if note.root == root.path { p["root"] = root.path }
-        _ = try Cian.call("move", p)
+        let got = try Cian.call("move", p)
         reload()
+        // 開いているタブに知らせる（依頼 730）── 知らせないと、タブは古いパスの
+        // まま残り、次の保存が古い場所へ行く。
+        if let to = got["path"] as? String, to != note.path { relink?(note.path, to) }
     }
+
+    /// ノートのパスが変わったことを、開いているタブへ知らせる口（依頼 730・`Desk` が置く）。
+    /// フォルダのときは、その中のノートぜんぶ。
+    var relink: ((_ from: String, _ to: String) -> Void)?
+    /// ノートが消えたことを、開いているタブへ知らせる口（依頼 730）。
+    var dropped: ((_ path: String) -> Void)?
 
     /// 画像の行に、大きさの指示を書く／外す（依頼 420）。**決めるのは core**
     /// ── デスクトップ版と iPhone が別々に文字列をいじると、片方で付けた大きさをもう片方が
@@ -1656,6 +1678,8 @@ final class NotesStore: ObservableObject {
     func remove(_ note: Note) throws {
         _ = try Cian.call("delete", ["path": note.path])
         reload()
+        // 開いているタブを閉じる（依頼 730）── 残すと、消したノートに書き戻す。
+        dropped?(note.path)
     }
 
     /// 選んだフォルダに新しいノートを作る。名前も形も amber が決める。
