@@ -18,6 +18,12 @@ enum CalPrefs {
     private static let groupIdKey = "amber.calGroupId"
     private static let groupAskedKey = "amber.calGroupAsked"
     private static let tagsKey = "amber.calTagsKnown"
+    /// 人のタグごとに選んだ色（依頼 749）。**この端末の中だけ**（デスクトップ版の
+    /// `calColors` と同じ ── タグの色は家族の間でそろえない・RQ-C-CAL-07）。
+    private static let tagColorsKey = "amber.calTagColors"
+    /// 週と日の表に出す時間帯（依頼 751・本人「8から19時を基本として、設定で伸ばせる」）。
+    private static let hourFromKey = "amber.calHourFrom"
+    private static let hourTillKey = "amber.calHourTill"
     /// 予定表ごとの色の**上書き**（依頼 711）。`予定表の名前 → #rrggbb`。
     /// 入っていない予定表は、iPhone が持っている色をそのまま使う。
     private static let shelfColorKey = "amber.calShelfColors"
@@ -93,6 +99,28 @@ enum CalPrefs {
     static func laneColor(_ t: String, among all: [String]) -> String {
         let i = all.firstIndex(of: t) ?? 0
         return laneColors[i % laneColors.count]
+    }
+
+    /// 週と日の表に出す時間帯の始まり（時・既定 8）。
+    static var hourFrom: Int {
+        get { UserDefaults.standard.object(forKey: hourFromKey) as? Int ?? 8 }
+        set { UserDefaults.standard.set(newValue, forKey: hourFromKey) }
+    }
+    /// 週と日の表に出す時間帯の終わり（時・既定 19）。
+    static var hourTill: Int {
+        get { UserDefaults.standard.object(forKey: hourTillKey) as? Int ?? 19 }
+        set { UserDefaults.standard.set(newValue, forKey: hourTillKey) }
+    }
+
+    /// 人のタグごとに選んだ色（依頼 749）。
+    static var tagColors: [String: String] {
+        get { UserDefaults.standard.dictionary(forKey: tagColorsKey) as? [String: String] ?? [:] }
+        set { UserDefaults.standard.set(newValue, forKey: tagColorsKey) }
+    }
+    /// **そのタグの色**（依頼 749）── 選んであればそれ、無ければ今までどおり順に配る。
+    /// 前は iPhone 版で選ぶ道が無く、いつも順に配った色だった（デスクトップ版は選べた）。
+    static func tagColor(_ t: String) -> String {
+        tagColors[t] ?? laneColor(t, among: tagsKnown)
     }
 
     static func rememberTag(_ t: String) {
@@ -274,6 +302,10 @@ struct CalSettings: View {
     @State private var hide = CalPrefs.hide
     @State private var weekend = CalPrefs.weekend
     @State private var color = CalPrefs.hereColor
+    /// タグの色を選んだら描き直すための数（`CalPrefs.tagColors` は `@State` ではない）。
+    @State private var tagTick = 0
+    @State private var hourFrom = CalPrefs.hourFrom
+    @State private var hourTill = CalPrefs.hourTill
     @State private var group = CalPrefs.groupName
     /// 予定表の色を出す行（依頼 711）。**憶えておく** ── 色を選び直した
     /// ときだけ数え直す（`reload`）。描くたびに数えると、EventKit を走って
@@ -357,6 +389,46 @@ struct CalSettings: View {
                 // **同期している全員に、同じ色で見える**。
                 // 分けなかったのは、欲しいのが「誰が作ったか」の色分けだから
                 // （分けると、自分の予定なのに出どころで二色になる）。
+                // **人のタグの色**（依頼 749・本人が「両方作る」を選んだ）。選べるのは
+                // 予定と同じ八色。選ばなければ、今までどおり順に配った色。
+                if !CalPrefs.tagsKnown.isEmpty {
+                    Section("人のタグの色") {
+                        ForEach(CalPrefs.tagsKnown, id: \.self) { t in
+                            Menu {
+                                ForEach(CalPrefs.colors, id: \.hex) { c in
+                                    Button(c.name) {
+                                        var all = CalPrefs.tagColors
+                                        all[t] = c.hex
+                                        CalPrefs.tagColors = all
+                                        tagTick += 1
+                                        changed()
+                                    }
+                                }
+                            } label: {
+                                HStack {
+                                    Circle().fill(Color(hex: CalPrefs.tagColor(t)) ?? .gray).frame(width: 14, height: 14)
+                                    Text("#" + t).foregroundStyle(.primary)
+                                    Spacer()
+                                    Text(CalPrefs.colorName(CalPrefs.tagColor(t))).foregroundStyle(.secondary)
+                                }
+                            }
+                            .id("\(t)-\(tagTick)")
+                        }
+                    }
+                }
+                // **週と日に出す時間帯**（依頼 751）。始まりより後だけを終わりに出す。
+                Section {
+                    Picker("何時から", selection: Binding(get: { hourFrom }, set: {
+                        hourFrom = $0; CalPrefs.hourFrom = $0
+                        if hourTill <= $0 { hourTill = $0 + 1; CalPrefs.hourTill = $0 + 1 }
+                        changed()
+                    })) { ForEach(0..<23, id: \.self) { Text("\($0)時").tag($0) } }
+                    Picker("何時まで", selection: Binding(get: { hourTill }, set: {
+                        hourTill = $0; CalPrefs.hourTill = $0; changed()
+                    })) { ForEach((hourFrom + 1)...24, id: \.self) { Text("\($0)時").tag($0) } }
+                } header: { Text("週と日に出す時間帯") } footer: {
+                    Text("狭いほど一つ一つが読みやすくなります。時間帯の外の予定は、上か下の端に出ます。")
+                }
                 Section("自分の色") {
                     ForEach(CalPrefs.colors, id: \.hex) { c in
                         Button {

@@ -39,6 +39,9 @@ struct Calendaring: View {
         /// ことになる（デスクトップ版はそれが別のプロセスへの往復になる）。
         var paint: String = ""
         var paintHex: String = ""
+        /// 終わりの時刻（`HH:mm`）。その日のうちに終わる予定だけが持つ（依頼 751）──
+        /// 目盛りの表で長さを描くのに要る。無ければ三十分として描く（デスクトップ版と同じ）。
+        var to: String? = nil
         var id: String { day + (at ?? "") + path + kind + title }
         var isPlan: Bool { kind != "note" }
         var isAway: Bool { kind == "away" }
@@ -397,7 +400,7 @@ struct Calendaring: View {
     /// 片方の色にしてしまうと嘘になる。タグが無ければ何も差さず、
     /// いままでの出どころ別の色のままにする。
     private func tagTints(_ s: Slot) -> [Color] {
-        s.tags.compactMap { Color(hex: CalPrefs.laneColor($0, among: CalPrefs.tagsKnown)) }
+        s.tags.compactMap { Color(hex: CalPrefs.tagColor($0)) }
     }
 
     /// タグの色の帯（予定の左に立てる）。色が無ければ何も出さない。
@@ -628,35 +631,16 @@ struct Calendaring: View {
 
     // MARK: その日
 
+    /// **日も、時間の目盛りに並べる**（依頼 751）。予定名は大きいまま（依頼 670）。
     private var day: some View {
-        List {
-            // **段に見出しを付けない**（依頼 670）── すぐ上の題が
-            // 「10月7日（水）」と言っているので、同じ日付が二度出る。
-            Section {
-                let plans = slots.filter { $0.day == picked && $0.isPlan && CalPrefs.visible($0) }
-                if plans.isEmpty {
-                    Text("予定はありません").foregroundStyle(.secondary).font(.body)
-                }
-                ForEach(plans) { s in row(s, time: true) }
-            }
-            // **予定に出ているノートを、下でもう一度出さない** ── 同じ一本が
-            // 二度並ぶと、二つあるように見える。
-            let said = Set(slots.filter { $0.day == picked && $0.isPlan && CalPrefs.visible($0) }.map(\.path))
-            let notes = slots.filter { $0.day == picked && !$0.isPlan && !said.contains($0.path) && CalPrefs.visible($0) }
-            if !notes.isEmpty {
-                Section("この日に書いたノート") {
-                    ForEach(notes) { s in row(s, time: false) }
-                }
-            }
-            Section {
-                Button {
-                    newTitle = ""
-                    newAt = "09:00"
-                    newEnd = ""
-                    adding = true
-                } label: {
-                    Label("予定を登録する", systemImage: "plus")
-                }
+        VStack(spacing: 0) {
+            Timeline(days: [picked], slots: shown(on: picked),
+                     from: CalPrefs.hourFrom, till: CalPrefs.hourTill, one: true,
+                     tint: tint(of:), tap: openSlot,
+                     add: { d, at in addAt(d, at) },
+                     pickDay: { _ in }, today: Self.today)
+                .contentMargins(.bottom, 24, for: .scrollContent)
+            HStack(spacing: 16) {
                 // **グループを始めるパスは、ここに置く**（依頼 532）── 設定の
                 // 中ではない。狙いは IT に明るくない人で、**PC を持っていない
                 // 可能性が大いにある**（本人）ので、iPhone で始められないのは
@@ -681,83 +665,30 @@ struct Calendaring: View {
                     .disabled(busy)
                 }
             }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            // 右下の「＋」（56pt）と重ならないよう、右を空ける。
+            .padding(.leading, 16).padding(.trailing, 80).padding(.vertical, 8)
         }
-        .listStyle(.insetGrouped)
-        .contentMargins(.bottom, 86, for: .scrollContent)
     }
 
-    /// 週・日の一行。
-    ///
-    /// **押せるのは行ぜんぶ**（依頼 697・本人「文字以外の箇所をタップしても
-    /// その予定を編集できるようにしてほしい」）── 前は字の形のところしか
-    /// 当たらず、右の余白を押しても何も起きなかった。横いっぱいに広げて、
-    /// 透明なところにも当たり判定を置く。
-    @ViewBuilder private func row(_ s: Slot, time: Bool) -> some View {
-        Button {
-            // **よその予定にはノートが無い。** 押しても何も起きないより、
-            // なぜ開かないかを言う。
-            if s.isPhone {
-                editing = s
-                editTitle = s.title
-                return
-            }
-            if s.isAway {
-                fail("直せません", "よその予定表のものなので、ここでは直せません。")
-                return
-            }
-            guard let n = store.notes.first(where: { $0.path == s.path }) else { return }
-            // **自分では閉じない**（依頼 670）── 一覧へ戻ってからノートを
-            // 開くのは一覧の仕事で、こちらは「これが押された」とだけ言う。
-            open(n)
-        } label: {
-            HStack(alignment: .firstTextBaseline, spacing: 10) {
-                if time {
-                    // 時刻は本文の大きさ（17pt）── 予定名より一段落として、
-                    // 「何時」と「何を」を目で分けられるようにする。
-                    Text(s.at ?? "終日").font(.body).monospacedDigit()
-                        .foregroundStyle(.secondary).frame(width: 62, alignment: .leading)
-                }
-                VStack(alignment: .leading, spacing: 2) {
-                    // 塗ってあるものが、グループに見えている予定（依頼 530）。
-                    // だれの用事かは、左の帯の色で（依頼 547）。
-                    HStack(spacing: 6) {
-                        tagBand(s, width: 4, height: 24)
-                        // **予定名は見出しの大きさ**（依頼 670・本人「2 倍から
-                        // 3 倍くらい文字を大きく」）── 22pt。`title2` にして
-                        // あるので、アプリの「文字の大きさ」でさらに伸びる。
-                        //
-                        // 色は `tint(of:)` が決める（依頼 702）── 前書きに
-                        // `color:` があればそれ、無ければ出どころの色。
-                        // **自分のノートの予定で色を書いていなければ、黒のまま**
-                        // ── 一覧の文字と同じ読みやすさを崩さない。
-                        Text(s.title)
-                            .font(.title2)
-                            .foregroundStyle(s.color.isEmpty && !s.isAway && !s.isPhone
-                                             ? Color.primary : tint(of: s))
-                    }
-                    .padding(.horizontal, CalPrefs.inGroup(s) ? 5 : 0)
-                    .padding(.vertical, CalPrefs.inGroup(s) ? 2 : 0)
-                    .background(CalPrefs.inGroup(s)
-                        ? CalPrefs.hereTint.opacity(0.18) : Color.clear)
-                    .clipShape(RoundedRectangle(cornerRadius: 5))
-                    // **パスは出さない** ── 読めない長さになるうえ、知りたいのは
-                    // 中身のほう。自分のノートは一行目、よその予定は場所と出どころ。
-                    if s.noNote {
-                        let under = [s.place, s.from].filter { !$0.isEmpty }.joined(separator: "・")
-                        if !under.isEmpty {
-                            Text(under).font(.subheadline).foregroundStyle(.secondary).lineLimit(1)
-                        }
-                    } else if let n = store.notes.first(where: { $0.path == s.path }),
-                              !n.excerpt.isEmpty {
-                        Text(n.excerpt).font(.subheadline).foregroundStyle(.secondary).lineLimit(1)
-                    }
-                }
-                Spacer(minLength: 0)
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .contentShape(Rectangle())
+    /// 予定を押した ── この iPhone の予定なら直す、よそのものなら直せないと言う、
+    /// ノートの予定ならノートを開く。週の表と日の表で同じ（依頼 751）。
+    private func openSlot(_ s: Slot) {
+        // **よその予定にはノートが無い。** 押しても何も起きないより、
+        // なぜ開かないかを言う。
+        if s.isPhone {
+            editing = s
+            editTitle = s.title
+            return
         }
-        .buttonStyle(.plain)
+        if s.isAway {
+            fail("直せません", "よその予定表のものなので、ここでは直せません。")
+            return
+        }
+        guard let n = store.notes.first(where: { $0.path == s.path }) else { return }
+        // **自分では閉じない**（依頼 670）── 一覧へ戻ってからノートを
+        // 開くのは一覧の仕事で、こちらは「これが押された」とだけ言う。
+        open(n)
     }
 
     // MARK: 数える・足す
@@ -887,33 +818,24 @@ struct Calendaring: View {
     }
 
     /// 週の表 ── 七日ぶんを段にして並べる（日ごとの予定と、登録する道）。
+    /// **週は、時間の目盛りに並べる**（依頼 751）。前は日ごとの一覧だった。
     private var week: some View {
-        List {
-            ForEach(weekDays, id: \.self) { d in
-                Section {
-                    let mine = shown(on: d)
-                    if mine.isEmpty {
-                        Text("予定はありません").foregroundStyle(.secondary).font(.body)
-                    }
-                    ForEach(mine) { s in row(s, time: true) }
-                    Button {
-                        picked = d
-                        newTitle = ""
-                        newAt = "09:00"
-                        newEnd = ""
-                        adding = true
-                    } label: {
-                        Label("予定を登録する", systemImage: "plus").font(.body)
-                    }
-                } header: {
-                    Text(spoken(d) + "（" + Self.weekName(d) + "）" + (d == Self.today ? "　今日" : ""))
-                        .font(.headline)
-                        .foregroundStyle(d == Self.today ? Color.accentColor : Color.secondary)
-                }
-            }
-        }
-        .listStyle(.insetGrouped)
+        Timeline(days: weekDays, slots: weekDays.flatMap(shown(on:)),
+                 from: CalPrefs.hourFrom, till: CalPrefs.hourTill, one: false,
+                 tint: tint(of:), tap: openSlot,
+                 add: { d, at in addAt(d, at) },
+                 pickDay: { d in picked = d; mode = "day" }, today: Self.today)
+        // 右下の「＋」の下に中身が隠れないよう、下を空ける（依頼 672）。
         .contentMargins(.bottom, 86, for: .scrollContent)
+    }
+
+    /// その日のその時刻で、登録の画面を開く。
+    private func addAt(_ d: String, _ at: String) {
+        picked = d
+        newTitle = ""
+        newAt = at
+        newEnd = ""
+        adding = true
     }
 
     static func date(_ d: String) -> Date? {
@@ -1324,7 +1246,7 @@ struct EventForm: View {
                                     if let i = who.firstIndex(of: t) { who.remove(at: i) } else { who.append(t) }
                                 } label: {
                                     HStack {
-                                        Circle().fill(Color(hex: CalPrefs.laneColor(t, among: known)) ?? .gray)
+                                        Circle().fill(Color(hex: CalPrefs.tagColor(t)) ?? .gray)
                                             .frame(width: 10, height: 10)
                                         Text(t).foregroundStyle(.primary)
                                         Spacer()

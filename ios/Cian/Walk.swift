@@ -569,6 +569,30 @@ enum Walk {
             if !CalPrefs.visible(note) { return "両方にしたのにノートが見えません" }
             return nil
         }
+        // **人のタグの色を、iPhone でも選べる**（依頼 749）。選んでいなければ、今までどおり順に配る。
+        // **週と日の目盛りの表の並べ方**（依頼 751）。重なる予定は横に分け、終わりの
+        // 無い予定は三十分にする（デスクトップ版と同じ）。
+        step("カレンダー：目盛りの表で、重なる予定は横に分かれ、終わりの無い予定は三十分") {
+            func s(_ t: String, _ a: String, _ b: String?) -> Calendaring.Slot {
+                Calendaring.Slot(day: "2026-12-01", at: a, title: t, path: t, kind: "once", to: b)
+            }
+            let got = Timeline.lay([s("朝会", "09:00", "10:00"), s("面談", "09:30", nil), s("昼", "12:00", "13:00")], from: 8, till: 19)
+            let by = Dictionary(uniqueKeysWithValues: got.map { ($0.slot.title, $0) })
+            guard let a = by["朝会"], let b = by["面談"], let c = by["昼"] else { return "並べられていません" }
+            if b.till - b.from != 30 { return "終わりの無い予定が \(b.till - b.from) 分" }
+            if a.wide != 2 || b.wide != 2 || a.col == b.col { return "重なる予定が横に分かれていません" }
+            return c.wide == 1 && c.col == 0 ? nil : "重ならない予定まで細くなっています"
+        }
+        step("カレンダー表示設定：人のタグの色を選ぶと、その色で塗る") {
+            let was = (CalPrefs.tagsKnown, CalPrefs.tagColors)
+            defer { CalPrefs.tagsKnown = was.0; CalPrefs.tagColors = was.1 }
+            CalPrefs.tagsKnown = ["太郎", "花子"]
+            CalPrefs.tagColors = [:]
+            if CalPrefs.tagColor("花子") != CalPrefs.laneColors[1] { return "選んでいないタグが、順に配った色になっていません" }
+            CalPrefs.tagColors = ["花子": "#c0392b"]
+            if CalPrefs.tagColor("花子") != "#c0392b" { return "選んだ色になっていません: \(CalPrefs.tagColor("花子"))" }
+            return CalPrefs.tagColor("太郎") == CalPrefs.laneColors[0] ? nil : "ほかのタグの色まで変わりました"
+        }
         step("カレンダー表示設定：土日と個人カレンダーの色を憶える") {
             let (w, c) = (CalPrefs.weekend, CalPrefs.hereColor)
             defer { CalPrefs.weekend = w; CalPrefs.hereColor = c }

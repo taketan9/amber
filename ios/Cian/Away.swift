@@ -82,6 +82,7 @@ enum Away {
                 "text": text, "year": year, "month": month,
             ]) else { continue }
             for r in got["days"] as? [[String: Any]] ?? [] {
+                // 終わりの時刻も受け取る（依頼 751・前は捨てていた・C-012）。
                 out.append(Calendaring.Slot(
                     day: r["day"] as? String ?? "",
                     at: r["at"] as? String,
@@ -89,7 +90,8 @@ enum Away {
                     path: "",
                     kind: "away",
                     place: r["place"] as? String ?? "",
-                    from: f.name))
+                    from: f.name,
+                    to: r["to"] as? String))
             }
         }
         return out

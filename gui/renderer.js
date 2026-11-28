@@ -10747,7 +10747,10 @@ el('cal').addEventListener('contextmenu', async (e) => {
                 },
             });
         }
-        popMenu(rows.concat(CAL_COLORS.filter(([h]) => LANE_COLORS.includes(h)).map(([h, n]) => ({
+        // **選べるのは予定と同じ八色**（依頼 748・本人が「8色にそろえる」を選んだ）。
+        // 自動で配る五色（`LANE_COLORS`）は変えない ── 変えると、いま使っている
+        // タグの色が、ある日まとめて変わる。
+        popMenu(rows.concat(CAL_COLORS.map(([h, n]) => ({
             name: (h === now ? '● ' : '　 ') + n + ' ── ' + 名,
             run: async () => { calColors = { ...calColors, [key]: h }; window.amber.remember({ calColors }); await drawCal(); },
         }))), at);
@@ -10864,6 +10867,29 @@ async function calSources() {
     return out;
 }
 
+/// **グループにする予定表を、この Mac の予定表から選ぶ**（依頼 750）。
+///
+/// 選んだものは `{ id: '', name }` で憶える ── 招待された側と同じ形で、id が
+/// 無いので招待と削除は出ない（持ち主の端末か Google の画面でする）。amber が
+/// 作ったものを選び直したときは、id を残す。**選び直したら、絞り込みは「両方」に
+/// 戻す**（iPhone 版と同じ・依頼 707）── 前のグループの絞り込みのまま、新しい
+/// グループの予定が隠れるのを避ける。
+async function pickGroupShelf() {
+    const got = await window.amber.cal(['calendars']);
+    const shelves = await calShelves(got);
+    if (!shelves.length) { say('この Mac の予定表を読めません'); return; }
+    const now = groupCal ? groupCal.name : '';
+    const pick = await askPick('グループの予定表', [{ name: (now ? '　 ' : '● ') + 'なし', value: '*none' }]
+        .concat(shelves.map((r) => ({ name: (r.title === now ? '● ' : '　 ') + r.name, value: r.title }))),
+        '選んだ予定表の予定を、グループの予定として色分けします', true);
+    if (pick === null) return;
+    groupCal = pick === '*none' ? null
+        : { id: groupCal && groupCal.name === pick ? groupCal.id : '', name: pick };
+    calSide = 'both';
+    window.amber.remember({ group: groupCal, calSide });
+    say(groupCal ? '「' + pick + '」をグループの予定表にしました' : 'グループの予定表をなしにしました');
+}
+
 async function cmdCalSettings() {
     for (;;) {
         const rows = (await calSources()).map((c) => ({
@@ -10879,11 +10905,19 @@ async function cmdCalSettings() {
             rows.push({ name: '予定表の色', value: '*shelfcolor',
                 sub: 'はじめはこの Mac が持っている色で塗ります。予定そのものに色を指しているものは、そちらが優先されます' });
         }
+        // **グループにする予定表を選ぶ**（依頼 750・本人が iPhone 版にそろえると決めた）。
+        // 前は amber が作った「みんなの予定」しかグループにできなかった。会社向けの
+        // 版にはグループという話が無い（依頼 602）。
+        if (hereOn && !OFFICE) {
+            rows.push({ name: 'グループの予定表 ── ' + (groupCal ? groupCal.name : 'なし'), value: '*group',
+                sub: '選んだ予定表の予定を、グループの予定として扱います' });
+        }
         rows.push({ name: '出す時間帯 ── ' + calFrom + '時 〜 ' + calTill + '時', value: '*hours',
             sub: '「日」「週」「並べて」に出す幅。狭いほど一つ一つが読みやすくなります' });
         const pick = await askPick('カレンダー表示設定', rows, '押すと出し入れできます。閉じるまで続けて選べます', true);
         if (pick === null) break;
         if (pick === '*weekend') { calWeekend = !calWeekend; window.amber.remember({ calWeekend }); continue; }
+        if (pick === '*group') { await pickGroupShelf(); continue; }
         if (pick === '*hours') {
             // **始まりを決めて、終わりを決める。** 一度に両方訊くダイアログを
             // 作らない ── 選ぶものが二つあるダイアログは、押す前に何が起きるか

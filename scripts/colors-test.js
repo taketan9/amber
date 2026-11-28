@@ -79,6 +79,19 @@ for (const [who, got] of [['iPhone', phone], ['デスクトップ版', win]]) {
     }
 }
 
+// **タグに自動で配る五色も、二か所で揃っているか**（依頼 748・試験の不備 T-004）。
+// デスクトップ版の `LANE_COLORS` と iPhone の `laneColors` ── 順が違えば、同じタグが
+// 端末によって違う色になる。どれも八色の中の色であることも見る。
+const lane = (src, re) => { const m = src.match(re); return m ? [...m[1].matchAll(/'(#[0-9a-f]{6})'|"(#[0-9a-f]{6})"/g)].map((x) => x[1] || x[2]) : null; };
+const laneWin = lane(read('gui/renderer.js'), /const LANE_COLORS = \[([^\]]*)\]/);
+const lanePhone = lane(read('ios/Cian/CalPrefs.swift'), /static let laneColors = \[([^\]]*)\]/);
+if (!laneWin) no('デスクトップ版のタグの色の表が見つかりません（renderer.js の LANE_COLORS）');
+if (!lanePhone) no('iPhone のタグの色の表が見つかりません（CalPrefs.swift の laneColors）');
+if (laneWin && lanePhone && laneWin.join() !== lanePhone.join()) {
+    no(`タグに配る色の順が違います: デスクトップ版 ${laneWin.join(' ')} ／ iPhone ${lanePhone.join(' ')}`);
+}
+for (const h of laneWin || []) if (core && !core.some(([c]) => c === h)) no(`タグの色 ${h} が八色の表にありません`);
+
 if (bad) {
     console.error('');
     console.error('八色の表が食い違っています。**core に合わせてください**'

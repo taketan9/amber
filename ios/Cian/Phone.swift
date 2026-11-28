@@ -144,7 +144,12 @@ enum Phone {
         var out: [Calendaring.Slot] = []
         for r in rows {
             guard let i = r["i"] as? Int, i < events.count, let d = r["day"] as? String else { continue }
-            out.append(slot(events[i], d, r["at"] as? String))
+            var s = slot(events[i], d, r["at"] as? String)
+            // **その日のうちに終わるなら、終わりの時刻も持たせる**（依頼 751）。
+            let e = events[i]
+            if !e.isAllDay, let a = e.startDate, let b = e.endDate,
+               day.string(from: a) == day.string(from: b) { s.to = clock.string(from: b) }
+            out.append(s)
         }
         return out
     }
