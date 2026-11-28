@@ -89,8 +89,12 @@ let args = Array(CommandLine.arguments.dropFirst())
 guard let what = args.first else { no("何をするか言われていません") }
 
 switch what {
+// **許可の状態も返す**（依頼 760）── 「許可が無い」には、まだ訊いていない・
+// 断られた・使えない（管理者が止めている）の三つがあり、どれかで直し方が違う。
+// 0 まだ訊いていない・1 使えない・2 断られた・3 フルアクセス・4 書き込みのみ。
 case "ask":
-    out(["ok": ask()])
+    let ok = ask()
+    out(["ok": ok, "status": EKEventStore.authorizationStatus(for: .event).rawValue])
 
 // この Mac の予定表（表示の設定で、出す・出さないを選ぶのに使う）。
 //

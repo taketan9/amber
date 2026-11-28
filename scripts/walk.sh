@@ -378,8 +378,10 @@ sleep 0.5
 # 「amber を保持するキーチェーンが見つかりません」を出して、答えるまで止まる**
 # （2026-09-20 に実際に出した ── 走らせている本人が強制終了することになった）。
 # この旗を渡すと、鍵束の代わりに其の場限りの入れ物を使うので、何も訊かない。
+# `AMBER_ELECTRON` を渡すと、その Electron で出す（`scripts/cal-electron.sh`・依頼 760）。
+# **`${=…}` で空白で割る** ── zsh は割らないので、既定の `npx electron` が一語になる。
 (cd "$root/gui" && env HOME="$home" AMBER_TEST_HOME="$home" AMBER_AWAKE=1 AMBER_DRIVE_URL="http://127.0.0.1:$driveport" AMBER_DRIVE_TOKEN=fake \
-  npx electron --remote-debugging-port="$port" --use-mock-keychain \
+  ${=AMBER_ELECTRON:-npx electron} --remote-debugging-port="$port" --use-mock-keychain \
   --disable-background-timer-throttling --disable-renderer-backgrounding \
   --disable-features=IntensiveWakeUpThrottling . \
   >"$work/win.log" 2>&1 &)
