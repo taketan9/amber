@@ -33,7 +33,6 @@ struct Known {
     when: u64,
     size: u64,
     title: String,
-    created: Option<u64>,
     plan: crate::note::Remind,
 }
 
@@ -161,8 +160,6 @@ pub enum Kind {
     Once,
     /// `repeat: weekly wed 09:00` ── 繰り返しの、その月にあたるぶん。
     Repeat,
-    /// その日に書いた（`created`）ノート。
-    Note,
 }
 
 impl Kind {
@@ -170,7 +167,6 @@ impl Kind {
         match self {
             Kind::Once => "once",
             Kind::Repeat => "repeat",
-            Kind::Note => "note",
         }
     }
 }
@@ -182,12 +178,6 @@ fn first_of(year: i32, month: u32) -> Option<chrono::NaiveDate> {
 fn last_of(year: i32, month: u32) -> Option<chrono::NaiveDate> {
     let (y, m) = if month == 12 { (year + 1, 1) } else { (year, month + 1) };
     chrono::NaiveDate::from_ymd_opt(y, m, 1)?.pred_opt()
-}
-
-/// 秒を、端末のローカル日付に。
-fn local_day(secs: u64) -> Option<chrono::NaiveDate> {
-    use chrono::TimeZone;
-    chrono::Local.timestamp_opt(secs as i64, 0).single().map(|t| t.date_naive())
 }
 
 /// 繰り返しが、この月のどの日に落ちるか。
@@ -261,7 +251,6 @@ pub fn of(rows: &[crate::survey::Row], year: i32, month: u32) -> Vec<Slot> {
                     } else {
                         note.title.clone()
                     },
-                    created: note.created,
                     plan,
                 };
                 if let Some(m) = store.as_mut() {
@@ -279,16 +268,9 @@ pub fn of(rows: &[crate::survey::Row], year: i32, month: u32) -> Vec<Slot> {
         let path = r.path.to_string_lossy().into_owned();
         let title = known.title.clone();
 
-        // 書いた日 ── 予定ではないが、その日に何をしていたかが分かる。
-        // **端末のローカル日付で**（UTC ではなく）── 日本の朝に作った
-        // ノートが前の日に並ぶのは、見た人には理由が分からない。
-        if let Some(d) = known.created.and_then(local_day) {
-            if d >= from && d <= to {
-                out.push(Slot { day: d, at: None, title: title.clone(),
-                                path: path.clone(), kind: Kind::Note,
-                                color: None, alarm_all: false });
-            }
-        }
+        // **作った日のノートは並べない**（依頼 735・本人が 2026-11-28 に決めた）。
+        // カレンダーに並べるのは予定だけ ── 前は作った日にも「ノート」として
+        // 並べていて、予定と見分けにくかった。
 
         let plan = &known.plan;
         if let Some(once) = plan.once {
@@ -476,12 +458,13 @@ mod tests {
         assert_eq!(once.len(), 1, "予定として一つ出る: {:?}", got);
         assert_eq!(once[0].day.to_string(), "2026-09-23", "登録した日に出る");
         assert_eq!(once[0].at, None, "時刻は無い（終日）");
-        // 作った日にノートとして出るのは、これまでどおり。
-        assert!(got.iter().any(|s| s.kind == super::Kind::Note && s.day.to_string() == "2026-09-20"));
+        // **作った日には何も出ない**（依頼 735・本人が 2026-11-28 に「出さない」を選んだ）。
+        // カレンダーに並べるのは予定だけ。
+        assert!(!got.iter().any(|s| s.day.to_string() == "2026-09-20"), "作った日に出ています: {:?}", got);
     }
 
     #[test]
-    fn 月の予定は_単発と繰り返しとノートを持つ() {
+    fn 月の予定は_単発と繰り返しを持ち_作っただけのノートは持たない() {
         let d = tempfile::tempdir().unwrap();
         let root = d.path();
         let put = |name: &str, body: &str| std::fs::write(root.join(name), body).unwrap();
@@ -504,10 +487,8 @@ mod tests {
         assert_eq!(rep.len(), 5, "毎週水曜は五回: {:?}", rep.iter().map(|s| s.day).collect::<Vec<_>>());
         assert!(rep.iter().all(|s| s.title == "週報"));
 
-        // 書いた日 ── 九月のものだけ。
-        let notes: Vec<&super::Slot> = got.iter().filter(|s| s.kind == super::Kind::Note).collect();
-        assert_eq!(notes.len(), 1, "九月に作られたノートは一本");
-        assert_eq!(notes[0].title, "面談");
+        // **作っただけのノートは出ない**（依頼 735）── 予定は一度きり 1 と繰り返し 5 だけ。
+        assert_eq!(got.len(), 6, "予定だけが出る: {:?}", got.iter().map(|s| (s.day, &s.title)).collect::<Vec<_>>());
 
         assert!(!got.iter().any(|s| s.title == "来月"), "よその月は出ない");
         // 日の早い順に並んでいる。

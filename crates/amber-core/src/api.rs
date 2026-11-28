@@ -936,6 +936,10 @@ pub fn call(method: &str, p: &serde_json::Value) -> anyhow::Result<serde_json::V
         // 予定と同じ決まり（`month::spread`）── iPhone 版と Mac の道具は、ここに
         // 訊く。返すのは「何番目の予定を、どの日に、何時で」だけで、予定そのものは
         // 呼ぶ側が持ったまま。
+        // 「10分前」のようなアラームの言葉を、分に（依頼 739）。読み方は
+        // `note::alarm_minutes` に一つ ── iPhone 版が予定表にアラームを付けるときも、ここに訊く。
+        // 知らない言葉なら `null`（鳴らさないほうが、変な時刻に鳴るよりよい）。
+        "alarmmin" => Ok(serde_json::json!({ "min": crate::note::alarm_minutes(&arg(p, "word")) })),
         "calspread" => {
             let day = |v: &serde_json::Value| chrono::NaiveDate::parse_from_str(v.as_str().unwrap_or(""), "%Y-%m-%d").ok();
             let clock = |v: &serde_json::Value| chrono::NaiveTime::parse_from_str(v.as_str().unwrap_or(""), "%H:%M").ok();
@@ -957,16 +961,6 @@ pub fn call(method: &str, p: &serde_json::Value) -> anyhow::Result<serde_json::V
             Ok(serde_json::json!({ "slots": slots }))
         }
 
-        // **名前で呼べる八色**（依頼 540）。選ぶ丸を並べるために、画面も
-        // 同じ表を持っている ── 三つが揃っているかは
-        // `scripts/colors-test.js` が見る。
-        "calcolors" => {
-            let out: Vec<_> = crate::caltint::COLORS
-                .iter()
-                .map(|(hex, name)| serde_json::json!({ "hex": hex, "name": name }))
-                .collect();
-            Ok(serde_json::json!({ "colors": out }))
-        }
 
         // タグを書き換えた**メモ欄ぜんぶ**を返す。人の文章には触らない。
         // 書き戻すのは呼び出し側（`amber-cal notes <id> <テキスト>` / EventKit）。
@@ -2350,6 +2344,15 @@ mod tests {
 
     /// 依頼 718。iPhone 版と Mac の道具が訊く入口。
     #[test]
+    fn アラームの言葉を分に直す操作は_知らない言葉に何も返さない() {
+        let got = |w: &str| call("alarmmin", &serde_json::json!({ "word": w })).unwrap()["min"].clone();
+        assert_eq!(got("10分前"), 10);
+        assert_eq!(got("1時間前"), 60);
+        assert_eq!(got("前日"), 24 * 60);
+        assert!(got("15分前").is_null(), "知らない言葉は鳴らさない");
+    }
+
+    #[test]
     fn 端末の予定を日ごとに並べる操作は_何番目の予定をどの日に何時で返す() {
         let out = call("calspread", &serde_json::json!({
             "from": "2026-11-01", "to": "2026-11-30",
@@ -2390,11 +2393,6 @@ mod tests {
         assert_eq!(plan["from"], "plan");
         assert_eq!(plan["hex"], "");
 
-        // 八色の表は、画面にもそのまま渡せる。
-        let table = call("calcolors", &serde_json::json!({})).unwrap();
-        assert_eq!(table["colors"].as_array().unwrap().len(), 8);
-        assert_eq!(table["colors"][5]["name"], "カーマイン");
-        assert_eq!(table["colors"][5]["hex"], "#c0392b");
     }
 
     #[test]

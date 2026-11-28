@@ -387,6 +387,11 @@ pub fn feed_url(text: &str) -> String {
             return format!("https://{}", &t[head.len()..]);
         }
     }
+    // **頭を省いても受ける**（依頼 736）── 「example.com/a.ics」と打つ人のために。
+    // 前は iPhone 版だけが足していて、デスクトップ版は断っていた。
+    if !t.is_empty() && !t.contains("://") {
+        return format!("https://{t}");
+    }
     t.to_string()
 }
 
@@ -496,6 +501,9 @@ RRULE:{rule}\nSUMMARY:x\nEND:VEVENT\nEND:VCALENDAR\n");
                    "https://p01-caldav.icloud.com/published/2/abc");
         assert_eq!(super::feed_url("  WEBCAL://example.com/a.ics \n"), "https://example.com/a.ics");
         assert_eq!(super::feed_url("webcals://example.com/a.ics"), "https://example.com/a.ics");
+        // **頭を省いても受ける**（依頼 736・本人が決めた）── iPhone 版は前からそうだった。
+        assert_eq!(super::feed_url("example.com/a.ics"), "https://example.com/a.ics");
+        assert_eq!(super::feed_url("  calendar.google.com/x/basic.ics"), "https://calendar.google.com/x/basic.ics");
         // ほかの形はそのまま（http を勝手に https にしない）。
         assert_eq!(super::feed_url("http://example.com/a.ics"), "http://example.com/a.ics");
         assert_eq!(super::feed_url("https://calendar.google.com/x/basic.ics"),

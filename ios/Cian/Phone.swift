@@ -221,15 +221,12 @@ enum Phone {
 
     /// 「10分前」のような言葉を、秒（負の数）に（依頼 701）。
     /// 知らない言葉なら `nil` ── 鳴らさないほうが、変な時刻に鳴るよりよい。
+    /// **読み方は core に一つ**（依頼 739・`note::alarm_minutes`）── 前はここにも
+    /// 同じ表を書いていて、言葉を一つ足すと片方だけ読めなくなる形だった。
     static func before(_ word: String) -> TimeInterval? {
-        switch word {
-        case "5分前": return -5 * 60
-        case "10分前": return -10 * 60
-        case "30分前": return -30 * 60
-        case "1時間前": return -60 * 60
-        case "前日": return -24 * 60 * 60
-        default: return nil
-        }
+        guard let got = try? Cian.call("alarmmin", ["word": word]),
+              let min = got["min"] as? Int else { return nil }
+        return -TimeInterval(min * 60)
     }
 
     /// **全員に通知する予定を、この端末の予定表から拾う**（依頼 701・甲）。
