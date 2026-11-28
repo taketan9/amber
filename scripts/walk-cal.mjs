@@ -1,7 +1,10 @@
 #!/usr/bin/env node
 /* 総ざらいの**この Mac の予定表に本当に書く段**（依頼 753・754）。
  *
- *     PATIENCE=70000 scripts/walk.sh walk-cal
+ *     scripts/walk.sh walk-cal
+ *
+ * 走らせるときは、環境変数を二つ付ける: `AMBER_ELECTRON`（試験用の Electron の写し・
+ * `scripts/cal-electron.sh`）と `PATIENCE=70000`（許可の画面を待つ）。
  *
  * 書くのは「このMac内」の「amber 試験」の予定表だけ。試験用の家で起動した
  * デスクトップ版は、Mac の道具に `AMBER_CAL_ONLY=amber 試験` を渡すので、

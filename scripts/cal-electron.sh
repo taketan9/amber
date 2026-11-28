@@ -2,7 +2,10 @@
 # **Mac の予定表に本当に書く確認のための、Electron の写し**を作る（依頼 760）。
 #
 #     scripts/cal-electron.sh
-#     AMBER_ELECTRON="$PWD/target/mac/calcheck/run" PATIENCE=70000 scripts/walk.sh walk-cal
+#     scripts/walk.sh walk-cal
+#
+# 二行目は、環境変数を二つ付けて走らせる: `AMBER_ELECTRON="$PWD/target/mac/calcheck/run"`
+# （この写しで出す）と `PATIENCE=70000`（許可の画面を待つ）。
 #
 # macOS は、予定表への許可を「画面を持つアプリ」ごとに訊く。デスクトップ版が
 # 呼ぶ Mac の道具（amber-cal）の許可は、呼んだアプリのものになる。開発用の
