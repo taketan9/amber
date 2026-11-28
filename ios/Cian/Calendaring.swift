@@ -15,6 +15,17 @@ struct Calendaring: View {
     let open: (Note) -> Void
     @Environment(\.dismiss) private var dismiss
 
+    /// 予定そのものの始まりと終わり（依頼 754）。並べた日（`Slot.day`）は、
+    /// 日をまたぐ予定だと二日目・三日目になるので、修正の画面にはこちらを入れる。
+    /// `first` は、繰り返しの予定のどの回かを指す日でもある。
+    struct Span: Hashable {
+        let first: String
+        let firstAt: String
+        let last: String
+        let lastAt: String
+        let allDay: Bool
+    }
+
     struct Slot: Identifiable, Hashable {
         let day: String
         let at: String?
@@ -42,6 +53,8 @@ struct Calendaring: View {
         /// 終わりの時刻（`HH:mm`）。その日のうちに終わる予定だけが持つ（依頼 751）──
         /// 目盛りの表で長さを描くのに要る。無ければ三十分として描く（デスクトップ版と同じ）。
         var to: String? = nil
+        /// 予定そのものの始まりと終わり（この iPhone の予定表のものだけ・依頼 754）。
+        var span: Span? = nil
         var id: String { day + (at ?? "") + path + kind + title }
         var isPlan: Bool { kind != "note" }
         var isAway: Bool { kind == "away" }
@@ -100,7 +113,8 @@ struct Calendaring: View {
     @State private var editing: Slot?
     /// 色を選ばせているところ（依頼 712）。
     @State private var coloring: Slot?
-    @State private var editTitle = ""
+    /// 日時とタイトルを直しているところ（依頼 754）。
+    @State private var revising: Slot?
     /// 月／週／日（依頼 515・デスクトップ版と同じ3 つ）。
     ///
     /// **開いたときは、いつも月**（依頼 697・本人）── 前に日を見ていても、
@@ -235,12 +249,12 @@ struct Calendaring: View {
         } message: { Text(made) }
         .modifier(Asking(
             trouble: $trouble, failed: $failed, adding: $adding, editing: $editing, coloring: $coloring,
-            newTitle: $newTitle, newAt: $newAt, newEnd: $newEnd, editTitle: $editTitle,
+            newTitle: $newTitle, newAt: $newAt, newEnd: $newEnd, revising: $revising,
             newToGroup: $newToGroup, newTags: $newTags,
             newUntil: $newUntil, newAlarm: $newAlarm, newAlarmFor: $newAlarmFor,
             newColor: $newColor,
             day: spoken(picked), toPhone: Phone.allowed, groupName: groupName,
-            add: add, rename: rename, drop: drop, recolor: recolor))
+            add: add, revise: revise, drop: drop, recolor: recolor))
     }
 
     /// 題と、前後へ動く矢印（依頼 670）。**右上の角に固めない。**
@@ -678,7 +692,6 @@ struct Calendaring: View {
         // なぜ開かないかを言う。
         if s.isPhone {
             editing = s
-            editTitle = s.title
             return
         }
         if s.isAway {
@@ -729,21 +742,30 @@ struct Calendaring: View {
         return "\(m)月\(day)日"
     }
 
-    private func rename() {
-        guard let e = editing else { return }
-        let title = editTitle.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !title.isEmpty else { return }
+    /// **題と日時とタグを直す**（依頼 754・本人「日時も直せるように」「両方作る」）。
+    /// 前は題を打つ欄が一つあるだけで、時刻を間違えた予定は消して登録し直す
+    /// しかなかった。**タグは、変わったときだけ書く** ── 書かなくてよいものを
+    /// 書くと、同期先には「向こうが直した」と見える。色と「全員に通知」は
+    /// 渡さないので、いまのまま残る（`caltagset` の約束）。
+    private func revise(_ s: Slot, _ c: EventEdit.Change) {
         do {
-            try Phone.rename(e.path, to: title)
+            var notes: String? = nil
+            if let tags = c.tags, tags != s.tags {
+                notes = try Cian.call("caltagset", ["notes": s.notes, "tags": tags])["notes"] as? String ?? ""
+            }
+            try Phone.update(s.path, occurrence: s.span?.first ?? s.day, title: c.title, day: c.day,
+                             at: c.at, end: c.end, until: c.until, notes: notes)
             count()
         } catch {
             fail("修正できません", error.localizedDescription)
         }
     }
 
+    /// 消す。**繰り返しの予定は、その回の日で指す**（依頼 754）── 名札だけだと、
+    /// iOS は最初の回を返す。
     private func drop(_ e: Slot) {
         do {
-            try Phone.drop(e.path)
+            try Phone.drop(e.path, day: e.span?.first ?? e.day)
             count()
         } catch {
             fail("削除できません", error.localizedDescription)
@@ -773,7 +795,7 @@ struct Calendaring: View {
             return
         }
         do {
-            try Phone.setNotes(e.path, notes)
+            try Phone.setNotes(e.path, notes, day: e.span?.first ?? e.day)
             count()
         } catch {
             fail("色を変えられません", error.localizedDescription)
@@ -1096,7 +1118,7 @@ private struct Asking: ViewModifier {
     @Binding var newTitle: String
     @Binding var newAt: String
     @Binding var newEnd: String
-    @Binding var editTitle: String
+    @Binding var revising: Calendaring.Slot?
     @Binding var newToGroup: Bool?
     @Binding var newTags: [String]
     @Binding var newUntil: String
@@ -1108,7 +1130,7 @@ private struct Asking: ViewModifier {
     let toPhone: Bool
     let groupName: String
     let add: () -> Void
-    let rename: () -> Void
+    let revise: (Calendaring.Slot, EventEdit.Change) -> Void
     let drop: (Calendaring.Slot) -> Void
     /// その予定だけの色を書き換える（依頼 712）。空ならやめる。
     let recolor: (String) -> Void
@@ -1141,8 +1163,9 @@ private struct Asking: ViewModifier {
             .alert("予定を修正する", isPresented: Binding(
                 get: { editing != nil }, set: { if !$0 { editing = nil } })
             ) {
-                TextField("タイトル", text: $editTitle)
-                Button("修正する") { rename() }
+                // **題・日時・タグは、登録と同じ形の画面で直す**（依頼 754）。
+                // 前はここに題を打つ欄が一つあるだけだった。
+                Button("修正する") { revising = editing }
                 // **この予定だけ、別の色にする**（依頼 712・本人「タスクや
                 // 予定に対して、デフォルトと違う色を指定することができる
                 // ようにしてほしい」）。色を読む仕掛けは依頼 702 で入って
@@ -1156,6 +1179,10 @@ private struct Asking: ViewModifier {
                 Button("やめる", role: .cancel) {}
             } message: {
                 Text("この iPhone の予定表のものです。")
+            }
+            .sheet(item: $revising) { s in
+                EventEdit(slot: s, groupName: groupName) { c in revise(s, c) }
+                    .presentationDetents([.large])
             }
             // **色を選ぶ**（依頼 712）。閉じるときに `coloring` を空にする。
             .confirmationDialog("この予定の色", isPresented: Binding(
@@ -1219,7 +1246,9 @@ struct EventForm: View {
     @State private var until = Date()
     @State private var alarm = "なし"
     @State private var alarmWho = "自分だけ"
-    static let alarms = ["なし", "5分前", "10分前", "30分前", "1時間前", "前日"]
+    /// **選択肢は core から組む**（`alarmwords`・依頼 753）── デスクトップ版にも
+    /// 同じ選択肢を足したので、言葉の一覧を一か所にした。
+    static let alarms: [String] = ["なし"] + ((try? Cian.call("alarmwords"))?["words"] as? [String] ?? [])
 
     static let times: [String] = (0..<24).flatMap { h in ["00", "15", "30", "45"].map { String(format: "%02d:", h) + $0 } }
 
@@ -1409,12 +1438,19 @@ struct EventForm: View {
     /// 断っていた。終わりの日が後なら、時刻の前後は問わない。
     /// **「いつまで」が始まりの日より前なら断る** ── 前は黙って通り、iOS の
     /// 予定表へは一日だけで入り、ノートには逆さの `until:` が残った。
+    ///
+    /// **決めるのは core**（`evcheck`・依頼 753）── デスクトップ版にも「日をまたぐ」を
+    /// 足したので、ここにあった決まりを core に移した。二つの画面で決まりが
+    /// 分かれると、同じ予定が片方でだけ登録できる。
     static func check(title: String, allDay: Bool, start: String, till: String,
                       day: String, lastDay: String) -> String? {
-        if title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { return "タイトルを入れてください" }
-        if lastDay < day { return "「いつまで」は開始の日より後にしてください" }
-        if !allDay && lastDay == day && till <= start { return "終了は開始より後にしてください" }
-        return nil
+        do {
+            let got = try Cian.call("evcheck", ["title": title, "allDay": allDay, "start": start,
+                                                "till": till, "day": day, "lastDay": lastDay])
+            return got["why"] as? String
+        } catch {
+            return "確かめられませんでした: " + error.localizedDescription
+        }
     }
 
     static func ymd(_ d: Date) -> String {

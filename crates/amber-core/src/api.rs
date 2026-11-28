@@ -932,14 +932,25 @@ pub fn call(method: &str, p: &serde_json::Value) -> anyhow::Result<serde_json::V
             Ok(serde_json::json!({ "from": got.word(), "hex": got.hex() }))
         }
 
-        // **端末の予定表の予定を、日ごとに並べる**（依頼 718）。並べ方はノートの
-        // 予定と同じ決まり（`month::spread`）── iPhone 版と Mac の道具は、ここに
-        // 訊く。返すのは「何番目の予定を、どの日に、何時で」だけで、予定そのものは
-        // 呼ぶ側が持ったまま。
         // 「10分前」のようなアラームの言葉を、分に（依頼 739）。読み方は
         // `note::alarm_minutes` に一つ ── iPhone 版が予定表にアラームを付けるときも、ここに訊く。
         // 知らない言葉なら `null`（鳴らさないほうが、変な時刻に鳴るよりよい）。
         "alarmmin" => Ok(serde_json::json!({ "min": crate::note::alarm_minutes(&arg(p, "word")) })),
+        // 選べるアラームの言葉（依頼 753）。**画面の選択肢はここから組む** ──
+        // 両方の版が自分で一覧を持つと、足した言葉が片方でだけ選べる。
+        "alarmwords" => Ok(serde_json::json!({
+            "words": crate::note::ALARM_WORDS.iter().map(|(w, _)| *w).collect::<Vec<_>>(),
+        })),
+        // 予定を登録してよいか（依頼 728・753）。だめなら `why` に画面に出す文。
+        "evcheck" => Ok(serde_json::json!({
+            "why": crate::month::form_check(
+                &arg(p, "title"), p["allDay"].as_bool().unwrap_or(false),
+                &arg(p, "start"), &arg(p, "till"), &arg(p, "day"), &arg(p, "lastDay")),
+        })),
+        // **端末の予定表の予定を、日ごとに並べる**（依頼 718）。並べ方はノートの
+        // 予定と同じ決まり（`month::spread`）── iPhone 版と Mac の道具は、ここに
+        // 訊く。返すのは「何番目の予定を、どの日に、何時で」だけで、予定そのものは
+        // 呼ぶ側が持ったまま。
         "calspread" => {
             let day = |v: &serde_json::Value| chrono::NaiveDate::parse_from_str(v.as_str().unwrap_or(""), "%Y-%m-%d").ok();
             let clock = |v: &serde_json::Value| chrono::NaiveTime::parse_from_str(v.as_str().unwrap_or(""), "%H:%M").ok();
@@ -2370,6 +2381,19 @@ mod tests {
         assert_eq!(got("1時間前"), 60);
         assert_eq!(got("前日"), 24 * 60);
         assert!(got("15分前").is_null(), "知らない言葉は鳴らさない");
+    }
+
+    /// 依頼 753。選択肢の一覧と、登録してよいかの判定は core に一つ。
+    #[test]
+    fn アラームの選択肢と登録の判定は_core_から返る() {
+        let words = call("alarmwords", &serde_json::json!({})).unwrap()["words"].clone();
+        assert_eq!(words, serde_json::json!(["5分前", "10分前", "30分前", "1時間前", "前日"]));
+        let why = |v: serde_json::Value| call("evcheck", &v).unwrap()["why"].clone();
+        assert!(why(serde_json::json!({ "title": "夜勤", "allDay": false, "start": "22:00",
+            "till": "02:00", "day": "2026-11-28", "lastDay": "2026-11-29" })).is_null());
+        assert_eq!(why(serde_json::json!({ "title": "旅行", "allDay": true, "start": "",
+            "till": "", "day": "2026-11-28", "lastDay": "2026-11-27" })),
+            "「いつまで」は開始の日より後にしてください");
     }
 
     #[test]

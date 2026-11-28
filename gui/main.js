@@ -897,8 +897,12 @@ app.whenReady().then(() => {
         if (process.platform !== 'darwin') return { error: 'この環境には予定表がありません' };
         const exe = calPath();
         if (!exe) return { error: '予定表の道具が見つかりません' };
+        // **試験のときは「amber 試験」の予定表しか読み書きさせない**（依頼 754）──
+        // 総ざらいには予定を登録する段がある。Mac の予定表への許可がある Mac で
+        // 走らせると、本人の予定表に試験の予定が入る。決めるのは道具の側（`AMBER_CAL_ONLY`）。
+        const env = TEST_HOME ? { ...process.env, AMBER_CAL_ONLY: 'amber 試験' } : process.env;
         return new Promise((done) => {
-            execFile(exe, (args || []).map(String), { timeout: 60000 }, (bad, out) => {
+            execFile(exe, (args || []).map(String), { timeout: 60000, env }, (bad, out) => {
                 if (bad && !out) { done({ error: bad.message }); return; }
                 try {
                     done(JSON.parse(String(out).trim().split('\n').pop()));

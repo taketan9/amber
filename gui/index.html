@@ -1286,7 +1286,7 @@ body.vim #vim { display: block; }
 #evform .acts button:hover, #newform .acts button:hover { background: var(--hover); }
 #evform .acts button.go, #newform .acts button.go { background: var(--amber); border-color: var(--amber-deep); color: #3a2408; font-weight: 600; }
 #newform .box { width: min(520px, 90vw); }
-#newform .hint { font-size: 11.5px; color: var(--ink-3); margin-top: -4px; }
+#newform .hint, #evform .hint { font-size: 11.5px; color: var(--ink-3); margin-top: -4px; }
 #newform .chips { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
 #newform .chips[hidden] { display: none !important; }
 #newform .chips button {
@@ -2226,16 +2226,28 @@ body.dropping::after {
       <div id="evtags" class="chips"></div>
     </div>
     <label class="f"><span>タイトル</span><input id="evtitle" type="text" spellcheck="false"></label>
+    <!-- **予定を修正するときだけ、日付を選べる**（依頼 754）。登録するときは、
+         押した日がそのまま日付になる。 -->
+    <label class="f" id="evdayf" hidden><span>日付</span><input id="evday" type="date"></label>
     <label class="chk"><input id="evall" type="checkbox"><span>終日</span></label>
     <div class="row">
       <label class="f"><span>開始</span><select id="evstart"></select></label>
       <label class="f"><span>終了</span><select id="evend"></select></label>
     </div>
+    <!-- **「日をまたぐ」と「いつまで」**（依頼 753・iPhone 版の依頼 699 と同じ字）。
+         終日の何日間も、22:00〜翌 02:00 のような夜をまたぐ予定も、この一言で登録する。 -->
+    <label class="chk"><input id="evmany" type="checkbox"><span>日をまたぐ</span></label>
+    <label class="f" id="evuntilf" hidden><span>いつまで</span><input id="evuntil" type="date"></label>
+    <!-- **アラーム**（依頼 753・iPhone 版の依頼 701 と同じ字）。選択肢は core の
+         `alarmwords` から組む。「全員に通知する」は、アラームを選んだときだけ出す。 -->
+    <label class="f" id="evalarmf"><span>アラーム</span><select id="evalarm"></select></label>
+    <label class="chk" id="evallf" hidden><input id="evallwho" type="checkbox"><span>全員に通知する</span></label>
+    <div class="hint" id="evalarmhint" hidden></div>
     <div class="err" id="everr" hidden></div>
     <!-- **作るときに色を選べる**（依頼 713・本人が決めた）。先頭は「自分の色」
          ── ほとんどの予定はそれで、選ばなければいままでと同じ色で入る。
          中身は renderer が core の八色から組む（決めるのは core・依頼 711）。 -->
-    <label class="f"><span>色</span><select id="evcolor"></select></label>
+    <label class="f" id="evcolorf"><span>色</span><select id="evcolor"></select></label>
     <div class="acts"><button id="evcancel">やめる</button><button id="evok" class="go">登録する</button></div>
   </div></div>
   <!-- **新しいノートのダイアログ**（依頼 513・iPhone と同じ3 つ）。何も入れずに「作成」でも作れる。 -->

@@ -340,6 +340,63 @@ enum Walk {
                 if seen != want { return "並びが違います: \(seen.joined(separator: "、"))" }
                 return nil
             }
+            // **日時を直す**（依頼 754）── 前は題しか直せなかった。夜をまたぐ形に直し、
+            // 並びと終わりの時刻が予定表に入ったかを見る。
+            step("iPhone の予定表：予定の日時を直すと、日をまたぐ形にもなる") {
+                let name = "走査の夜勤 \(Int(Date().timeIntervalSince1970))"
+                try Phone.add(title: name, day: "2026-09-21", at: "09:00", end: "10:00")
+                guard let one = Phone.month(2026, 9).first(where: { $0.title == name }) else {
+                    return "足したものが出てきません"
+                }
+                defer { try? Phone.drop(one.path) }
+                guard let span = one.span, span.first == "2026-09-21", span.firstAt == "09:00",
+                      span.lastAt == "10:00", !span.allDay else {
+                    return "始まりと終わりを持っていません: \(String(describing: one.span))"
+                }
+                try Phone.update(one.path, occurrence: span.first, title: name, day: "2026-09-22",
+                                 at: "22:00", end: "02:00", until: "2026-09-23")
+                let seen = Phone.month(2026, 9).filter { $0.title == name }
+                    .map { "\($0.day) \($0.at ?? "-") \($0.span?.lastAt ?? "")" }.sorted()
+                let want = ["2026-09-22 22:00 02:00", "2026-09-23 02:00 02:00"]
+                if seen != want { return "並びが違います: \(seen.joined(separator: "、"))" }
+                return nil
+            }
+            // **繰り返しの予定は、押した回を消す・直す**（依頼 754）。どの回も同じ
+            // 名札を持っているので、名札だけで探すと iOS は最初の回を返す。
+            // **名札だけで探すと、最初の回が返る**（依頼 754 の前の不具合）── OS の
+            // ふるまいを見ておく段。これが変わったら、`Phone.find` の註も変える。
+            step("iPhone の予定表：名札だけで消すと、繰り返しの最初の回が消える（OS のふるまい）") {
+                let name = "走査の朝会（前） \(Int(Date().timeIntervalSince1970))"
+                let id = try Phone.addWeekly(title: name, day: "2026-09-02", at: "07:00")
+                defer { Phone.dropAll(id) }
+                try Phone.drop(id)
+                let days = Phone.month(2026, 9).filter { $0.title == name }.map(\.day).sorted()
+                if days != ["2026-09-09", "2026-09-16", "2026-09-23", "2026-09-30"] {
+                    return "消えた回が思っていたものと違います: \(days.joined(separator: " "))"
+                }
+                return nil
+            }
+            step("iPhone の予定表：繰り返しの予定の三回目を消すと、三回目だけが消える") {
+                let name = "走査の朝会 \(Int(Date().timeIntervalSince1970))"
+                let id = try Phone.addWeekly(title: name, day: "2026-09-02", at: "07:00")
+                defer { Phone.dropAll(id) }
+                let days = { Phone.month(2026, 9).filter { $0.title == name }.map(\.day).sorted() }
+                if days() != ["2026-09-02", "2026-09-09", "2026-09-16", "2026-09-23", "2026-09-30"] {
+                    return "繰り返しの予定が並んでいません: \(days().joined(separator: " "))"
+                }
+                try Phone.drop(id, day: "2026-09-16")
+                if days() != ["2026-09-02", "2026-09-09", "2026-09-23", "2026-09-30"] {
+                    return "消えた回が違います: \(days().joined(separator: " "))"
+                }
+                try Phone.update(id, occurrence: "2026-09-23", title: name, day: "2026-09-23",
+                                 at: "08:00", end: "09:00", until: nil)
+                let at = Phone.month(2026, 9).filter { $0.title == name }
+                    .map { "\($0.day) \($0.at ?? "-")" }.sorted()
+                if at != ["2026-09-02 07:00", "2026-09-09 07:00", "2026-09-23 08:00", "2026-09-30 07:00"] {
+                    return "動いた回が違います: \(at.joined(separator: "、"))"
+                }
+                return nil
+            }
         } else {
             step("iPhone の予定表") { "許可されていません（走査の前に grant していますか）" }
         }

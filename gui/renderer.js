@@ -9652,7 +9652,10 @@ function drawHours() {
         // 右のその日の欄に出る ── 段に混ぜると、時刻つきの予定が上と下に
         // 二度並ぶ（実際にそう見えた）。
         const whole = calSlotsShown.filter((s) => s.day === d && !s.at && s.kind !== 'note');
-        return '<div><div class="hd' + mark + '">' + weekName(d) + ' '
+        // **列に日を持たせる**（依頼 754）── 二度押しで終日の予定を登録する口
+        // （`calSpotAt`）と、繰り返しの予定のどの回かを知る口（`dayOfEl`）が、
+        // ここを見ている。前は持たせていなかったので、どちらも空振りしていた。
+        return '<div data-day="' + d + '"><div class="hd' + mark + '">' + weekName(d) + ' '
             + Number(d.slice(8)) + '</div>'
             + whole.map((s) => '<div class="ad ' + s.kind + evMark(s) + '"' + evId(s)
                 + evPaint(s)
@@ -10268,8 +10271,20 @@ function teamClock() {
 /// 時刻は打たせず、十五分刻みから選ばせる。開始を選ぶと終了は一時間後に
 /// 置いておく。終日なら時刻は選べない。返すのは `{ title, allDay, start, end }`、
 /// やめたら null。
+///
+/// **「日をまたぐ」と「アラーム」も選べる**（依頼 753・本人「両方足す」）。
+/// 前は iPhone 版にしか無く、デスクトップ版からは一日の予定しか登録できず、
+/// アラームも付けられなかった。字は iPhone 版と同じ（依頼 699・701）。
+/// `day` は登録する日 ──「いつまで」の初期値と、前後の判定に使う。
+///
+/// **`edit` を渡すと、予定を修正する画面になる**（依頼 754・本人「日時も直せる
+/// ように」「両方作る」）。中身は `{ title, day, allDay, start, end, until, tags,
+/// group }` で、その値を入れて開く。日付を選べるようにし、行き先・アラーム・
+/// 色は出さない（色は「色を変える」で直す）。グループの予定なら「だれの」を
+/// 出して、タグも直せる。返す値には直した `day` が入る。
 let evDone = null;
-function askEvent(head, at0) {
+let alarmWords = null;
+async function askEvent(head, at0, day, edit) {
     const box = el('evform');
     const title = el('evtitle');
     const all = el('evall');
@@ -10299,8 +10314,12 @@ function askEvent(head, at0) {
     const who = el('evwho');
     let toGroup = null;
     let picked = [];
-    where.hidden = !groupCal;
+    where.hidden = !groupCal || !!edit;
     who.hidden = true;
+    if (edit) {
+        toGroup = !!edit.group;
+        picked = (edit.tags || []).slice();
+    }
     const paint = () => {
         for (const b of where.querySelectorAll('button')) {
             b.classList.toggle('on', toGroup !== null && b.dataset.to === (toGroup ? 'group' : 'me'));
@@ -10309,8 +10328,8 @@ function askEvent(head, at0) {
         // 予定に、誰の用事かを書く意味がない。
         who.hidden = !toGroup;
         if (toGroup) drawEvTags();
-        // 選ぶまで登録できない（丙）。
-        el('evok').disabled = !!groupCal && toGroup === null;
+        // 選ぶまで登録できない（丙）。修正するときは、行き先はもう決まっている。
+        el('evok').disabled = !edit && !!groupCal && toGroup === null;
     };
     function drawEvTags() {
         const known = tagsSeen();
@@ -10349,17 +10368,78 @@ function askEvent(head, at0) {
             .concat(CAL_COLORS.map(([, n]) =>
                 '<option value="' + escapeAttr(n) + '">' + escapeHtml(n) + '</option>')).join('');
     }
+    // **アラームの選択肢は core から組む**（依頼 753）── 言葉の一覧を
+    // 二つの版が別々に持つと、足した言葉が片方でだけ選べる。
+    const alarm = el('evalarm');
+    if (alarm && !alarm.options.length) {
+        if (!alarmWords) {
+            try { alarmWords = (await window.amber.call('alarmwords', {})).words || []; } catch { alarmWords = []; }
+        }
+        alarm.innerHTML = ['<option value="">なし</option>']
+            .concat(alarmWords.map((w) => '<option value="' + escapeAttr(w) + '">' + escapeHtml(w) + '</option>')).join('');
+    }
+    const many = el('evmany');
+    const until = el('evuntil');
+    const allWho = el('evallwho');
+    const dayBox = el('evday');
+    el('evdayf').hidden = !edit;
+    el('evalarmf').hidden = !!edit;
+    el('evcolorf').hidden = !!edit;
+    el('evok').textContent = edit ? '修正する' : '登録する';
+    dayBox.value = edit ? edit.day : '';
+    // 修正するときは、選ばれている日付が始まりの日。
+    const dayNow = () => (edit ? dayBox.value : '') || day || calDay || '';
+    const day0 = dayNow();
     title.value = '';
     all.checked = false;
+    // **開くたびに戻す**（色と同じ考え・依頼 713）── 前の予定で選んだ
+    // 「日をまたぐ」やアラームが黙って次の予定にも付くと、気づけない。
+    many.checked = false;
+    until.value = day0;
+    alarm.value = '';
+    allWho.checked = false;
     // **開くたびに「自分の色」へ戻す**（依頼 713）── 前に選んだ色が黙って
     // 次の予定にも付くと、気づかないまま色の意味が崩れる。
     if (color) color.value = '';
     start.value = at0 || '';
     end.value = at0 ? plus(at0, 60) : '';
+    if (edit) {
+        title.value = edit.title || '';
+        all.checked = !!edit.allDay;
+        // 十五分刻みに無い時刻（予定表アプリで 10:10 と入れたもの）も、そのまま出す。
+        // **値を入れる前に選択肢を足す** ── 無い値を入れると、欄が空になる。
+        for (const [box, v] of [[start, edit.start || ''], [end, edit.end || '']]) {
+            if (v && ![...box.options].some((o) => o.value === v)) {
+                box.add(new Option(v, v));
+            }
+        }
+        start.value = edit.allDay ? '' : (edit.start || '');
+        end.value = edit.allDay ? '' : (edit.end || (edit.start ? plus(edit.start, 60) : ''));
+        many.checked = !!edit.until && edit.until > edit.day;
+        until.value = many.checked ? edit.until : edit.day;
+    }
     err.hidden = true;
-    const gate = () => { start.disabled = all.checked; end.disabled = all.checked; };
+    const gate = () => {
+        start.disabled = all.checked; end.disabled = all.checked;
+        el('evuntilf').hidden = !many.checked;
+        el('evallf').hidden = !alarm.value;
+        // **誰に届くかと、届かない場面を言う**（依頼 701・753）。
+        // この端末の予定表が使えないときは予定をノートに置くので、
+        // デスクトップ版はその時刻に通知しない（鳴らすのは終日の予定だけ・依頼 649）。
+        const hint = el('evalarmhint');
+        const words = [];
+        if (alarm.value && allWho.checked) words.push('同期相手に通知されます');
+        if (alarm.value && !hereOn) words.push('この端末の予定表が使えないため、デスクトップ版では通知されません');
+        hint.textContent = words.join('。');
+        hint.hidden = !words.length;
+    };
     gate();
     paint();
+    // **直したら、言い分を消す**（依頼 728）── 残った文は、いまの入力について嘘をつく。
+    for (const f of [title, end, many, until, alarm, allWho, dayBox]) {
+        f.oninput = () => { gate(); err.hidden = true; };
+        f.onchange = f.oninput;
+    }
     all.onchange = () => { gate(); err.hidden = true; };
     start.onchange = () => { if (start.value) end.value = plus(start.value, 60); err.hidden = true; };
     const shut = (v) => {
@@ -10367,17 +10447,34 @@ function askEvent(head, at0) {
         if (evDone) { const f = evDone; evDone = null; f(v); }
         if (editor && !box.contains(document.activeElement)) editor.focus();
     };
-    const go = () => {
+    const go = async () => {
         const t = title.value.trim().replace(/\s+/g, ' ');
-        if (!t) { err.textContent = 'タイトルを入れてください'; err.hidden = false; title.focus(); return; }
-        if (!all.checked) {
-            if (!start.value) { err.textContent = '開始の時刻を選んでください（終日なら「終日」にチェックを）'; err.hidden = false; start.focus(); return; }
-            if (!end.value) { err.textContent = '終了の時刻を選んでください'; err.hidden = false; end.focus(); return; }
-            if (end.value <= start.value) { err.textContent = '終了は開始より後にしてください'; err.hidden = false; end.focus(); return; }
+        const first = dayNow();
+        if (!first) { err.textContent = '日付を選んでください'; err.hidden = false; dayBox.focus(); return; }
+        const last = many.checked ? (until.value || first) : first;
+        // **登録してよいかは core が決める**（依頼 753・`evcheck`）── iPhone 版と
+        // 同じ一か所に訊く。夜をまたぐ予定（22:00〜翌 02:00）も、ここで通る。
+        let why = null;
+        try {
+            why = (await window.amber.call('evcheck', {
+                title: t, allDay: all.checked, start: start.value, till: end.value,
+                day: first, lastDay: last,
+            })).why;
+        } catch (e) { why = '確かめられませんでした: ' + e.message; }
+        if (why) {
+            err.textContent = why; err.hidden = false;
+            // 「終了は開始より後に」は両方の字を含むので、終了を先に見る。
+            (why.includes('タイトル') ? title : why.includes('いつまで') ? until
+                : why.includes('終了') ? end : start).focus();
+            return;
         }
-        shut({ title: t, allDay: all.checked, start: all.checked ? '' : start.value,
+        // **日をまたがないなら、鍵そのものを渡さない**（依頼 700）── 空の
+        // `until:` が残ると、読む側は「終わりがある」と思って毎回数える。
+        const lastDay = many.checked && last > first ? last : '';
+        shut({ title: t, day: first, allDay: all.checked, start: all.checked ? '' : start.value,
                end: all.checked ? '' : end.value, toGroup: !!toGroup, tags: picked.slice(),
-               color: color ? color.value : '' });
+               color: color ? color.value : '', until: lastDay,
+               alarm: alarm.value, alarmWho: alarm.value && allWho.checked ? '全員' : '' });
     };
     el('evok').onclick = go;
     el('evcancel').onclick = () => shut(null);
@@ -10401,7 +10498,7 @@ async function calAdd(day, at0) {
     // カレンダーとして期待されるのはそれ。使えないときだけノートを作る。
     // **ボタンと同じ言葉で言う**（依頼 546）── ボタンが「予定を登録する」と
     // 言っているのに、開いたダイアログが「予定を足す」だと、別のことをするデスクトップ版に見える。
-    const ev = await askEvent('予定を登録する（' + dayName(day) + '）', at0);
+    const ev = await askEvent('予定を登録する（' + dayName(day) + '）', at0, day);
     if (!ev) return;
     const title = ev.title;
     if (hereOn) {
@@ -10418,11 +10515,25 @@ async function calAdd(day, at0) {
                 // **選ばれていればそれ、選ばれていなければ「自分の色」**
                 // （依頼 713）。
                 color: ev.color || colorName(calHereColor),
+                // **「全員に通知する」もメモ欄の最後の行に置く**（依頼 701・753）──
+                // 予定表のアラームはその端末にしか入らないので、受け取った端末が
+                // ここを読んで自分で仕掛ける（iPhone 版と同じ置き場所）。
+                ...(ev.alarmWho === '全員' && ev.alarm ? { alarm: ev.alarm } : {}),
             });
             notes = (made && made.notes) || '';
         } catch { /* タグが書けなくても、予定そのものは足す */ }
         const into = ev.toGroup && groupCal ? groupCal.name : '';
-        const got = await window.amber.cal(['add', title, day, ev.start, ev.end, notes, into]);
+        // **アラームは分に直してから渡す**（依頼 753）── 言葉の読み方は core に一つ
+        // （`alarmmin`・依頼 739）。Mac の道具は判断を持たない。
+        let before = '';
+        if (ev.alarm) {
+            try {
+                const m = (await window.amber.call('alarmmin', { word: ev.alarm })).min;
+                if (Number.isInteger(m)) before = String(m);
+            } catch { /* 読めなければ付けない ── 変な時刻に鳴るよりよい */ }
+        }
+        const got = await window.amber.cal(['add', title, day, ev.start, ev.end, notes, into,
+            ev.until || '', before]);
         if (!got || got.error) {
             say('登録できませんでした: ' + ((got && got.error) || 'カレンダーから応答がありません'));
             return;
@@ -10447,10 +10558,13 @@ async function calAdd(day, at0) {
         // 違う色になっていた。空なら書かない（空の鍵を残すと、読む側が
         // 毎回「色がある」と数える）。
         const mine = ev.color || colorName(calHereColor);
-        if (mine) {
-            out = await window.amber.call('setfield', {
-                text: out.text, key: 'color', value: mine,
-            });
+        // **前書きに置くのは、入れたものだけ**（依頼 700・701・753）── iPhone 版と
+        // 同じ鍵（`until`・`alarm`・`alarm-who`）。空の鍵を残すと、読む側が
+        // 毎回「終わりがある」「アラームがある」と数える。
+        for (const [key, value] of [['until', ev.until], ['alarm', ev.alarm],
+            ['alarm-who', ev.alarmWho], ['color', mine]]) {
+            if (!value) continue;
+            out = await window.amber.call('setfield', { text: out.text, key, value });
         }
         await window.amber.call('write', {
             path: made.path, text: out.text, stamp: got.stamp,
@@ -10469,8 +10583,13 @@ async function calAdd(day, at0) {
 }
 
 /// この環境の予定を、直すか消すか。
-async function hereEdit(id) {
-    const one = calSlots.find((s) => s.kind === 'here' && s.path === id);
+///
+/// **`day` は押した予定が並んでいた日**（依頼 754）。繰り返しの予定は、どの回も
+/// 同じ名札（`id`）を持っているので、名札だけで探すとその月の最初の回を
+/// 選んでしまう ── 三回目を押して「削除」を選ぶと、一回目が消えていた。
+async function hereEdit(id, day) {
+    const one = calSlots.find((s) => s.kind === 'here' && s.path === id && s.day === day)
+        || calSlots.find((s) => s.kind === 'here' && s.path === id);
     const pick = await askPick('この予定をどうしますか',
         [{ name: '予定を修正する', value: 'rename' },
          // **この予定だけ、別の色にする**（依頼 712・本人「タスクや予定に
@@ -10482,11 +10601,32 @@ async function hereEdit(id) {
          { name: '予定を削除する', value: 'drop' }],
         one ? one.title : '', true);
     if (pick === null) return;
+    // **繰り返しの予定は、どの回かを日で伝える**（依頼 754）── 名札だけだと、
+    // OS は最初の回を返す。
+    const occ = one ? one.first || one.day : '';
     if (pick === 'rename') {
-        const to = await askText('予定を修正する', one ? one.title : '');
-        if (to === null || !to.trim()) return;
-        const got = await window.amber.cal(['rename', id, to.trim()]);
-        if (!got || got.error) { say('直せません: ' + (got?.error || '返事がありません')); return; }
+        if (!one) { say('その予定は、もうありません'); return; }
+        // **題だけでなく、日時とタグも直す**（依頼 754・本人「日時も直せるように」
+        // 「両方作る」）。前は題を打つ欄が一つ出るだけで、時刻を間違えた予定は
+        // 消して登録し直すしかなかった。
+        const group = !!groupCal && one.from === groupCal.name;
+        const ev = await askEvent('予定を修正する', '', one.first, {
+            title: one.title, day: one.first, allDay: one.allDay,
+            start: one.firstAt, end: one.lastAt,
+            until: one.last, tags: one.tags || [], group,
+        });
+        if (!ev) return;
+        const args = ['update', id, occ, ev.title, ev.day, ev.start, ev.end, ev.until || ''];
+        // **タグは、変わったときだけ書く** ── 書かなくてよいものを書くと、
+        // 同期先には「向こうが直した」と見える。色と「全員に通知」は渡さない
+        // ので、いまのまま残る（`caltagset` の約束）。
+        if (group && ev.tags.join(' ') !== (one.tags || []).join(' ')) {
+            const made = await window.amber.call('caltagset', { notes: one.notes || '', tags: ev.tags });
+            args.push((made && made.notes) || '');
+        }
+        const got = await window.amber.cal(args);
+        if (!got || got.error) { say('修正できません: ' + (got?.error || '返事がありません')); return; }
+        say('「' + ev.title + '」を修正しました');
     } else if (pick === 'color') {
         if (!one) { say('その予定は、もうありません'); return; }
         const c = await askPick('この予定の色', CAL_COLORS.map(([h, n]) => ({
@@ -10503,11 +10643,11 @@ async function hereEdit(id) {
             notes: one.notes || '', tags: one.tags || [], color: c,
         });
         const text = (made && made.notes) || '';
-        const wrote = await window.amber.cal(['notes', id, text]);
+        const wrote = await window.amber.cal(['notes', id, text, occ]);
         if (!wrote || wrote.error) { say('色を書けません: ' + (wrote?.error || '返事がありません')); return; }
     } else {
         if (!await askYes('この予定を削除しますか')) return;
-        const got = await window.amber.cal(['drop', id]);
+        const got = await window.amber.cal(['drop', id, occ]);
         if (!got || got.error) { say('削除できません: ' + (got?.error || '返事がありません')); return; }
     }
     await drawCal();
@@ -10585,7 +10725,7 @@ el('cal').addEventListener('click', async (e) => {
     const bar = e.target.closest('.crowd .bar, .crowd .chip');
     if (bar) {
         if (bar.dataset.at) {
-            if (bar.classList.contains('here')) { await hereEdit(bar.dataset.at); return; }
+            if (bar.classList.contains('here')) { await hereEdit(bar.dataset.at, dayOfEl(bar)); return; }
             calShut();
             await openNote(bar.dataset.at);
             return;
@@ -10612,13 +10752,16 @@ el('cal').addEventListener('click', async (e) => {
     }
     const ad = e.target.closest('.ad');
     if (ad) {
+        // **この Mac の予定は、直すか消すかを訊く**（依頼 754）── 前はノートと
+        // 同じ道で開こうとして、予定の名札をファイルの道として読んでいた。
+        if (ad.classList.contains('here') && ad.dataset.at) { await hereEdit(ad.dataset.at, dayOfEl(ad)); return; }
         if (ad.dataset.at) { calShut(); await openNote(ad.dataset.at); }
         else say('よその予定表のものなので、ここでは直せません');
         return;
     }
     const blk = e.target.closest('.blk');
     if (blk) {
-        if (blk.classList.contains('here')) { await hereEdit(blk.dataset.at); return; }
+        if (blk.classList.contains('here')) { await hereEdit(blk.dataset.at, dayOfEl(blk)); return; }
         if (!blk.dataset.at) { say('よその予定表のものなので、ここでは直せません'); return; }
         calShut();
         await openNote(blk.dataset.at);
@@ -10672,6 +10815,13 @@ function calSpotAt(e) {
 }
 
 /// 押した予定（`.ev` `.blk` `.ad` `.bar` `.chip` `.span`）。無ければ null。
+/// 予定が並んでいる日（月のます目・週と日の列・みんなの表のセル目）。
+/// 見つからなければ空 ── 呼ぶ側は名札だけで探す。
+function dayOfEl(node) {
+    const d = node && node.closest('[data-day]');
+    return d ? d.dataset.day : (node && node.dataset.day) || '';
+}
+
 function calItemAt(e) {
     const it = e.target.closest('.ev, .blk, .ad, .crowd .bar, .crowd .chip, .crowd .span');
     if (!it) return null;
@@ -10681,7 +10831,7 @@ function calItemAt(e) {
 
 /// 押した予定を直す（この Mac の予定）か、開く（ノート）か、読むだけと言うか。
 async function calEditItem(item, at) {
-    if (item.kind === 'here' && item.at) { await hereEdit(item.at); return; }
+    if (item.kind === 'here' && item.at) { await hereEdit(item.at, dayOfEl(item.el)); return; }
     if (item.at) { calShut(); await openNote(item.at); return; }
     const got = evOf(item.el);
     if (got) { popEvent(got, at || { x: 300, y: 300 }); return; }
@@ -10763,10 +10913,13 @@ el('cal').addEventListener('contextmenu', async (e) => {
     const rows = [];
     if (item) {
         if (item.kind === 'here' && item.at) {
-            rows.push({ name: '予定を修正する', run: () => hereEdit(item.at) });
+            rows.push({ name: '予定を修正する', run: () => hereEdit(item.at, dayOfEl(item.el)) });
             rows.push({ name: '予定を削除する', run: async () => {
                 if (!await askYes('この予定を削除しますか')) return;
-                const got = await window.amber.cal(['drop', item.at]);
+                // どの回かを日で伝える（`hereEdit` の註・依頼 754）。
+                const d = dayOfEl(item.el);
+                const one = calSlots.find((s) => s.kind === 'here' && s.path === item.at && s.day === d);
+                const got = await window.amber.cal(['drop', item.at, one ? one.first : '']);
                 if (!got || got.error) { say('削除できません: ' + (got?.error || '返事がありません')); return; }
                 await drawCal();
             } });
@@ -11097,6 +11250,11 @@ async function hereSlots(rows, y, m) {
             day: s.day, at: s.at || null, to: oneDay ? (r.to || null) : null, title: r.title,
             // **パスの代わりに、OS の言う名札を持つ** ── 直すときに要る。
             path: r.id, kind: 'here', place: r.place, from: r.from, notes: r.notes || '',
+            // **予定そのものの始まりと終わり**（依頼 754）── 修正の画面に入れる値で、
+            // 繰り返しの予定のどの回かを Mac の道具に伝える日（`first`）でもある。
+            // 並べた日（`day`）は、日をまたぐ予定だと二日目・三日目になる。
+            first: r.day, firstAt: r.at || '', last: r.end || r.day, lastAt: r.to || '',
+            allDay: !!r.allDay,
         };
     });
 }

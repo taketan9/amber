@@ -2,11 +2,16 @@
 //
 //     amber-cal ask                     許可を訊く
 //     amber-cal month 2026 9            ひと月ぶん（JSON）
-//     amber-cal add 題 2026-09-11 11:00 [終了] [メモ] [予定表名]
+//     amber-cal add 題 2026-09-11 11:00 [終了] [メモ] [予定表名] [いつまで] [何分前]
 //                                       足す（時刻は省ける＝終日）
-//     amber-cal rename <id> 新しい題    直す
-//     amber-cal drop <id>               消す
-//     amber-cal notes <id> <メモ>       メモ欄を書き換える（タグの置き場所）
+//     amber-cal rename <id> 新しい題 [その回の日]   直す
+//     amber-cal drop <id> [その回の日]              消す
+//     amber-cal notes <id> <メモ> [その回の日]      メモ欄を書き換える（タグの置き場所）
+//     amber-cal update <id> <その回の日> 題 日 [開始] [終了] [いつまで] [メモ]
+//                                       題と日時を直す（時刻を省くと終日）。
+//                                       メモを渡したときだけ、メモ欄も入れ替える
+//
+// 「その回の日」は、繰り返しの予定のどの回を指すか（`YYYY-MM-DD`）。
 //
 // **なぜ別の実行ファイルなのか。** Electron から EventKit は呼べない。
 // AppleScript で「カレンダー」アプリを操作する方法もあるが、あちらは
@@ -21,6 +26,34 @@ import EventKit
 import Foundation
 
 let store = EKEventStore()
+
+/// **試験のときは、この名前の予定表しか読み書きしない**（`AMBER_CAL_ONLY`）。
+///
+/// デスクトップ版は、試験用の家（`AMBER_TEST_HOME`）で起動されたときに、
+/// これを「amber 試験」にして渡す。総ざらいは予定を登録する段を持っているので、
+/// Mac の予定表への許可がある Mac で走らせると、**本人の予定表（iCloud なら
+/// iPhone にも）に試験の予定が入る** ── 書き込みの確認のために一度許可を
+/// 出したあとも、そうならないようにする（依頼 754）。
+///
+/// 試験の予定表は「このMac内」に作る（`shelf`）── iCloud に作ると iPhone にも同期される。
+let only: String? = {
+    let v = ProcessInfo.processInfo.environment["AMBER_CAL_ONLY"] ?? ""
+    return v.isEmpty ? nil : v
+}()
+
+/// 試験のときに、試験の予定表のものでなければ断る。
+func guardOnly(_ e: EKEvent) {
+    if let only, e.calendar?.title != only {
+        no("試験のあいだは「\(only)」の予定表にしか書き込みません")
+    }
+}
+
+/// 読む予定表。試験のときは試験の予定表だけ（本人の予定を画面に写さない）。
+func shelves() -> [EKCalendar] {
+    let all = store.calendars(for: .event)
+    guard let only else { return all }
+    return all.filter { $0.title == only }
+}
 
 func out(_ any: Any) -> Never {
     let data = (try? JSONSerialization.data(withJSONObject: any)) ?? Data("{}".utf8)
@@ -70,7 +103,7 @@ case "ask":
 // 都合で変えない。
 case "calendars":
     need()
-    let all = store.calendars(for: .event).sorted { $0.title < $1.title }
+    let all = shelves().sorted { $0.title < $1.title }
     out(["ok": true,
          "calendars": all.map { $0.title },
          "shelves": all.map { [
@@ -99,7 +132,11 @@ case "month":
     clock.dateFormat = "HH:mm"
 
     var rows: [[String: Any]] = []
-    for e in store.events(matching: store.predicateForEvents(withStart: from, end: to, calendars: nil)) {
+    // 試験のときに試験の予定表が無ければ、何も読まない（`nil` を渡すと全部を読む）。
+    let mine = shelves()
+    if only != nil && mine.isEmpty { out(["days": []]) }
+    for e in store.events(matching: store.predicateForEvents(withStart: from, end: to,
+                                                               calendars: only == nil ? nil : mine)) {
         guard let start = e.startDate else { continue }
         let end = e.endDate ?? start
         // **一件を一行で渡す。日ごとに並べるのは core**（`calspread`・依頼 718）。
@@ -123,7 +160,9 @@ case "add":
     // 端末に同期されたデータなので、名前でしか指定できない（Google 側の id は、
     // 端末に降りた時点で別の世界のものになっている）。
     // 言われなければ、いままでどおり既定の予定表へ。
-    let wantCal: String? = args.count >= 7 && !args[6].isEmpty ? args[6] : nil
+    // 試験のときは、言われなくても試験の予定表へ。ほかを言われたら断る。
+    let wantCal: String? = args.count >= 7 && !args[6].isEmpty ? args[6] : only
+    if let only, wantCal != only { no("試験のあいだは「\(only)」の予定表にしか書き込みません") }
     var into: EKCalendar? = store.defaultCalendarForNewEvents
     if let w = wantCal {
         into = store.calendars(for: .event).first { $0.title == w }
@@ -155,6 +194,21 @@ case "add":
             e.endDate = start.addingTimeInterval(3600)
         }
     }
+    // **日をまたぐなら、終わりの日まで伸ばす**（依頼 753・iPhone 版の依頼 700 と
+    // 同じ形）。終日ならその日いっぱい、時刻つきなら終わりの日の終了の時刻まで。
+    // 22:00〜翌 02:00 のような夜をまたぐ予定は、ここで翌日の 02:00 になる。
+    if args.count >= 8 && !args[7].isEmpty {
+        let until: String? = args.count >= 5 && !args[4].isEmpty ? args[4] : nil
+        let text = at == nil ? args[7] : args[7] + " " + (until ?? at ?? "")
+        guard let last = f.date(from: text) else { no("「いつまで」の日付を読めませんでした") }
+        if last > (e.endDate ?? start) { e.endDate = last }
+    }
+    // **アラーム**（依頼 753）── 何分前かの数を受ける。言葉から直すのは core
+    // （`alarmmin`）で、ここは数をそのまま OS に預ける。鳴らすのは OS なので、
+    // amber が起きていなくても鳴る。
+    if args.count >= 9, let min = Int(args[8]), min >= 0 {
+        e.addAlarm(EKAlarm(relativeOffset: -TimeInterval(min * 60)))
+    }
     // メモ（依頼 523）── 足すときからタグを持てる。いちばん後ろに置くのは、
     // いままでの呼び方（題・日・開始・終了）を一つも変えないため。
     if args.count >= 6 && !args[5].isEmpty { e.notes = args[5] }
@@ -163,9 +217,10 @@ case "add":
 
 case "rename":
     need()
-    guard args.count >= 3, let e = store.event(withIdentifier: args[1]) else {
+    guard args.count >= 3, let e = find(args[1], args.count >= 4 ? args[3] : "") else {
         no("その予定は、もうありません")
     }
+    guardOnly(e)
     e.title = args[2]
     do { try store.save(e, span: .thisEvent) } catch { no(error.localizedDescription) }
     out(["ok": true])
@@ -175,9 +230,10 @@ case "rename":
 // 「どこを書き換えるか」の判断は持たない。
 case "notes":
     need()
-    guard args.count >= 3, let e = store.event(withIdentifier: args[1]) else {
+    guard args.count >= 3, let e = find(args[1], args.count >= 4 ? args[3] : "") else {
         no("その予定は、もうありません")
     }
+    guardOnly(e)
     // **空にもできる。** タグを全部外すと、メモが空文字になることがある。
     e.notes = args[2].isEmpty ? nil : args[2]
     do { try store.save(e, span: .thisEvent) } catch { no(error.localizedDescription) }
@@ -185,14 +241,112 @@ case "notes":
 
 case "drop":
     need()
-    guard args.count >= 2, let e = store.event(withIdentifier: args[1]) else {
+    guard args.count >= 2, let e = find(args[1], args.count >= 3 ? args[2] : "") else {
         no("その予定は、もうありません")
     }
+    guardOnly(e)
     do { try store.remove(e, span: .thisEvent) } catch { no(error.localizedDescription) }
     out(["ok": true])
 
+// **題と日時を直す**（依頼 754・本人「日時も直せるように」）。前は題しか
+// 直せず、時刻を間違えた予定は消して登録し直すしかなかった。
+//
+// 呼び方は `add` と同じ並び（題・日・開始・終了・いつまで）。開始を空に
+// すると終日になる。**登録してよいかの判定は呼ぶ側が core に訊いてある**
+// （`evcheck`）── ここは読めない日付だけを断る。
+case "update":
+    need()
+    guard args.count >= 5, let e = find(args[1], args[2]) else {
+        no("その予定は、もうありません")
+    }
+    guardOnly(e)
+    let at: String? = args.count >= 6 && !args[5].isEmpty ? args[5] : nil
+    let till: String? = args.count >= 7 && !args[6].isEmpty ? args[6] : nil
+    let last: String = args.count >= 8 && !args[7].isEmpty ? args[7] : args[4]
+    let f = DateFormatter()
+    f.dateFormat = at == nil ? "yyyy-MM-dd" : "yyyy-MM-dd HH:mm"
+    guard let start = f.date(from: at == nil ? args[4] : args[4] + " " + (at ?? "")),
+          let end = f.date(from: at == nil ? last : last + " " + (till ?? at ?? "")) else {
+        no("日付を読めませんでした")
+    }
+    e.title = args[3]
+    e.isAllDay = at == nil
+    e.startDate = start
+    // 終了が無い・開始より前なら、一時間後（`add` と同じ）。終日は、その日いっぱい。
+    e.endDate = at == nil ? max(end, start) : (end > start ? end : start.addingTimeInterval(3600))
+    // **タグを直したときは、同じ一回の保存で書く**（依頼 754）── 分けて二回
+    // 保存すると、繰り返しの回を日時で動かしたあとに、二回目が動かす前の日で
+    // その回を探すことになる。
+    if args.count >= 9 { e.notes = args[8].isEmpty ? nil : args[8] }
+    do { try store.save(e, span: .thisEvent) } catch { no(error.localizedDescription) }
+    out(["ok": true])
+
+// **試験の予定表を作る・消す**（`shelf make` / `shelf drop`）。試験のとき
+// （`AMBER_CAL_ONLY`）しか動かない ── 普段の amber は予定表を作りも消しもしない。
+// 作るのは「このMac内」だけ。iCloud に作ると iPhone にも同期される。
+case "shelf":
+    need()
+    guard let only else { no("試験のときしか使えません") }
+    let have = store.calendars(for: .event).filter { $0.title == only }
+    // 毎週の予定を一つ置く（`shelf weekly 題 日 時刻`）── 繰り返しの回を
+    // 指して直す・消す確認に使う。amber の画面からは繰り返しの予定を作らない。
+    if args.count >= 5 && args[1] == "weekly" {
+        guard let c = have.first else { no("先に「\(only)」を作ってください") }
+        let f = DateFormatter()
+        f.dateFormat = "yyyy-MM-dd HH:mm"
+        guard let start = f.date(from: args[3] + " " + args[4]) else { no("日付を読めませんでした") }
+        let e = EKEvent(eventStore: store)
+        e.calendar = c
+        e.title = args[2]
+        e.startDate = start
+        e.endDate = start.addingTimeInterval(3600)
+        e.addRecurrenceRule(EKRecurrenceRule(recurrenceWith: .weekly, interval: 1, end: nil))
+        do { try store.save(e, span: .futureEvents) } catch { no(error.localizedDescription) }
+        out(["ok": true, "id": e.eventIdentifier ?? ""])
+    }
+    if args.count >= 2 && args[1] == "drop" {
+        for c in have {
+            guard c.source?.sourceType == .local else { no("「\(only)」が「このMac内」にありません。消しません") }
+            do { try store.removeCalendar(c, commit: true) } catch { no(error.localizedDescription) }
+        }
+        out(["ok": true, "dropped": have.count])
+    }
+    if let c = have.first {
+        guard c.source?.sourceType == .local else { no("「\(only)」が「このMac内」の外にあります") }
+        out(["ok": true, "made": false])
+    }
+    guard let local = store.sources.first(where: { $0.sourceType == .local }) else {
+        no("「このMac内」がこの Mac にありません")
+    }
+    let c = EKCalendar(for: .event, eventStore: store)
+    c.title = only
+    c.source = local
+    do { try store.saveCalendar(c, commit: true) } catch { no(error.localizedDescription) }
+    out(["ok": true, "made": true])
+
 default:
     no("知らない操作: \(what)")
+}
+
+/// 予定を名札で探す。**繰り返しの予定は、その回を日で探す**（依頼 754）。
+///
+/// 繰り返しの予定は、どの回も同じ名札（`eventIdentifier`）を持っている。
+/// 名札だけで探すと OS は**最初の回**を返すので、三回目を消したつもりで
+/// 一回目が消える。その回の日が渡されたら、その日の予定から名札の合う
+/// ものを選ぶ。見つからないとき（渡されない・日が違う）は、いままでどおり名札だけで探す。
+func find(_ id: String, _ day: String) -> EKEvent? {
+    let f = DateFormatter()
+    f.dateFormat = "yyyy-MM-dd"
+    if !day.isEmpty, let from = f.date(from: day),
+       let to = Calendar.current.date(byAdding: .day, value: 1, to: from) {
+        let near = store.events(matching: store.predicateForEvents(withStart: from, end: to, calendars: nil))
+        if let hit = near.first(where: {
+            $0.eventIdentifier == id && Calendar.current.isDate($0.startDate, inSameDayAs: from)
+        }) {
+            return hit
+        }
+    }
+    return store.event(withIdentifier: id)
 }
 
 /// 出どころの、人に見せる名前。
@@ -235,5 +389,8 @@ func one(_ e: EKEvent, _ day: String, _ at: String?, _ to: String?) -> [String: 
         // 置いてあるが、**それを読む判断は core（`caltag`）の仕事** ──
         // ここで切り出すと、デスクトップ版と iPhone で解釈が 2 通りになる。
         "notes": e.notes ?? "",
+        // 何分前に知らせるか（依頼 753）。画面は使っていない ── 登録したアラームが
+        // 予定表に入ったかを、試験が確かめるために渡す。
+        "alarms": (e.alarms ?? []).map { Int((-$0.relativeOffset / 60).rounded()) },
     ]
 }

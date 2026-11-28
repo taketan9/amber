@@ -137,6 +137,39 @@ pub fn spread(start: chrono::NaiveDate, start_at: Option<chrono::NaiveTime>,
     out
 }
 
+/// 予定を登録してよいかを確かめる（依頼 728・753）。だめなら、画面に出す文を返す。
+///
+/// 日付は `YYYY-MM-DD`、時刻は `HH:MM` の文字のまま比べる（どちらも桁が
+/// そろっているので、文字の順がそのまま時の順になる）。
+///
+/// * **夜をまたぐ予定（22:00〜翌 02:00）も登録できる。** 終わりの日が後なら、
+///   時刻の前後は問わない
+/// * **「いつまで」が始まりの日より前なら断る** ── 黙って通すと、予定表へは
+///   一日だけで入り、ノートには逆さの `until:` が残る
+///
+/// 前は iPhone 版（`EventForm.check`）にだけあった。デスクトップ版にも
+/// 「日をまたぐ」を足すので、ここに移した ── 二つの画面で決まりが分かれると、
+/// 同じ予定が片方でだけ登録できる。
+pub fn form_check(title: &str, all_day: bool, start: &str, till: &str,
+                  day: &str, last_day: &str) -> Option<&'static str> {
+    if title.trim().is_empty() {
+        return Some("タイトルを入れてください");
+    }
+    if !all_day && start.is_empty() {
+        return Some("開始の時刻を選んでください（終日なら「終日」にチェックを）");
+    }
+    if !all_day && till.is_empty() {
+        return Some("終了の時刻を選んでください");
+    }
+    if last_day < day {
+        return Some("「いつまで」は開始の日より後にしてください");
+    }
+    if !all_day && last_day == day && till <= start {
+        return Some("終了は開始より後にしてください");
+    }
+    None
+}
+
 /// その日にあるもの、一つ。
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Slot {
@@ -332,6 +365,27 @@ mod tests {
         let stop = std::sync::atomic::AtomicBool::new(false);
         let limits = crate::survey::Limits { depth: 4, rows: 200, hidden: false, ..Default::default() };
         crate::survey::survey(root, limits, &stop).rows
+    }
+
+    /// 依頼 728・753。デスクトップ版と iPhone 版が同じ決まりで断る。
+    #[test]
+    fn 予定の登録は_夜をまたぐなら通し_いつまでが前なら断る() {
+        let ok = |all, a, b, day, last| super::form_check("会議", all, a, b, day, last);
+        assert_eq!(ok(false, "09:00", "10:00", "2026-11-28", "2026-11-28"), None);
+        assert_eq!(ok(false, "22:00", "02:00", "2026-11-28", "2026-11-29"), None, "夜をまたぐ");
+        assert_eq!(ok(false, "22:00", "02:00", "2026-11-28", "2026-11-28"),
+                   Some("終了は開始より後にしてください"));
+        assert_eq!(ok(false, "10:00", "10:00", "2026-11-28", "2026-11-28"),
+                   Some("終了は開始より後にしてください"), "同じ時刻も断る");
+        assert_eq!(ok(true, "", "", "2026-11-28", "2026-11-27"),
+                   Some("「いつまで」は開始の日より後にしてください"));
+        assert_eq!(ok(true, "", "", "2026-11-28", "2026-11-30"), None, "終日の何日間");
+        assert_eq!(ok(false, "", "", "2026-11-28", "2026-11-28"),
+                   Some("開始の時刻を選んでください（終日なら「終日」にチェックを）"));
+        assert_eq!(ok(false, "09:00", "", "2026-11-28", "2026-11-28"),
+                   Some("終了の時刻を選んでください"));
+        assert_eq!(super::form_check("  ", true, "", "", "2026-11-28", "2026-11-28"),
+                   Some("タイトルを入れてください"));
     }
 
     /// 依頼 718。端末の予定表の予定も、ノートと同じ決まりで並ぶ。

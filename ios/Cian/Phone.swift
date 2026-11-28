@@ -149,6 +149,13 @@ enum Phone {
             let e = events[i]
             if !e.isAllDay, let a = e.startDate, let b = e.endDate,
                day.string(from: a) == day.string(from: b) { s.to = clock.string(from: b) }
+            // **予定そのものの始まりと終わり**（依頼 754）── 修正の画面に入れる値で、
+            // 繰り返しの予定のどの回かを指す日（`first`）でもある。
+            s.span = Calendaring.Span(first: asks[i]["start"] as? String ?? d,
+                                      firstAt: asks[i]["at"] as? String ?? "",
+                                      last: asks[i]["end"] as? String ?? d,
+                                      lastAt: asks[i]["endAt"] as? String ?? "",
+                                      allDay: e.isAllDay)
             out.append(s)
         }
         return out
@@ -268,16 +275,83 @@ enum Phone {
         return out
     }
 
-    /// 予定を消す。
-    static func drop(_ id: String) throws {
-        guard let e = store.event(withIdentifier: id) else { throw Trouble.gone }
+    #if DEBUG
+    /// 総ざらいだけが使う: 毎週の予定を一つ置く（依頼 754）。amber の画面からは
+    /// 繰り返しの予定を作らないので、繰り返しの回を指して直す・消す確認のために置く。
+    static func addWeekly(title: String, day: String, at: String) throws -> String {
+        guard let cal = store.defaultCalendarForNewEvents else { throw Trouble.noCalendar }
+        guard let start = when(day, at) else { throw Trouble.badDay }
+        let e = EKEvent(eventStore: store)
+        e.calendar = cal
+        e.title = title
+        e.startDate = start
+        e.endDate = start.addingTimeInterval(3600)
+        e.addRecurrenceRule(EKRecurrenceRule(recurrenceWith: .weekly, interval: 1, end: nil))
+        try store.save(e, span: .futureEvents)
+        return e.eventIdentifier ?? ""
+    }
+
+    /// 総ざらいの後片づけ: 繰り返しの予定を、先の回まで丸ごと消す。
+    static func dropAll(_ id: String) {
+        guard let e = store.event(withIdentifier: id) else { return }
+        try? store.remove(e, span: .futureEvents)
+    }
+    #endif
+
+    /// 予定を名札で探す。**繰り返しの予定は、その回を日で探す**（依頼 754・
+    /// `amber-cal` の `find` と同じ）。
+    ///
+    /// 繰り返しの予定は、どの回も同じ名札（`eventIdentifier`）を持っている。
+    /// 名札だけで探すと iOS は**最初の回**を返すので、三回目を消したつもりで
+    /// 一回目が消える。その回の日（`yyyy-MM-dd`）が渡されたら、その日の予定から
+    /// 名札の合うものを選ぶ。見つからなければ、いままでどおり名札だけで探す。
+    static func find(_ id: String, _ day: String = "") -> EKEvent? {
+        let f = DateFormatter()
+        f.dateFormat = "yyyy-MM-dd"
+        if !day.isEmpty, let from = f.date(from: day),
+           let to = Calendar.current.date(byAdding: .day, value: 1, to: from) {
+            let near = store.events(matching: store.predicateForEvents(withStart: from, end: to, calendars: nil))
+            if let hit = near.first(where: {
+                $0.eventIdentifier == id && Calendar.current.isDate($0.startDate, inSameDayAs: from)
+            }) {
+                return hit
+            }
+        }
+        return store.event(withIdentifier: id)
+    }
+
+    /// 予定を消す。`day` はその回の始まりの日（繰り返しの予定のどの回か）。
+    static func drop(_ id: String, day: String = "") throws {
+        guard let e = find(id, day) else { throw Trouble.gone }
         try store.remove(e, span: .thisEvent)
     }
 
     /// 題を直す。
-    static func rename(_ id: String, to title: String) throws {
-        guard let e = store.event(withIdentifier: id) else { throw Trouble.gone }
+    static func rename(_ id: String, to title: String, day: String = "") throws {
+        guard let e = find(id, day) else { throw Trouble.gone }
         e.title = title
+        try store.save(e, span: .thisEvent)
+    }
+
+    /// **題と日時を直す**（依頼 754・本人「日時も直せるように」「両方作る」）。
+    /// `amber-cal update` と同じ形 ── `at` が `nil` なら終日、`until` は
+    /// 日をまたぐ予定の最後の日。`notes` を渡したときだけ、メモ欄も入れ替える
+    /// （タグを直したとき。同じ一回の保存で書く）。
+    ///
+    /// 登録してよいかの判定は、呼ぶ側が core に訊いてある（`evcheck`）。
+    static func update(_ id: String, occurrence: String, title: String, day: String,
+                       at: String?, end: String?, until: String?, notes: String? = nil) throws {
+        guard let e = find(id, occurrence) else { throw Trouble.gone }
+        let last = until ?? day
+        guard let start = when(day, at), let till = when(last, at == nil ? nil : (end ?? at)) else {
+            throw Trouble.badDay
+        }
+        e.title = title
+        e.isAllDay = at == nil
+        e.startDate = start
+        // 終了が無い・開始より前なら一時間後（`add` と同じ）。終日は、その日いっぱい。
+        e.endDate = at == nil ? max(till, start) : (till > start ? till : start.addingTimeInterval(3600))
+        if let notes { e.notes = notes.isEmpty ? nil : notes }
         try store.save(e, span: .thisEvent)
     }
 
@@ -288,8 +362,8 @@ enum Phone {
     /// 判断は持たない。持つと、同じ予定が端末によって違う顔をする。
     ///
     /// **空にもできる。** 色もタグも全部外すと、メモが空になることがある。
-    static func setNotes(_ id: String, _ text: String) throws {
-        guard let e = store.event(withIdentifier: id) else { throw Trouble.gone }
+    static func setNotes(_ id: String, _ text: String, day: String = "") throws {
+        guard let e = find(id, day) else { throw Trouble.gone }
         e.notes = text.isEmpty ? nil : text
         try store.save(e, span: .thisEvent)
     }

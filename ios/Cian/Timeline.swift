@@ -112,7 +112,7 @@ struct Timeline: View {
         let placed = Self.lay(slots.filter { $0.day == d && $0.at != nil }, from: from, till: till)
         return GeometryReader { g in
             ZStack(alignment: .topLeading) {
-                // 一時間ごとの線と、押すと登録できる升目。
+                // 一時間ごとの線と、押すと登録できるセル。
                 VStack(spacing: 0) {
                     ForEach(hours, id: \.self) { h in
                         Rectangle().fill(Color.clear)

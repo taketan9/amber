@@ -1533,6 +1533,146 @@ await step('カレンダー：予定を足すダイアログは、空のまま�
     return got && got.allDay && got.title === '空の時刻' && got.start === '' ? true : JSON.stringify(got);
 `, true);
 
+// **「日をまたぐ」と「アラーム」**（依頼 753・本人「両方足す」）。前は iPhone 版に
+// しか無かった。字と決まりは iPhone 版と同じで、決まりは core（evcheck）に一つ。
+await step('カレンダー：登録の画面で、日をまたぐ予定とアラームを選べる', `
+    const hadHere = hereOn;
+    hereOn = false;
+    try {
+        const p = askEvent('試し', '22:00', '2026-12-01');
+        await new Promise((g) => setTimeout(g, 400));
+        if (!el('evuntilf').hidden) return '「いつまで」が、日をまたぐ前から出ています';
+        const words = [...el('evalarm').options].map((o) => o.textContent).join(' ');
+        if (words !== 'なし 5分前 10分前 30分前 1時間前 前日') return 'アラームの選択肢が違います: ' + words;
+        if (!el('evallf').hidden) return 'アラームを選ぶ前から「全員に通知する」が出ています';
+        el('evtitle').value = '夜勤';
+        el('evend').value = '02:00';
+        el('evok').click();
+        await new Promise((g) => setTimeout(g, 300));
+        const e1 = el('everr').hidden ? '' : el('everr').textContent;
+        el('evmany').checked = true;
+        el('evmany').dispatchEvent(new Event('change'));
+        if (el('evuntilf').hidden) return '日をまたぐにしても「いつまで」が出ません';
+        if (!el('everr').hidden) return '直したのに、言い分が残っています';
+        el('evuntil').value = '2026-11-30';
+        el('evok').click();
+        await new Promise((g) => setTimeout(g, 300));
+        const e2 = el('everr').hidden ? '' : el('everr').textContent;
+        el('evuntil').value = '2026-12-02';
+        el('evalarm').value = '10分前';
+        el('evalarm').dispatchEvent(new Event('change'));
+        if (el('evallf').hidden) return 'アラームを選んでも「全員に通知する」が出ません';
+        const hint = el('evalarmhint').hidden ? '' : el('evalarmhint').textContent;
+        el('evallwho').checked = true;
+        el('evallwho').dispatchEvent(new Event('change'));
+        const hint2 = el('evalarmhint').textContent;
+        el('evok').click();
+        const got = await p;
+        if (e1 !== '終了は開始より後にしてください') return '日をまたがない 22:00〜02:00 を通しました: ' + JSON.stringify(e1);
+        if (e2 !== '「いつまで」は開始の日より後にしてください') return '逆さの「いつまで」を通しました: ' + JSON.stringify(e2);
+        if (!hint.includes('デスクトップ版では通知されません')) return '通知されない場面を言っていません: ' + JSON.stringify(hint);
+        if (!hint2.includes('同期相手に通知されます')) return '全員に届くことを言っていません: ' + JSON.stringify(hint2);
+        const want = '夜勤 2026-12-01 22:00 02:00 2026-12-02 10分前 全員';
+        const seen = got && [got.title, got.day, got.start, got.end, got.until, got.alarm, got.alarmWho].join(' ');
+        return seen === want ? true : seen;
+    } finally { hereOn = hadHere; }`, true);
+
+await step('カレンダー：開き直すと、日をまたぐとアラームは空に戻る', `
+    const p = askEvent('試し', '', '2026-12-01');
+    await new Promise((g) => setTimeout(g, 300));
+    const seen = [el('evmany').checked, el('evalarm').value, el('evallwho').checked, el('evuntil').value].join(' ');
+    el('evcancel').click();
+    await p;
+    return seen;`, 'false  false 2026-12-01');
+
+// 予定表の使えない端末では、iPhone 版と同じ鍵で前書きに書く（依頼 700・701・753）。
+await step('カレンダー：予定表の使えない端末では、いつまでとアラームを前書きに書く', `
+    const hadHere = hereOn;
+    hereOn = false;
+    const was = window.askEvent;
+    window.askEvent = async () => ({ title: '前書きの夜勤', day: '2026-09-24', start: '22:00', end: '02:00',
+        tags: [], toGroup: false, until: '2026-09-25', alarm: '10分前', alarmWho: '全員', color: '' });
+    try { await calAdd('2026-09-24', '22:00'); } finally { window.askEvent = was; hereOn = hadHere; }
+    await new Promise((g) => setTimeout(g, 800));
+    const n = state.notes.find((x) => x.title === '前書きの夜勤');
+    if (!n) return 'ノートがありません';
+    const t = (await ask('read', { path: n.path })).text;
+    const nl = String.fromCharCode(10);
+    for (const line of ['remind: 2026-09-24 22:00', 'until: 2026-09-25', 'alarm: 10分前', 'alarm-who: 全員']) {
+        if (!t.includes(nl + line + nl)) return line + ' がありません: ' + t.slice(0, 200);
+    }
+    return true;`, true);
+
+// **予定を修正する画面**（依頼 754・本人「日時も直せるように」「両方作る」）。
+// 登録と同じ画面に、いまの中身を入れて開く。日付を選べ、行き先・アラーム・色は出さない。
+await step('カレンダー：修正の画面は、いまの中身を入れて開き、直した日を返す', `
+    const もとG = groupCal;
+    groupCal = { name: '走査のグループ', id: 'g-walk' };
+    try {
+        const p = askEvent('予定を修正する', '', '2026-12-05', { title: '会議', day: '2026-12-05',
+            allDay: false, start: '10:10', end: '11:00', until: '2026-12-05', tags: ['太郎'], group: true });
+        await new Promise((g) => setTimeout(g, 400));
+        const shown = [el('evtitle').value, el('evday').value, el('evstart').value, el('evend').value,
+            el('evmany').checked].join(' ');
+        if (shown !== '会議 2026-12-05 10:10 11:00 false') return '中身が入っていません: ' + shown;
+        if (el('evdayf').hidden) return '日付が選べません';
+        if (!el('evwhere').hidden) return '修正なのに「どこに入れる」が出ています';
+        if (!el('evalarmf').hidden || !el('evcolorf').hidden) return '修正なのにアラームか色が出ています';
+        if (el('evwho').hidden) return 'グループの予定なのに「だれの」が出ません';
+        if (el('evok').textContent !== '修正する') return 'ボタンが ' + el('evok').textContent + ' です';
+        if (el('evok').disabled) return '「修正する」が押せません';
+        el('evday').value = '2026-12-07';
+        el('evday').dispatchEvent(new Event('change'));
+        el('evok').click();
+        const got = await p;
+        const seen = got && [got.title, got.day, got.start, got.end, got.until, got.tags.join(',')].join(' ');
+        if (seen !== '会議 2026-12-07 10:10 11:00  太郎') return seen;
+        const again = askEvent('予定を登録する', '', '2026-12-05');
+        await new Promise((g) => setTimeout(g, 300));
+        const back = [el('evdayf').hidden, el('evalarmf').hidden, el('evok').textContent].join(' ');
+        el('evcancel').click();
+        await again;
+        return back === 'true false 登録する' ? true : '登録の画面に戻りません: ' + back;
+    } finally { groupCal = もとG; }`, true);
+
+// **繰り返しの予定は、押した回を直す・消す**（依頼 754）。どの回も同じ名札を持って
+// いるので、名札だけで探すと、その月の最初の回を選んでいた。
+await step('カレンダー：繰り返しの予定を押すと、押した日の回を選ぶ', `
+    const was = calSlots;
+    const one = (day) => ({ day, at: '07:00', to: '08:00', title: '朝会 ' + day, path: 'ev-weekly', kind: 'here',
+        place: '', from: '自宅', notes: '', first: day, firstAt: '07:00', last: day, lastAt: '08:00', allDay: false });
+    calSlots = [one('2026-12-02'), one('2026-12-09'), one('2026-12-16')];
+    try {
+        const p = hereEdit('ev-weekly', '2026-12-16');
+        await new Promise((g) => setTimeout(g, 300));
+        const foot = el('veil').querySelector('.foot').textContent;
+        closeSheet(null);
+        await p;
+        return foot;
+    } finally { calSlots = was; }`, '朝会 2026-12-16');
+
+await step('カレンダー：週の表の終日の段は、列ごとに日を持ち、Mac の予定を押すと直す画面を開く', `
+    calView = 'week'; calGroup = false; calDay = '2026-09-09';
+    await drawCal();
+    const cols = [...el('cal').querySelectorAll('.allday > div[data-day]')].map((d) => d.dataset.day);
+    if (cols.length !== 7) return '日を持った列が ' + cols.length + ' 本です';
+    const ad = document.createElement('div');
+    ad.className = 'ad here';
+    ad.dataset.at = 'ev-allday';
+    el('cal').querySelector('.allday > div[data-day="2026-09-10"]').appendChild(ad);
+    const was = window.hereEdit;
+    const opened = window.openNote;
+    let got = null;
+    window.hereEdit = async (id, day) => { got = id + ' ' + day; };
+    window.openNote = async (p) => { got = 'ノートとして開いた: ' + p; };
+    try {
+        ad.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+        await new Promise((g) => setTimeout(g, 200));
+    } finally { window.hereEdit = was; window.openNote = opened; ad.remove(); }
+    calView = 'month';
+    await drawCal();
+    return got;`, 'ev-allday 2026-09-10');
+
 await step('カレンダー：予定を足すと、ノートが一本できる', `
     const was = state.notes.length;
     calDay = '2026-09-11';

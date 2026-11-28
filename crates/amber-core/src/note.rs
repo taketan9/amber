@@ -2835,15 +2835,22 @@ pub fn remind(text: &str) -> Remind {
 /// 両方がここに訊く ── **二か所で読み方が分かれると、同じ予定が端末に
 /// よって違う時刻に鳴る。**
 pub fn alarm_minutes(word: &str) -> Option<u32> {
-    match word.trim() {
-        "5分前" => Some(5),
-        "10分前" => Some(10),
-        "30分前" => Some(30),
-        "1時間前" => Some(60),
-        "前日" => Some(24 * 60),
-        _ => None,
-    }
+    let w = word.trim();
+    ALARM_WORDS.iter().find(|(name, _)| *name == w).map(|(_, min)| *min)
 }
+
+/// 選べるアラームの言葉と、何分前か（依頼 701・753）。
+///
+/// **画面の選択肢もここから組む。** 前は iPhone 版が自分で同じ一覧を持って
+/// いた ── デスクトップ版にも選択肢を作ると、言葉を一つ足したときに片方の
+/// 画面にだけ出て、もう片方では「知らない言葉」として鳴らなくなる。
+pub const ALARM_WORDS: [(&str, u32); 5] = [
+    ("5分前", 5),
+    ("10分前", 10),
+    ("30分前", 30),
+    ("1時間前", 60),
+    ("前日", 24 * 60),
+];
 
 pub fn remind_lines(lines: &[String]) -> Remind {
     let f = front(lines);
