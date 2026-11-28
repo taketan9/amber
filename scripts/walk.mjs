@@ -1644,10 +1644,12 @@ if (process.env.TEAMCSV) {
         window.amber.remember({ teamFile });
         calMonth = { y: 2026, m: 9 };
         calDay = '2026-09-09';
-        calView = 'day';
-        calGroup = true;
         calHide = [];
         await cmdCalendar();
+        // カレンダーは開くといつも月の表になる（依頼 744）── 開いてから日の表で並べる。
+        calView = 'day';
+        calGroup = true;
+        await drawCal();
         await new Promise((g) => setTimeout(g, 1500));
         if (el('cal').querySelector('.crowd').hidden) return 'グループカレンダーが出ていません';
         const names = [...el('cal').querySelectorAll('.crowd .rows .who')]

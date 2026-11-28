@@ -452,6 +452,8 @@ function expect(c) {
                 case 'alert': return line(text) === true && !md.includes('[!NOTE]') ? true
                     : `注記から出るはずが: ${diff(before.md, md).text}`;
                 case 'after': return stay('枠のすぐ下の行頭で Backspace を押した');
+                // 表のすぐ下の行頭では、何も変えずに caret を表の最後のセルへ（依頼 746）。
+                case 'before': return stay('表のすぐ下の行頭で Backspace を押した');
                 case 'one': case 'empty': case 'h': return stay('消すものが無い');
                 case 'cell': case 'cellN':
                     return tableShape(md) === tableShape(before.md) ? undefined

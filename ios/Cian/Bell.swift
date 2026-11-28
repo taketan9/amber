@@ -122,6 +122,28 @@ enum Bell {
         }
     }
 
+    /// OS が一つのアプリに預かる通知の数（依頼 745）。
+    static let cap = 64
+
+    /// **預ける予定を、近い順に `cap` 件まで選ぶ**（依頼 745・本人が決めた）。
+    /// 繰り返しは毎回近いので先に、一度きりは時刻の早い順。過ぎた一度きりと、
+    /// 予定の無いノートは選ばない。返すのはノートのパス。
+    static func pick(_ items: [(path: String, plan: Reminder)], now: Date, cap: Int) -> Set<String> {
+        let f = DateFormatter()
+        f.calendar = Calendar(identifier: .gregorian)
+        f.dateFormat = "yyyy-MM-dd HH:mm"
+        var ranked: [(String, Date)] = []
+        for (path, plan) in items {
+            if plan.repeats {
+                ranked.append((path, .distantPast))
+            } else if let at = f.date(from: plan.once), at > now {
+                ranked.append((path, at))
+            }
+        }
+        ranked.sort { $0.1 < $1.1 }
+        return Set(ranked.prefix(cap).map(\.0))
+    }
+
     static func clear(_ note: Note) {
         UNUserNotificationCenter.current().removePendingNotificationRequests(
             withIdentifiers: ["\(note.path)#once", "\(note.path)#every"]

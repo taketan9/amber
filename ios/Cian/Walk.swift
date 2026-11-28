@@ -737,6 +737,21 @@ enum Walk {
                 try store.remove(now)
                 return desk.tabs.contains(where: { $0.id == renamed }) ? "消したノートのタブが残っています" : nil
             }
+            // **預けるのは近い順に 64 件まで**（依頼 745）。繰り返しが先、一度きりは早い順。
+            step("通知：OS に預けるのは近い順に上限まで（繰り返しが先・過ぎたものは除く）") {
+                let now = Date(timeIntervalSince1970: 1_800_000_000)
+                let f = DateFormatter()
+                f.calendar = Calendar(identifier: .gregorian)
+                f.dateFormat = "yyyy-MM-dd HH:mm"
+                func once(_ min: Double) -> Reminder { var r = Reminder(); r.once = f.string(from: now.addingTimeInterval(min * 60)); return r }
+                var weekly = Reminder(); weekly.kind = "weekly"
+                let items: [(path: String, plan: Reminder)] = [
+                    ("遠い", once(300)), ("近い", once(10)), ("過ぎた", once(-10)),
+                    ("毎週", weekly), ("中くらい", once(60)), ("無い", Reminder()),
+                ]
+                let got = Bell.pick(items, now: now, cap: 3)
+                return got == ["毎週", "近い", "中くらい"] ? nil : "選んだもの: \(got.sorted())"
+            }
             step("タグ設定と通知設定：前書きだけを変えても、ファイルに保存される") {
                 guard let n = try store.make(titled: "前書きだけの試し") else { return "作れませんでした" }
                 defer { desk.close(n.path); try? store.remove(n) }

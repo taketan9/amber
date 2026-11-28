@@ -3996,6 +3996,23 @@ function checkBack(box) {
     // 行末の `Delete`（`checkDel`）は「次が素の段落でなければ何もしない」で
     // 既に枠を避けていたので、こちらだけが取り残されていた。
     const before = line.previousElementSibling;
+    // **表のすぐ下の行頭では、caret を表の最後のセルの末尾へ移す**（依頼 746・
+    // 本人が 2026-11-28 に決めた）。既定に任せると、段落が最後のセルに吸い込まれて
+    // いた（文字は消えないが、段落が表の一部になる）。段落は動かさない。
+    const table = before && (before.tagName === 'TABLE' ? before
+        : before.children.length === 1 && before.firstElementChild.tagName === 'TABLE' ? before.firstElementChild : null);
+    if (table) {
+        const cells = table.querySelectorAll('td, th');
+        const last = cells[cells.length - 1];
+        if (last) {
+            const r = document.createRange();
+            r.selectNodeContents(last);
+            r.collapse(false);
+            sel.removeAllRanges();
+            sel.addRange(r);
+        }
+        return true;
+    }
     if (before && (richBlock(before) || before.tagName === 'PRE')) return true;
 
     // **インデントには、何もしない。** `　` はただの文字なので、caret がその
@@ -9328,6 +9345,10 @@ async function cmdCalendar() {
     // 招待された側のために、一度だけ探す（依頼 538）。
     findGroupCal().catch(() => { /* 見つからなくても、開くのは止めない */ });
     calOn = true;
+    // **開いたときは、いつも月**（依頼 744・本人が iPhone 版の依頼 697 にそろえると
+    // 決めた）── カレンダーを開く理由はたいてい「今月どうなっているか」で、前回の
+    // 続きではない。開いているあいだの日・週・月の行き来は、そのまま効く。
+    calView = 'month';
     if (!calMonth) {
         const now = new Date();
         calMonth = { y: now.getFullYear(), m: now.getMonth() + 1 };
@@ -10469,7 +10490,7 @@ async function hereEdit(id) {
     } else {
         if (!await askYes('この予定を削除しますか')) return;
         const got = await window.amber.cal(['drop', id]);
-        if (!got || got.error) { say('消せません: ' + (got?.error || '返事がありません')); return; }
+        if (!got || got.error) { say('削除できません: ' + (got?.error || '返事がありません')); return; }
     }
     await drawCal();
 }

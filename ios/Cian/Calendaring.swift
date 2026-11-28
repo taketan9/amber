@@ -76,6 +76,8 @@ struct Calendaring: View {
     @State private var picked = Calendaring.today
     @State private var slots: [Slot] = []
     @State private var trouble: String?
+    /// 言い分の題（依頼 742）── 何に失敗したかを言う。前はどれも「読めません」だった。
+    @State private var failed = "読めません"
     @State private var adding = false
     @State private var newTitle = ""
     @State private var newAt = "09:00"
@@ -229,7 +231,7 @@ struct Calendaring: View {
             Button("OK") { made = "" }
         } message: { Text(made) }
         .modifier(Asking(
-            trouble: $trouble, adding: $adding, editing: $editing, coloring: $coloring,
+            trouble: $trouble, failed: $failed, adding: $adding, editing: $editing, coloring: $coloring,
             newTitle: $newTitle, newAt: $newAt, newEnd: $newEnd, editTitle: $editTitle,
             newToGroup: $newToGroup, newTags: $newTags,
             newUntil: $newUntil, newAlarm: $newAlarm, newAlarmFor: $newAlarmFor,
@@ -468,7 +470,7 @@ struct Calendaring: View {
                     + "「グループへ招待」から、一緒に使う人を招待できます。"
                 count()
             } catch {
-                trouble = error.localizedDescription
+                fail("作成できません", error.localizedDescription)
             }
             busy = false
         }
@@ -512,7 +514,7 @@ struct Calendaring: View {
                       + "amber の設定からも解除しました。"
                 count()
             } catch {
-                trouble = error.localizedDescription
+                fail("削除できません", error.localizedDescription)
             }
             busy = false
         }
@@ -700,7 +702,7 @@ struct Calendaring: View {
                 return
             }
             if s.isAway {
-                trouble = "よその予定表のものなので、ここでは直せません。"
+                fail("直せません", "よその予定表のものなので、ここでは直せません。")
                 return
             }
             guard let n = store.notes.first(where: { $0.path == s.path }) else { return }
@@ -804,18 +806,23 @@ struct Calendaring: View {
             try Phone.rename(e.path, to: title)
             count()
         } catch {
-            trouble = error.localizedDescription
+            fail("修正できません", error.localizedDescription)
         }
     }
 
-    private func drop() {
-        guard let e = editing else { return }
+    private func drop(_ e: Slot) {
         do {
             try Phone.drop(e.path)
             count()
         } catch {
-            trouble = error.localizedDescription
+            fail("削除できません", error.localizedDescription)
         }
+    }
+
+    /// 失敗を言う。題は何に失敗したか（依頼 742）。
+    private func fail(_ title: String, _ why: String) {
+        failed = title
+        trouble = why
     }
 
     /// **この予定だけの色を書き換える**（依頼 712）。`name` が空ならやめる。
@@ -831,14 +838,14 @@ struct Calendaring: View {
     private func recolor(_ name: String) {
         guard let e = coloring else { return }
         guard let notes = CalPrefs.recolored(notes: e.notes, tags: e.tags, color: name) else {
-            trouble = "色を書けませんでした。"
+            fail("色を変えられません", "色を書けませんでした。")
             return
         }
         do {
             try Phone.setNotes(e.path, notes)
             count()
         } catch {
-            trouble = error.localizedDescription
+            fail("色を変えられません", error.localizedDescription)
         }
     }
 
@@ -948,7 +955,7 @@ struct Calendaring: View {
         let want = months
         let got = Self.gather(store, want)
         if let all = got.slots { slots = readTags(all) }
-        if let why = got.trouble { trouble = why }
+        if let why = got.trouble { fail("読めません", why) }
         // よその予定表は、あとから足す ── 一つも読めなくても、自分のぶんは出る。
         Task { @MainActor in
             var more: [Slot] = []
@@ -1116,14 +1123,14 @@ struct Calendaring: View {
                               notes: notes, into: toGroup ? groupName : "")
                 count()
             } catch {
-                trouble = error.localizedDescription
+                fail("登録できません", error.localizedDescription)
             }
             return
         }
         let when = at.isEmpty ? picked : picked + " " + at
         do {
             guard let made = try store.make(titled: title) else {
-                trouble = "作れません"
+                fail("登録できません", "ノートを作れませんでした。")
                 return
             }
             let (text, stamp) = try store.open(made)
@@ -1145,7 +1152,7 @@ struct Calendaring: View {
             store.reload()
             count()
         } catch {
-            trouble = error.localizedDescription
+            fail("登録できません", error.localizedDescription)
         }
     }
 }
@@ -1156,6 +1163,10 @@ struct Calendaring: View {
 /// ── 見た目の都合ではなく、組めるかどうかの都合。
 private struct Asking: ViewModifier {
     @Binding var trouble: String?
+    @Binding var failed: String
+    /// 消してよいかを訊いている予定（依頼 743）。「予定を修正する」は閉じると
+    /// `editing` を空にするので、押した瞬間に控えておく。
+    @State private var doomed: Calendaring.Slot?
     @Binding var adding: Bool
     @Binding var editing: Calendaring.Slot?
     /// 色を選ばせているところ（依頼 712）。
@@ -1176,15 +1187,22 @@ private struct Asking: ViewModifier {
     let groupName: String
     let add: () -> Void
     let rename: () -> Void
-    let drop: () -> Void
+    let drop: (Calendaring.Slot) -> Void
     /// その予定だけの色を書き換える（依頼 712）。空ならやめる。
     let recolor: (String) -> Void
 
     func body(content: Content) -> some View {
         content
-            .alert("読めません", isPresented: Binding(
+            .alert(failed, isPresented: Binding(
                 get: { trouble != nil }, set: { if !$0 { trouble = nil } })
             ) { Button("閉じる") {} } message: { Text(trouble ?? "") }
+            // **消す前に訊く**（依頼 743・本人がデスクトップ版にそろえると決めた）。
+            .alert("この予定を削除しますか", isPresented: Binding(
+                get: { doomed != nil }, set: { if !$0 { doomed = nil } })
+            ) {
+                Button("削除する", role: .destructive) { if let d = doomed { drop(d) } }
+                Button("やめる", role: .cancel) {}
+            } message: { Text("「\(doomed?.title ?? "")」を削除します。元に戻すことはできません。") }
             // **時刻は打たせない**（依頼 493 のiPhone の側・本人「手打ちすると絶対ミスする」）
             // ── デスクトップ版と同じダイアログ1 つ: タイトル・終日・開始・終了（十五分刻み）。
             .sheet(isPresented: $adding) {
@@ -1212,7 +1230,7 @@ private struct Asking: ViewModifier {
                 // 色を並べるのは別の紙にする ── この紙は題を打つところで、
                 // 八つのボタンを足すと打つ欄が押し出される。
                 Button("色を変える") { coloring = editing }
-                Button("削除する", role: .destructive) { drop() }
+                Button("削除する", role: .destructive) { doomed = editing }
                 Button("やめる", role: .cancel) {}
             } message: {
                 Text("この iPhone の予定表のものです。")

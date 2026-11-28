@@ -333,6 +333,8 @@ enum Mesh {
               case 'q2': return md.includes('引用の一行目引用の二行目') ? true : '前の行と繋がるはずが: ' + diff(was, md);
               case 'alert': return line(text) === true && !md.includes('[!NOTE]') ? true : '注記から出るはずが: ' + diff(was, md);
               case 'after': return stay('枠のすぐ下の行頭で Backspace');
+              // 表のすぐ下の行頭では、何も変えずに caret を表の最後のセルへ（依頼 746）。
+              case 'before': return stay('表のすぐ下の行頭で Backspace');
               case 'cell': case 'cellN': return shape(md) === shape(was) ? undefined : '表の形が変わりました';
               case 'p': case 'last': case 'pad': {
                 const prev = blocks.slice(0, block).filter((b) => b).pop();

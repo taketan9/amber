@@ -1222,20 +1222,26 @@ final class NotesStore: ObservableObject {
     func catchUp() {
         guard root != nil else { return }
         var made = 0
+        var plans: [(note: Note, plan: Reminder)] = []
         for note in notes {
             guard let r = try? Cian.call("remind", ["path": note.path]) else { continue }
-            // **時刻のある予定を、OS に預け直す**（依頼 723・RQ-F-CAL-16）。
-            // 前は「通知設定」の画面で決めたときにしか預けていなかったので、
-            // カレンダーから書いた予定・デスクトップ版で書いた予定・同期で届いた
-            // 予定は、どれも鳴らなかった。開くたびに、ノートに書いてあるとおりに
-            // 置き直す（キーはノートのパスなので、積み上がらず置き換わる）。
-            // 予定が消えたノートは取り消す ── 残すと「消したのに鳴った」になる。
-            let plan = Reminder(r)
-            if plan.once.isEmpty && !plan.repeats { Bell.clear(note) } else { Bell.set(note, plan) }
+            plans.append((note, Reminder(r)))
             guard let due = r["due"] as? [String], !due.isEmpty else { continue }
             for day in due {
                 if (try? Cian.call("carryout", ["path": note.path, "on": day])) != nil { made += 1 }
             }
+        }
+        // **時刻のある予定を、OS に預け直す**（依頼 723・RQ-F-CAL-16）。
+        // 前は「通知設定」の画面で決めたときにしか預けていなかったので、
+        // カレンダーから書いた予定・デスクトップ版で書いた予定・同期で届いた
+        // 予定は、どれも鳴らなかった。開くたびに、ノートに書いてあるとおりに
+        // 置き直す（キーはノートのパスなので、積み上がらず置き換わる）。
+        // 予定が消えたノートは取り消す ── 残すと「消したのに鳴った」になる。
+        // **預けるのは近い順に 64 件まで**（依頼 745・本人が決めた）── OS が一つの
+        // アプリに許すのは 64 件。開くたびに繰り上がるので、先の予定もいずれ鳴る。
+        let keep = Bell.pick(plans.map { ($0.note.path, $0.plan) }, now: Date(), cap: Bell.cap)
+        for (note, plan) in plans {
+            if keep.contains(note.path) { Bell.set(note, plan) } else { Bell.clear(note) }
         }
         if made > 0 { reload() }
         if let root {
