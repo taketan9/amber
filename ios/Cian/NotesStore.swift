@@ -1223,13 +1223,16 @@ final class NotesStore: ObservableObject {
         guard root != nil else { return }
         var made = 0
         var plans: [(note: Note, plan: Reminder)] = []
+        // **期日の来た繰り返しの複製は、core に保存ディレクトリごとに訊く**（依頼 747）
+        // ── デスクトップ版と同じ一か所。前はここでノートを一本ずつ `carryout` していた。
+        for p in places {
+            guard let url = url(of: p),
+                  let got = try? Cian.call("catchup", ["path": url.path]) else { continue }
+            made += (got["made"] as? [String])?.count ?? 0
+        }
         for note in notes {
             guard let r = try? Cian.call("remind", ["path": note.path]) else { continue }
             plans.append((note, Reminder(r)))
-            guard let due = r["due"] as? [String], !due.isEmpty else { continue }
-            for day in due {
-                if (try? Cian.call("carryout", ["path": note.path, "on": day])) != nil { made += 1 }
-            }
         }
         // **時刻のある予定を、OS に預け直す**（依頼 723・RQ-F-CAL-16）。
         // 前は「通知設定」の画面で決めたときにしか預けていなかったので、

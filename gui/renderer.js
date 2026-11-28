@@ -707,6 +707,24 @@ let alldayOn = '';
 /// preload が凍らせて渡すので、上から書き換えても黙って効かない（総ざらいで
 /// 差し替えたつもりが、本物の通知が Mac に出た）。
 let ringNow = (title, body) => window.amber.ring(title, body);
+/// **期日の来た繰り返しのノートを複製する**（依頼 747・本人が「デスクトップ版でも
+/// 作る」を選んだ）。前は iPhone 版だけが作っていて、デスクトップ版だけを使う人には
+/// 一度もできなかった。決めるのは core（`catchup`）── 保存ディレクトリごとに訊く。
+/// 開いたときと、日付が変わってからウィンドウが前に出たときに呼ぶ（`ringAllday` と同じ）。
+async function catchUp() {
+    let made = 0;
+    for (const p of state.places) {
+        if (state.placeTrouble[p.dir]) continue;
+        try { made += ((await window.amber.call('catchup', { path: p.dir })).made || []).length; }
+        catch { /* この保存ディレクトリは飛ばす */ }
+    }
+    if (made) {
+        await reload({ quiet: true });
+        say('繰り返しのノートを ' + made + ' 件作りました');
+    }
+    return made;
+}
+
 async function ringAllday() {
     const rang = { ...rangAllday };
     let day = '';
@@ -15008,9 +15026,12 @@ const escapeAttr = escapeHtml;
     // **終日の予定は、その日に開いた瞬間に鳴らす**（`ringAllday`）。
     rangAllday = saved.rangAllday || {};
     await ringAllday();
+    await catchUp();
     // 開きっぱなしで夜を越すと「開いた瞬間」が来ないまま当日が過ぎる ──
     // 前に出したとき、**日付が変わっていれば**もう一度見る。
-    window.addEventListener('focus', () => { if (dayOf(Date.now() / 1000) !== alldayOn) ringAllday(); });
+    window.addEventListener('focus', () => {
+        if (dayOf(Date.now() / 1000) !== alldayOn) { ringAllday(); catchUp(); }
+    });
 
     // **保存しかけたまま閉じない。**
     window.addEventListener('beforeunload', () => { if (state.dirty) save(); });

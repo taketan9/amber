@@ -1655,6 +1655,33 @@ pub fn new_note(title: &str, today: &str, now: &str) -> (String, String) {
 
 #[cfg(test)]
 mod tests {
+    /// 依頼 747。期日の来た繰り返しを、保存ディレクトリぶん一度で複製する。
+    /// 二度目は何も作らない（`last:` が進む）。
+    #[test]
+    fn 期日の来た繰り返しは_一度だけ複製される() {
+        let d = tempfile::tempdir().unwrap();
+        let root = d.path();
+        std::fs::write(root.join("毎日.md"),
+            "---\ntitle: 毎日\nrepeat: daily 09:00\nlast: 2026-12-01\n---\n# 毎日\n").unwrap();
+        std::fs::write(root.join("ただの.md"), "# ただの\n").unwrap();
+        let rows = || {
+            let stop = std::sync::atomic::AtomicBool::new(false);
+            let limits = crate::survey::Limits { depth: 4, rows: 200, hidden: false, ..Default::default() };
+            crate::survey::survey(root, limits, &stop).rows
+        };
+        let today = chrono::NaiveDate::from_ymd_opt(2026, 12, 4).unwrap();
+        let made = super::catch_up_all(&rows(), today).unwrap();
+        let mut names: Vec<String> = made.iter()
+            .map(|p| p.file_name().unwrap().to_string_lossy().into_owned()).collect();
+        names.sort();
+        assert_eq!(names, vec!["毎日 2026-12-02.md", "毎日 2026-12-03.md", "毎日 2026-12-04.md"]);
+        let text = std::fs::read_to_string(root.join("毎日.md")).unwrap();
+        assert!(text.contains("last: 2026-12-04"), "last が進んでいません: {text}");
+        // 憶えの時計（二秒より新しいしるしは信じない）を越えてから、もう一度。
+        std::thread::sleep(std::time::Duration::from_millis(2100));
+        assert!(super::catch_up_all(&rows(), today).unwrap().is_empty(), "二度目に作りました");
+    }
+
     #[test]
     fn utf8_でないノートも一覧に出る() {
         let dir = tempfile::tempdir().unwrap();
@@ -2949,6 +2976,35 @@ pub fn due_since(
         d = next;
     }
     out
+}
+
+/// **期日の来た繰り返しを、保存ディレクトリぶん複製する**（依頼 747）。
+///
+/// 前は iPhone 版だけが、ノートを一本ずつ `remind` と `carryout` に訊いて
+/// 作っていた ── デスクトップ版だけを使う人には、複製が一度もできなかった
+/// （本人が「デスクトップ版でも作る」を選んだ）。一本ぶんの決まりは `catch_up`
+/// にあり、ここはそれを保存ディレクトリのノートぜんぶに当てる。両方の版が、
+/// 保存ディレクトリごとにここへ訊く。
+///
+/// 繰り返しの無いノートは、憶え（`remembered_full`）で飛ばす ── 全部を読み
+/// 直さない。複製の名前は「題 日付」で決まり、同じ名前があれば作らない
+/// （`carry_out`）。「今日」は呼ぶ側が渡す（試験で日付に縛られないため）。
+pub fn catch_up_all(
+    rows: &[crate::survey::Row],
+    today: chrono::NaiveDate,
+) -> anyhow::Result<Vec<PathBuf>> {
+    let mut made = Vec::new();
+    for r in rows {
+        if r.is_dir || !r.path.extension().is_some_and(|e| e.eq_ignore_ascii_case("md")) {
+            continue;
+        }
+        let Some((_, plan)) = remembered_full(r) else { continue };
+        if plan.every.is_none() {
+            continue;
+        }
+        made.extend(catch_up(&r.path, today)?);
+    }
+    Ok(made)
 }
 
 /// 毎月の繰り返しが、その日に当たるか。

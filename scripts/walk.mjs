@@ -1354,6 +1354,29 @@ await step('カレンダー：開いているあいだは左の列でカレン�
 // 本物の Google は使えないので、グループカレンダーは模擬の値を入れる。
 // **招待された側のグループカレンダーは、起動し直しても外れない**（依頼 731）。
 // 招待された側は id を持たないので、id の無いものを捨てていた起動時の読み込みで外れた。
+// **期日の来た繰り返しのノートを、デスクトップ版でも複製する**（依頼 747）。
+// 前は iPhone 版だけが作っていた。二度目は作らない（`last:` が進む）。
+await step('繰り返し：期日の来たノートを、デスクトップ版でも一度だけ複製する', `
+    const ymd = (d) => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+    const today = ymd(new Date()), yesterday = ymd(new Date(Date.now() - 86400000));
+    const at = state.root + '/毎日の試し.md';
+    await ask('write', { path: at, text: '---\\ntitle: 毎日の試し\\nrepeat: daily 09:00\\nlast: ' + yesterday + '\\n---\\n# 毎日の試し\\n' });
+    await new Promise((g) => setTimeout(g, 2100));   // core の憶えの時計を越える
+    try {
+        const one = await catchUp();
+        if (one !== 1) return '一本作るはずが ' + one + ' 本';
+        await reload({ quiet: true });
+        if (!state.notes.some((n) => n.title === '毎日の試し ' + today)) return '今日の複製が一覧にありません';
+        await new Promise((g) => setTimeout(g, 2100));
+        const two = await catchUp();
+        return two === 0 ? true : '二度目に ' + two + ' 本作りました';
+    } finally {
+        for (const n of state.notes.filter((n) => /^毎日の試し/.test(n.title || ''))) {
+            try { await ask('delete', { path: n.path }); } catch { /* もう無い */ }
+        }
+        await reload({ quiet: true });
+    }`, true);
+
 await step('カレンダー：招待された側のグループカレンダー（id なし）も、起動し直して読める', `
     const 招待 = groupOf({ group: { id: '', name: 'みんなの予定' }, groupAsked: true });
     if (!招待 || 招待.name !== 'みんなの予定') return '招待された側のグループカレンダーが外れます: ' + JSON.stringify(招待);

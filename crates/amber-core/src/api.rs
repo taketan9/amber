@@ -1706,6 +1706,26 @@ pub fn call(method: &str, p: &serde_json::Value) -> anyhow::Result<serde_json::V
         // 期日が来た日のぶんの繰り返しを実行し、実行したことを記録する。
         // 2 つの手順を 1 回の呼び出しで ── 記録せずに作ったコピーは、明日も
         // もう一度作られる。
+        // **期日の来た繰り返しを、保存ディレクトリぶん複製する**（依頼 747）。
+        // 両方の版が、開いたときと日付が変わったときに保存ディレクトリごとに訊く。
+        "catchup" => {
+            let dir = std::path::PathBuf::from(arg(p, "path"));
+            if !dir.is_dir() {
+                anyhow::bail!("{} を開けません", dir.display());
+            }
+            let limits = crate::survey::Limits {
+                depth: p["depth"].as_u64().unwrap_or(6) as usize,
+                rows: crate::survey::ALL,
+                hidden: false,
+                size_budget: 0,
+            };
+            let stop = std::sync::atomic::AtomicBool::new(false);
+            let walk = crate::survey::survey(&dir, limits, &stop);
+            let made = crate::note::catch_up_all(&walk.rows, chrono_today())?;
+            Ok(serde_json::json!({
+                "made": made.iter().map(|p| p.display().to_string()).collect::<Vec<_>>(),
+            }))
+        }
         "carryout" => {
             let path = std::path::PathBuf::from(arg(p, "path"));
             let on = arg(p, "on");
