@@ -121,7 +121,9 @@ for (const f of ['scripts/walk.sh', 'scripts/first-run.sh']) {
     ok(/HOME="\$home" AMBER_TEST_HOME="\$home"/.test(src), f + ' は試験用の家を渡す');
     // **まっさらな引き出しは鍵束に問い合わせる。** 渡さないと本人の画面に
     // 「キーチェーンが見つかりません」が出て止まる（2026-09-20）。
-    ok(/npx electron [^\n]*--use-mock-keychain/.test(src), f + ' は鍵束の代わりを使う（--use-mock-keychain）');
+    // 出す Electron は選べる（`walk.sh` の `${=AMBER_ELECTRON:-npx electron}`・依頼 760）。
+    // どちらで出しても、同じ一行に旗が付いていること。
+    ok(/(npx electron|\$\{=AMBER_ELECTRON:-npx electron\}) [^\n]*--use-mock-keychain/.test(src), f + ' は鍵束の代わりを使う（--use-mock-keychain）');
     // 前は写して、終わったら書き戻していた（first-run.sh は消してもいた）。
     ok(!/amber\.json\.mine/.test(src), f + ' は本物を写さない');
     ok(!/rm -f "\$mine"/.test(src), f + ' は本物を消さない');
