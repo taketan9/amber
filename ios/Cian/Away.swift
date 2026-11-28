@@ -177,7 +177,10 @@ struct Feeds: View {
     }
 
     private func add() {
-        guard let u = Clipping.reach(url) else {
+        // **`webcal://` も受ける**（依頼 725）── iCloud の公開カレンダーの共有リンクは
+        // この形。読み替えは core に一つ（デスクトップ版も同じ所に訊く）。
+        let typed = (try? Cian.call("icsurl", ["url": url]))?["url"] as? String ?? url
+        guard let u = Clipping.reach(typed) else {
             trouble = "URL の形になっていません"
             return
         }

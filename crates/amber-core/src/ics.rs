@@ -100,6 +100,12 @@ fn stamp(value: &str, utc: bool) -> Option<(NaiveDate, Option<NaiveTime>)> {
     Some((here.date_naive(), Some(here.time())))
 }
 
+/// その日のある月の、最後の日。
+fn month_last(d: NaiveDate) -> Option<u32> {
+    let (y, m) = if d.month() == 12 { (d.year() + 1, 1) } else { (d.year(), d.month() + 1) };
+    NaiveDate::from_ymd_opt(y, m, 1)?.pred_opt().map(|x| x.day())
+}
+
 /// 繰り返しの決まり（要るところだけ）。
 #[derive(Debug, Clone, Default)]
 struct Rule {
@@ -107,6 +113,9 @@ struct Rule {
     every: u32,
     /// 週ごとのとき、どの曜日か（月曜=0）。空なら開始の曜日。
     days: Vec<u32>,
+    /// 毎月のときの「第何何曜日」（`2MO` は `(2, 0)`、`-1FR` は `(-1, 4)`、
+    /// 番号の無い `MO` は `(0, 0)` で、その月の毎週）。空なら開始日と同じ日。
+    nth: Vec<(i32, u32)>,
     until: Option<NaiveDate>,
     count: Option<u32>,
 }
@@ -131,6 +140,9 @@ fn rule(value: &str) -> Rule {
                         _ => continue,
                     };
                     r.days.push(n);
+                    // 頭の番号（`2`・`-1`）。読めなければ番号なし。
+                    let head = &d[..d.len() - tail.len()];
+                    r.nth.push((head.trim().parse().unwrap_or(0), n));
                 }
             }
             _ => {}
@@ -185,7 +197,18 @@ fn repeats(start: NaiveDate, r: &Rule, from: NaiveDate, to: NaiveDate) -> Vec<Na
             }
             "MONTHLY" => {
                 let months = (d.year() - start.year()) * 12 + d.month() as i32 - start.month() as i32;
-                d.day() == start.day() && months % (r.every as i32) == 0
+                let on = if r.nth.is_empty() {
+                    d.day() == start.day()
+                } else {
+                    // **「第何何曜日」で決める毎月**（`BYDAY=2MO`）。前から数えた
+                    // 番号と、後ろから数えた番号（`-1` は最後）の両方を見る。
+                    let last = month_last(d).unwrap_or(31);
+                    let from_head = ((d.day() - 1) / 7 + 1) as i32;
+                    let from_tail = -(((last - d.day()) / 7 + 1) as i32);
+                    let w = d.weekday().num_days_from_monday();
+                    r.nth.iter().any(|&(n, day)| day == w && (n == 0 || n == from_head || n == from_tail))
+                };
+                on && months % (r.every as i32) == 0
             }
             "YEARLY" => {
                 d.day() == start.day() && d.month() == start.month()
@@ -226,6 +249,8 @@ pub fn month(text: &str, year: i32, want: u32) -> Vec<Event> {
     let mut start: Option<(NaiveDate, Option<NaiveTime>)> = None;
     let mut end: Option<NaiveDate> = None;
     let mut till: Option<NaiveTime> = None;
+    // 時刻つきの予定の、終わりの日（日をまたぐかを見る）。
+    let mut till_day: Option<NaiveDate> = None;
     let mut rrule: Option<Rule> = None;
     let mut skip: Vec<NaiveDate> = Vec::new();
 
@@ -238,6 +263,7 @@ pub fn month(text: &str, year: i32, want: u32) -> Vec<Event> {
             start = None;
             end = None;
             till = None;
+            till_day = None;
             rrule = None;
             skip.clear();
             continue;
@@ -271,6 +297,21 @@ pub fn month(text: &str, year: i32, want: u32) -> Vec<Event> {
                     }
                 }
             }
+            // **時刻つきで日をまたぐものも、終わりの日まで置く**（依頼 718 と同じ型）。
+            // 並べ方は端末の予定表と同じ決まり（`month::spread`）── 始まりの日は
+            // 始まりの時刻、あいだの日は時刻なし、終わりの日は終わりの時刻。
+            // 一日ごとの「終わりの時刻」は持たない（その日の中で終わらないので）。
+            if let (Some(_), None, Some(last)) = (at, &rrule, till_day) {
+                if last > day {
+                    for (d, at) in crate::month::spread(day, at, last, till, false, from, to) {
+                        if skip.contains(&d) {
+                            continue;
+                        }
+                        out.push(Event { day: d, at, to: None, title: name.clone(), place: place.clone() });
+                    }
+                    continue;
+                }
+            }
             for d in days {
                 if skip.contains(&d) {
                     continue;
@@ -294,7 +335,9 @@ pub fn month(text: &str, year: i32, want: u32) -> Vec<Event> {
                 if date {
                     end = stamp(value, false).map(|(d, _)| d);
                 } else {
-                    till = stamp(value, value.ends_with('Z')).and_then(|(_, t)| t);
+                    let got = stamp(value, value.ends_with('Z'));
+                    till = got.and_then(|(_, t)| t);
+                    till_day = got.map(|(d, _)| d);
                 }
             }
             "RRULE" => rrule = Some(rule(value)),
@@ -328,6 +371,23 @@ pub fn name(text: &str) -> String {
         }
     }
     String::new()
+}
+
+/// 予定表の URL を、取りに行ける形にする（依頼 725）。
+///
+/// **`webcal://` は、予定表を購読するための頭**で、中身は `https://` と同じ
+/// ところを指す。iCloud の公開カレンダーの共有リンクはこの形で渡ってくる ──
+/// 取りに行く側（デスクトップ版の `fetchPage`・iPhone 版の `URLSession`）は
+/// `http`/`https` しか通さないので、ここで読み替える。端末ごとに書くと
+/// いつかずれるので、core に一つ。
+pub fn feed_url(text: &str) -> String {
+    let t = text.trim();
+    for head in ["webcals://", "webcal://"] {
+        if t.len() >= head.len() && t[..head.len()].eq_ignore_ascii_case(head) {
+            return format!("https://{}", &t[head.len()..]);
+        }
+    }
+    t.to_string()
 }
 
 /// 見た目だけでも、予定表かどうか。
@@ -387,6 +447,59 @@ RRULE:FREQ=WEEKLY;INTERVAL=2;BYDAY=WE\nSUMMARY:隔週\nEND:VEVENT\nEND:VCALENDAR
             .map(|e| e.day.to_string()).collect();
         // 2025-12-17 から二週ごと: 12-31・01-14・01-28
         assert_eq!(got, vec!["2026-01-14", "2026-01-28"], "{got:?}");
+    }
+
+    /// **時刻つきで日をまたぐ予定も、終わりの日まで並ぶ**（依頼 718 と同じ型）。
+    /// 並べ方は端末の予定表と同じ決まり（`month::spread`）── 始まりの日は
+    /// 始まりの時刻、あいだの日は時刻なし、終わりの日は終わりの時刻。
+    #[test]
+    fn 時刻つきで日をまたぐ予定も_終わりの日まで並ぶ() {
+        let text = "BEGIN:VCALENDAR\nBEGIN:VEVENT\nDTSTART:20261201T090000\n\
+DTEND:20261203T170000\nSUMMARY:研修\nEND:VEVENT\n\
+BEGIN:VEVENT\nDTSTART:20261205T220000\nDTEND:20261206T020000\nSUMMARY:夜勤\nEND:VEVENT\n\
+BEGIN:VEVENT\nDTSTART:20261210T100000\nDTEND:20261210T113000\nSUMMARY:打ち合わせ\nEND:VEVENT\n\
+END:VCALENDAR\n";
+        let got = super::month(text, 2026, 12);
+        let show = |t: &str| got.iter().filter(|e| e.title == t)
+            .map(|e| format!("{} {} {}", e.day,
+                e.at.map(|a| a.format("%H:%M").to_string()).unwrap_or("-".into()),
+                e.to.map(|a| a.format("%H:%M").to_string()).unwrap_or("-".into())))
+            .collect::<Vec<_>>();
+        assert_eq!(show("研修"), vec!["2026-12-01 09:00 -", "2026-12-02 - -", "2026-12-03 17:00 -"]);
+        assert_eq!(show("夜勤"), vec!["2026-12-05 22:00 -", "2026-12-06 02:00 -"]);
+        // 一日で終わる予定は、いままでどおり終わりの時刻を持つ。
+        assert_eq!(show("打ち合わせ"), vec!["2026-12-10 10:00 11:30"]);
+    }
+
+    /// **毎月「第何何曜日」の繰り返しは、その曜日に並ぶ**（RFC 5545 の `BYDAY=2MO`）。
+    /// 読まずにいると、開始日と同じ「日」に並ぶ ── 第2月曜の会議が、翌月は水曜に出る。
+    #[test]
+    fn 毎月第何何曜日の繰り返しは_その曜日に並ぶ() {
+        let one = |rule: &str| {
+            let text = format!("BEGIN:VCALENDAR\nBEGIN:VEVENT\nDTSTART:20261109T100000\n\
+RRULE:{rule}\nSUMMARY:x\nEND:VEVENT\nEND:VCALENDAR\n");
+            super::month(&text, 2026, 12).iter().map(|e| e.day.to_string()).collect::<Vec<_>>()
+        };
+        assert_eq!(one("FREQ=MONTHLY;BYDAY=2MO"), vec!["2026-12-14"], "第2月曜");
+        assert_eq!(one("FREQ=MONTHLY;BYDAY=-1FR"), vec!["2026-12-25"], "最後の金曜");
+        assert_eq!(one("FREQ=MONTHLY;BYDAY=MO"),
+            vec!["2026-12-07", "2026-12-14", "2026-12-21", "2026-12-28"], "番号が無ければ、その月の毎週");
+        // 「日」で決める毎月は、いままでどおり。
+        assert_eq!(one("FREQ=MONTHLY"), vec!["2026-12-09"]);
+    }
+
+    /// **`webcal://` の URL も登録できる**（依頼 725）── iCloud の公開カレンダーの
+    /// 共有リンクはこの形。取りに行く側は https しか通さないので、読み替える。
+    #[test]
+    fn webcal_の_url_は_https_に読み替える() {
+        assert_eq!(super::feed_url("webcal://p01-caldav.icloud.com/published/2/abc"),
+                   "https://p01-caldav.icloud.com/published/2/abc");
+        assert_eq!(super::feed_url("  WEBCAL://example.com/a.ics \n"), "https://example.com/a.ics");
+        assert_eq!(super::feed_url("webcals://example.com/a.ics"), "https://example.com/a.ics");
+        // ほかの形はそのまま（http を勝手に https にしない）。
+        assert_eq!(super::feed_url("http://example.com/a.ics"), "http://example.com/a.ics");
+        assert_eq!(super::feed_url("https://calendar.google.com/x/basic.ics"),
+                   "https://calendar.google.com/x/basic.ics");
     }
 
     /// **壊れた繰り返しで止まらない。** `UNTIL` も `COUNT` も無い毎日を

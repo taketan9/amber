@@ -10893,9 +10893,12 @@ let awaySlots = [];
 
 /// 予定表を一つ増やす。
 async function cmdSubscribe() {
-    const url = await askText('カレンダー設定追加', '',
+    const typed = await askText('カレンダー設定追加', '',
         'Google カレンダーなら「設定 → カレンダーの統合 → 非公開 URL（iCal 形式）」');
-    if (url === null || !url.trim()) return;
+    if (typed === null || !typed.trim()) return;
+    // **`webcal://` も受ける**（依頼 725）── iCloud の公開カレンダーの共有リンクは
+    // この形。読み替えは core に一つ（iPhone 版も同じ所に訊く）。
+    const url = (await window.amber.call('icsurl', { url: typed })).url;
     say('取りに行っています');
     const got = await window.amber.fetchPage(url.trim(), 'calendar');
     if (!got || got.error) { say('インポートできません: ' + (got?.error || '返事がありません')); return; }

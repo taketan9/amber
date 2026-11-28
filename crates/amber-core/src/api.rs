@@ -1429,6 +1429,8 @@ pub fn call(method: &str, p: &serde_json::Value) -> anyhow::Result<serde_json::V
         // **よその予定表を読む**（依頼 456）。取りに行くのは呼んだ側
         // （デスクトップ版は `fetchPage`、iPhone は `URLSession`）── core はネットワークに触らない。
         // 返す形は `month` と同じなので、画面は混ぜて並べるだけでよい。
+        // 予定表の URL を取りに行ける形にする（依頼 725・`webcal://` → `https://`）。
+        "icsurl" => Ok(serde_json::json!({ "url": crate::ics::feed_url(&arg(p, "url")) })),
         "ics" => {
             let text = arg(p, "text");
             if !crate::ics::looks_like(&text) {
