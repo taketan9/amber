@@ -9379,7 +9379,13 @@ async function drawCal() {
     calSlots = [];
     awaySlots = [];
     let bad = '';
+    // **チームの CSV を読んでいるあいだは、ローカルの予定を集めない**（依頼 734・
+    // 本人が 2026-11-28 に「消す（記録どおり）」を選んだ）。CSV に載っているものが
+    // 全部で、そこに私用の予定は入っていない ── ノートの予定も、Mac の予定表も、
+    // よその予定表も出さない。月・週・日も並べて表示も、ここで揃う。
+    const csvOnly = !!teamFile;
     for (const { y, m } of calMonths()) {
+        if (csvOnly) { calSlots = calSlots.concat(teamFor(y, m)); continue; }
         // 保存ディレクトリごとに訊いて足す（依頼 511）── どの日のノートも、
         // どこに置いてあっても同じ表に出る。
         for (const p of state.places) {
@@ -10011,7 +10017,9 @@ async function cmdMakeGroup() {
         return;
     }
     groupCal = { id: got.id, name: got.name };
-    window.amber.remember({ group: groupCal });
+    // **作った直後は「グループ」を見せる**（依頼 737・本人が iPhone 版にそろえると決めた）。
+    calSide = 'group';
+    window.amber.remember({ group: groupCal, calSide });
     await drawCal();
     // **二段あることを、その場で言う。** amber がカレンダーを作っただけでは
     // 誰にも届かない ── 人を招待する口には審査の要る許可が要るので、
@@ -10029,18 +10037,15 @@ async function cmdMakeGroup() {
 /// **グループカレンダーを消す**（依頼 535）。
 ///
 /// **本当に消える。** 持ち主が消すと、グループの人の画面からも消える ──
-/// 「amber から外す」ではない。だから押す前に、そう言う。二度訊くのは、
-/// 戻すパスがどこにも無いから（Google のゴミ箱にも残らない）。
+/// 「amber から外す」ではない。だから押す前に、そう言う（戻すパスがどこにも
+/// 無い。Google のゴミ箱にも残らない）。**訊くのは一度**（依頼 738・本人が
+/// iPhone 版にそろえると決めた）── 前は名前まで打たせていた。
 async function cmdDropGroup() {
     if (!groupCal) return;
     const name = groupCal.name;
     if (!await askYes('「' + name + '」を削除しますか。\n\n'
         + '招待した人のカレンダーからも消えます。'
         + '中に入っている予定もすべて削除され、元に戻すことはできません。')) return;
-    const again = await askText('確認のため、カレンダーの名前を入力してください',
-        '', '「' + name + '」と入力すると削除されます');
-    if (again === null) return;
-    if (again.trim() !== name) { say('名前が一致しないため、削除しませんでした'); return; }
     const got = await window.amber.calDrop(groupCal.id);
     if (got && got.error) { say('削除できませんでした: ' + got.error); return; }
     groupCal = null;
@@ -10689,7 +10694,9 @@ el('cal').addEventListener('contextmenu', async (e) => {
         if (key.startsWith('team:')) {
             rows.push({
                 name: calMe === key ? '自分の指定をやめる' : '自分はこの人',
-                sub: calMe === key ? '日・週・月に全員ぶんが戻ります'
+                // 決めていないあいだは、日・週・月にチームの予定を出さない（依頼 562・
+                // `calShown`）。「全員ぶんが戻る」は、その前の動きのまま残った文だった（依頼 732）。
+                sub: calMe === key ? '日・週・月にチームの予定を出さなくなります（並べて表示では全員を見られます）'
                     : '日・週・月は、この人の予定だけになります',
                 sep: true,
                 run: async () => {
@@ -10746,6 +10753,18 @@ el('cal').addEventListener('contextmenu', async (e) => {
 /// と同じ形 ── 人に選ばせない。
 ///
 /// **訊くのは一度だけ。** 断った人に毎回訊かない。
+/// 憶えておいたグループカレンダーを読む（依頼 731）。
+///
+/// **招待された側は id を持たない**（持ち主ではないので、Google 側の id を
+/// 知らない ── `findGroupCal`）。前はここで id の無いものを捨てていたので、
+/// 招待された側は**一度起動し直すとグループカレンダーが外れ**、しかも「もう
+/// 訊いた」（`groupAsked`）が残るので、二度と見つけ直さなかった。名前があれば使う。
+function groupOf(saved) {
+    const g = saved && saved.group;
+    if (!g || typeof g.name !== 'string' || !g.name) return null;
+    return { id: typeof g.id === 'string' ? g.id : '', name: g.name };
+}
+
 async function findGroupCal() {
     // 会社向けのビルドには、グループという話そのものが無い（依頼 602）。
     if (OFFICE) return;
@@ -10764,7 +10783,9 @@ async function findGroupCal() {
     // **id は持たない。** 招待された側は持ち主ではないので、Google 側の id を
     // 知らない ── 招待も削除もできない（持ち主の端末からやってもらう）。
     groupCal = { id: '', name: GROUP_NAME };
-    window.amber.remember({ group: groupCal });
+    // 使うと決めた直後も「グループ」を見せる（依頼 737）。
+    calSide = 'group';
+    window.amber.remember({ group: groupCal, calSide });
     await drawCal();
     say('「' + GROUP_NAME + '」をグループカレンダーとして使います');
 }
@@ -10794,7 +10815,7 @@ async function calSources() {
         const got = await window.amber.cal(['calendars']);
         for (const r of await calShelves(got)) out.push({ key: r.key, name: r.name });
     }
-    for (const a of away) out.push({ key: 'away:' + a.name, name: a.name + '（カレンダー設定で足したもの）' });
+    for (const a of away) out.push({ key: 'away:' + a.name, name: a.name + '（カレンダー設定追加で足したもの）' }); // iPhone 版と同じ字（依頼 740）
     for (const w of teamPeople) {
         const key = 'team:' + (w.mail || w.name);
         out.push({ key, name: laneName(key, w.name) + '（チーム）' });
@@ -10812,7 +10833,7 @@ async function cmdCalSettings() {
             value: c.key,
         }));
         rows.push({ name: (calWeekend ? '✓　' : '　　') + '土日表示', value: '*weekend', sub: calWeekend ? '' : '月〜金だけ出しています' });
-        rows.push({ name: 'カラー設定 ── ' + (calHereColor ? colorName(calHereColor) : '緑（既定）'), value: '*color', sub: '押すと選べます' });
+        rows.push({ name: 'カラー設定 ── ' + (calHereColor ? colorName(calHereColor) : 'リーフ（既定）'), value: '*color', sub: '押すと選べます' });
         // **予定表ごとの色**（依頼 711）。この Mac が持っている色で最初から
         // 分かれているので、ここを開くのは気に入らない色を変えたいときだけ。
         if (hereOn) {
@@ -10956,8 +10977,12 @@ let hereOn = null;
 
 /// 許可を訊く。**開いたときに一度だけ** ── 起きた瞬間に訊くと、何のために
 /// 訊かれたのか分からないまま断られる。
+///
+/// **憶えるのは「許された」だけ**（依頼 733）。断られた答えまで憶えると、
+/// あとで「システム設定」で許しても、起動し直すまで Mac の予定表を読まない。
+/// 一度断られた権限は、OS が二度と訊かずにすぐ答えるので、訊き直しても邪魔にならない。
 async function hereAsk() {
-    if (hereOn !== null) return hereOn;
+    if (hereOn === true) return true;
     const got = await window.amber.cal(['ask']);
     hereOn = !!(got && got.ok);
     return hereOn;
@@ -14834,7 +14859,7 @@ const escapeAttr = escapeHtml;
     away = Array.isArray(saved.away) ? saved.away : [];
     if (['month', 'week', 'day'].includes(saved.calView)) calView = saved.calView;
     calGroup = !!saved.calGroup;
-    groupCal = saved.group && saved.group.id ? saved.group : null;
+    groupCal = groupOf(saved);
     if (['me', 'group', 'both'].includes(saved.calSide)) calSide = saved.calSide;
     groupAsked = !!saved.groupAsked;
     if (Array.isArray(saved.tagsKnown)) tagsKnown = saved.tagsKnown.filter((t) => typeof t === 'string');

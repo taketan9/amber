@@ -1352,6 +1352,16 @@ await step('カレンダー：開いているあいだは左の列でカレン�
 
 // **グループカレンダーがあるときの絞り込み**（RQ-F-CAL-22・依頼 529）。
 // 本物の Google は使えないので、グループカレンダーは模擬の値を入れる。
+// **招待された側のグループカレンダーは、起動し直しても外れない**（依頼 731）。
+// 招待された側は id を持たないので、id の無いものを捨てていた起動時の読み込みで外れた。
+await step('カレンダー：招待された側のグループカレンダー（id なし）も、起動し直して読める', `
+    const 招待 = groupOf({ group: { id: '', name: 'みんなの予定' }, groupAsked: true });
+    if (!招待 || 招待.name !== 'みんなの予定') return '招待された側のグループカレンダーが外れます: ' + JSON.stringify(招待);
+    const 持ち主 = groupOf({ group: { id: 'g1', name: 'みんなの予定' } });
+    if (!持ち主 || 持ち主.id !== 'g1') return '持ち主の id が残りません';
+    if (groupOf({ group: {} }) !== null || groupOf({}) !== null) return '名前の無いものを読んでいます';
+    return true;`, true);
+
 await step('カレンダー：グループカレンダーがあるとき、両方・自分だけ・グループで絞り込める', `
     const もとG = groupCal, もとS = calSide, もとSlots = calSlots, もとHide = calHide;
     try {
@@ -1646,9 +1656,19 @@ if (process.env.TEAMCSV) {
             if (!names.includes(w)) return w + ' の段がありません';
         }
         // **予定の無い人も段を持つ**（佐藤は「空き時間」しかない）。
-        if (!names.includes('自分のノート')) return '自分の段がありません';
+        // **CSV を読んでいるあいだは「自分のノート」の段を出さない**（依頼 734・
+        // 本人が「消す（記録どおり）」を選んだ）── 前はここで出ることを確かめていた。
+        if (names.includes('自分のノート')) return 'CSV を読んでいるのに、自分のノートの段があります';
         return true;
     `, true);
+
+    // **CSV を読んでいるあいだは、ローカルの予定を出さない**（依頼 734・本人が
+    // 「消す（記録どおり）」を選んだ）。月・週・日も並べて表示も、同じ集め方を通る。
+    await step('チームの予定表：CSV を読んでいるあいだは、ノートや予定表の予定を出さない', `
+        await drawCal();
+        if (!calSlots.some((s) => s.kind === 'team')) return 'チームの予定が出ていません';
+        const 他 = calSlots.filter((s) => s.kind !== 'team');
+        return 他.length ? 'ローカルの予定が混ざっています: ' + [...new Set(他.map((s) => s.kind))].join('、') : true;`, true);
 
     await step('チームの予定表：取り決めのややこしいところが、そのまま出る', `
         const team = calSlots.filter((s) => s.kind === 'team');
