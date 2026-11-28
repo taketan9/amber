@@ -1338,6 +1338,10 @@ await step('カレンダー：開いているあいだは左の列でカレン�
     if (opened.length !== 1 || opened[0] !== 'cal') return '開いているのに、ほかの行き先も選ばれています: ' + opened.join('、');
     const all = el('rail').querySelector('.dest[data-kind="all"]');
     if (!all) return '「すべてのノート」の行がありません';
+    // 左の列の行は、押し下げで動く（drawRail の onmousedown）。click() は
+    // 押し下げを出さないので、人が押したときと同じ合図を送る。
+    all.dispatchEvent(new MouseEvent('mousedown', { button: 0, bubbles: true }));
+    all.dispatchEvent(new MouseEvent('mouseup', { button: 0, bubbles: true }));
     all.click();
     await new Promise((g) => setTimeout(g, 400));
     if (!el('cal').hidden) return '「すべてのノート」を押しても、カレンダーが閉じません';

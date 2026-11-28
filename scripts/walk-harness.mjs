@@ -102,6 +102,13 @@ export async function run(src) {
         }
         return { bad: '返ってきません（デスクトップ版は生きている・' + (busy && busy.result && busy.result.result ? busy.result.result.value : '?') + '）' };
     }
+    // **CDP が値の代わりにエラーを返した**（描く側が消えた・作り直された）。
+    // ここを素通りすると「返り値が undefined」になり、何が起きたか読めない。
+    if (r.error) {
+        const killed = wasKilled();
+        if (killed) return { bad: killed, killed: true };
+        return { bad: 'デスクトップ版が答えずにエラーを返しました: ' + String(r.error.message || r.error.code) };
+    }
     const bad = r.result?.exceptionDetails;
     if (bad) {
         return { bad: String(bad.exception?.description || bad.text).split('\n')[0].slice(0, 300) };
@@ -121,9 +128,14 @@ function wasKilled() {
     } catch {
         return null;
     }
-    const m = /exited with signal (\w+)/.exec(tail);
+    // 本体が殺されたときと、**描く側だけが殺されたとき**の二通りがある
+    // （2026-11-28）。描く側だけのときは本体が生きているので、一つ目の字は
+    // 出ない ── 隣の作業場の試験が Electron をまとめて止め、「片づける」が
+    // 「返り値が undefined」とだけ言って落ちた。
+    const m = /exited with signal (\w+)/.exec(tail)
+        || /描く側が消えました: (killed) \(exit (\d+)\)/.exec(tail);
     if (!m) return null;
-    return 'デスクトップ版が外から殺されました（' + m[1] + '）'
+    return 'デスクトップ版が外から殺されました（' + m[1] + (m[2] ? '・終了コード ' + m[2] : '') + '）'
         + ' ── 機械やコードの問題ではありません。'
         + 'ほかのセッションが Electron をまとめて殺していないか見てください'
         + '（`pkill` は amber の道で絞る）。';
