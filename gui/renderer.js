@@ -2496,6 +2496,8 @@ el('read').addEventListener('paste', (e) => {
     if ([...e.clipboardData.items].some((i) => i.kind === 'file' && i.type.startsWith('image/'))
         && justAPicture(e.clipboardData)) return;
     e.preventDefault();
+    // 範囲を選択して貼り付ける場合は、先に選択した範囲を削除する（依頼 770・Backspace と同じ削除のしかた）。
+    cutSpan(el('read'));
     // **コードブロックの中へ貼るときは、行頭をそのままにする**（依頼 673）。行頭の空白を削除しない。
     // Python のインデントには意味があり、削除すると動かないコードになるため。
     const intoCode = inCode();
@@ -2531,6 +2533,8 @@ el('read').addEventListener('paste', (e) => {
     // `##` という文字がそのまま表示されるため。整えたあとのタグは
     // amber が知っているものだけなので、そのまま入れられる。
     if (clean && edges(clean.textContent)) {
+        // 見出しの途中に貼り付ける場合は、後ろの文字を段落に分けてから入れる（依頼 780）。
+        headTail(el('read'));
         document.execCommand('insertHTML', false, clean.innerHTML);
         // **貼り付けたコードブロックに、元の文字を持たせる。** コードブロックは編集できないブロックで、
         // `paperToMd` は元の文字（`data-md`）が無いと**何も書き戻さない**。
@@ -2900,8 +2904,10 @@ function blockToMd(node, depth = 0) {
             // **文字の無い見出しは書き出さない。** 画面には入力できる形で表示しているが、
             // 文字を入力するまでファイルには書かない（本人が決めた・
             // 総当たりの決めごと 7）。空の `# ` が同期先へ送られないようにするため。
-            const t = inlineToMd(node);
-            if (!edges(t)) return null;
+            // 前後の改行と空白は書き出さない。項目を見出しにすると、項目の文字の後ろにある改行
+            // （組み立てた HTML のインデント）が見出しの中に入り、空の行が1行増えるため（依頼 775）。
+            const t = edges(inlineToMd(node));
+            if (!t) return null;
             return '#'.repeat(Number(node.tagName[1])) + ' ' + t;
         }
         case 'UL': case 'OL': {
@@ -3016,9 +3022,19 @@ function blockToMd(node, depth = 0) {
 
 function blockLines(node) {
     const out = [];
+    let prev = null;
     for (const c of node.children) {
         const md = blockToMd(c);
-        if (md !== null) out.push(...md.split('\n'));
+        if (md === null) continue;
+        // **ブロックとブロックのあいだに、必要な場合は空の行（`>`）を入れる**（依頼 778・本人が決めた）。
+        // 段落が2つ続く場合は、空の行が無いと1つの段落につながる。一覧のすぐ下の段落は、
+        // ほかのアプリ（GitHub・Obsidian）では一覧の項目の続きとして表示される。
+        // amber の外で開いても同じ構造に見えるようにするため。
+        const list = (n) => ['UL', 'OL'].includes(n.tagName);
+        const para = (n) => ['P', 'DIV'].includes(n.tagName);
+        if (prev && para(c) && (para(prev) || list(prev))) out.push('');
+        out.push(...md.split('\n'));
+        prev = c;
     }
     if (!out.length) {
         const t = edges(inlineToMd(node));
@@ -3709,11 +3725,18 @@ function pickedLines(box) {
     const sel = getSelection();
     if (!sel || !sel.rangeCount) return [];
     const r = sel.getRangeAt(0);
+    // 注記のラベル（`.alert-h`）は行として数えない。ラベルは中身ではなく、`> [!NOTE]` を言い換えた表示のため。
     const all = [...box.querySelectorAll('li, p, h1, h2, h3, h4, h5, h6')]
-        .filter((n) => r.intersectsNode(n));
+        .filter((n) => !n.classList.contains('alert-h') && r.intersectsNode(n));
     if (all.length) {
         // 入れ子の場合は、いちばん内側の行だけを返す。外側の項目も範囲に重なるため。
-        return all.filter((n) => !all.some((m) => m !== n && n.contains(m)));
+        // **ただし、入れ子の一覧を持つ項目は、それ自身も1行として返す**（依頼 775）。入れ子の
+        // 項目は別の行で、外側の項目の文字は外側の項目にしか無いため。除くと、すべてを選択して
+        // 見出しを押下したときに、入れ子を持つ項目（「ふたつ」）だけが一覧に残る。
+        // 外側の項目を返すのは、選択範囲がその項目自身の文字（入れ子の一覧の外）に重なる場合だけとする。
+        const own = (n) => !r.collapsed && n.tagName === 'LI' && [...n.childNodes]
+            .some((c) => !['UL', 'OL'].includes(c.nodeName) && r.intersectsNode(c) && c.textContent.trim());
+        return all.filter((n) => own(n) || !all.some((m) => m !== n && n.contains(m)));
     }
     const one = lineAt(box);
     return one ? [one] : [];
@@ -3727,6 +3750,9 @@ function aroundFences(box) {
     if (!sel || !sel.rangeCount || sel.isCollapsed) return null;
     const r = sel.getRangeAt(0);
     const hit = [...box.children].filter((n) => r.intersectsNode(n));
+    // **表も、コードブロックと同じく区切りにする**（依頼 775）。表の外から中へ選択してボタンを押下すると、
+    // `execCommand` が表のセルの文字を段落へ出し、表が2つに分かれて文字が重複するため。
+    // 表のセルには見出しも一覧も書けないので、表は変えずに、前後のブロックだけに適用する。
     if (!hit.some(isFence)) return null;
     const runs = [];
     let run = [];
@@ -3742,9 +3768,11 @@ function aroundFences(box) {
     return runs;
 }
 
-/// コードブロックかを返す（図のコードブロックも同じ扱いにする。どちらも書式を適用する対象ではないため）。
+/// コードブロックか表かを返す（図のコードブロックも同じ扱いにする。どれも書式を適用する対象ではないため）。
 function isFence(n) {
-    return !!n && n.nodeType === 1 && n.tagName === 'PRE';
+    if (!n || n.nodeType !== 1) return false;
+    if (n.tagName === 'PRE' || n.tagName === 'TABLE') return true;
+    return n.children.length === 1 && n.firstElementChild.tagName === 'TABLE';
 }
 
 /// 指定した一連のブロックだけを選択し直す。
@@ -3769,16 +3797,42 @@ function flattenHeads(box) {
 }
 
 /// 引用・注記のブロックから、選択した行を外に出す。**範囲を選択している場合は、選択したすべての行を出す。**
+///
+/// **行の順番を変えない。** 途中の行を外に出す場合は、そこでブロックを2つに分ける（`outOf`）。
+/// ブロックの前へ移すと、外した行が上の行より前に表示されるため。
+/// `tag` に `.alert` を渡すと、注記から外す（依頼 771・本人が決めた「注記の中で引用を押下すると、注記を外す」）。
 function unwrapBlock(box, tag) {
     const lines = pickedLines(box);
     for (const line of lines) {
         const wrap = line.closest(tag);
         if (!wrap || !box.contains(wrap)) continue;
-        wrap.before(line);
-        if (!wrap.textContent.trim()) wrap.remove();
+        let top = line;
+        while (top.parentElement && top.parentElement !== wrap) top = top.parentElement;
+        outOf(wrap, top);
     }
     if (lines[0]) landBackIn(lines[0], 0);
     return true;
+}
+
+/// 引用・注記のブロックの直下の要素 `top` を、ブロックの外（すぐ後ろ）へ出す。
+///
+/// `top` より下の要素は、同じ種類の新しいブロックに入れて `top` の後ろに置く（注記ならラベルも付ける）。
+/// 中身が無くなったブロック（ラベルだけの注記を含む）は削除する。ラベルだけの注記が残ると、
+/// `> [!NOTE]` だけの行がファイルに残るため。
+function outOf(wrap, top) {
+    const rest = [];
+    for (let x = top.nextElementSibling; x; x = x.nextElementSibling) rest.push(x);
+    wrap.after(top);
+    if (rest.length) {
+        const more = wrap.cloneNode(false);
+        more.removeAttribute('data-line');
+        more.removeAttribute('data-md');
+        const label = wrap.querySelector(':scope > .alert-h');
+        if (label) more.append(label.cloneNode(true));
+        more.append(...rest);
+        top.after(more);
+    }
+    if (![...wrap.children].some((c) => !c.classList.contains('alert-h'))) wrap.remove();
 }
 
 /// 一覧から、選択した項目を出して段落にする。**行頭の Backspace と同じ分け方**
@@ -3814,6 +3868,9 @@ function lineToPara(box) {
 /// 独立したブロックにする。元の行の属性（行番号など）は一覧へ引き継ぐ。
 function tidyLists(box) {
     for (const wrap of [...box.querySelectorAll(':scope > p, :scope > div, :scope > h1, :scope > h2, :scope > h3, :scope > h4, :scope > h5, :scope > h6')]) {
+        // **注記は対象にしない。** 注記（`<div class="alert">`）の中の一覧は正しい形で、外へ出すと
+        // 注記の中の項目が注記の外へ移るため（依頼 775）。
+        if (wrap.classList.contains('alert')) continue;
         const lists = [...wrap.children].filter((c) => ['UL', 'OL'].includes(c.tagName));
         if (!lists.length) continue;
         // 一覧のほかに文字が無い場合は、外側の段落だけを外す。文字がある場合は、文字を段落に
@@ -3829,6 +3886,204 @@ function tidyLists(box) {
     }
 }
 
+/// ボタンの対象にする行の一覧を返す（依頼 775・776）。選択していない場合は caret のある1行だけを返す。
+///
+/// **段落の中の改行（`<br>`）で区切った行は、それぞれ別の行として扱う。** 引用の2行は1つの段落で、
+/// 2行目は `<br>` の後ろにある。段落ごと変えると、1行目で見出しを押下したときに2行が
+/// 1行につながり、2行目で押下したときには何も起きないため（総当たりで見つかった）。
+/// 対象の行だけを別の段落に分けてから返す。表のセルとコードブロックの中の行は返さない
+/// （表のセルには見出しも一覧も書けず、コードブロックは書式を付ける対象ではないため）。
+function targets(box) {
+    const sel = getSelection();
+    if (!sel || !sel.rangeCount) return [];
+    const r = sel.getRangeAt(0).cloneRange();
+    const lines = pickedLines(box).filter((l) => !l.closest('td, th, pre'));
+    const out = [];
+    for (const line of lines) {
+        if (!['P', 'DIV'].includes(line.tagName) || !line.querySelector(':scope > br')) { out.push(line); continue; }
+        const parts = splitBr(line, r);
+        if (parts.length !== 1 || parts[0] !== line || !line.querySelector(':scope > br')) out.split = true;
+        out.push(...parts);
+    }
+    return out;
+}
+
+/// 段落を `<br>` の位置で分け、範囲 `r` に重なる行の要素を返す。重なる行が無ければ分けない。
+///
+/// **重ならない行は分けない。** 隣り合う重ならない行は、`<br>` でつないだ1つの段落のまま残す。
+/// 分けると、押下していない行のあいだに空の行（`>`）が入り、段落が増えるため。
+/// caret を置き直す。要素を移すと、選択範囲の端が移した要素の外へずれるため。
+function splitBr(line, r) {
+    const groups = [[]];
+    for (const k of [...line.childNodes]) {
+        if (k.nodeName === 'BR') groups.push([]);
+        else groups[groups.length - 1].push(k);
+    }
+    // 末尾の `<br>`（caret を置くために入れたもの）の後ろは、行ではない。
+    while (groups.length > 1 && !groups[groups.length - 1].some((n) => n.textContent.trim())) groups.pop();
+    if (groups.length < 2) return [line];
+    const span = (g) => {
+        const s = document.createRange();
+        s.setStartBefore(g[0]);
+        s.setEndAfter(g[g.length - 1]);
+        return s;
+    };
+    // 選択範囲が無い場合は、caret のある行だけを対象にする。
+    const hit = groups.map((g) => g.length > 0 && (r.collapsed
+        ? span(g).isPointInRange(r.startContainer, r.startOffset)
+        : g.some((n) => r.intersectsNode(n))));
+    if (!hit.some(Boolean)) return [line];
+    if (r.collapsed) hit.forEach((h, i) => { if (h && hit.indexOf(true) !== i) hit[i] = false; });
+    // caret の位置を、行の中の文字数で控える。
+    let at = -1;
+    let which = -1;
+    groups.forEach((g, i) => {
+        if (which >= 0 || !g.length || !span(g).isPointInRange(r.startContainer, r.startOffset)) return;
+        const head = document.createRange();
+        head.setStartBefore(g[0]);
+        head.setEnd(r.startContainer, r.startOffset);
+        which = i;
+        at = head.toString().length;
+    });
+    // 分ける単位を作る。対象の行は1行ずつ、対象でない行は続いているものをまとめる。
+    const parts = [];
+    groups.forEach((g, i) => {
+        const last = parts[parts.length - 1];
+        if (!hit[i] && last && !last.hit) last.groups.push(g);
+        else parts.push({ hit: hit[i], groups: [g], from: i });
+    });
+    if (parts.length < 2) return [line];
+    for (const n of [...line.childNodes]) n.remove();
+    const nodes = parts.map((part, i) => {
+        const p = i === 0 ? line : document.createElement(line.tagName);
+        part.groups.forEach((g, k) => {
+            if (k > 0) p.append(document.createElement('br'));
+            p.append(...g);
+        });
+        if (!p.childNodes.length) p.append(document.createElement('br'));
+        return p;
+    });
+    let prev = line;
+    for (const p of nodes.slice(1)) { prev.after(p); prev = p; }
+    if (which >= 0) {
+        const k = parts.findIndex((part) => part.from <= which && which < part.from + part.groups.length);
+        const before = parts[k].groups.slice(0, which - parts[k].from).reduce((n, g) => n + g.reduce((m, x) => m + x.textContent.length, 0), 0);
+        landBackIn(nodes[k], before + at);
+    }
+    return nodes.filter((_, i) => parts[i].hit);
+}
+
+/// 先頭の全角空白（インデント）を外す。見出しと項目にはインデントを付けないため（総当たりの決まり 9）。
+function dropPad(n) {
+    let first = n.firstChild;
+    if (first && first.classList && first.classList.contains('box')) first = first.nextSibling;
+    if (first && first.nodeType === 3) first.data = first.data.replace(/^　+/, '');
+}
+
+/// 段落・見出しを、一覧の1項目にする（DOM を直接組み替える）。作った項目を返す。
+function toItem(line, tag) {
+    const p = /^H[1-6]$/.test(line.tagName) ? toPara(line) : line;
+    dropPad(p);
+    const list = document.createElement(tag);
+    keepMark(p, list);
+    const li = document.createElement('li');
+    li.append(...p.childNodes);
+    if (!li.childNodes.length) li.append(document.createElement('br'));
+    list.append(li);
+    p.replaceWith(list);
+    return li;
+}
+
+/// 隣り合う同じ種類の一覧を、1つにまとめる。**まとめるのは、どちらにも `items` の項目がある場合だけ**とする。
+///
+/// 1項目ずつ組み替えると、番号リストの2項目が `1. 一番⏎⏎- 二番` のように空行で離れた
+/// 2つの一覧になるため（総当たりで見つかった）。利用者が空行で分けていた一覧は、まとめない。
+function joinLists(items) {
+    const lists = [...new Set(items.map((li) => li.parentElement).filter(Boolean))];
+    for (const list of lists) {
+        if (!list.isConnected) continue;
+        let next = list.nextElementSibling;
+        while (next && next.tagName === list.tagName && [...next.children].some((li) => items.includes(li))) {
+            list.append(...next.children);
+            next.remove();
+            next = list.nextElementSibling;
+        }
+    }
+}
+
+/// `a` の先頭から `b` の末尾までを選択する。続けて同じボタンを押下したときに、同じ行が対象になるようにするため。
+function pickRange(a, b) {
+    if (!a || !b || !a.isConnected || !b.isConnected) return;
+    const r = document.createRange();
+    r.selectNodeContents(a);
+    r.setEnd(b, b.childNodes.length);
+    const sel = getSelection();
+    sel.removeAllRanges();
+    sel.addRange(r);
+}
+
+/// 複数の行を、まとめて同じ種類にする（依頼 775）。**`execCommand` を使わず、DOM を直接組み替える。**
+///
+/// `execCommand` を複数のブロックにまたがる選択範囲に使うと、ブロックの組み合わせによって一部の
+/// ブロックにしか効かず、段落が2つから1つにつながるため（総当たりで見つかった。すべてを選択して見出しを
+/// 押下すると「- ふたつ」だけが一覧に残り、2つの段落が1つになっていた）。1行ずつ同じ処理を適用する。
+function linesAs(box, what, lines) {
+    if (what === 'ul' || what === 'ol') {
+        const tag = what.toUpperCase();
+        if (lines.every((l) => l.tagName === 'LI' && l.parentElement.tagName === tag)) {
+            const ps = lines.map((li) => unlist(li));
+            pickRange(ps[0], ps[ps.length - 1]);
+            return true;
+        }
+        const items = lines.map((l) => {
+            if (l.tagName !== 'LI') return toItem(l, tag);
+            if (l.parentElement.tagName !== tag) switchItem(l, tag);
+            return l;
+        });
+        joinLists(items);
+        pickRange(items[0], items[items.length - 1]);
+        return true;
+    }
+    if (what === 'blockquote') {
+        // 引用・注記の中の行はそのままにし、それ以外の行を段落にしてから引用にする。
+        // 隣り合うブロックは1つの引用にまとめる（段落ごとに引用の記号が付く）。
+        const blocks = [];
+        for (const l of lines) {
+            const q = l.closest('blockquote, .alert');
+            if (q && box.contains(q)) continue;
+            blocks.push(l.tagName === 'LI' ? unlist(l) : (/^H[1-6]$/.test(l.tagName) ? toPara(l) : l));
+        }
+        let group = [];
+        const flush = () => {
+            if (!group.length) return;
+            const q = document.createElement('blockquote');
+            group[0].before(q);
+            q.append(...group);
+            group = [];
+        };
+        for (const b of blocks) {
+            if (group.length && group[group.length - 1].nextElementSibling !== b) flush();
+            group.push(b);
+        }
+        flush();
+        if (blocks.length) pickRange(blocks[0], blocks[blocks.length - 1]);
+        return true;
+    }
+    const out = lines.map((l) => {
+        const p = l.tagName === 'LI' ? unlist(l) : l;
+        if (what === 'p') return /^H[1-6]$/.test(p.tagName) ? toPara(p) : p;
+        dropPad(p);
+        const h = document.createElement(what);
+        h.append(...p.childNodes);
+        if (!h.childNodes.length) h.append(document.createElement('br'));
+        keepMark(p, h);
+        p.replaceWith(h);
+        return h;
+    });
+    pickRange(out[0], out[out.length - 1]);
+    return true;
+}
+
 /// ブロックの種類を変える（見出し・箇条書き・番号付きリスト・引用）。**デスクトップ版と iPhone 版で同じ関数を使う。**
 ///
 /// 決まり（`PAPER.ja.md` 6章の丙）はすべてここに実装する:
@@ -3838,15 +4093,17 @@ function tidyLists(box) {
 ///   - **表のセルの中では、一覧にしない。** Markdown の表のセルに一覧は
 ///     書けず、`insertOrderedList` はセルの文字を消すため。
 ///     その場合は何もせずに `false` を返す
+///   - 注記の中で「引用」を押下すると、注記を外して普通の段落にする（依頼 771）
+///   - 複数の行を選択した場合は、選択したすべての行に同じ処理を適用する（依頼 775）
 function blockAs(box, what) {
-    // **コードブロックはそのままにし、段落だけに書式を適用する**（依頼 674・本人が決めた）。
+    // **コードブロックと表はそのままにし、段落だけに書式を適用する**（依頼 674・775・本人が決めた）。
     //
     // `execCommand` は選択範囲全体を組み替えるので、コードブロックをまたいで選択すると
     // **中のコードが行内コードに変わり、空のコードブロックが残る**ため。引用では、
     // コードブロックの前後の段落が消える（総当たりの決めごと 丙。範囲を選択して削除する
     // 場合を除き、編集できないブロックは変わらないという決まり）。太字や斜体と同じく、コードブロックを変更せずに処理する。
     //
-    // コードブロックの位置で区切って、前後のブロックに**それぞれ適用する**。
+    // コードブロックと表の位置で区切って、前後のブロックに**それぞれ適用する**。
     const runs = aroundFences(box);
     if (runs) {
         let did = false;
@@ -3861,12 +4118,34 @@ function blockAs(box, what) {
     let n = sel && sel.rangeCount ? sel.anchorNode : null;
     if (n && n.nodeType === 3) n = n.parentElement;
     const cell = n && n.closest ? n.closest('td, th') : null;
+    if (cell && box.contains(cell)) return false;
     const cmd = (name, arg) => {
         try { document.execCommand(name, false, arg); } catch { /* 試験用の簡易な DOM には execCommand が無いため */ }
     };
+    // **外す場合は、行を分けない。** 引用の中の段落で「引用」を押下すると、その段落が全体ごと外れる（丙）。
     if (what === 'ul' || what === 'ol') {
-        if (cell && box.contains(cell)) return false;
         if (inside(box, what.toUpperCase())) { unwrapList(box); return true; }
+    }
+    if (what === 'blockquote') {
+        if (inside(box, 'blockquote')) { unwrapBlock(box, 'blockquote'); return true; }
+        if (inside(box, '.alert')) { unwrapBlock(box, '.alert'); return true; }
+    }
+    const raw = pickedLines(box).filter((l) => !l.closest('td, th, pre'));
+    // 引用にする場合は、行を分けない。引用の中の行はそのまま残すので、分ける必要が無いため。
+    const lines = what === 'blockquote' ? raw : targets(box);
+    if (!lines.length) return true;
+    // **複数の行と、`<br>` で分けた行は、DOM を直接組み替える**（依頼 775・776）。1行だけの場合は従来どおり
+    // `execCommand` を使う。隣の一覧に続ける動作（段落の下に一覧があれば、その一覧の続きになる）は、
+    // `execCommand` の動作で、総当たりで確認済みのため。
+    if (lines.length > 1 || lines.split || raw.length > 1) return linesAs(box, what, lines);
+    // 1行だけの選択範囲は、その行の中だけにする。注記のラベルまで選択していると、`execCommand` がラベルの段落まで変えるため。
+    if (sel && sel.rangeCount && !sel.isCollapsed) {
+        const r = document.createRange();
+        r.selectNodeContents(lines[0]);
+        sel.removeAllRanges();
+        sel.addRange(r);
+    }
+    if (what === 'ul' || what === 'ol') {
         // 別の種類の一覧の項目なら、**その1行だけ種類を変える**（本人が決めた）。
         const items = pickedLines(box).filter((l) => l.tagName === 'LI');
         if (items.length) {
@@ -3877,29 +4156,20 @@ function blockAs(box, what) {
         cmd(what === 'ul' ? 'insertUnorderedList' : 'insertOrderedList');
         tidyLists(box);
         // インデントを外す。項目にはインデントを付けないため（本人が決めた・総当たりの決めごと 9）。
-        for (const li of pickedLines(box).filter((l) => l.tagName === 'LI')) {
-            const first = li.firstChild && li.firstChild.classList && li.firstChild.classList.contains('box')
-                ? li.firstChild.nextSibling : li.firstChild;
-            if (first && first.nodeType === 3) first.data = first.data.replace(/^\u3000+/, '');
-        }
+        for (const li of pickedLines(box).filter((l) => l.tagName === 'LI')) dropPad(li);
         return true;
     }
     if (what === 'blockquote') {
-        if (inside(box, 'blockquote')) { unwrapBlock(box, 'blockquote'); return true; }
         // 項目の行は、段落にしてから引用にする（一覧はその位置で分かれる・本人が決めた）。
         lineToPara(box);
         cmd('formatBlock', 'blockquote');
         return true;
     }
     if (/^h[1-6]$/.test(what) || what === 'p') {
-        if (cell && box.contains(cell)) return false;
         lineToPara(box);
         // 見出しにはインデントを付けないため、項目と同じく外す（総当たりの決めごと 9 と同じ理由）。
         if (what !== 'p') {
-            for (const l of pickedLines(box)) {
-                const first = l.firstChild;
-                if (first && first.nodeType === 3) first.data = first.data.replace(/^\u3000+/, '');
-            }
+            for (const l of pickedLines(box)) dropPad(l);
         }
         cmd('formatBlock', what);
         return true;
@@ -3908,10 +4178,18 @@ function blockAs(box, what) {
     return true;
 }
 
+/// いま見出しにしている深さを返す（見出しでなければ `0`）。**caret のある行で判定する。**
+///
+/// ブロックで判定すると、引用の中の見出し（`> # 見出し`）では引用のブロックを見るので、何回押下しても
+/// `#` から深くならないため（依頼 776）。
+function headNow(box) {
+    const line = pickedLines(box).find((l) => !l.closest('td, th, pre'));
+    return line && /^H[1-6]$/.test(line.tagName) ? Number(line.tagName[1]) : 0;
+}
+
 /// 「見出し」を押下するたびに見出しのレベルを1つ深くする。編集画面と同じ動作である（`#` → `##` → `###` → 無し）。
 function readHeading() {
-    const n = caretBlock();
-    const now = n && /^H[1-6]$/.test(n.tagName) ? Number(n.tagName[1]) : 0;
+    const now = headNow(el('read'));
     readBlockAs(now >= 3 ? 'p' : 'h' + (now + 1));
 }
 
@@ -3924,8 +4202,9 @@ function readHeading() {
 /// の初期動作は、セルをまたぐ選択範囲を削除するときに、セルや行そのものを削除したりつなげたり
 /// する。そのため表計算アプリの Delete と同じく、**セルの内容を空にして、セルは残す。**
 ///
-/// **表の外から中へまたがる選択範囲では、何も起きない。** 「表の途中までを削除する」操作には
-/// 正しい結果が無いので、何もしないほうがよいため。
+/// **表の外から中へまたがる選択範囲では、表の外は削除し、表の中は選択したセルを空にする**
+/// （依頼 770・本人が決めた）。Backspace・Delete・文字の入力・Enter のどれで削除しても、
+/// 同じ結果にするため。表の形（行と列の数）は変えない。
 function checkCut(box) {
     const sel = getSelection();
     if (!sel || !sel.rangeCount || sel.isCollapsed) return false;
@@ -3933,10 +4212,7 @@ function checkCut(box) {
     const from = cellOf(r.startContainer, box);
     const to = cellOf(r.endContainer, box);
     if (!from && !to) return false;                 // 表に関係しない選択範囲
-    if (!from || !to || from.closest('table') !== to.closest('table')) {
-        // 片方の端だけが表の中にあり、表の内外にまたがっているので、何もしない。
-        return true;
-    }
+    if (!from || !to || from.closest('table') !== to.closest('table')) return cutAcross(box, r, from, to);
     if (from === to) return false;                  // 1つのセルの中は、初期動作のまま
     // セルをまたいでいるので、セルの内容だけを空にする。
     const cells = [...from.closest('table').querySelectorAll('th, td')];
@@ -3945,6 +4221,150 @@ function checkCut(box) {
     for (const c of cells.slice(Math.min(a, b), Math.max(a, b) + 1)) c.textContent = '';
     landBackIn(from, 0);
     return true;
+}
+
+/// 選択範囲が、1つの表の2つ以上のセルにまたがっているかを返す。
+function cellSpan(box) {
+    const sel = getSelection();
+    if (!sel || !sel.rangeCount || sel.isCollapsed) return false;
+    const r = sel.getRangeAt(0);
+    const from = cellOf(r.startContainer, box);
+    const to = cellOf(r.endContainer, box);
+    return !!from && !!to && from !== to && from.closest('table') === to.closest('table');
+}
+
+/// 表の内外にまたがる選択範囲を削除する（依頼 770）。**表の外の部分は削除し、表の中の部分はセルを空にする。**
+///
+/// 始まりが表の中なら、そのセルから表の最後のセルまでを空にする。終わりが表の中なら、表の最初のセルから
+/// そのセルまでを空にする。表そのものは残すので、表の形は変わらない。caret は選択範囲の始まりに置く。
+function cutAcross(box, r, from, to) {
+    const tableOf = (cell) => {
+        let t = cell.closest('table');
+        while (t.parentElement && t.parentElement !== box && t.parentElement.children.length === 1) t = t.parentElement;
+        return t;
+    };
+    const out = document.createRange();
+    out.setStart(r.startContainer, r.startOffset);
+    out.setEnd(r.endContainer, r.endOffset);
+    if (from) {
+        const cells = [...from.closest('table').querySelectorAll('th, td')];
+        for (const c of cells.slice(cells.indexOf(from))) c.textContent = '';
+        out.setStartAfter(tableOf(from));
+    }
+    if (to) {
+        const cells = [...to.closest('table').querySelectorAll('th, td')];
+        for (const c of cells.slice(0, cells.indexOf(to) + 1)) c.textContent = '';
+        out.setEndBefore(tableOf(to));
+    }
+    // caret は、始まりが表の中ならそのセルに置き、表の外なら削除した位置に置く（`cutLines` が置く）。
+    if (!out.collapsed) cutLines(box, out);
+    if (from) landBackIn(from, 0);
+    return true;
+}
+
+/// 範囲を選択した状態で、Backspace・Delete・文字の入力・貼り付け・絵文字・Enter を実行する前に、
+/// **選択した範囲を削除する**（依頼 770）。削除した場合は `true` を返し、caret は削除した位置に置く。
+///
+/// **どの操作でも、同じ削除のしかたにする。** ブラウザの既定の動作に任せると、項目を2つ選択して
+/// 文字を入力した場合だけ空の項目が1つ残り、Enter では選択した文字が削除されずに見出しの記号だけが外れ、
+/// 表のセルを選択して入力すると表の行が1行消えた（総当たりで見つかった）。
+/// 1つの行の中の選択範囲は、ブラウザの既定の動作に任せる（`false` を返す）。
+function cutSpan(box) {
+    const sel = getSelection();
+    if (!sel || !sel.rangeCount || sel.isCollapsed) return false;
+    if (checkCut(box)) return true;
+    const r = sel.getRangeAt(0).cloneRange();
+    const a = lineFor(box, r.startContainer, r.startOffset, false);
+    const b = lineFor(box, r.endContainer, r.endOffset, true);
+    // 両端が同じ行にある場合（行の無い場所、たとえば1つのセルの中も含む）は、ブラウザの既定の動作に任せる。
+    if (a === b) return false;
+    if (a && r.startContainer === box) r.setStart(a, 0);
+    if (b && r.endContainer === box) r.setEnd(b, b.childNodes.length);
+    cutLines(box, r);
+    return true;
+}
+
+/// 範囲の端がある行（項目・段落・見出し・コードブロック）を返す。端がコンテナそのものにある場合
+/// （すべてを選択した場合）は、その位置の最初か最後の行を返す。
+function lineFor(box, node, offset, end) {
+    const pick = 'li, p:not(.alert-h), h1, h2, h3, h4, h5, h6, pre';
+    if (node === box) {
+        // ブロックとブロックのあいだの改行の文字と、行を持たないブロック（図など）は飛ばす。
+        const kids = [...box.childNodes];
+        const order = end ? kids.slice(0, offset).reverse() : kids.slice(offset);
+        for (const kid of order) {
+            if (kid.nodeType !== 1) continue;
+            const all = kid.matches(pick) ? [kid] : [...kid.querySelectorAll(pick)];
+            if (all.length) return end ? all[all.length - 1] : all[0];
+        }
+        return null;
+    }
+    let n = node.nodeType === 3 ? node.parentElement : node;
+    const line = n && n.closest ? n.closest(pick) : null;
+    return line && box.contains(line) && line !== box ? line : null;
+}
+
+/// 範囲 `r` を削除し、**最後の行の残りを最初の行につなげる**。最初の行の種類を残す（見出しから
+/// 選択すれば見出しになる）。最後の行が入れ子の一覧を持つ場合は、入れ子を残す（最初の行が項目なら
+/// その項目の入れ子にし、そうでなければ同じ一覧に並べる）。範囲に含まれるブロックは、編集できない
+/// ブロックも削除する（基本方針 2）。
+function cutLines(box, r) {
+    const a = lineFor(box, r.startContainer, r.startOffset, false);
+    const b = lineFor(box, r.endContainer, r.endOffset, true);
+    // caret を戻す位置として、最初の行の中で残る文字の数を控える。削除したあとの範囲は、
+    // 最初の行の外（ブロックとブロックのあいだ）に移ることがあるため。
+    let keep = -1;
+    if (a && a.contains(r.startContainer)) {
+        const head = document.createRange();
+        head.selectNodeContents(a);
+        head.setEnd(r.startContainer, r.startOffset);
+        keep = head.toString().length;
+    }
+    r.deleteContents();
+    // **コードブロックの行は、つなげない。** コードブロックに入れた文字は `<code>` の外に入り、
+    // `blockToMd` は `<code>` の中しか読まないため、画面には表示されているのに保存されない。
+    const pre = (n) => n && n.tagName === 'PRE';
+    if (a && b && a !== b && !pre(a) && !pre(b) && a.isConnected && b.isConnected && !a.contains(b) && !b.contains(a)) {
+        const sub = (n) => n.nodeType === 1 && ['UL', 'OL'].includes(n.tagName);
+        const own = [...b.childNodes].filter((n) => !sub(n) && !(n.classList && n.classList.contains('box')));
+        const nested = [...b.childNodes].filter(sub);
+        const before = a.tagName === 'LI' ? [...a.children].find(sub) || null : null;
+        // 空の行に置いた `<br>` は、文字をつなげる前に外す。残すと、つなげた文字の前で改行されるため。
+        if (own.some((n) => n.textContent.length)) {
+            for (const x of [...a.childNodes]) if (x.nodeName === 'BR' && !x.nextSibling) x.remove();
+        }
+        for (const n of own) {
+            if (n.nodeName === 'BR' && !n.nextSibling && a.textContent.length) continue;
+            a.insertBefore(n, before);
+        }
+        let up = b.parentElement;
+        if (nested.length && a.tagName === 'LI') {
+            for (const l of nested) a.append(l);
+            b.remove();
+        } else if (nested.length && b.tagName === 'LI') {
+            b.replaceWith(...nested.flatMap((l) => [...l.children]));
+        } else {
+            b.remove();
+        }
+        // 中身が無くなった入れ物（一覧・引用・注記）を削除する。
+        while (up && up !== box && up.isConnected
+            && ![...up.children].some((c) => !c.classList.contains('alert-h'))) {
+            const next = up.parentElement;
+            up.remove();
+            up = next;
+        }
+    }
+    if (a && a.isConnected && !a.textContent && !a.querySelector('br')) a.append(document.createElement('br'));
+    if (a && a.isConnected && keep >= 0) {
+        landBackIn(a, keep);
+        return;
+    }
+    const sel = getSelection();
+    const at = document.createRange();
+    at.setStart(r.startContainer, r.startOffset);
+    at.collapse(true);
+    sel.removeAllRanges();
+    sel.addRange(at);
 }
 
 /// そのノードが入っている表のセルを返す（コンテナの中にあるセルだけ）。
@@ -4113,7 +4533,8 @@ function unlist(li) {
     li.remove();
     if (!list.children.length) list.remove();
     landBackIn(p, 0);
-    return true;
+    // 作った段落を返す。呼び出した側が、続けてその段落を見出しや引用にするため（`linesAs`）。
+    return p;
 }
 
 /// 引用・注記の最初の行を、ブロックから出す。**ブロックに何も残らなければ、ブロックごと削除する**
@@ -4216,48 +4637,55 @@ function fillAlerts(box) {
 /// 一度にチェックボックスになり、引用は引用ごと外れ、見出しは `- [ ] # 見出し` になるため
 /// （本人が決めた「caret の一行だけ。点・番号・
 /// 引用・見出し・インデントは外してセルに」）。表のセルでは何もしない（`false` を返す）。
+///
+/// **範囲を選択している場合は、選択したすべての行を対象にする**（依頼 775・本人が決めた）。
+/// 箇条書き・番号リストのボタンと同じ結果にするため。表のセルとコードブロックの中の行は対象にしない。
+/// すべての行にチェックボックスが付いていれば、すべて外す。
+/// **引用の中の2行目で押下した場合は、2行目だけを外へ出す**（依頼 776）。段落ごと出すと、
+/// 押下していない1行目がチェック項目になるため（`targets`）。
 function checkLine(box) {
-    const line = lineAt(box);
-    if (!line) return false;
-    if (line.closest('td, th')) return false;
-    if (line.tagName === 'LI') {
-        const had = line.querySelector(':scope > .box');
-        if (had) { had.remove(); line.classList.remove('task'); return true; }
-        const at = caretIn(line);
-        putBox(line);
-        landBackIn(line, at);
+    const raw = pickedLines(box).filter((l) => !l.closest('td, th, pre'));
+    if (!raw.length) return false;
+    if (raw.every((l) => l.tagName === 'LI' && l.querySelector(':scope > .box'))) {
+        for (const li of raw) {
+            li.querySelector(':scope > .box').remove();
+            li.classList.remove('task');
+        }
         return true;
     }
-    // 見出しは段落にする。引用・注記の中なら、その1行をブロックの外へ出す。
-    let p = /^H[1-6]$/.test(line.tagName) ? toPara(line) : line;
-    const wrap = p.closest('blockquote, .alert');
-    if (wrap && box.contains(wrap)) {
-        const rest = [];
-        for (let x = p.nextElementSibling; x; x = x.nextElementSibling) rest.push(x);
-        wrap.after(p);
-        if (rest.length) {
-            const more = wrap.cloneNode(false);
-            more.removeAttribute('data-line');
-            more.removeAttribute('data-md');
-            const label = wrap.querySelector(':scope > .alert-h');
-            if (label) more.append(label.cloneNode(true));
-            more.append(...rest);
-            p.after(more);
+    const sel = getSelection();
+    const one = raw.length === 1 && raw[0].tagName === 'LI' && sel && sel.isCollapsed;
+    const at = one ? caretIn(raw[0]) : 0;
+    const items = targets(box).map((line) => {
+        if (line.tagName === 'LI') {
+            if (!line.querySelector(':scope > .box')) putBox(line);
+            return line;
         }
-        if (!wrap.querySelector(':scope > p:not(.alert-h), :scope > ul, :scope > ol')) wrap.remove();
-    }
-    // インデントを外す（項目にはインデントを付けないため）。
-    const first = p.firstChild;
-    if (first && first.nodeType === 3) first.data = first.data.replace(/^\u3000+/, '');
-    const li = document.createElement('li');
-    li.append(...p.childNodes);
-    if (!li.childNodes.length) li.append(document.createElement('br'));
-    const ul = document.createElement('ul');
-    keepMark(p, ul);
-    ul.append(li);
-    p.replaceWith(ul);
-    putBox(li);
-    landBackIn(li, li.textContent.length);
+        // 見出しは段落にする。引用・注記の中なら、その1行をブロックの外へ出す。
+        const p = /^H[1-6]$/.test(line.tagName) ? toPara(line) : line;
+        const wrap = p.closest('blockquote, .alert');
+        if (wrap && box.contains(wrap)) {
+            let top = p;
+            while (top.parentElement && top.parentElement !== wrap) top = top.parentElement;
+            outOf(wrap, top);
+        }
+        // インデントを外す（項目にはインデントを付けないため）。
+        dropPad(p);
+        const li = document.createElement('li');
+        li.append(...p.childNodes);
+        if (!li.childNodes.length) li.append(document.createElement('br'));
+        const ul = document.createElement('ul');
+        keepMark(p, ul);
+        ul.append(li);
+        p.replaceWith(ul);
+        putBox(li);
+        return li;
+    });
+    if (!items.length) return false;
+    joinLists(items);
+    if (one) landBackIn(raw[0], at);
+    else if (items.length === 1) landBackIn(items[0], items[0].textContent.length);
+    else pickRange(items[0], items[items.length - 1]);
     return true;
 }
 
@@ -4308,6 +4736,73 @@ function pasteLines(box, lines) {
         at = li;
     }
     if (at !== line) landBackIn(at, at.textContent.length);
+    return true;
+}
+
+/// 太字にする範囲を返す（依頼 777）。**見出しを対象から外し、選択した文字の端は変えない。**
+///
+/// 見出しから段落まで選択した場合は、見出しを外した範囲に選択し直す。そのとき段落の端まで広げると、
+/// 選択していない文字まで太字になるため（斜体と取り消し線は、選択した文字だけに付く）。
+/// 見出しだけを選択している場合は `null` を返す（何もしない）。
+function dressRange(box) {
+    const sel = getSelection();
+    if (!sel || !sel.rangeCount) return null;
+    const r0 = sel.getRangeAt(0);
+    const lines = pickedLines(box);
+    const heads = lines.filter((n) => /^H[1-6]$/.test(n.tagName));
+    if (!heads.length) return r0.cloneRange();
+    const rest = lines.filter((n) => !heads.includes(n));
+    if (!rest.length) return null;
+    const first = rest[0];
+    const last = rest[rest.length - 1];
+    const r = document.createRange();
+    if (first.contains(r0.startContainer)) r.setStart(r0.startContainer, r0.startOffset);
+    else r.setStart(first, 0);
+    if (last.contains(r0.endContainer)) r.setEnd(r0.endContainer, r0.endOffset);
+    else r.setEnd(last, last.childNodes.length);
+    return r;
+}
+
+/// 見出しの途中に、見出しや一覧を含む内容を貼り付ける前に、**caret より後ろの文字を段落に分ける**（依頼 780・本人が決めた）。
+///
+/// 分けないと、貼り付けた内容の後ろの文字も見出しのまま残る（`# 見` と `# 出し` の2つの見出しになる）。
+/// 見出しの途中で Enter を押下した場合（後半は本文になる・乙）と同じ結果にするため。
+/// 分けた場合は `true` を返し、caret を見出しの末尾に置く。
+function headTail(box) {
+    const line = lineAt(box);
+    if (!line || !/^H[1-6]$/.test(line.tagName) || atHead(line) || atTail(line)) return false;
+    const sel = getSelection();
+    const cut = sel.getRangeAt(0).cloneRange();
+    cut.setEndAfter(line.lastChild);
+    const p = document.createElement('p');
+    p.append(cut.extractContents());
+    line.after(p);
+    const r = document.createRange();
+    r.selectNodeContents(line);
+    r.collapse(false);
+    sel.removeAllRanges();
+    sel.addRange(r);
+    return true;
+}
+
+/// インデントした段落の途中で Enter を押下した場合は、**後ろの段落にも同じインデントを付ける**（依頼 779・本人が決めた）。
+///
+/// 作文は段落ごとにインデントするためである（Word と同じ）。処理した場合は `true` を返す。
+/// 段落の先頭と末尾では処理しない（`false` を返し、従来どおりの動作にする）。
+function padEnter(box) {
+    const line = lineAt(box);
+    if (!line || line.tagName !== 'P' || line.closest('blockquote, .alert, li, td, th')) return false;
+    const pad = /^\u3000+/.exec(line.textContent);
+    const sel = getSelection();
+    if (!pad || !sel || !sel.rangeCount || !sel.isCollapsed || atTail(line)) return false;
+    if (caretIn(line) <= pad[0].length) return false;
+    const cut = sel.getRangeAt(0).cloneRange();
+    cut.setEndAfter(line.lastChild);
+    const p = document.createElement('p');
+    p.append(document.createTextNode(pad[0]), cut.extractContents());
+    p.normalize();
+    line.after(p);
+    landBackIn(p, pad[0].length);
     return true;
 }
 
@@ -4643,6 +5138,24 @@ el('read').addEventListener('keydown', (e) => {
     // **コードブロックの中では、最初にこの処理を行う**（依頼 644）。`⇧` が付いていても
     // 同じ処理とする。コードブロックの中に `<br>` を入れる意味は無いため。
     if (checkFenceReturn(el('read'))) { e.preventDefault(); readChanged(); return; }
+    // **範囲を選択している場合は、先に選択した範囲を削除する**（依頼 770・本人が決めた）。そのあと、
+    // 削除した位置で Enter を押下した場合と同じ処理をする。ブラウザの既定の動作に任せると、
+    // 複数のブロックにまたがる選択では新しい行ができず、見出しから選択すると文字が削除されないため。
+    // 表の複数のセルを選択している場合は、何も起きない（PAPER.ja.md 六章の B-6）。セルに改行は書けないため。
+    if (cellSpan(el('read'))) { e.preventDefault(); return; }
+    if (cutSpan(el('read'))) {
+        e.preventDefault();
+        let at = getSelection()?.anchorNode;
+        if (at && at.nodeType === 3) at = at.parentElement;
+        const line = lineAt(el('read'));
+        const li = line && line.tagName === 'LI' ? line : null;
+        if (!(li ? checkEnter(li) : false) && !quitEnter(at) && !checkReturn(el('read'))
+            && !quoteEnter(el('read')) && !padEnter(el('read'))) {
+            document.execCommand('insertParagraph');
+        }
+        readChanged();
+        return;
+    }
     // **`⇧Enter` は段落の中の改行とし、Enter は新しい段落とする**（本人の決定）。
     // Word・Google ドキュメント・Notion と同じ操作で使えるため。
     if (e.shiftKey) {
@@ -4666,7 +5179,8 @@ el('read').addEventListener('keydown', (e) => {
         return;
     }
     const li = n.closest('li');
-    if (!(li ? checkEnter(li) : false) && !quitEnter(n) && !checkReturn(el('read')) && !quoteEnter(el('read'))) return;
+    if (!(li ? checkEnter(li) : false) && !quitEnter(n) && !checkReturn(el('read')) && !quoteEnter(el('read'))
+        && !padEnter(el('read'))) return;
     e.preventDefault();
     readChanged();
 });
@@ -4676,10 +5190,24 @@ el('read').addEventListener('keydown', (e) => {
 /// IME の場合は変換の開始時に出す。変換の途中で選択範囲を動かすと、変換そのものが壊れるため。
 el('read').addEventListener('beforeinput', (e) => {
     if (e.isComposing || e.inputType !== 'insertText' || e.data == null) return;
+    // **範囲を選択して入力した場合は、先に選択した範囲を削除する**（依頼 770）。Backspace と同じ削除のしかたにするため。
+    if (cutSpan(el('read'))) {
+        e.preventDefault();
+        document.execCommand('insertText', false, e.data);
+        readChanged();
+        return;
+    }
     if (!outOfDress()) return;
     e.preventDefault();
     document.execCommand('insertText', false, e.data);
     readChanged();
+});
+/// **日本語入力で、範囲を選択して変換を始める場合も、先に選択した範囲を削除する**（依頼 770）。
+/// 変換の開始（`compositionstart`）では既に変換が始まっていて、DOM を変えると変換が中断される
+/// おそれがある。そのため、変換が始まる前のキー入力（`keyCode` が 229 で、まだ変換中でないもの）で削除する。
+el('read').addEventListener('keydown', (e) => {
+    if (e.keyCode !== 229 || e.isComposing || e.metaKey || e.ctrlKey || e.altKey) return;
+    if (cutSpan(el('read'))) readChanged();
 });
 // 日本語入力（変換中）
 
@@ -4701,8 +5229,8 @@ el('read').addEventListener('compositionend', () => {
 el('read').addEventListener('keydown', (e) => {
     if (!['Backspace', 'Delete'].includes(e.code) || imeBusy(e)) return;
     if (e.metaKey || e.ctrlKey || e.altKey) return;
-    // 範囲を選択して削除する場合は、表を壊さない処理を先に適用する。
-    if (checkCut(el('read'))) { e.preventDefault(); readChanged(); return; }
+    // 範囲を選択して削除する場合は、表を壊さず、どの操作でも同じ削除のしかたにする処理を先に適用する（`cutSpan`）。
+    if (cutSpan(el('read'))) { e.preventDefault(); readChanged(); return; }
     if (e.code === 'Delete') {
         // **コードブロックのすぐ上の行末では、何もしない**（`checkDel`）。既定の動作では
         // コードブロックを丸ごと削除して下の段落とつなげてしまうため。
@@ -5025,17 +5553,11 @@ function readDress(cmd) {
     // 選択した範囲が見出しだけなら、何もしない。見出しが含まれる場合は、見出しを
     // 除いた範囲に適用し直す。
     if (had && cmd === 'bold') {
-        const lines = pickedLines(box);
-        const heads = lines.filter((n) => /^H[1-6]$/.test(n.tagName));
-        if (heads.length) {
-            const rest = lines.filter((n) => !heads.includes(n));
-            if (!rest.length) return;               // 見出しだけの場合は何もしない
-            const r = document.createRange();
-            r.setStartBefore(rest[0]);
-            r.setEndAfter(rest[rest.length - 1]);
-            sel.removeAllRanges();
-            sel.addRange(r);
-        }
+        // 見出しを除いた範囲は、切り出しの範囲の関数（`dressRange`）が決める（依頼 777）。
+        const r = dressRange(box);
+        if (!r) return;                             // 見出しだけの場合は何もしない
+        sel.removeAllRanges();
+        sel.addRange(r);
     }
     document.execCommand(cmd);
     // **書式を付けたあと、caret を書式の外へ移動する。**
@@ -5293,8 +5815,8 @@ const MARKS = [
         // 上から順に置き換えるだけで済む。
         ['表', '⌘⇧T', () => onRead()
             ? readPut('| 見出し | 見出し |\n| --- | --- |\n| 項目 | 項目 |')
-            : put('| 見出し | 見出し |\n| --- | --- |\n| 項目 | 項目 |\n', 2)],
-        ['水平線', '', () => onRead() ? readPut('---') : put('\n---\n\n')],
+            : putAfterBlock('| 見出し | 見出し |\n| --- | --- |\n| 項目 | 項目 |', 2)],
+        ['水平線', '', () => onRead() ? readPut('---') : putAfterBlock('---')],
         ['|'],
         ['引用', "⌘'", () => onRead() ? readBlockAs('blockquote') : applyMark('line', '> ')],
         ['注記', '', cmdAlert],
@@ -5419,8 +5941,12 @@ async function applyMark(kind, withWhat) {
     let sel = editor.getSelection();
     // 行頭の記号と見出しは、範囲を選択していなくても caret のある行を対象とする。
     if (kind !== 'wrap') {
+        // **注記の本文をすべて選択している場合は、注記のラベルの行も一緒に渡す**（依頼 771）。
+        // 引用とチェックリストのボタンは注記を外す決まりで、本文の行だけを渡すと
+        // 中身の無いラベル（`> [!NOTE]`）が残るため。ラベルを外すかどうかは core が決める。
+        const top = alertTop(model, sel.startLineNumber, sel.endLineNumber);
         sel = new monaco.Selection(
-            sel.startLineNumber, 1,
+            top || sel.startLineNumber, 1,
             sel.endLineNumber, model.getLineMaxColumn(sel.endLineNumber));
     }
     const before = model.getValueInRange(sel);
@@ -5442,6 +5968,58 @@ async function applyMark(kind, withWhat) {
                                start.lineNumber, start.column + (withWhat || '').length)
         : new monaco.Selection(start.lineNumber, start.column, endLine, endCol);
     editor.executeEdits('marks', [{ range: sel, text: after }], [end]);
+    editor.focus();
+}
+
+/// `from` 行目から `to` 行目（1 から数える）が注記の本文のすべてなら、注記のラベルの行の番号を返す（依頼 771）。
+///
+/// 本文の一部だけを選択している場合は `0` を返す。ラベルを渡すと、選択していない本文の行まで
+/// 注記から外れるため。
+function alertTop(model, from, to) {
+    const quoted = (n) => n >= 1 && n <= model.getLineCount() && /^\s*>/.test(model.getLineContent(n));
+    const label = (n) => /^\s*>\s*\[!(NOTE|TIP|IMPORTANT|WARNING|CAUTION)\]\s*$/i.test(model.getLineContent(n));
+    for (let n = from; n <= to; n += 1) if (!quoted(n) || label(n)) return 0;
+    if (quoted(to + 1)) return 0;
+    let n = from - 1;
+    while (quoted(n) && !label(n)) n -= 1;
+    return quoted(n) && label(n) && n === from - 1 ? n : 0;
+}
+
+/// 表と水平線を、caret のあるブロックの**後ろ**に入れる（依頼 772・本人が決めた）。
+///
+/// caret の位置に入れると、表は行の先頭から始まらないため表にならず、元の行も2つに分かれて、
+/// 見出し・項目・表が壊れるため。表示画面の表と水平線も「そのブロックの次」に入るので、2つの画面の結果をそろえる。
+/// **前後には空行を入れる。** 段落のすぐ下の `---` は、ほかのアプリでは前の行を見出しにするため。
+/// どのブロックの後ろかは core が決める（`blockEnd`）。
+async function putAfterBlock(text, caret) {
+    if (!editor || view === 'read') return;
+    const model = editor.getModel();
+    const pos = editor.getSelection().getStartPosition();
+    let end;
+    try {
+        end = (await ask('blockEnd', { text: model.getValue(), line: pos.lineNumber - 1 })).line + 1;
+    } catch (e) {
+        say('置けません: ' + why(e));
+        return;
+    }
+    const blank = (n) => n >= 1 && n <= model.getLineCount() && model.getLineContent(n).trim() === '';
+    const there = (n) => n >= 1 && n <= model.getLineCount() && !blank(n);
+    let head;
+    let at;
+    if (blank(end)) {
+        // caret が空行にある場合は、その空行に入れる。
+        head = there(end - 1) ? '\n' : '';
+        at = new monaco.Range(end, 1, end, 1);
+    } else {
+        head = '\n\n';
+        at = new monaco.Range(end, model.getLineMaxColumn(end), end, model.getLineMaxColumn(end));
+    }
+    const tail = there(end + 1) ? '\n' : '';
+    const put = head + text + tail;
+    const rows = (head + text.slice(0, caret === undefined ? text.length : caret)).split('\n');
+    const line = at.startLineNumber + rows.length - 1;
+    const col = (rows.length === 1 ? at.startColumn : 1) + rows[rows.length - 1].length;
+    editor.executeEdits('marks', [{ range: at, text: put }], [new monaco.Selection(line, col, line, col)]);
     editor.focus();
 }
 
@@ -5592,6 +6170,8 @@ function putFace(ch) {
         // **記録した位置へ caret を戻してから挿入する。** `focus()` だけでは caret が
         // 先頭へ移り、絵文字がノートの先頭に入るため（依頼 461）。
         if (!caretBack(el('read'))) el('read').focus();
+        // 範囲を選択していた場合は、先に選択した範囲を削除する（依頼 770・Backspace と同じ削除のしかた）。
+        cutSpan(el('read'));
         document.execCommand('insertText', false, ch);
     } else {
         put(ch);

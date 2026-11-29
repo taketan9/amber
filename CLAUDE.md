@@ -30,7 +30,7 @@ Mac と iPhone で異なる不具合が、1回の編集で生じるためです�
 
 | ルール | 検査 |
 | --- | --- |
-| **頼まれたことは `REQUESTS.ja.md` に1行書く。** 行を消すと検査が失敗する | `python3 scripts/requests.py`（664 件） |
+| **頼まれたことは `REQUESTS.ja.md` に1行書く。** 行を消すと検査が失敗する | `python3 scripts/requests.py`（680 件） |
 | **検査を追加したら、必ず変異テストを行う。** 壊した版で検査が失敗することを確認してから戻す | `scripts/mutate.sh FILE FROM TO` |
 | **文章は [docs/writing-style.ja.md](docs/writing-style.ja.md) の書き方で書く。** 作った言い回し・たとえ・英語の地の文を使わない | `node scripts/plain-test.js` |
 | **判断は core に1回だけ書く。** 画面の側にコピーしない | `node scripts/round-test.js` ほか、往復の試験 |

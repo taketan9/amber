@@ -70,6 +70,9 @@ enum Diagrams {
             }
             try Self.html.write(to: page, atomically: true, encoding: .utf8)
         } catch {
+            // 失敗した理由をログに出力する。画面は図のソースを表示するだけで、
+            // 図を描画できない理由がどこにも残らないためである。
+            print("[図] 描画に使うファイルを \(dir.path) にコピーできません: \(error)")
             return nil
         }
         return page

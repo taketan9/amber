@@ -1,10 +1,10 @@
 {
  "メモ": "失敗を何も残さずに捨てる箇所の記録ファイル。増えた場合だけ node scripts/silent-test.js が失敗する。直して減らした後は --update で更新する",
  "件数": {
-  "js": 73,
+  "js": 70,
   "py": 4,
-  "rs": 27,
-  "swift": 30
+  "rs": 26,
+  "swift": 29
  },
  "箇所": [
   {
@@ -135,12 +135,6 @@
   },
   {
    "ファイル": "crates/amber-onenote/src/lib.rs",
-   "関数": "attached",
-   "行の中身": "let _ = std::io::Read::read_to_end(&mut f.read(), &mut bytes);",
-   "番号": 1
-  },
-  {
-   "ファイル": "crates/amber-onenote/src/lib.rs",
    "関数": "onepkg_を開くと_目次の順にセクションが並ぶ",
    "行の中身": "let _ = std::fs::remove_dir_all(&tmp);",
    "番号": 1
@@ -171,18 +165,6 @@
   },
   {
    "ファイル": "gui/drive.js",
-   "関数": "secret",
-   "行の中身": "} catch {",
-   "番号": 1
-  },
-  {
-   "ファイル": "gui/drive.js",
-   "関数": "load",
-   "行の中身": "} catch {",
-   "番号": 1
-  },
-  {
-   "ファイル": "gui/drive.js",
    "関数": "forget",
    "行の中身": "try { fs.unlinkSync(tokenFile); } catch { /* 既に無い */ }",
    "番号": 1
@@ -197,12 +179,6 @@
    "ファイル": "gui/drive.js",
    "関数": "signIn",
    "行の中身": "kept.who = await whoAmI(kept.access).catch(() => null);",
-   "番号": 1
-  },
-  {
-   "ファイル": "gui/drive.js",
-   "関数": "token",
-   "行の中身": "} catch {",
    "番号": 1
   },
   {
@@ -605,12 +581,6 @@
    "ファイル": "ios/Cian/Drawing.swift",
    "関数": "unpack",
    "行の中身": "try? fm.removeItem(at: js)",
-   "番号": 1
-  },
-  {
-   "ファイル": "ios/Cian/Drawing.swift",
-   "関数": "unpack",
-   "行の中身": "} catch {",
    "番号": 1
   },
   {

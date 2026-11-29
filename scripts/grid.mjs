@@ -379,6 +379,34 @@ function expect(c) {
         if (now === -1) return 'その行が Markdown から消えました';
         return now === was + delta ? true : `インデントが ${was} → ${now} です（期待する値は ${was + delta}）`;
     };
+    /// 文字列 `want` が保存された文字に含まれるかを確認する。
+    const has = (want, why) => (md.includes(want) ? true : `${why}べきですが: ${diff(before.md, md).text}`);
+    /// 一覧の項目の途中で Enter・⇧Enter を押下したときの決まり（PAPER.ja.md 六章の庚の B-6・B-7・C-1）。
+    const listEnter = () => {
+        // 入れ子を持つ項目の末尾では、空の項目ができ、入れ子は空の項目の下へ移る（本人が決めた・C-1）。
+        if (kind === 'li' && where === 'tail') return has('- ふたつ\n- \n  - 入れ子', '入れ子は新しい空の項目の下へ移る');
+        if (where !== 'mid') return stay('項目の端で Enter を押下した');
+        // caret の位置で項目を2つに分ける。チェック済みの項目を分けた場合、後ろはチェックの無い項目になる。
+        const k = pos - bt.indexOf(text);
+        const head = { li1: '- ', li: '- ', liN: '- ', nest: '  - ', ol: '2. ', task: '- [ ] ', done: '- [x] ' }[kind];
+        const tail = kind === 'done' ? '- [ ] ' : head;
+        return has(head + text.slice(0, k) + '\n' + tail + text.slice(k), '項目が caret の位置で2つに分かれる');
+    };
+    /// 引用・注記の中で Enter・⇧Enter を押下したときの決まり（乙・丙・B-7）。
+    const quoteEnterRule = () => {
+        // 引用・注記の途中では改行する（本人が決めた決まり）。対象の文字列の中で行を分ける。
+        const k = pos - bt.indexOf(text);
+        if (where === 'mid') {
+            return md.includes('> ' + text.slice(0, k) + '\n> ' + text.slice(k)) ? true
+                : `改行になるべきですが: ${diff(before.md, md).text}`;
+        }
+        // 行の端の場合。行と行のあいだなら空の `>` の行が1つ入る。引用の最初と最後なら変わらない。
+        if ((kind === 'q1' && where === 'tail') || (kind === 'q2' && where === 'head')) {
+            return md.includes('> 引用の一行目\n>\n> 引用の二行目') ? true
+                : `行のあいだに空の行が入るべきですが: ${diff(before.md, md).text}`;
+        }
+        return stay('引用の最初か最後で Enter を押下した');
+    };
 
     switch (op) {
         case 'あ': return ins('あ');
@@ -451,9 +479,9 @@ function expect(c) {
                 // 表のすぐ下の行頭では、文字列を変えずに caret を表の最後のセルへ移す（依頼 746）。
                 case 'before': return stay('表のすぐ下の行頭で Backspace を押下した');
                 case 'one': case 'empty': case 'h': return stay('消すものが無い');
-                case 'cell': case 'cellN':
-                    return tableShape(md) === tableShape(before.md) ? undefined
-                        : `表の形が変わりました（${tableShape(before.md)} → ${tableShape(md)}）`;
+                // セルの行頭と、コードブロックに挟まれた段落の行頭では、何も起きない（B-12）。
+                case 'cell': case 'cellN': return stay('セルの行頭で Backspace を押下した');
+                case 'between': return stay('コードブロックのすぐ下の行頭で Backspace を押下した');
                 case 'p': case 'last': case 'pad': {
                     // 前のブロックの末尾の行とつながる（標準の動作）。前のブロックが無い場合は何も起きない。
                     const prev = before.blocks.slice(0, before.block).filter((b) => b).pop();
@@ -498,26 +526,14 @@ function expect(c) {
                 return md.includes(bt.slice(0, pos) + '\n\n' + bt.slice(pos)) ? true
                     : `段落が2つに分かれるべきですが: ${diff(before.md, md).text}`;
             }
-            if (LIST.includes(kind)) {
-                // 行の端では空の項目が画面に表示されるだけで、文字列は変わらない（本人が決めた決まり）。
-                // 入れ子を持つ項目（ふたつ）の行末では、標準の動作が入れ子を新しい項目へ移す。決まりが無いため見たままとする。
-                if (kind === 'li' && where === 'tail') return undefined;
-                if (where !== 'mid') return stay('項目の端で Enter を押下した');
-                return undefined;
-            }
-            if (kind === 'q1' || kind === 'q2' || kind === 'alert') {
-                // 引用・注記の途中では改行する（本人が決めた決まり）。対象の文字列の中で行を分ける。
-                const k = pos - bt.indexOf(text);
-                if (where === 'mid') {
-                    return md.includes('> ' + text.slice(0, k) + '\n> ' + text.slice(k)) ? true
-                        : `改行になるべきですが: ${diff(before.md, md).text}`;
-                }
-                // 行の端の場合。行と行のあいだなら空の `>` の行が1つ入る。引用の最初と最後なら変わらない。
-                if ((kind === 'q1' && where === 'tail') || (kind === 'q2' && where === 'head')) {
-                    return md.includes('> 引用の一行目\n>\n> 引用の二行目') ? true
-                        : `行のあいだに空の行が入るべきですが: ${diff(before.md, md).text}`;
-                }
-                return stay('引用の最初か最後で Enter を押下した');
+            // 行の端では空の項目が画面に表示されるだけで、文字列は変わらない（本人が決めた決まり）。
+            if (LIST.includes(kind)) return listEnter();
+            if (kind === 'q1' || kind === 'q2' || kind === 'alert') return quoteEnterRule();
+            if (kind === 'pad') {
+                // インデントした段落の途中では、後ろの段落にも同じインデントを付ける（依頼 779・C-2）。
+                // 先頭と末尾では、文字を入力するまでファイルは変わらない（B-6）。
+                if (where !== 'mid') return stay('インデントした段落の端で Enter を押下した');
+                return has(bt.slice(0, pos) + '\n\n　' + bt.slice(pos), '後ろの段落にも同じインデントが付く');
             }
             if (kind === 'empty') return stay('空の画面で Enter を押下した');
             return undefined;
@@ -529,11 +545,15 @@ function expect(c) {
                 return md.includes('# ' + bt.slice(0, pos) + '\n\n' + bt.slice(pos)) ? true
                     : `見出しでは Enter と同じ結果になるべきですが: ${diff(before.md, md).text}`;
             }
-            if (['p', 'last', 'one', 'between', 'before', 'after'].includes(kind)) {
+            if (['p', 'last', 'one', 'between', 'before', 'after', 'pad'].includes(kind)) {
                 if (where !== 'mid') return stay('段落の端で ⇧Enter を押下した');
                 return md.includes(bt.slice(0, pos) + '\n' + bt.slice(pos)) ? true
                     : `段落の中の改行になるべきですが: ${diff(before.md, md).text}`;
             }
+            // 一覧と引用・注記では、Enter と同じ結果になる（B-7）。
+            if (LIST.includes(kind)) return listEnter();
+            if (kind === 'q1' || kind === 'q2' || kind === 'alert') return quoteEnterRule();
+            if (kind === 'empty') return stay('空の画面で ⇧Enter を押下した');
             return undefined;
         }
         case '見出し': {
@@ -541,6 +561,14 @@ function expect(c) {
             if (kind === 'pad') return line('# ' + bt.slice(1));
             if (['p', 'before', 'after', 'last', 'one', 'between'].includes(kind)) return line('# ' + bt);
             if (kind === 'h' || kind === 'h1only') return line('## ' + text);
+            // 項目は記号を外して見出しになり、一覧はそこで分かれる。チェックの状態は残らない（B-8）。
+            if (kind === 'li') return keepList(has('# ふたつ\n\n- 入れ子', '入れ子は下の項目の先頭に並ぶ'));
+            if (LIST.includes(kind)) return keepList(line('# ' + text));
+            // 引用・注記の中の行は、その1行だけが引用の中で見出しになる（依頼 776・A-5・A-18）。
+            if (kind === 'q1') return has('> # 引用の一行目\n> 引用の二行目', '1行目だけが見出しになる');
+            if (kind === 'q2') return has('> 引用の一行目\n> # 引用の二行目', '2行目だけが見出しになる');
+            if (kind === 'alert') return line('> # ' + text);
+            if (CELL.includes(kind)) return stay('表のセルでは何もしない');
             return undefined;
         }
         case '箇条書き': {
@@ -552,6 +580,12 @@ function expect(c) {
             if (kind === 'nest') return keepList(line(text));
             if (kind === 'ol') return keepList(line('- ' + text));       // 種類を替える（本人が決めた）
             if (CELL.includes(kind)) return stay('表のセルでは何もしない');
+            if (kind === 'h1only') return line('- ' + text);
+            // 引用・注記の中の行は、その1行だけが引用の中の項目になる（依頼 776・C-7・B-9）。
+            // 項目のすぐ下の段落の前には、空の `>` の行を入れる（依頼 778・C-9）。
+            if (kind === 'q1') return has('> - 引用の一行目\n>\n> 引用の二行目', '1行目が引用の中の項目になる');
+            if (kind === 'q2') return has('> 引用の一行目\n> - 引用の二行目', '2行目が引用の中の項目になる');
+            if (kind === 'alert') return line('> - ' + text);
             return undefined;
         }
         case '番号リスト': {
@@ -565,6 +599,11 @@ function expect(c) {
             if (kind === 'task') return keepList(line('1. [ ] ' + text));
             if (kind === 'done') return keepList(line('1. [x] ' + text));
             if (CELL.includes(kind)) return stay('表のセルでは何もしない');
+            if (kind === 'h1only') return line('1. ' + text);
+            // 引用・注記の中の行は、その1行だけが番号の項目になる。行の順番は変わらない（依頼 776・A-6・B-10）。
+            if (kind === 'q1') return has('> 1. 引用の一行目\n>\n> 引用の二行目', '1行目が引用の中の番号の項目になる');
+            if (kind === 'q2') return has('> 引用の一行目\n> 1. 引用の二行目', '2行目が引用の中の番号の項目になる');
+            if (kind === 'alert') return line('> 1. ' + text);
             return undefined;
         }
         case 'チェックリスト': {
@@ -577,7 +616,9 @@ function expect(c) {
             if (kind === 'nest') return line('  - [ ] ' + text);
             if (kind === 'ol') return line('2. [ ] ' + text);
             if (kind === 'task' || kind === 'done') return line('- ' + text);
-            if (kind === 'q1') return md.includes('- [ ] 引用の一行目') ? true : `引用から外れてチェックリストになるべきですが: ${diff(before.md, md).text}`;
+            if (kind === 'q1') return has('- [ ] 引用の一行目\n\n> 引用の二行目', '1行目だけが引用から外れてチェック項目になる');
+            // 2行目で押下した場合は、2行目だけが引用の外へ出る（依頼 776・A-7）。
+            if (kind === 'q2') return has('> 引用の一行目\n\n- [ ] 引用の二行目', '2行目だけが引用から外れてチェック項目になる');
             if (kind === 'alert') return line('- [ ] ' + text) === true && !md.includes('[!NOTE]') ? true : `注記から外れてチェックリストになるべきですが: ${diff(before.md, md).text}`;
             if (CELL.includes(kind)) return stay('表のセルでは何もしない');
             return undefined;
@@ -589,6 +630,13 @@ function expect(c) {
                 return mdLine(md, '引用の一行目') === '引用の一行目' ? true
                     : `引用の中で押下したら引用が外れるべきですが: ${diff(before.md, md).text}`;
             }
+            // 見出しは解除されて、引用の段落になる（B-4）。
+            if (kind === 'h' || kind === 'h1only') return line('> ' + text);
+            // 注記の中で押下すると、注記を外して普通の段落にする（依頼 771・本人が決めた・C-6）。
+            if (kind === 'alert') return line(text) === true && !md.includes('[!NOTE]') ? true
+                : `注記が外れて普通の段落になるべきですが: ${diff(before.md, md).text}`;
+            if (CELL.includes(kind)) return stay('表のセルでは何もしない');
+            if (kind === 'empty') return stay('空の画面では、文字を打つまで書かない');
             return undefined;
         }
         case '太字': case '斜体': case '取り消し線': return stay('選択せずに書式を押下した');
@@ -610,13 +658,271 @@ function expect(c) {
                 return md.includes('貼った見出し') && !md.includes('### ') && !md.includes('貼った項目') ? true
                     : `項目には文字だけが入るべきですが: ${diff(before.md, md).text}`;
             }
-            return md.includes('貼った見出し') && md.includes('貼った項目') ? undefined
-                : `貼り付けた内容が入っていません: ${diff(before.md, md).text}`;
+            if (!md.includes('### 貼った見出し') || !md.includes('- 貼った項目')) return `貼り付けた内容が入っていません: ${diff(before.md, md).text}`;
+            // caret の位置でブロックを分け、貼り付けたブロックをその間に入れる。行頭なら前に、行末なら後ろに入る（B-5）。
+            const P = '### 貼った見出し\n\n- 貼った項目';
+            if (['p', 'before', 'after', 'last', 'one', 'between', 'pad'].includes(kind)) {
+                if (where === 'head') return has(P + '\n\n' + bt, '貼り付けた内容は段落の前に入る');
+                if (where === 'tail') return has(bt + '\n\n' + P, '貼り付けた内容は段落の後ろに入る');
+                return has(bt.slice(0, pos) + '\n\n' + P + '\n\n' + bt.slice(pos), '段落を caret の位置で分けて、その間に入る');
+            }
+            if (kind === 'h' || kind === 'h1only') {
+                if (where === 'head') return has(P + '\n\n# ' + text, '貼り付けた内容は見出しの前に入る');
+                if (where === 'tail') return has('# ' + text + '\n\n' + P, '貼り付けた内容は見出しの後ろに入る');
+                // 見出しの途中に貼り付けると、後ろの文字は段落になる（依頼 780・本人が決めた・C-8）。
+                const k = pos - bt.indexOf(text);
+                return has('# ' + text.slice(0, k) + '\n\n' + P + '\n\n' + text.slice(k), '見出しの後ろの文字は段落になる');
+            }
+            if (kind === 'q1' || kind === 'q2' || kind === 'alert') {
+                // 引用・注記の中では、引用・注記の中に入る。項目のすぐ下の段落の前には空の `>` の行を入れる（依頼 778・C-9）。
+                const next = md.slice(md.indexOf('- 貼った項目')).split('\n')[1];
+                if (!md.includes('> ### 貼った見出し')) return `引用・注記の中に入るべきですが: ${diff(before.md, md).text}`;
+                return next === undefined || next === '>' || next === '' || !next.startsWith('>') ? true
+                    : `項目のすぐ下の行の前に、空の > の行が入るべきですが: ${diff(before.md, md).text}`;
+            }
+            if (kind === 'empty') return true;
+            return undefined;
         }
         case 'セルを押す': {
             if (kind === 'task') return line('- [x] やること');
             if (kind === 'done') return line('- [ ] やった');
             return undefined;
+        }
+        default: return undefined;
+    }
+}
+
+/// 範囲を選択してから操作したときの決まりのとおりかを判断する（`expect` と同じ戻り値）。
+///
+/// 決まりは PAPER.ja.md 六章の丙と庚（B-9〜B-14・C-3〜C-6・依頼 770・771・775・777）である。
+/// 保存された文字の全体ではなく、決まりで決まる部分の文字列を確認する。
+function expectSel(label, op, before, md) {
+    const body = md.slice(bodyStart(md));
+    const want = (parts, why) => {
+        for (const p of parts) if (!md.includes(p)) return `${why}べきですが（${show(p)} がありません）: ${diff(before.md, md).text}`;
+        return true;
+    };
+    const none = (parts, why) => {
+        for (const p of parts) if (md.includes(p)) return `${why}べきですが（${show(p)} が残っています）: ${diff(before.md, md).text}`;
+        return true;
+    };
+    const both = (a, b) => (a !== true ? a : b);
+    const stay = (why) => (same(md, before.md) ? true : `${why}のに文字が変わりました: ${diff(before.md, md).text}`);
+    const TABLE = '| 朝 | 夕 |\n| --- | --- |\n| 掃除 | 片づけ |\n| 洗濯 | 買い出し |';
+    const FENCE = '```rust\nfn main() {}\n```';
+    const LONG = '書式のない長い段落です。まん中に置けるくらいには長い。';
+    const DRESS = { '太字': '**', '斜体': '*', '取り消し線': '~~' };
+    // 選択した範囲を削除して、入力した文字（なければ空）を入れたときに残る文字列（B-12・B-13・C-5）。
+    const typed = { 'あ': 'あ', '文字を貼る': '貼った文字', '絵文字': '😀', 'Backspace': '', 'Delete': '', 'Enter': '' }[op];
+
+    if (DRESS[op]) {
+        const m = DRESS[op];
+        // ブロックごと・項目ごと・セルごとに記号を閉じる。太字だけは、見出しと表の見出しの行を対象から外す（B-14）。
+        switch (label) {
+            case '段落の一部': case 'セルをまたぐ': case '行をまたぐ': return true;   // 選択の処理のあとの確認で見ている
+            case 'かたまりをまたぐ': return want([m + LONG + m + '\n\n- ' + m + 'ひとつ' + m], 'ブロックごとに記号を閉じる');
+            case '見出しを含む':
+                // 選択した文字だけに付ける（依頼 777・A-9）。
+                if (op === '太字') return want(['# 見出し\n\n**書式のない**長い段落です。'], '見出しを外し、選択した文字だけを太字にする');
+                return want(['# ' + m + '見出し' + m + '\n\n' + m + '書式のない' + m + '長い段落です。'], '見出しと段落の選択した文字に付ける');
+            case '表の外から中へ':
+                return want(['> ' + m + '注記の本文' + m,
+                    op === '太字' ? '| 朝 | 夕 |' : '| ' + m + '朝' + m + ' | ' + m + '夕' + m + ' |',
+                    '| ' + m + '掃除' + m + ' | 片づけ |'], 'ブロックとセルごとに記号を閉じる');
+            case '枠を含む': return want([m + '上の段落。' + m, m + '下の段落' + m + '。', FENCE], 'コードブロックの前後の段落に付ける');
+            case 'ぜんぶ':
+                return want([op === '太字' ? '# 見出し\n' : '# ' + m + '見出し' + m, m + LONG + m, '- ' + m + 'ひとつ' + m, FENCE],
+                    'ブロックごとに記号を閉じる');
+            default: return undefined;
+        }
+    }
+    if (op === '見出し') {
+        switch (label) {
+            case '段落の一部': return want(['# ' + LONG], '段落が見出しになる');
+            // 複数の行を選択した場合は、選択したすべての行が同じ深さの見出しになる（依頼 775・A-11）。
+            case '行をまたぐ': return want(['# ひとつ\n\n# ふたつ\n\n- 入れ子\n- みっつ'], '両方の項目が見出しになる');
+            case 'かたまりをまたぐ': return want(['# ' + LONG + '\n\n# ひとつ\n\n- ふたつ'], '段落と項目が見出しになる');
+            case '見出しを含む': return want(['## 見出し\n\n## ' + LONG], '見出しと段落が同じ深さの見出しになる');
+            case 'セルをまたぐ': return stay('表のセルでは何もしない');
+            // 表の外から中への選択では、表は変えず、表の外の行だけに適用する（依頼 775・A-1）。
+            case '表の外から中へ': return both(want(['> # 注記の本文', TABLE], '注記の行だけが見出しになり、表は変わらない'),
+                none(['朝夕', '> 朝'], '表のセルの文字は段落に出ない'));
+            case '枠を含む': return want(['# 上の段落。', FENCE, '# 下の段落。'], 'コードブロックの前後の段落が見出しになる');
+            case 'ぜんぶ': return both(want(['## 見出し', '## ' + LONG, '## ふたつ', '## 一番', '## やった',
+                '> ## 引用の一行目\n> ## 引用の二行目', '> ## 注記の本文', TABLE, '## 上の段落。', FENCE, '## 最後の段落。'],
+            'すべての行が同じ深さの見出しになる（A-4）'), none(['- ひとつ', '- ふたつ'], 'すべての項目が見出しになる'));
+            default: return undefined;
+        }
+    }
+    if (op === '箇条書き') {
+        switch (label) {
+            // 段落を選択した場合、下に一覧があれば、その一覧の続きになる（B-9）。
+            case '段落の一部': return want(['- ' + LONG + '\n- ひとつ'], '段落が下の一覧の続きの項目になる');
+            // 一覧の2項目を選択した場合は、両方の記号が外れる（B-9）。
+            case '行をまたぐ': return want(['ひとつ\n\nふたつ\n\n- 入れ子\n- みっつ'], '両方の記号が外れる');
+            case 'かたまりをまたぐ': return want(['- ' + LONG + '\n- ひとつ\n- ふたつ'], '段落も項目になり、1つの一覧になる');
+            case '見出しを含む': return want(['- 見出し\n- ' + LONG], '見出しと段落が項目になる');
+            case 'セルをまたぐ': return stay('表のセルでは何もしない');
+            case '表の外から中へ': return both(want(['> - 注記の本文', TABLE], '注記の行だけが項目になり、表は変わらない'),
+                none(['朝夕', '洗濯買い出し'], '表のセルの文字は段落に出ない'));
+            case '枠を含む': return want(['- 上の段落。', FENCE, '- 下の段落。'], 'コードブロックの前後の段落が項目になる');
+            case 'ぜんぶ': return want(['- 見出し\n- ' + LONG + '\n- ひとつ\n- ふたつ\n  - 入れ子\n- みっつ\n- 一番\n- 二番\n- [ ] やること\n- [x] やった',
+                '> - 引用の一行目\n> - 引用の二行目', '> - 注記の本文', TABLE, '- 上の段落。', FENCE,
+                '- 下の段落。\n- インデントた段落。\n- 最後の段落。'], 'すべての行が1つの種類の一覧になる（A-4）');
+            default: return undefined;
+        }
+    }
+    if (op === 'チェックリスト') {
+        // 選択したすべての行をチェック項目にする。表のセルとコードブロックは対象から外す（依頼 775・C-4）。
+        switch (label) {
+            case '段落の一部': return want(['- [ ] ' + LONG], '段落がチェック項目になる');
+            case '行をまたぐ': return want(['- [ ] ひとつ\n- [ ] ふたつ\n  - 入れ子'], '両方の項目がチェック項目になる');
+            case 'かたまりをまたぐ': return want(['- [ ] ' + LONG + '\n- [ ] ひとつ\n- ふたつ'], '段落と項目がチェック項目になる');
+            case '見出しを含む': return want(['- [ ] 見出し\n- [ ] ' + LONG], '見出しと段落がチェック項目になる');
+            case 'セルをまたぐ': return stay('表のセルでは何もしない');
+            case '表の外から中へ': return both(want(['- [ ] 注記の本文', TABLE], '注記の行が外へ出てチェック項目になる'),
+                none(['[!NOTE]'], '中身の無くなった注記は残らない'));
+            case '枠を含む': return want(['- [ ] 上の段落。', FENCE, '- [ ] 下の段落。'], 'コードブロックの前後の段落がチェック項目になる');
+            case 'ぜんぶ': return both(want(['- [ ] 見出し', '- [ ] ' + LONG, '- [ ] ふたつ\n  - [ ] 入れ子', '1. [ ] 一番', '- [x] やった',
+                '- [ ] 引用の一行目\n- [ ] 引用の二行目\n- [ ] 注記の本文', TABLE, '- [ ] 上の段落。', FENCE, '- [ ] 最後の段落。'],
+            'すべての行がチェック項目になる'), none(['[!NOTE]', '> 引用'], '引用・注記の行は外へ出る'));
+            default: return undefined;
+        }
+    }
+    if (op === '引用') {
+        switch (label) {
+            case '段落の一部': return want(['> ' + LONG], '段落が引用になる');
+            // 段落ごとに引用の記号が付く。隣り合う段落は1つの引用になる（依頼 775・A-11）。
+            case '行をまたぐ': return want(['> ひとつ\n>\n> ふたつ\n\n- 入れ子\n- みっつ'], '両方の項目が引用になる');
+            case 'かたまりをまたぐ': return want(['> ' + LONG + '\n>\n> ひとつ\n\n- ふたつ'], '段落と項目が引用になる');
+            case '見出しを含む': return want(['> 見出し\n>\n> ' + LONG], '見出しと段落が引用になる');
+            case 'セルをまたぐ': return stay('表のセルでは何もしない');
+            // 注記の中で押下すると、注記を外して普通の段落にする（依頼 771・C-6）。
+            case '表の外から中へ': return both(want(['\n注記の本文\n', TABLE], '注記が外れて普通の段落になり、表は変わらない'),
+                none(['[!NOTE]', '> > '], '注記は残らない'));
+            case '枠を含む': return want(['> 上の段落。', FENCE, '> 下の段落。'], 'コードブロックの前後の段落が引用になる');
+            case 'ぜんぶ': return want(['> 見出し\n>\n> ' + LONG + '\n>\n> ひとつ', '> やること\n>\n> やった',
+                '> 引用の一行目\n> 引用の二行目', '> [!NOTE]\n> 注記の本文', TABLE, '> 上の段落。', FENCE,
+                '> 下の段落。\n>\n> 　インデントた段落。\n>\n> 最後の段落。'], '引用でない行がすべて引用になる（A-4）');
+            default: return undefined;
+        }
+    }
+    if (typed !== undefined) {
+        // 選択した範囲を削除し、最初のブロックの種類を残す。Backspace・Delete・文字の入力・Enter で、
+        // 削除のしかたは同じにする（依頼 770・B-12・B-13・C-3・C-5）。
+        const t = typed;
+        switch (label) {
+            case '段落の一部':
+                if (op === 'Enter') return want(['書式のない\n\nです。まん中に'], '選択した文字を削除してから段落を分ける');
+                return want(['書式のない' + t + 'です。まん中に'], '選択した文字が入力した文字に置き換わる');
+            case '行をまたぐ':
+                // Enter は削除したあと、空の項目で Enter を押下した場合と同じになる。形は決めていない。
+                if (op === 'Enter') return none(['ひとつ', 'ふたつ'], '選択した項目の文字は削除される');
+                return want(['\n- ' + t + '\n  - 入れ子\n- みっつ'], '項目は1つになり、入れ子は残る（空の項目は残らない）');
+            case 'かたまりをまたぐ':
+                if (!t) return both(want(['# 見出し\n\n- ふたつ'], '選択した段落と項目が削除される'), none([LONG, 'ひとつ'], '選択した文字は削除される'));
+                return both(want(['# 見出し\n\n' + t + '\n\n- ふたつ'], '入力した文字が段落に入る'), none(['ひとつ'], '選択した項目は削除される'));
+            case '見出しを含む': return want(['# ' + t + '長い段落です。'], '最初のブロック（見出し）の種類が残る');
+            case 'セルをまたぐ':
+                // 表の複数のセルを選択して Enter を押下した場合は、何も起きない（B-6）。
+                if (op === 'Enter') return stay('表の複数のセルを選択して Enter を押下した');
+                return want(['| 朝 | 夕 |\n| --- | --- |\n| ' + (t || '　') + ' | 　 |\n| 　 | 　 |'], '選択したセルが空になり、入力した文字は最初のセルに入る');
+            case '表の外から中へ':
+                // 表の外は削除し、表の中は選択したセルを空にする。表の形は変えない（依頼 770・C-5）。
+                return want([(t ? '> [!NOTE]\n> ' + t : '> [!NOTE]') + '\n\n| 　 | 　 |\n| --- | --- |\n| 　 | 片づけ |\n| 洗濯 | 買い出し |'],
+                    '表の外は削除し、選択したセルは空になる');
+            case '枠を含む': return both(want(['\n' + t + '。\n'], 'コードブロックも削除し、残りの文字がつながる'), none(['fn main'], 'コードブロックも削除する'));
+            case 'ぜんぶ':
+                if (!t) return body.trim() === '' ? true : 'すべて選択して削除しても、文字列が残っています: ' + show(body.slice(0, 80));
+                return body.trim() === '# ' + t ? true : `最初の見出しの形で、入力した文字だけが残るべきですが: ${show(body.slice(0, 80))}`;
+            default: return undefined;
+        }
+    }
+    return undefined;
+}
+
+/// 「コード」画面の書式のボタンの決まりのとおりかを判断する（PAPER.ja.md 六章の庚の B-1〜B-3・A-12〜A-17・C-6・C-10〜C-13）。
+///
+/// `spot` は caret を置いた行、`base` は押下する前の文字、`now` は押下したあとの文字である。
+function expectCode(kind, op, text, spot, base, now) {
+    const rows = base.split('\n');
+    const at = spot.line - 1;
+    const L = rows[at];
+    const plain = text.replace(/^　+/, '');
+    const one = (want) => {
+        const got = now.split('\n');
+        const exp = [...rows.slice(0, at), ...(want === null ? [] : [want]), ...rows.slice(at + 1)];
+        return got.join('\n') === exp.join('\n') ? true
+            : `その行は ${show(want)} になるべきですが: ${diff(base, now).text}`;
+    };
+    // 注記の本文の行で引用・チェックリストを押下すると、注記のラベルの行も消える（依頼 771・C-6・C-11）。
+    const alertTo = (want) => {
+        const got = now.split('\n');
+        const exp = [...rows.slice(0, at - 1), want, ...rows.slice(at + 1)];
+        return got.join('\n') === exp.join('\n') ? true
+            : `注記が外れて ${show(want)} になるべきですが: ${diff(base, now).text}`;
+    };
+    const P = ['p', 'before', 'after', 'last'];
+    const ITEM = ['li1', 'li', 'liN'];
+    if (['cell', 'cellN'].includes(kind) && ['見出し', '箇条書き', 'チェックリスト', '番号リスト', '引用'].includes(op)) {
+        // 表の行には、行頭の記号を付けない（依頼 773・A-13）。
+        return now === base ? true : `表の行は変わらないべきですが: ${diff(base, now).text}`;
+    }
+    switch (op) {
+        case '見出し': {
+            if (kind === 'h') return one('## ' + text);
+            if (P.includes(kind) || kind === 'pad') return one('# ' + plain);
+            // 項目の記号・チェックボックス・入れ子のインデントは外す。引用の記号は残す（依頼 774・A-14・A-15）。
+            if ([...ITEM, 'nest', 'ol', 'task', 'done'].includes(kind)) return one('# ' + text);
+            if (['q1', 'q2', 'alert'].includes(kind)) return one('> # ' + text);
+            return undefined;
+        }
+        case '箇条書き': case '番号リスト': {
+            const m = op === '箇条書き' ? '- ' : '1. ';
+            if (kind === 'h') return one(m + text);                     // 見出しは解除される（A-16）
+            if (P.includes(kind) || kind === 'pad') return one(m + plain);
+            if (ITEM.includes(kind)) return one(op === '箇条書き' ? text : '1. ' + text);
+            if (kind === 'nest') return one(op === '箇条書き' ? '  ' + text : '  1. ' + text);
+            if (kind === 'ol') return one(op === '箇条書き' ? '- ' + text : text);
+            // チェックの状態は残す（依頼 774・A-17）。箇条書きで外す場合はチェックボックスも外す（表示画面と同じ）。
+            if (kind === 'task') return one(op === '箇条書き' ? text : '1. [ ] ' + text);
+            if (kind === 'done') return one(op === '箇条書き' ? text : '1. [x] ' + text);
+            // 引用・注記の中の行は、引用の中で一覧になる（依頼 774・C-11）。
+            if (['q1', 'q2', 'alert'].includes(kind)) return one('> ' + m + text);
+            return undefined;
+        }
+        case 'チェックリスト': {
+            if (kind === 'h') return one('- [ ] ' + text);
+            if (P.includes(kind) || kind === 'pad') return one('- [ ] ' + plain);
+            if (ITEM.includes(kind)) return one('- [ ] ' + text);
+            if (kind === 'nest') return one('  - [ ] ' + text);
+            // 項目はチェックボックスだけを付け外しする（依頼 774・C-12）。
+            if (kind === 'ol') return one('2. [ ] ' + text);
+            if (kind === 'task' || kind === 'done') return one('- ' + text);
+            if (kind === 'q1' || kind === 'q2') return one('- [ ] ' + text);
+            if (kind === 'alert') return alertTo('- [ ] ' + text);
+            return undefined;
+        }
+        case '引用': {
+            if (kind === 'h') return one('> # ' + text);                 // 「コード」画面では見出しの記号を残す（B-3）
+            // 全角空白のインデントは記号の後ろに残す（依頼 774・A-15）。
+            if (P.includes(kind) || kind === 'pad') return one('> ' + L);
+            // 入れ子の項目は、いちばん外側へ出してから引用にする（依頼 774・C-13）。
+            if ([...ITEM, 'nest', 'ol', 'task', 'done'].includes(kind)) return one('> ' + text);
+            if (kind === 'q1' || kind === 'q2') return one(text);
+            if (kind === 'alert') return alertTo(text);
+            return undefined;
+        }
+        case '表': case '水平線': {
+            // caret のあるブロックの後ろに、空行で挟んで入れる（依頼 772・本人が決めた・A-12・C-10）。
+            let end = at;
+            const head = /^#{1,6}\s/.test(L);
+            while (!head && end + 1 < rows.length && rows[end + 1].trim() !== '' && !/^#{1,6}\s/.test(rows[end + 1])) end += 1;
+            const put = op === '表' ? ['| 見出し | 見出し |', '| --- | --- |', '| 項目 | 項目 |'] : ['---'];
+            const nextFull = end + 1 < rows.length && rows[end + 1].trim() !== '';
+            const exp = [...rows.slice(0, end + 1), '', ...put, ...(nextFull ? [''] : []), ...rows.slice(end + 1)];
+            return now === exp.join('\n') ? true
+                : `${op}は、そのブロックの後ろに空行で挟んで入るべきですが: ${diff(base, now).text}`;
         }
         default: return undefined;
     }
@@ -872,11 +1178,11 @@ if (!QUICK) {
                 if (cut && st.md.includes('fn main')) why.push('選択して削除したのに、コードブロックが残っています');
                 if (!cut && !st.md.includes(fence)) why.push('選択して書式を付けたら、コードブロックの中身が変わりました');
             }
-            // 表の形を確認する（PAPER.ja.md の丙。セルの数は変えない）。
-            if (['セルをまたぐ', '表の外から中へ'].includes(label) && ['Backspace', 'Delete'].includes(op)) {
+            // 表の形を確認する（PAPER.ja.md の丙。セルの数は変えない）。表の外から中への選択でも、
+            // どの操作でも表の形を変えない（依頼 770・C-5）。
+            if (['セルをまたぐ', '表の外から中へ'].includes(label) && cut) {
                 if (tableShape(st.md) !== tableShape(before.md)) why.push(`表の形が変わりました（${tableShape(before.md)} → ${tableShape(st.md)}）`);
-                if (label === '表の外から中へ' && !same(st.md, before.md)) why.push('表の外から中へまたがる選択を削除したら、文字列が変わりました: ' + diff(before.md, st.md).text);
-                if (label === 'セルをまたぐ' && !st.md.includes('| 　 | 　 |\n| 　 | 　 |')) why.push('セルの中身が空になっていません: ' + show(mdLine(st.md, '|')));
+                if (label === 'セルをまたぐ' && ['Backspace', 'Delete'].includes(op) && !st.md.includes('| 　 | 　 |\n| 　 | 　 |')) why.push('セルの中身が空になっていません: ' + show(mdLine(st.md, '|')));
             }
             if (label === '見出しを含む' && op === '太字' && mdLine(st.md, '見出し') !== '# 見出し') {
                 why.push('見出しまで太字になりました: ' + show(mdLine(st.md, '見出し')));
@@ -895,7 +1201,9 @@ if (!QUICK) {
             if (label === 'ぜんぶ' && ['Backspace', 'Delete'].includes(op) && !same(st.md, st.md.slice(0, bodyStart(st.md)))) {
                 why.push('すべて選択して削除しても、文字列が残っています: ' + show(st.md.slice(bodyStart(st.md), bodyStart(st.md) + 80)));
             }
-            const c = { fx: '選ぶ', target: label, where: '-', op, before, st, why, name,
+            const want = expectSel(label, op, before, st.md);
+            if (typeof want === 'string') why.push(want);
+            const c = { fx: '選ぶ', target: label, where: '-', op, before, st, why, name, want,
                 change: same(before.md, st.md) ? null : diff(before.md, st.md) };
             record(c);
             if (why.length) console.log('  ✗ ' + name + '：' + why[0]);
@@ -994,29 +1302,28 @@ if (!QUICK) {
                 if (r && r.bad) why.push(r.bad);
                 if (said.length) why.push(...said);
                 const d = diff(base, now);
-                if (same(base, now)) why.push('押下しても何も変わりません');
+                const want = expectCode(target[2], op, target[1], spot, base, now);
+                if (same(base, now) && want !== true) why.push('押下しても何も変わりません');
                 else if (CODE_WRAP.has(op)) {
                     // 選択せずに押下した場合は、書式の記号だけが caret の位置に入る。
                     const m = { '太字': '****', '斜体': '**', '取り消し線': '~~~~' }[op];
                     const line = now.split('\n')[spot.line - 1] || '';
                     const want = spot.text.slice(0, spot.col - 1) + m + spot.text.slice(spot.col - 1);
                     if (line !== want) why.push(`マークが caret のところに入っていません: ${show(spot.text)} → ${show(line)}`);
-                } else if (CODE_PUT[op]) {
-                    const rows = now.split('\n');
-                    const line = rows[spot.line - 1] || '';
-                    if (op === '水平線') {
-                        // 水平線は caret の位置で行を分け、**次の行**に1行で入る（`put('\n---\n\n')`）。
-                        const head = spot.text.slice(0, spot.col - 1);
-                        if (line !== head || rows[spot.line] !== '---') {
-                            why.push(`水平線は caret の位置で行を分けて次の行に入るべきですが: ${show(rows.slice(spot.line - 1, spot.line + 2).join('\n'))}`);
-                        }
-                    } else if (!line.startsWith(spot.text.slice(0, spot.col - 1) + CODE_PUT[op].slice(0, 3))) {
+                } else if (op === 'リンク') {
+                    // caret の位置に `[](https://)` が入る（B-2）。
+                    const line = now.split('\n')[spot.line - 1] || '';
+                    if (!line.startsWith(spot.text.slice(0, spot.col - 1) + CODE_PUT[op].slice(0, 3))) {
                         why.push(`${op}が caret のところに入っていません: ${show(spot.text)} → ${show(line)}`);
                     }
-                } else if (d.from.length !== 1 || d.to.length !== 1) {
+                } else if (typeof want === 'string') {
+                    why.push(want);
+                } else if (want === undefined && (d.from.length !== 1 || d.to.length !== 1)) {
                     why.push(`その1行だけが変わるべきですが、${d.from.length} 行 → ${d.to.length} 行: ${d.text}`);
                 }
-                const c = { fx: 'コード', target: target[0], where, op, why, name, change: d, st: { md: now } };
+                // 太字・斜体・取り消し線・リンクは、上の確認が決まり（B-1・B-2）なので、通れば合格とする。
+                const decided = CODE_WRAP.has(op) || op === 'リンク' ? (why.length ? undefined : true) : want;
+                const c = { fx: 'コード', target: target[0], where, op, why, name, change: d, st: { md: now }, want: decided };
                 record(c);
                 if (why.length) console.log('  ✗ ' + name + '：' + why[0]);
                 if (!CODE_WRAP.has(op) && !CODE_PUT[op]) {

@@ -3,15 +3,14 @@
  "件数": {
   "js": 14,
   "py": 2,
-  "rs": 4,
+  "rs": 3,
   "swift": 2
  },
  "ファイル": {
   "crates/amber-core/src/team.rs": [
    "東京の",
    "始",
-   "終",
-   "teiれい"
+   "終"
   ],
   "gui/renderer.js": [
    "名"

@@ -123,16 +123,35 @@ function createDrive(opts) {
     const tokenFile = path.join(vault.dir, 'drive.token');
     const secretFile = path.join(vault.dir, 'google.json');
 
+    /// 同じ失敗を、ターミナルに1回だけ出力する。`load` は画面を描くたびに呼ばれるため、
+    /// 毎回出力すると同じ行がターミナルを埋めるためである。
+    const told = new Set();
+    function warnOnce(what, e) {
+        const line = what + ': ' + (e && e.message ? e.message : String(e));
+        if (told.has(line)) return;
+        told.add(line);
+        console.error('[同期] ' + line);
+    }
+
+    /// クライアント シークレットを返す（無い場合は null）。**ファイルが無い場合だけ、何も出力しない。**
+    /// ファイルはあるのに読み込めない場合は、シークレットを付けずに交換して Google に断られる。
+    /// その際に理由がターミナルに残らないと、設定の誤りに気付けないためである。
     function secret() {
         try {
             const j = JSON.parse(fs.readFileSync(secretFile, 'utf8'));
             return typeof j.secret === 'string' && j.secret ? j.secret : null;
-        } catch {
+        } catch (e) {
+            if (e.code !== 'ENOENT') warnOnce('クライアント シークレットのファイル（' + secretFile + '）を読み込めません', e);
             return null;
         }
     }
 
-    /// 保存しているキーを返す（無い場合は null）。
+    /// 保存しているキーを読み込めなかった理由（読み込めた場合と、ファイルが無い場合は null）。
+    let unreadable = null;
+
+    /// 保存しているキーを返す（無い場合は null）。**ファイルはあるのに読み込めない場合は、理由を
+    /// `unreadable` に記録してターミナルに出力する。** 復号できない場合（キーチェーンの項目が変わった場合など）も
+    /// null を返すため、記録しないと「サインインしていない」場合と区別できないためである。
     function load() {
         if (fakeToken) {
             return { access: fakeToken, refresh: null, until: Date.now() + 3_600_000,
@@ -140,8 +159,12 @@ function createDrive(opts) {
         }
         try {
             const raw = fs.readFileSync(tokenFile);
-            return JSON.parse(vault.decrypt(raw));
-        } catch {
+            const kept = JSON.parse(vault.decrypt(raw));
+            unreadable = null;
+            return kept;
+        } catch (e) {
+            unreadable = e.code === 'ENOENT' ? null : (e.message || String(e));
+            if (unreadable) warnOnce('保存した Google のキーを読み込めません', e);
             return null;
         }
     }
@@ -153,6 +176,7 @@ function createDrive(opts) {
 
     function forget() {
         try { fs.unlinkSync(tokenFile); } catch { /* 既に無い */ }
+        unreadable = null;
     }
 
     /// Google とキーを交換する（初回は code、以後は refresh）。
@@ -168,7 +192,8 @@ function createDrive(opts) {
         const j = await r.json().catch(() => ({}));
         if (!r.ok || !j.access_token) {
             const why = j.error_description || j.error || ('HTTP ' + r.status);
-            throw new Error(why);
+            // Google の誤りの種類（`invalid_grant` など）を `code` に残す。`why` には説明の文が入り、種類が含まれないことがあるためである。
+            throw Object.assign(new Error(why), { code: j.error || null });
         }
         return j;
     }
@@ -252,7 +277,12 @@ function createDrive(opts) {
         return { name: u.displayName || '', email: u.emailAddress || '' };
     }
 
+    /// キーの更新に失敗した理由（成功した場合は null）。
+    let refreshFailed = null;
+
     /// 現在使えるキーを返す。**期限の1分前を過ぎている場合は、利用者に確認せずに更新する。** 無い場合は null。
+    /// 更新に失敗した場合も null を返すが、理由を `refreshFailed` に記録してターミナルに出力する。
+    /// 通信の失敗と、Google が更新を断った場合（`invalid_grant`）とで、利用者が行う対処が異なるためである。
     async function token() {
         const kept = load();
         if (!kept) return null;
@@ -266,8 +296,13 @@ function createDrive(opts) {
                 until: Date.now() + Math.max(60, Number(tok.expires_in || 3600) - 60) * 1000,
             };
             store(next);
+            refreshFailed = null;
             return next.access;
-        } catch {
+        } catch (e) {
+            console.error('[同期] Google のキーを更新できません:', (e.code ? e.code + ': ' : '') + (e.message || String(e)));
+            // Google が更新を断った場合（`invalid_grant`）は、サインインし直す以外に対処が無い。
+            // そのため、理由を記録せず、`api` に「サインインが切れています」と表示させる。
+            refreshFailed = e.code === 'invalid_grant' ? null : (e.message || String(e));
             return null;
         }
     }
@@ -283,8 +318,9 @@ function createDrive(opts) {
     /// サインインの状態を返す。
     function account() {
         const kept = load();
-        return kept ? { signedIn: true, who: kept.who, expired: Date.now() >= kept.until && !kept.refresh }
-                    : { signedIn: false };
+        // 読み込めなかった理由（`unreadable`）は `why` で返す。画面が「サインインしていない」と区別して表示できるようにするためである。
+        if (kept) return { signedIn: true, who: kept.who, expired: Date.now() >= kept.until && !kept.refresh };
+        return unreadable ? { signedIn: false, why: unreadable } : { signedIn: false };
     }
 
     /// サインアウトする。Google 側の許可も取り消し、キーを削除する。
@@ -304,6 +340,9 @@ function createDrive(opts) {
     /// Drive の API を1回呼び出す。キーが無い場合は、利用者が対処できる文言でエラーを返す。
     async function api(pathAndQuery, init = {}) {
         const access = await token();
+        // **キーの更新に失敗した場合は、失敗した理由をエラーの文に含める。** 理由を含めないと、通信の失敗も
+        // 「サインインが切れています」と表示され、利用者はサインインし直しても直らないためである。
+        if (!access && refreshFailed) throw new Error('Google のキーを更新できませんでした（' + refreshFailed + '）。通信の状態を確認してから、もう一度同期してください');
         if (!access) throw new Error('同期のサインインが切れています。⚙ の「同期」からもう一度サインインしてください');
         const r = await doFetch(apiUrl + pathAndQuery, {
             ...init,

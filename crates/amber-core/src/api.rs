@@ -351,6 +351,16 @@ pub fn call(method: &str, p: &serde_json::Value) -> anyhow::Result<serde_json::V
             Ok(serde_json::json!({ "text": out }))
         }
 
+        // caret のある行を含むブロックの、最後の行の番号を返す（依頼 772）。
+        //
+        // 「コード」画面の表と水平線は、この行の後ろに入れる。行の番号（0 から数える）は、
+        // UTF-16 と文字の数え方の違いの影響を受けないため、位置として渡してよい。
+        "blockEnd" => {
+            let text = arg(p, "text");
+            let line = p["line"].as_u64().unwrap_or(0) as usize;
+            Ok(serde_json::json!({ "line": crate::markdown::marks::block_end(&text, line) }))
+        }
+
         // ファイルを 1 つだけ、ノートとして読む。
         //
         // `notes` はフォルダを走査する操作のため、**amber の保存ディレクトリの外にあるファイル**には
@@ -2022,8 +2032,9 @@ mod tests {
         assert_eq!(m("line", "- ", "- あ\nい"), "- あ\n- い");
         // 別の記号は付け替える。`> - もの` は、たいてい利用者が意図した結果ではないため。
         assert_eq!(m("line", "> ", "- あ"), "> あ");
-        // チェックボックスは `[x]` の状態でも「付いている」と判定する。
-        assert_eq!(m("line", "- [ ] ", "- [x] 済み"), "済み");
+        // チェックボックスは `[x]` の状態でも「付いている」と判定する。外すのはチェックボックスだけで、
+        // 項目は残す（表示画面と同じ・依頼 774）。
+        assert_eq!(m("line", "- [ ] ", "- [x] 済み"), "- 済み");
         // 番号は振り直す。
         assert_eq!(m("line", "1. ", "あ\nい\nう"), "1. あ\n2. い\n3. う");
         // 空行は数に入れない。

@@ -527,8 +527,8 @@ struct Paper: UIViewRepresentable {
       } else if (what === 'check') check();
       else if (what === 'head') {
         // タップするたびに、見出しが 1 段深くなる。デスクトップ版と同じ（`#` → `##` → `###` → 無し）。
-        const n = here();
-        const now = n && /^H[1-6]$/.test(n.tagName) ? Number(n.tagName[1]) : 0;
+        // 深さは caret のある行で判定する（デスクトップ版と同じ `headNow`・依頼 776）。
+        const now = headNow(box);
         if (!blockAs(box, now >= 3 ? 'p' : 'h' + (now + 1))) return;
       } else if (what === 'para') {
         // **段落を分ける。** iPhone の Return は改行のため、このボタンで新しい段落を作る。
@@ -540,7 +540,7 @@ struct Paper: UIViewRepresentable {
         const li = n?.closest?.('li');
         // コードブロックの中では、コードブロックの中で改行する（依頼 644・`checkFenceReturn`）。
         if (!checkFenceReturn(box)
-          && !(li ? checkEnter(li) : false) && !quitEnter(n) && !checkReturn(box)) {
+          && !(li ? checkEnter(li) : false) && !quitEnter(n) && !checkReturn(box) && !padEnter(box)) {
           document.execCommand('insertParagraph');
         }
       } else if (what.startsWith('mv:')) move(what.slice(3));
@@ -619,8 +619,9 @@ struct Paper: UIViewRepresentable {
     /// `deleteContentBackward` として `beforeinput` に届くため。
     const back = (e) => {
       if (e.isComposing) return;
-      // 選択範囲を削除する場合は、表を壊さない処理を先に通す（デスクトップ版と同じ・`checkCut`）。
-      if (checkCut(box)) { e.preventDefault(); box.dispatchEvent(new Event('input')); return; }
+      // 選択範囲を削除する場合は、表を壊さず、どの操作でも同じ削除のしかたにする処理を先に通す
+      // （デスクトップ版と同じ・`cutSpan`・依頼 770）。
+      if (cutSpan(box)) { e.preventDefault(); box.dispatchEvent(new Event('input')); return; }
       if (!checkBack(box)) return;
       e.preventDefault();
       box.dispatchEvent(new Event('input'));
@@ -629,7 +630,7 @@ struct Paper: UIViewRepresentable {
     /// しない（デスクトップ版と同じ・`checkDel`・総当たりの決まり 2）。
     const fwd = (e) => {
       if (e.isComposing) return;
-      if (checkCut(box)) { e.preventDefault(); box.dispatchEvent(new Event('input')); return; }
+      if (cutSpan(box)) { e.preventDefault(); box.dispatchEvent(new Event('input')); return; }
       if (!checkDel(box)) return;
       e.preventDefault();
     };

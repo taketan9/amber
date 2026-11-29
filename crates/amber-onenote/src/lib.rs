@@ -16,7 +16,7 @@
 //! `amber-core` が決める。決まりが 2 か所にあると、デスクトップ版と iPhone 版で別の名前が付くため。
 
 use anyhow::{Context, Result};
-use onenote_parser::contents::{Content, EmbeddedFile, Image, OutlineElement, OutlineItem, RichText, Table};
+use onenote_parser::contents::{Content, EmbeddedFile, FileDataStatus, Image, OutlineElement, OutlineItem, RichText, Table};
 use onenote_parser::notebook::Notebook;
 use onenote_parser::page::{Page, PageContent};
 use onenote_parser::section::{Section, SectionEntry};
@@ -481,11 +481,25 @@ impl Writer {
         self.out.push_str(&format!("![]({PIC_OPEN}{}{PIC_CLOSE})", self.pictures.len()));
     }
 
+    /// 添付ファイルを 1 つ取り込む。**中身を読み込めない場合は、ファイルを保存せず、本文に理由を書く。**
+    /// 空のファイルを保存すると、本文にはリンクが表示されるため、利用者は中身が失われたことに気付けないため。
+    /// 中身が 0 バイトでも、パーサーが「読み込める」と判定した添付ファイルは、そのまま保存する。
     fn attached(&mut self, f: &EmbeddedFile) {
-        let mut bytes = Vec::new();
-        let _ = std::io::Read::read_to_end(&mut f.read(), &mut bytes);
         let name = f.filename().to_string();
         let shown = name.replace(['[', ']'], "");
+        let mut bytes = Vec::new();
+        let why = match f.data_status() {
+            FileDataStatus::Available => std::io::Read::read_to_end(&mut f.read(), &mut bytes)
+                .err()
+                .map(|e| format!("中身を読み込めませんでした（{e}）")),
+            FileDataStatus::Missing => Some("OneNote のファイルに中身が含まれていません".to_string()),
+            FileDataStatus::Invalid => Some("OneNote のファイルで中身が無効になっています".to_string()),
+            _ => Some("中身の状態を判定できません".to_string()),
+        };
+        if let Some(why) = why {
+            self.out.push_str(&format!("添付ファイル: {shown}（{why}。そのため、取り込めませんでした。）\n\n"));
+            return;
+        }
         self.files.push(Attached { name, bytes });
         self.out.push_str(&format!(
             "添付ファイル: [{shown}]({FILE_OPEN}{}{FILE_CLOSE})\n\n",
@@ -815,6 +829,48 @@ mod tests {
         assert_eq!(p.files[0].name, "testing.docx");
         assert!(p.files[0].bytes.starts_with(b"PK"), "docx の中身ではない");
         assert!(p.body.contains(&format!("[testing.docx]({FILE_OPEN}1{FILE_CLOSE})")), "{}", p.body);
+    }
+
+    /// 添付ファイルの中身を読み込めない場合は、空のファイルを保存せず、本文に理由を書くことを確認する。
+    /// 空のファイルを保存すると、本文にはリンクが表示されるため、利用者は中身が失われたことに気付けないため。
+    ///
+    /// 中身を読み込めない `.one` は、サンプルの添付ファイルの参照（`<ifndf>{…}`）を、
+    /// 同じ長さの「中身が無効」の印（`<invfdo>`）に書き換えて作る。
+    #[test]
+    fn 中身を読めない添付は保存せず_本文に理由を書く() {
+        let mut bytes = std::fs::read(sample("desktop/OneWithFileData.one")).unwrap();
+        let from: Vec<u8> = "<ifndf>{".encode_utf16().flat_map(u16::to_le_bytes).collect();
+        let at = bytes
+            .windows(16)
+            .enumerate()
+            .filter(|(_, w)| *w == &from[..])
+            .map(|(i, _)| i)
+            .find(|&i| {
+                // 添付ファイル（.docx）の参照だけを書き換える。画像（.png）の参照は残す。
+                let tail = &bytes[i..(i + 120).min(bytes.len())];
+                let docx: Vec<u8> = ".docx".encode_utf16().flat_map(u16::to_le_bytes).collect();
+                tail.windows(docx.len()).any(|w| w == &docx[..])
+            })
+            .expect("サンプルに添付ファイルの参照が無い");
+        let to: Vec<u8> = "<invfdo>".encode_utf16().flat_map(u16::to_le_bytes).collect();
+        bytes[at..at + 16].copy_from_slice(&to);
+
+        let tmp = std::env::temp_dir().join(format!("amber-onenote-blob-{}", std::process::id()));
+        // 記録しない: 前回の試験の残りを消すだけで、無い場合の失敗は問題にならないため。
+        let _ = std::fs::remove_dir_all(&tmp);
+        std::fs::create_dir_all(&tmp).unwrap();
+        let one = tmp.join("壊れた添付.one");
+        std::fs::write(&one, &bytes).unwrap();
+        let got = open(&one);
+        // 記録しない: 試験の後片付けで、消せなくても試験の結果に影響しないため。
+        let _ = std::fs::remove_dir_all(&tmp);
+        let got = got.expect("開けない");
+
+        let p = &got.units[0].pages[0];
+        assert!(p.files.is_empty(), "中身の無い添付を保存しようとしている: {:?}", p.files.iter().map(|f| (&f.name, f.bytes.len())).collect::<Vec<_>>());
+        assert!(!p.body.contains(FILE_OPEN), "本文に添付のリンクが残っている: {}", p.body);
+        assert!(p.body.contains("testing.docx"), "本文に添付ファイルの名前が無い: {}", p.body);
+        assert!(p.body.contains("取り込めませんでした"), "本文に理由が無い: {}", p.body);
     }
 
     /// 目次つきのノートブックを CAB にまとめる。OneNote の「エクスポート」と同じ形式。

@@ -608,48 +608,176 @@ pub mod marks {
         format!("{mark}{text}{mark}")
     }
 
+    /// 1 行を、インデント・引用の記号・本文に分ける。
+    ///
+    /// **インデントは半角の空白と tab だけとする。** 全角空白（`　`）は利用者が入力したインデントの
+    /// 文字で、Markdown の構造ではないため、本文に含める（`PAPER.ja.md` 6章の乙）。
+    /// 全角空白をインデントとして扱うと、`　- [ ] 段落` のように記号の前に残り、項目にも見出しにも
+    /// ならないため（依頼 774）。
+    fn parts(l: &str) -> (&str, &str, &str) {
+        let rest = l.trim_start_matches([' ', '\t']);
+        let indent = &l[..l.len() - rest.len()];
+        if let Some(b) = rest.strip_prefix('>') {
+            let body = b.strip_prefix(' ').unwrap_or(b);
+            return (indent, &rest[..rest.len() - body.len()], body);
+        }
+        (indent, "", rest)
+    }
+
+    /// 本文の先頭の、箇条書きの記号とチェックボックスを読む。`(記号, チェックボックス, 中身)` を返す。
+    fn item(body: &str) -> Option<(&str, &str, &str)> {
+        let len = if ["- ", "* ", "+ "].iter().any(|m| body.starts_with(m)) {
+            2
+        } else {
+            let d = body.chars().take_while(|c| c.is_ascii_digit()).count();
+            if d == 0 || !(body[d..].starts_with(". ") || body[d..].starts_with(") ")) {
+                return None;
+            }
+            d + 2
+        };
+        let (mark, rest) = body.split_at(len);
+        for b in ["[ ] ", "[x] ", "[X] "] {
+            if let Some(r) = rest.strip_prefix(b) {
+                return Some((mark, &rest[..b.len()], r));
+            }
+        }
+        Some((mark, "", rest))
+    }
+
+    /// 番号の記号か（`1. `・`2) `）を返す。
+    fn numbered(mark: &str) -> bool {
+        mark.starts_with(|c: char| c.is_ascii_digit())
+    }
+
+    /// 表の行か（`| 掃除 | 片づけ |`）を返す。**表の行には、行頭の記号を付けない**（依頼 773）。
+    /// Markdown の表のセルには見出しも一覧も書けず、記号を付けるとその行が表から外れて、
+    /// 表が2つに分かれるため（表示画面の表のセルでボタンが何もしないのと同じ決まり）。
+    fn is_row(body: &str) -> bool {
+        body.trim_start().starts_with('|')
+    }
+
+    /// 注記のラベルの行（`> [!NOTE]`）かを返す。
+    fn is_label(l: &str) -> bool {
+        super::alert_kind(l.trim()).is_some()
+    }
+
+    /// 見出しの記号と全角空白のインデントを外した本文を返す。
+    ///
+    /// 見出し・項目にはインデントを付けず、1行は見出しか項目のどちらか一つにする（`PAPER.ja.md` 6章の丙）。
+    /// 外さないと `- # 見出し` や `　- インデント` になるため（依頼 774）。
+    fn plain(body: &str) -> &str {
+        let body = match super::heading(body) {
+            Some(_) => body.trim_start_matches('#').trim_start(),
+            None => body,
+        };
+        body.trim_start_matches('\u{3000}')
+    }
+
     /// 行頭の記号。**すべての行に付いていれば外し、1 つでも無ければ付ける。**
     ///
     /// 付ける際は、先に**別の行頭の記号を外す。** 箇条書きを引用にした場合に
     /// `> - もの` になるのは、たいてい利用者が望んだ結果ではないため。
+    /// 結果は表示画面と同じにする（`PAPER.ja.md` 6章の丙・依頼 774）。2つの画面で同じ操作の結果が
+    /// 異なると、利用者は画面ごとに結果を確認することになるため。
     pub fn prefix(text: &str, mark: &str) -> String {
-        let lines: Vec<&str> = text.split('\n').collect();
-        let numbered = mark.starts_with(|c: char| c.is_ascii_digit());
-        let has = |l: &str| -> bool {
-            let t = l.trim_start();
-            if numbered {
-                let d = t.chars().take_while(|c| c.is_ascii_digit()).count();
-                return d > 0 && t[d..].starts_with(". ");
-            }
-            t.starts_with(mark)
-                // `- [ ] ` は、`- [x] ` の状態でも付いていると判定する。
-                || (mark == "- [ ] " && (t.starts_with("- [x] ") || t.starts_with("- [X] ")))
+        #[derive(PartialEq, Clone, Copy)]
+        enum Kind {
+            Quote,
+            Bullet,
+            Number,
+            Check,
+            Other,
+        }
+        let kind = match mark {
+            "> " => Kind::Quote,
+            "- [ ] " => Kind::Check,
+            "- " | "* " | "+ " => Kind::Bullet,
+            m if numbered(m) => Kind::Number,
+            _ => Kind::Other,
         };
-        // 空行は数に入れない。空行が 1 行あるだけで記号を外せなくなることを防ぐため。
-        let live: Vec<&&str> = lines.iter().filter(|l| !l.trim().is_empty()).collect();
-        let all = !live.is_empty() && live.iter().all(|l| has(l));
+        let lines: Vec<&str> = text.split('\n').collect();
+        // 表の行と注記のラベルは、記号を付ける対象にしない。
+        // 空行・表の行・注記のラベルは数に入れない。空行が 1 行あるだけで記号を外せなくなることを防ぐため。
+        let target = |l: &str| !l.trim().is_empty() && !is_row(parts(l).2) && !is_label(l);
+        let has = |l: &str| -> bool {
+            let (_, q, body) = parts(l);
+            match kind {
+                Kind::Quote => !q.is_empty(),
+                Kind::Bullet => item(body).is_some_and(|(m, _, _)| !numbered(m)),
+                Kind::Number => item(body).is_some_and(|(m, _, _)| numbered(m)),
+                Kind::Check => item(body).is_some_and(|(_, b, _)| !b.is_empty()),
+                Kind::Other => l.trim_start().starts_with(mark),
+            }
+        };
+        let live: Vec<&str> = lines.iter().copied().filter(|l| target(l)).collect();
+        // 対象の行が無い場合（表の行だけを選択した場合など）は、何もしない。
+        if live.is_empty() {
+            return text.to_string();
+        }
+        let all = live.iter().all(|l| has(l));
 
         let mut n = 0usize;
-        lines
-            .iter()
-            .map(|l| {
-                if l.trim().is_empty() {
-                    return l.to_string();
+        let mut out: Vec<String> = Vec::new();
+        for l in &lines {
+            if is_label(l) {
+                // **注記を外す場合は、ラベルの行も削除する**（依頼 771・本人が決めた）。
+                // ラベルだけが残ると、中身の無い注記が表示されるため。
+                if (kind == Kind::Quote && all) || kind == Kind::Check {
+                    continue;
                 }
-                let indent = &l[..l.len() - l.trim_start().len()];
-                let body = strip_any(l.trim_start());
-                if all {
-                    return format!("{indent}{body}");
+                out.push(l.to_string());
+                continue;
+            }
+            if !target(l) {
+                out.push(l.to_string());
+                continue;
+            }
+            let (indent, q, body) = parts(l);
+            let line = match kind {
+                Kind::Quote if all => format!("{indent}{body}"),
+                Kind::Quote => match item(body) {
+                    // 項目は記号を外し、入れ子の項目はいちばん外側へ出してから引用にする（依頼 774）。
+                    Some((_, _, rest)) => format!("> {rest}"),
+                    None => format!("{indent}> {body}"),
+                },
+                Kind::Bullet | Kind::Number if all => {
+                    let rest = item(body).map(|(_, _, r)| r).unwrap_or(body);
+                    format!("{indent}{q}{rest}")
                 }
-                n += 1;
-                if numbered {
-                    format!("{indent}{n}. {body}")
-                } else {
-                    format!("{indent}{mark}{body}")
+                // 一覧にする場合は、チェックボックスを残したまま記号だけを替え（`1. [x] やった`）、
+                // 引用・注記の中の行は引用の中に残す（`> - 引用の行`）。
+                Kind::Bullet | Kind::Number => {
+                    n += 1;
+                    let m = if kind == Kind::Number { format!("{n}. ") } else { mark.to_string() };
+                    match item(body) {
+                        Some((_, b, rest)) => format!("{indent}{q}{m}{b}{rest}"),
+                        None => format!("{indent}{q}{m}{}", plain(body)),
+                    }
                 }
-            })
-            .collect::<Vec<_>>()
-            .join("\n")
+                // チェックリストは、項目ならチェックボックスだけを付け外しする（`2. [ ] 二番`・`- やること`）。
+                Kind::Check if all => match item(body) {
+                    Some((m, _, rest)) => format!("{indent}{q}{m}{rest}"),
+                    None => l.to_string(),
+                },
+                Kind::Check => match item(body) {
+                    Some((_, b, _)) if !b.is_empty() => l.to_string(),
+                    Some((m, _, rest)) => format!("{indent}{q}{m}[ ] {rest}"),
+                    // 引用・注記の行は外へ出す（表示画面の `checkLine` と同じ）。
+                    None => format!("- [ ] {}", plain(body)),
+                },
+                Kind::Other => {
+                    let body = strip_any(l.trim_start());
+                    let indent = &l[..l.len() - l.trim_start().len()];
+                    if all {
+                        format!("{indent}{body}")
+                    } else {
+                        format!("{indent}{mark}{body}")
+                    }
+                }
+            };
+            out.push(line);
+        }
+        out.join("\n")
     }
 
     /// 行頭に付いている記号を、種類を問わず外す。
@@ -668,6 +796,30 @@ pub mod marks {
         t
     }
 
+    /// 見出しにする行を、`(インデント, 引用の記号, 見出しの深さ, 本文)` に分ける。
+    ///
+    /// **項目の記号と全角空白のインデントは外す**（依頼 774）。1行は見出しか項目のどちらか一つで、
+    /// 見出しにはインデントが無いため（`PAPER.ja.md` 6章の丙）。外さないと `# - ひとつ` になる。
+    /// **引用の記号は残す**（`> # 引用の行`）。表示画面でも、引用の中の行は引用の中で見出しになるため。
+    /// 項目だった行は、入れ子のインデントも外す（表示画面では、いちばん外側へ出してから見出しにする）。
+    fn head_parts(l: &str) -> (&str, &str, usize, &str) {
+        let (indent, q, body) = parts(l);
+        let (indent, body) = match item(body) {
+            Some((_, _, rest)) => ("", rest),
+            None => (indent, body),
+        };
+        let body = body.trim_start_matches('\u{3000}');
+        match super::heading(body) {
+            Some((n, _)) => (indent, q, n, body.trim_start_matches('#').trim_start()),
+            None => (indent, q, 0, body),
+        }
+    }
+
+    /// 見出しにしない行（空行・表の行・注記のラベル）かを返す。
+    fn not_head(l: &str) -> bool {
+        l.trim().is_empty() || is_row(parts(l).2) || is_label(l)
+    }
+
     /// 見出しを、この深さにする。`0` なら見出しをやめる。
     ///
     /// **押下するたびに深くなる処理（[`deepen`]）とは別の処理である。** 書式のボタンの列のボタンは 1 つで
@@ -676,14 +828,14 @@ pub mod marks {
     pub fn level(text: &str, n: usize) -> String {
         text.split('\n')
             .map(|l| {
-                let t = l.trim_start();
-                let indent = &l[..l.len() - t.len()];
-                let had = t.chars().take_while(|c| *c == '#').count();
-                let body = t[had..].trim_start();
-                if n == 0 {
-                    return format!("{indent}{body}");
+                if not_head(l) {
+                    return l.to_string();
                 }
-                format!("{indent}{} {body}", "#".repeat(n.min(6)))
+                let (indent, q, _, body) = head_parts(l);
+                if n == 0 {
+                    return format!("{indent}{q}{body}");
+                }
+                format!("{indent}{q}{} {body}", "#".repeat(n.min(6)))
             })
             .collect::<Vec<_>>()
             .join("\n")
@@ -695,22 +847,65 @@ pub mod marks {
     pub fn deepen(text: &str) -> String {
         text.split('\n')
             .map(|l| {
-                let t = l.trim_start();
-                let indent = &l[..l.len() - t.len()];
-                let n = t.chars().take_while(|c| *c == '#').count();
-                let body = t[n..].trim_start();
+                if not_head(l) {
+                    return l.to_string();
+                }
+                let (indent, q, n, body) = head_parts(l);
                 if body.is_empty() && n == 0 {
                     return l.to_string();
                 }
                 match n {
-                    0 => format!("{indent}# {body}"),
-                    1 => format!("{indent}## {body}"),
-                    2 => format!("{indent}### {body}"),
-                    _ => format!("{indent}{body}"),
+                    0 => format!("{indent}{q}# {body}"),
+                    1 => format!("{indent}{q}## {body}"),
+                    2 => format!("{indent}{q}### {body}"),
+                    _ => format!("{indent}{q}{body}"),
                 }
             })
             .collect::<Vec<_>>()
             .join("\n")
+    }
+
+    /// `at` 行目（0 から数える）を含むブロックの、最後の行の番号を返す。
+    ///
+    /// 「コード」画面の表と水平線は、caret の位置で行を分けず、この行の後ろに入れる（依頼 772）。
+    /// 行の途中に入れると表にならず、元の行も2つに分かれて見出し・項目・表が壊れるため。
+    /// ブロックは空行で区切った行のまとまりとし、見出しは1行、コードブロックと front matter は閉じる行までとする。
+    pub fn block_end(text: &str, at: usize) -> usize {
+        let lines: Vec<&str> = text.split('\n').collect();
+        let at = at.min(lines.len().saturating_sub(1));
+        let owned: Vec<String> = lines.iter().map(|s| s.to_string()).collect();
+        let head = crate::note::front(&owned).lines;
+        if at < head {
+            return head - 1;
+        }
+        let mut i = head;
+        while i <= at {
+            if super::fence_lang(lines[i]).is_some() {
+                let mut j = i + 1;
+                while j < lines.len() && super::fence_lang(lines[j]).is_none() {
+                    j += 1;
+                }
+                let end = j.min(lines.len() - 1);
+                if at <= end {
+                    return end;
+                }
+                i = end + 1;
+                continue;
+            }
+            i += 1;
+        }
+        if lines[at].trim().is_empty() || super::heading(lines[at]).is_some() {
+            return at;
+        }
+        let mut e = at;
+        while e + 1 < lines.len() {
+            let next = lines[e + 1];
+            if next.trim().is_empty() || super::heading(next).is_some() || super::fence_lang(next).is_some() {
+                break;
+            }
+            e += 1;
+        }
+        e
     }
 }
 
@@ -1741,6 +1936,68 @@ mod tests {
         assert_eq!(level("  ## 中", 1), "  # 中");
         // 6 より深い見出しは無い。
         assert_eq!(level("あ", 9), "###### あ");
+    }
+
+    /// 「コード」画面の書式のボタンは、表示画面と同じ結果にする（依頼 771・773・774）。
+    #[test]
+    fn コード画面の書式のボタンは_表示画面と同じ形にする() {
+        use super::marks::{deepen, prefix};
+        // 見出しは、項目の記号・チェックボックス・全角空白のインデントを外し、引用の記号は残す。
+        assert_eq!(deepen("- ひとつ"), "# ひとつ");
+        assert_eq!(deepen("- [x] やった"), "# やった");
+        assert_eq!(deepen("  - 入れ子"), "# 入れ子");
+        assert_eq!(deepen("2. 二番"), "# 二番");
+        assert_eq!(deepen("> 引用の一行目"), "> # 引用の一行目");
+        assert_eq!(deepen("> # 引用の一行目"), "> ## 引用の一行目");
+        assert_eq!(deepen("　インデントた段落。"), "# インデントた段落。");
+        // 表の行と注記のラベルは変えない。
+        assert_eq!(deepen("| 掃除 | 片づけ |"), "| 掃除 | 片づけ |");
+        assert_eq!(deepen("> [!NOTE]"), "> [!NOTE]");
+
+        // 見出しの行を一覧にすると、見出しは外れる。
+        assert_eq!(prefix("# 見出し", "- "), "- 見出し");
+        assert_eq!(prefix("# 見出し", "1. "), "1. 見出し");
+        assert_eq!(prefix("# 見出し", "- [ ] "), "- [ ] 見出し");
+        // 全角空白のインデントは外す。引用では、インデントを記号の後ろに残す。
+        assert_eq!(prefix("　インデントた段落。", "- "), "- インデントた段落。");
+        assert_eq!(prefix("　インデントた段落。", "- [ ] "), "- [ ] インデントた段落。");
+        assert_eq!(prefix("　インデントた段落。", "> "), "> 　インデントた段落。");
+        // 番号リストにしても、チェックの状態は残す。
+        assert_eq!(prefix("- [x] やった", "1. "), "1. [x] やった");
+        assert_eq!(prefix("- [ ] やること", "1. "), "1. [ ] やること");
+        // チェックリストは、項目のチェックボックスだけを付け外しする。
+        assert_eq!(prefix("2. 二番", "- [ ] "), "2. [ ] 二番");
+        assert_eq!(prefix("- [ ] やること", "- [ ] "), "- やること");
+        assert_eq!(prefix("  - 入れ子", "- [ ] "), "  - [ ] 入れ子");
+        // 引用・注記の中の行を一覧にした場合は、引用の中に残す。チェックリストは引用の外へ出す。
+        assert_eq!(prefix("> 引用の一行目", "- "), "> - 引用の一行目");
+        assert_eq!(prefix("> 引用の一行目", "1. "), "> 1. 引用の一行目");
+        assert_eq!(prefix("> 引用の一行目", "- [ ] "), "- [ ] 引用の一行目");
+        // 入れ子の項目を引用にすると、いちばん外側へ出してから引用にする。
+        assert_eq!(prefix("  - 入れ子", "> "), "> 入れ子");
+        // 注記のラベルを含めて引用を押下すると、注記を外して普通の段落にする。
+        assert_eq!(prefix("> [!NOTE]\n> 注記の本文", "> "), "注記の本文");
+        assert_eq!(prefix("> [!NOTE]\n> 注記の本文", "- [ ] "), "- [ ] 注記の本文");
+        // 一覧にする場合は、ラベルを残して注記の中で一覧にする。
+        assert_eq!(prefix("> [!NOTE]\n> 注記の本文", "- "), "> [!NOTE]\n> - 注記の本文");
+        // 表の行には、行頭の記号を付けない。
+        for m in ["- ", "1. ", "- [ ] ", "> "] {
+            assert_eq!(prefix("| 掃除 | 片づけ |", m), "| 掃除 | 片づけ |", "{m}");
+        }
+    }
+
+    /// 「コード」画面の表と水平線は、caret のあるブロックの後ろに入れる（依頼 772）。
+    #[test]
+    fn ブロックの終わりの行を返す() {
+        use super::marks::block_end;
+        let t = "# 見出し\n段落の一行目\n段落の二行目\n\n- ひとつ\n- ふたつ\n\n```\nコード\n\nまだコード\n```\n最後";
+        assert_eq!(block_end(t, 0), 0, "見出しは1行で1つのブロック");
+        assert_eq!(block_end(t, 1), 2, "段落は空行の前まで");
+        assert_eq!(block_end(t, 4), 5, "一覧は空行の前まで");
+        assert_eq!(block_end(t, 3), 3, "空行はその行");
+        assert_eq!(block_end(t, 9), 11, "コードブロックの中の空行は区切りにしない");
+        assert_eq!(block_end(t, 12), 12);
+        assert_eq!(block_end("---\ntitle: あ\n---\n本文", 1), 2, "front matter は閉じる行まで");
     }
 
     #[test]

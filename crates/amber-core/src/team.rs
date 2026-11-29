@@ -658,13 +658,13 @@ mod tests {
 
         let 始 = 東京の(10, 0);
         let 終 = 東京の(11, 0);
-        let teiれい = got.plans.iter().find(|p| p.title == "週次定例").unwrap();
-        assert_eq!(teiれい.day, 始.format("%Y-%m-%d").to_string(), "時刻つきは現地時刻の日");
-        assert_eq!(teiれい.at.as_deref(), Some(始.format("%H:%M").to_string().as_str()));
-        assert_eq!(teiれい.to.as_deref(), Some(終.format("%H:%M").to_string().as_str()));
-        assert_eq!(teiれい.place, "会議室A");
-        assert_eq!(teiれい.mail, "yamada.takeshi@example.co.jp", "鍵はメール");
-        assert_eq!(teiれい.show, "busy");
+        let weekly = got.plans.iter().find(|p| p.title == "週次定例").unwrap();
+        assert_eq!(weekly.day, 始.format("%Y-%m-%d").to_string(), "時刻つきは現地時刻の日");
+        assert_eq!(weekly.at.as_deref(), Some(始.format("%H:%M").to_string().as_str()));
+        assert_eq!(weekly.to.as_deref(), Some(終.format("%H:%M").to_string().as_str()));
+        assert_eq!(weekly.place, "会議室A");
+        assert_eq!(weekly.mail, "yamada.takeshi@example.co.jp", "鍵はメール");
+        assert_eq!(weekly.show, "busy");
 
         let tabi = got.plans.iter().find(|p| p.title == "終日出張").unwrap();
         assert_eq!(tabi.day, "2026-09-11");

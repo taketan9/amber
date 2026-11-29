@@ -4,12 +4,14 @@
  *     node scripts/drive-test.js
  *
  * 試験用の Google のサーバー（トークンを交換する URL・アカウントを返す URL）を手元で起動し、
- * 「ブラウザで開く」の代わりに、試験がリダイレクト先へ直接アクセスする。確認するのは次の4つ:
+ * 「ブラウザで開く」の代わりに、試験がリダイレクト先へ直接アクセスする。確認するのは次の5つ:
  *
  *   1. リダイレクトに `state` が付いていて、違う `state` は受け付けないこと
  *   2. トークンの交換に **PKCE の検証用の値（code_verifier）** が付いていること
  *   3. トークンが保存され、期限が切れたら refresh で利用者に知らせずに更新されること
  *   4. サインアウトするとトークンが削除され、取り消しの URL が呼ばれること
+ *   5. トークンの復号・更新、クライアント シークレットの読み込みに失敗した場合は、理由が残ること
+ *      （「サインインしていない」場合と区別できること）
  */
 'use strict';
 const http = require('node:http');
@@ -216,6 +218,71 @@ const ok = (yes, what, got) => {
         ok(d2.grants(CAL_SCOPE) === false, 'まだカレンダーの許可を持っていない');
         await d2.signIn({ scope: CAL_SCOPE });
         ok(lastAuth.searchParams.get('scope') === CAL_SCOPE, '必要になったときに、カレンダーの許可だけを追加する');
+    }
+
+    console.log('失敗した理由を残す（サインインしていない場合と区別する）');
+    {
+        // ターミナルへの出力を記録する。理由がターミナルに残ることを確認するためである。
+        const said = [];
+        const keepError = console.error;
+        console.error = (...a) => said.push(a.join(' '));
+        try {
+            const mk = () => fs.mkdtempSync(path.join(os.tmpdir(), 'amber-why-'));
+            const plainVault = (d) => ({ dir: d, encrypt: (t) => Buffer.from('v1:' + t), decrypt: (b) => String(b).slice(3) });
+            const expired = (v) => fs.writeFileSync(path.join(v.dir, 'drive.token'),
+                v.encrypt(JSON.stringify({ access: 'old', refresh: 'ref-9', until: Date.now() - 1000, who: { email: 'taro@example.com' } })));
+
+            // 1. 保存したキーを復号できない場合は、「サインインしていない」と区別できる値を返す。
+            const vd = mk();
+            fs.writeFileSync(path.join(vd, 'drive.token'), 'broken');
+            const dBroken = createDrive({ open, vault: { dir: vd, encrypt: (t) => Buffer.from(t),
+                decrypt: () => { throw new Error('復号できません（試験）'); } } });
+            const a1 = dBroken.account();
+            ok(a1.signedIn === false && /復号できません/.test(a1.why || ''), '復号できない場合は、理由を `why` で返す', a1);
+            ok(said.some((l) => l.includes('保存した Google のキーを読み込めません') && l.includes('復号できません')), '復号できない理由をターミナルに出力する', said);
+            const n = said.length;
+            dBroken.account(); dBroken.account();
+            ok(said.length === n, '同じ理由は1回だけ出力する（画面を描くたびに出力しない）', said.slice(n));
+            const vNone = mk();
+            const aNone = createDrive({ open, vault: plainVault(vNone) }).account();
+            ok(aNone.signedIn === false && !('why' in aNone), 'キーのファイルが無い場合は、理由を付けない（サインインしていないだけ）', aNone);
+
+            // 2. キーの更新で通信に失敗した場合は、「サインインが切れています」と表示しない。
+            const v2 = plainVault(mk());
+            expired(v2);
+            const dNet = createDrive({ open, vault: v2, apiUrl: 'http://127.0.0.1:9',
+                fetch: async () => { throw new TypeError('fetch failed'); } });
+            ok(await dNet.token() === null, '通信に失敗したら、キーは返さない');
+            const netWhy = await dNet.list().then(() => '', (e) => e.message);
+            ok(netWhy.includes('fetch failed') && !netWhy.includes('サインインが切れ'), '通信の失敗は、通信の失敗としてエラーの文に含める', netWhy);
+            ok(said.some((l) => l.includes('Google のキーを更新できません') && l.includes('fetch failed')), '更新できない理由をターミナルに出力する', said);
+
+            // 3. Google が更新を断った場合（invalid_grant）は、サインインし直すよう表示する。
+            const v3 = plainVault(mk());
+            expired(v3);
+            const dGrant = createDrive({ open, vault: v3, apiUrl: 'http://127.0.0.1:9',
+                fetch: async () => new Response('{"error":"invalid_grant","error_description":"Token has been expired or revoked."}', { status: 400 }) });
+            const grantWhy = await dGrant.list().then(() => '', (e) => e.message);
+            ok(grantWhy.includes('サインインが切れ'), 'Google が更新を断った場合は「サインインが切れています」と表示する', grantWhy);
+
+            // 4. クライアント シークレットのファイルが壊れている場合は、理由をターミナルに出力する。
+            const v4 = plainVault(mk());
+            expired(v4);
+            fs.writeFileSync(path.join(v4.dir, 'google.json'), '{secret: 壊れている');
+            let sent = null;
+            const dSecret = createDrive({ open, vault: v4,
+                fetch: async (u, init) => { sent = String(init.body); return new Response('{"error":"invalid_client"}', { status: 401 }); } });
+            await dSecret.token();
+            ok(sent !== null && !sent.includes('client_secret'), 'シークレットを読み込めない場合は、シークレットを送らない', sent);
+            ok(said.some((l) => l.includes('クライアント シークレットのファイル') && l.includes('google.json')), 'シークレットを読み込めない理由をターミナルに出力する', said);
+            const v5 = plainVault(mk());
+            expired(v5);
+            const before = said.length;
+            await createDrive({ open, vault: v5, fetch: async () => new Response('{"access_token":"x","expires_in":3600}') }).token();
+            ok(!said.slice(before).some((l) => l.includes('シークレット')), 'シークレットのファイルが無いだけの場合は、何も出力しない', said.slice(before));
+        } finally {
+            console.error = keepError;
+        }
     }
 
     fake.close();

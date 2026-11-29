@@ -344,7 +344,7 @@ async function press(md, where, at, hit) {
         sel = getSelection(); sel.removeAllRanges(); sel.addRange(r);
         ok(checkCut(box) === false, '1つのセルの中は、通常どおり削除される');
 
-        // 表の外から中へまたぐ選択では、何も起きないことを確認する。
+        // 表の外から中へまたぐ選択では、表の外は削除し、表の中は選択したセルを空にする（依頼 770・本人が決めた）。
         const mix = '段落。\n\n| a | b |\n| --- | --- |\n| 1 | 2 |';
         await draw(mix);
         const para = [...box.children].find((n) => n.tagName === 'P');
@@ -353,8 +353,9 @@ async function press(md, where, at, hit) {
         r.setStart(para.firstChild, 0);
         r.setEnd(cell.firstChild || cell, 1);
         sel = getSelection(); sel.removeAllRanges(); sel.addRange(r);
-        ok(checkCut(box) === true, '表の外から中へまたぐ選択は、キーを処理して止める');
-        ok(paperToMd(box, '') === mix + '\n', '文字は一文字も動かない', paperToMd(box, ''));
+        ok(checkCut(box) === true, '表の外から中へまたぐ選択は、キーを処理する');
+        ok(paperToMd(box, '') === '| 　 | 　 |\n| --- | --- |\n| 　 | 2 |\n',
+           '表の外は削除し、選択したセルは空にする。表の形は変わらない', paperToMd(box, ''));
     }
 
     say('矢印キー：編集できないブロックを飛び越える');
@@ -632,6 +633,267 @@ async function press(md, where, at, hit) {
     {
         const r = await press('> [!NOTE]\n> 覚えておくこと。', '覚えて', 0, () => checkBack(box));
         ok(r.md === '覚えておくこと。\n', '注記の最初の行も注記の外へ出られる（ラベルごと消える）', r.md);
+    }
+
+    // ここから下は、総当たりの報告（2026-11-29）で見つけた不具合と、本人が決めたことの試験である（依頼 770〜781）。
+
+    /// `a` の先頭から `b` の末尾までを選択する（総当たりの `__g.select` と同じ選び方）。
+    const pick = (a, b) => {
+        const at = (text) => {
+            const w = document.createTreeWalker(box, 4);
+            let t;
+            while ((t = w.nextNode())) {
+                const i = t.data.indexOf(text);
+                if (i >= 0) return { node: t, at: i };
+            }
+            return null;
+        };
+        const from = at(a);
+        const to = at(b || a);
+        const r = document.createRange();
+        r.setStart(from.node, from.at);
+        r.setEnd(to.node, to.at + (b || a).length);
+        const sel = getSelection();
+        sel.removeAllRanges();
+        sel.addRange(r);
+    };
+    /// すべてを選択する（⌘A と同じく、表示画面の中身をすべて選択する）。
+    const pickAll = () => {
+        const r = document.createRange();
+        r.selectNodeContents(box);
+        const sel = getSelection();
+        sel.removeAllRanges();
+        sel.addRange(r);
+    };
+    /// caret の位置に文字を入れる（jsdom には `insertText` が無いため、テキストノードを入れる）。
+    const typeIn = (text) => {
+        const r = getSelection().getRangeAt(0);
+        r.insertNode(document.createTextNode(text));
+    };
+    const md = () => paperToMd(box, '');
+
+    say('範囲を選択して入力・削除する：どの操作でも同じ削除のしかた（依頼 770）');
+    {
+        await draw('- ひとつ\n- ふたつ\n  - 入れ子\n- みっつ');
+        pick('ひとつ', 'ふたつ');
+        ok(cutSpan(box) === true, '項目をまたぐ選択では、キーを処理する');
+        typeIn('あ');
+        ok(md() === '- あ\n  - 入れ子\n- みっつ\n', '項目を2つ選択して入力しても、空の項目が残らない', md());
+
+        await draw('| 朝 | 夕 |\n| --- | --- |\n| 掃除 | 片づけ |\n| 洗濯 | 買い出し |');
+        pick('掃除', '買い出し');
+        ok(cutSpan(box) === true, 'セルをまたぐ選択では、キーを処理する');
+        typeIn('あ');
+        ok(md() === '| 朝 | 夕 |\n| --- | --- |\n| あ | 　 |\n| 　 | 　 |\n', 'セルを選択して入力しても、表の行は消えない', md());
+
+        await draw('> [!NOTE]\n> 注記の本文\n\n| 朝 | 夕 |\n| --- | --- |\n| 掃除 | 片づけ |');
+        pick('注記の本文', '掃除');
+        ok(cutSpan(box) === true, '表の外から中への選択では、キーを処理する');
+        typeIn('あ');
+        ok(md() === '> [!NOTE]\n> あ\n\n| 　 | 　 |\n| --- | --- |\n| 　 | 片づけ |\n',
+           '表の外は入力した文字に置き換わり、選択したセルは空になる', md());
+
+        await draw('# 見出し\n\n書式のない長い段落。');
+        pick('見出し', '書式のない');
+        cutSpan(box);
+        ok(md() === '# 長い段落。\n', '見出しから選択して削除すると、見出しの種類が残る', md());
+        ok(checkReturn(box) === true && md() === '# 長い段落。\n', '削除したあとの Enter は、削除した位置で処理する', md());
+
+        await draw('上の段落。\n\n```\nfn main() {}\n```\n\n下の段落。');
+        pick('上の段落', '下の段落');
+        cutSpan(box);
+        ok(md() === '。\n', 'コードブロックを含む選択では、コードブロックも削除する', md());
+
+        await draw('段落の文字。\n\n```\nコードの行\n```');
+        pick('文字', 'コード');
+        cutSpan(box);
+        ok(md() === '段落の\n\n```\nの行\n```\n', 'コードブロックの残りの文字は、コードブロックの中に残る（段落につなげない）', md());
+
+        await draw('書式のない段落。\n\n- ひとつ\n- ふたつ');
+        pick('書式のない', 'ひとつ');
+        cutSpan(box);
+        ok(md() === '- ふたつ\n', '段落から項目までを削除すると、選択した項目も消える', md());
+
+        await draw('# 見出し\n\n段落。\n\n- ひとつ');
+        pickAll();
+        cutSpan(box);
+        ok(md() === '\n', 'すべてを選択して削除すると、何も残らない', md());
+        typeIn('あ');
+        ok(md() === '# あ\n', 'すべてを選択して入力すると、最初の見出しの形になる', md());
+
+        await draw('段落の一部です。\n\n- ひとつ\n- ふたつ');
+        pick('一部', 'ひとつ');
+        cutSpan(box);
+        typeIn('あ');
+        ok(md() === '段落のあ\n\n- ふたつ\n', '入力した文字は、削除した位置に入る', md());
+
+        await draw('ふつうの段落です。');
+        pick('ふつう');
+        ok(cutSpan(box) === false, '1つの行の中の選択は、ブラウザの既定の動作に任せる');
+    }
+
+    say('複数の行を選択して、ブロックの種類のボタンを押下する（依頼 775）');
+    {
+        await draw('- ひとつ\n- ふたつ\n  - 入れ子');
+        pick('ひとつ', 'ふたつ');
+        blockAs(box, 'h1');
+        ok(md() === '# ひとつ\n\n# ふたつ\n\n- 入れ子\n', '項目を2つ選択して見出しにすると、両方が見出しになる', md());
+
+        await draw('- ひとつ\n- ふたつ\n  - 入れ子');
+        pick('ひとつ', 'ふたつ');
+        blockAs(box, 'blockquote');
+        ok(md() === '> ひとつ\n>\n> ふたつ\n\n- 入れ子\n', '項目を2つ選択して引用にすると、両方が引用になる', md());
+
+        await draw('段落。\n\n- ひとつ\n- ふたつ');
+        pick('段落', 'ひとつ');
+        blockAs(box, 'ul');
+        ok(md() === '- 段落。\n- ひとつ\n- ふたつ\n', '段落と項目を選択して箇条書きにすると、段落も項目になる', md());
+
+        await draw('# 見出し\n\n段落。');
+        pick('見出し', '段落');
+        blockAs(box, 'h2');
+        ok(md() === '## 見出し\n\n## 段落。\n', '見出しと段落を選択して見出しにすると、両方が同じ深さになる', md());
+
+        await draw('# 見出し\n\n段落。');
+        pick('見出し', '段落');
+        blockAs(box, 'blockquote');
+        ok(md() === '> 見出し\n>\n> 段落。\n', '見出しと段落を選択して引用にすると、段落ごとに引用になる', md());
+
+        await draw('- ふたつ\n  - 入れ子');
+        pickAll();
+        blockAs(box, 'h1');
+        ok(md() === '# ふたつ\n\n# 入れ子\n', 'すべてを選択すると、入れ子を持つ項目も見出しになる', md());
+
+        await draw('> [!NOTE]\n> - 注記の中の項目\n\n段落。');
+        caretAt(find('段落'), 0);
+        tidyLists(box);
+        ok(md() === '> [!NOTE]\n> - 注記の中の項目\n\n段落。\n', '注記の中の一覧は、注記の外へ出さない', md());
+
+        await draw('段落。\n\n> 一行目\n> 二行目');
+        pickAll();
+        blockAs(box, 'blockquote');
+        ok(md() === '> 段落。\n\n> 一行目\n> 二行目\n', '引用の中の行はそのまま残る（2行は分かれない）', md());
+
+        await draw('1. 一番\n2. 二番');
+        pick('一番', '二番');
+        blockAs(box, 'ul');
+        ok(md() === '- 一番\n- 二番\n', '番号リストを2項目選択して箇条書きにすると、1つの一覧になる', md());
+
+        const tbl = '| 朝 | 夕 |\n| --- | --- |\n| 掃除 | 片づけ |';
+        await draw('> [!NOTE]\n> 注記の本文\n\n' + tbl);
+        pick('注記の本文', '掃除');
+        blockAs(box, 'ul');
+        ok(md().endsWith('\n\n' + tbl + '\n') && md().split('掃除').length === 2,
+           '表の外から中へ選択して箇条書きを押下しても、表は変わらない', md());
+
+        await draw('# 見出し\n\n段落。\n\n- ひとつ\n\n' + tbl);
+        pickAll();
+        ok(checkLine(box) === true, 'すべてを選択してチェックリストを押下すると、キーを処理する');
+        ok(md() === '- [ ] 見出し\n- [ ] 段落。\n- [ ] ひとつ\n\n' + tbl + '\n',
+           '選択したすべての行がチェック項目になる（表は対象にしない）', md());
+        pickAll();
+        checkLine(box);
+        ok(md() === '- 見出し\n- 段落。\n- ひとつ\n\n' + tbl + '\n', 'もう一度押下すると、すべてのチェックボックスが外れる', md());
+    }
+
+    say('引用の中の1行だけを、見出し・一覧・チェック項目にする（依頼 776）');
+    {
+        const q = '> 引用の一行目\n> 引用の二行目';
+        const caretIn2 = () => {
+            const t = [...box.querySelector('blockquote p').childNodes].filter((n) => n.nodeType === 3)[1];
+            const r = document.createRange();
+            r.setStart(t, 1);
+            r.collapse(true);
+            getSelection().removeAllRanges();
+            getSelection().addRange(r);
+        };
+        await draw(q);
+        caretAt(find('引用の一行目'), 1);
+        blockAs(box, 'h1');
+        ok(md() === '> # 引用の一行目\n> 引用の二行目\n', '1行目で見出しを押下すると、1行目だけが見出しになる（2行はつながらない）', md());
+
+        await draw(q);
+        caretIn2();
+        blockAs(box, 'h1');
+        ok(md() === '> 引用の一行目\n> # 引用の二行目\n', '2行目で見出しを押下すると、2行目が見出しになる', md());
+        ok(headNow(box) === 1, '引用の中の見出しの深さを、caret のある行で数える', headNow(box));
+
+        await draw(q);
+        caretAt(find('引用の一行目'), 1);
+        blockAs(box, 'ol');
+        ok(md() === '> 1. 引用の一行目\n>\n> 引用の二行目\n', '1行目で番号リストを押下しても、行の順番は変わらない', md());
+
+        await draw(q);
+        caretAt(find('引用の一行目'), 1);
+        blockAs(box, 'ul');
+        ok(md() === '> - 引用の一行目\n>\n> 引用の二行目\n', '1行目で箇条書きを押下すると、引用の中の項目になる', md());
+
+        await draw(q);
+        caretIn2();
+        checkLine(box);
+        ok(md() === '> 引用の一行目\n\n- [ ] 引用の二行目\n', '2行目でチェックリストを押下すると、2行目だけが外へ出る', md());
+
+        await draw('> 一行目\n> 二行目\n> 三行目');
+        {
+            const t = [...box.querySelector('blockquote p').childNodes].filter((n) => n.nodeType === 3)[2];
+            const r = document.createRange();
+            r.setStart(t, 1);
+            r.collapse(true);
+            getSelection().removeAllRanges();
+            getSelection().addRange(r);
+        }
+        blockAs(box, 'h1');
+        ok(md() === '> 一行目\n> 二行目\n> # 三行目\n', '押下していない行は、1つの段落のまま残る', md());
+
+        await draw(q);
+        pick('引用の一行目', '引用の二行目');
+        blockAs(box, 'h2');
+        ok(md() === '> ## 引用の一行目\n> ## 引用の二行目\n', '2行を選択して見出しにすると、1行ずつ見出しになる', md());
+
+        await draw('| a | b |\n| --- | --- |\n| 1 | 2 |');
+        pick('1', '2');
+        ok(cellSpan(box) === true, '表の2つのセルにまたがる選択を判定できる（Enter では何も起きない・B-6）');
+    }
+
+    say('注記の中で引用を押下すると、注記を外す（依頼 771）');
+    {
+        await draw('> [!NOTE]\n> 注記の本文\n\n次の段落。');
+        caretAt(find('注記の本文'), 1);
+        blockAs(box, 'blockquote');
+        ok(md() === '注記の本文\n\n次の段落。\n', '注記のラベルも消え、普通の段落になる', md());
+    }
+
+    say('引用の中のブロックのあいだに、空の行を入れる（依頼 778）');
+    {
+        await draw('> - 項目\n> 段落');
+        ok(paperToMd(box, '') === '> - 項目\n>\n> 段落\n', '一覧のすぐ下の段落の前に、空の行を入れる', paperToMd(box, ''));
+        await draw('> 一つ目の段落\n>\n> 二つ目の段落');
+        ok(paperToMd(box, '') === '> 一つ目の段落\n>\n> 二つ目の段落\n', '2つの段落は、1つにつながらない', paperToMd(box, ''));
+        await draw('> 一行目\n> 二行目');
+        ok(paperToMd(box, '') === '> 一行目\n> 二行目\n', '段落の中の改行には、空の行を入れない', paperToMd(box, ''));
+    }
+
+    say('見出しから段落まで選択して太字にすると、選択した文字だけが太字になる（依頼 777）');
+    {
+        await draw('# 見出し\n\n書式のない長い段落。');
+        pick('見出し', '書式のない');
+        const r = dressRange(box);
+        ok(r && r.toString() === '書式のない', '見出しを外した範囲は、選択した文字の端のまま', r && r.toString());
+        pick('見出し');
+        ok(dressRange(box) === null, '見出しだけを選択している場合は、何もしない');
+    }
+
+    say('インデントした段落の途中の Enter・見出しの途中への貼り付け（依頼 779・780）');
+    {
+        let r = await press('　インデントた段落。', 'インデントた', 4, () => padEnter(box));
+        ok(r.took === true && r.md === '　インデン\n\n　トた段落。\n', '後ろの段落にも同じインデントが付く', r.md);
+        r = await press('　インデントた段落。', 'インデントた段落。', 9, () => padEnter(box));
+        ok(r.took === false, '段落の末尾では、従来どおりの動作にする', r.took);
+
+        r = await press('# 見出し', '見出し', 1, () => headTail(box));
+        ok(r.took === true && r.md === '# 見\n\n出し\n', '貼り付ける前に、caret より後ろの文字を段落に分ける', r.md);
+        r = await press('# 見出し', '見出し', 3, () => headTail(box));
+        ok(r.took === false, '見出しの末尾では分けない', r.took);
     }
 
     child.stdin.end();
