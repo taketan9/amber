@@ -530,9 +530,11 @@ function expect(c) {
             if (LIST.includes(kind)) return listEnter();
             if (kind === 'q1' || kind === 'q2' || kind === 'alert') return quoteEnterRule();
             if (kind === 'pad') {
-                // インデントした段落の途中では、後ろの段落にも同じインデントを付ける（依頼 779・C-2）。
-                // 先頭と末尾では、文字を入力するまでファイルは変わらない（B-6）。
-                if (where !== 'mid') return stay('インデントした段落の端で Enter を押下した');
+                // インデントした段落の途中と末尾では、次の段落にも同じインデントを付ける（依頼 779・786・C-2）。
+                // 末尾では、全角空白だけの段落が1行として保存される（本人が了承した）。
+                // 先頭では、文字を入力するまでファイルは変わらない（B-6）。
+                if (where === 'head') return stay('インデントした段落の先頭で Enter を押下した');
+                if (where === 'tail') return has(bt + '\n\n　\n', '次の段落にも同じインデントが付く');
                 return has(bt.slice(0, pos) + '\n\n　' + bt.slice(pos), '後ろの段落にも同じインデントが付く');
             }
             if (kind === 'empty') return stay('空の画面で Enter を押下した');

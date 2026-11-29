@@ -4785,19 +4785,29 @@ function headTail(box) {
     return true;
 }
 
-/// インデントした段落の途中で Enter を押下した場合は、**後ろの段落にも同じインデントを付ける**（依頼 779・本人が決めた）。
+/// インデントした段落の途中か末尾で Enter を押下した場合は、**次の段落にも同じインデントを付ける**（依頼 779・786・本人が決めた）。
 ///
 /// 作文は段落ごとにインデントするためである（Word と同じ）。処理した場合は `true` を返す。
-/// 段落の先頭と末尾では処理しない（`false` を返し、従来どおりの動作にする）。
+/// 末尾で押下した場合は、全角空白だけの段落を作る。文字を入力する前でも、その行は保存される（本人が了承した）。
+/// インデントだけの段落で押下した場合は、インデントを外す（乙）。Enter でインデントを終えられるようにするため。
+/// 段落の先頭（インデントの位置）では処理しない（`false` を返し、従来どおりの動作にする）。
 function padEnter(box) {
     const line = lineAt(box);
     if (!line || line.tagName !== 'P' || line.closest('blockquote, .alert, li, td, th')) return false;
     const pad = /^\u3000+/.exec(line.textContent);
     const sel = getSelection();
-    if (!pad || !sel || !sel.rangeCount || !sel.isCollapsed || atTail(line)) return false;
+    if (!pad || !sel || !sel.rangeCount || !sel.isCollapsed) return false;
+    const tail = atTail(line);
+    if (tail && pad[0].length === line.textContent.length) {
+        line.replaceChildren(document.createElement('br'));
+        landAt(line);
+        return true;
+    }
     if (caretIn(line) <= pad[0].length) return false;
+    // 末尾で押下した場合は、何も移さず、インデントだけの段落を作る。caret より後ろを移すと、
+    // 末尾のリンクの空の要素が次の段落へ移り、`　[](https://…)` のような文字が保存されるため。
     const cut = sel.getRangeAt(0).cloneRange();
-    cut.setEndAfter(line.lastChild);
+    if (!tail) cut.setEndAfter(line.lastChild);
     const p = document.createElement('p');
     p.append(document.createTextNode(pad[0]), cut.extractContents());
     p.normalize();

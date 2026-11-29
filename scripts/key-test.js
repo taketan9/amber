@@ -883,12 +883,27 @@ async function press(md, where, at, hit) {
         ok(dressRange(box) === null, '見出しだけを選択している場合は、何もしない');
     }
 
-    say('インデントした段落の途中の Enter・見出しの途中への貼り付け（依頼 779・780）');
+    say('インデントした段落の途中・末尾の Enter・見出しの途中への貼り付け（依頼 779・780・786）');
     {
         let r = await press('　インデントた段落。', 'インデントた', 4, () => padEnter(box));
         ok(r.took === true && r.md === '　インデン\n\n　トた段落。\n', '後ろの段落にも同じインデントが付く', r.md);
+
+        // 段落の末尾では、次の段落にも同じインデントを付ける（依頼 786）。全角空白だけの行が保存される。
         r = await press('　インデントた段落。', 'インデントた段落。', 9, () => padEnter(box));
-        ok(r.took === false, '段落の末尾では、従来どおりの動作にする', r.took);
+        ok(r.took === true && r.md === '　インデントた段落。\n\n　\n', '段落の末尾では、次の段落にも同じインデントが付く', r.md);
+        const s = getSelection();
+        ok(s.anchorNode && s.anchorNode.parentElement === box.lastElementChild && s.anchorOffset === 1,
+            'caret は次の段落のインデントの後ろに置かれる', s.anchorNode && s.anchorNode.textContent);
+        // 続けて Enter を押下すると、インデントが外れて普通の行になる（乙の「インデントだけで文字の無い段落」）。
+        const again = padEnter(box);
+        ok(again === true && paperToMd(box, '') === '　インデントた段落。\n', 'インデントだけの段落ではインデントが外れる', paperToMd(box, ''));
+        // 末尾がリンクや太字でも、次の段落へ空の要素を移さない（移すと `　[](https://a.b/)` が保存される）。
+        r = await press('　前の[リンク](https://a.b/)', '前のリンク', 5, () => padEnter(box));
+        ok(r.took === true && r.md === '　前の[リンク](https://a.b/)\n\n　\n', '末尾がリンクでも、次の段落はインデントだけになる', r.md);
+        r = await press('　前の**太字**', '前の太字', 4, () => padEnter(box));
+        ok(r.took === true && r.md === '　前の**太字**\n\n　\n', '末尾が太字でも、次の段落はインデントだけになる', r.md);
+        r = await press('　インデントた段落。', 'インデントた段落。', 0, () => padEnter(box));
+        ok(r.took === false, '段落の先頭（インデントの位置）では、従来どおりの動作にする', r.took);
 
         r = await press('# 見出し', '見出し', 1, () => headTail(box));
         ok(r.took === true && r.md === '# 見\n\n出し\n', '貼り付ける前に、caret より後ろの文字を段落に分ける', r.md);
