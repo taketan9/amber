@@ -91,20 +91,24 @@ const KEEP = [
     /機械的/,
 ];
 
-/// **要件定義の「依頼と検査」の表の「頼まれたこと」の列（3列目）は対象にしない。**
-/// この列は `REQUESTS.ja.md` の本人の言葉をそのまま写したもので、言い換えない決まりのため
-/// （`docs/design/00-intro/writing-rules.md` 5章）。
-/// 同じ行のほかの列は開発者が書いたものなので、対象にする。
+/// **要件定義の「依頼と検査」の表の「頼まれたこと」の列（3列目）と「検査」の列（5列目）は対象にしない。**
+/// 3列目は `REQUESTS.ja.md` の本人の言葉をそのまま写したもので、言い換えない決まりのため
+/// （`docs/design/00-intro/writing-rules.md` 5章）。5列目はソースの文字列を照合する正規表現を
+/// `REQUESTS.ja.md` から写したもので、説明の文ではないため。
+/// 同じ行の4列目（満たすもの）は開発者が書いた文なので、対象にする。
 const ASKED = /^docs\/design\/10-requirements\//;
 
-/// 「頼まれたこと」の列の、行の中での始まりと終わり。その列でなければ null。
+/// 「頼まれたこと」の列と「検査」の列の、行の中での範囲（[始まり, 終わり] の一覧）。対象の行でなければ null。
 function askedCell(file, section, line) {
     if (!ASKED.test(file) || !/依頼と検査/.test(section)) return null;
     if (!/^\|\s*\d+\s*\|/.test(line)) return null;
     const bars = [];
     for (let i = line.indexOf('|'); i >= 0; i = line.indexOf('|', i + 1)) bars.push(i);
     if (bars.length < 4) return null;
-    return [bars[2] + 1, bars[3]];
+    const out = [[bars[2] + 1, bars[3]]];
+    // 検査の列は最後の列。正規表現の中に `|` は書かない決まりなので、最後の2つの区切りの間になる。
+    if (bars.length >= 6) out.push([bars[bars.length - 2] + 1, bars[bars.length - 1]]);
+    return out;
 }
 
 /// その場所が、直さないと決めたものの中に入っているか。
@@ -193,7 +197,7 @@ function main() {
             for (const [word, instead] of PLAIN) {
                 for (let at = line.indexOf(word); at >= 0; at = line.indexOf(word, at + 1)) {
                     if (kept(line, at, word)) continue;
-                    if (asked && asked[0] <= at && at + word.length <= asked[1]) continue;
+                    if (asked && asked.some(([a, b]) => a <= at && at + word.length <= b)) continue;
                     bad.push({ f, n, word, instead, line: line.trim() });
                     break;
                 }
