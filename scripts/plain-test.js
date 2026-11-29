@@ -52,7 +52,7 @@ const PLAIN = [
 /// 見にいく場所。`crates/vendor` は本家の写しなので触らない（依頼 636）。
 const DIRS = ['crates/amber-core', 'crates/amber-ffi', 'crates/amber-server',
               'crates/amber-onenote', 'gui', 'ios/Cian', 'scripts', 'docs',
-              'packaging', '.github', '.claude/skills'];
+              'packaging', '.github', '.claude/skills', 'mac'];
 
 /// **リポジトリの直下にある文書も見る**（2026-09-21）。
 ///

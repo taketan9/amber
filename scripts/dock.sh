@@ -50,7 +50,7 @@ set_it CFBundleIconFile "amber.icns"
 # **予定表を使う理由の文を設定する**（依頼 462）。macOS は許可を確認する画面に
 # この文をそのまま表示する。設定しない場合は「アクセスします」だけの画面になるため。
 /usr/libexec/PlistBuddy -c 'Delete :NSCalendarsFullAccessUsageDescription' "$plist" >/dev/null 2>&1 || true
-/usr/libexec/PlistBuddy -c 'Add :NSCalendarsFullAccessUsageDescription string この Mac の予定表を、ambər のカレンダーに並べます。予定を足すときにも使います。' "$plist"
+/usr/libexec/PlistBuddy -c 'Add :NSCalendarsFullAccessUsageDescription string この Mac の予定表を、ambər のカレンダーに並べます。予定を追加するときにも使います。' "$plist"
 set_it CFBundleShortVersionString "$(node -p "require('$root/gui/package.json').version" 2>/dev/null || echo 0)"
 
 # **署名し直す。** 中身を変更したので、元の署名とは一致しなくなったため。
