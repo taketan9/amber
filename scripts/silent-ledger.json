@@ -1,0 +1,822 @@
+{
+ "メモ": "失敗を何も残さずに捨てる箇所の記録ファイル。増えた場合だけ node scripts/silent-test.js が失敗する。直して減らした後は --update で更新する",
+ "件数": {
+  "js": 73,
+  "py": 4,
+  "rs": 27,
+  "swift": 30
+ },
+ "箇所": [
+  {
+   "ファイル": "crates/amber-core/src/api.rs",
+   "関数": "call",
+   "行の中身": "let _ = std::fs::write(&at, bytes);",
+   "番号": 1
+  },
+  {
+   "ファイル": "crates/amber-core/src/api.rs",
+   "関数": "call",
+   "行の中身": "let _ = std::fs::remove_file(e.path());",
+   "番号": 1
+  },
+  {
+   "ファイル": "crates/amber-core/src/api.rs",
+   "関数": "call",
+   "行の中身": "let _ = std::fs::remove_file(&at);",
+   "番号": 1
+  },
+  {
+   "ファイル": "crates/amber-core/src/history.rs",
+   "関数": "sweep",
+   "行の中身": "let _ = std::fs::remove_file(&at);",
+   "番号": 1
+  },
+  {
+   "ファイル": "crates/amber-core/src/merge.rs",
+   "関数": "git_says",
+   "行の中身": "let _ = std::fs::remove_dir_all(&dir);",
+   "番号": 1
+  },
+  {
+   "ファイル": "crates/amber-core/src/naming.rs",
+   "関数": "carry",
+   "行の中身": "let _ = std::fs::create_dir_all(p);",
+   "番号": 1
+  },
+  {
+   "ファイル": "crates/amber-core/src/naming.rs",
+   "関数": "carry",
+   "行の中身": "let _ = std::fs::rename(&a, &b);",
+   "番号": 1
+  },
+  {
+   "ファイル": "crates/amber-core/src/notebook.rs",
+   "関数": "tidy",
+   "行の中身": "let _ = std::fs::remove_file(&from);",
+   "番号": 1
+  },
+  {
+   "ファイル": "crates/amber-core/src/notebook.rs",
+   "関数": "tidy",
+   "行の中身": "let _ = std::fs::remove_dir(&old);",
+   "番号": 1
+  },
+  {
+   "ファイル": "crates/amber-core/src/notebook.rs",
+   "関数": "came_back",
+   "行の中身": "let _ = write(root, &b);",
+   "番号": 1
+  },
+  {
+   "ファイル": "crates/amber-core/src/notebook.rs",
+   "関数": "came_moved",
+   "行の中身": "let _ = write(root, &b);",
+   "番号": 1
+  },
+  {
+   "ファイル": "crates/amber-core/src/notebook.rs",
+   "関数": "migrate",
+   "行の中身": "let _ = std::fs::remove_file(src);",
+   "番号": 1
+  },
+  {
+   "ファイル": "crates/amber-core/src/notebook.rs",
+   "関数": "migrate",
+   "行の中身": "let _ = std::fs::remove_dir(d);",
+   "番号": 1
+  },
+  {
+   "ファイル": "crates/amber-core/src/notebook.rs",
+   "関数": "restore",
+   "行の中身": "let _ = std::fs::remove_dir_all(&hold);",
+   "番号": 1
+  },
+  {
+   "ファイル": "crates/amber-core/src/notebook.rs",
+   "関数": "restore",
+   "行の中身": "let _ = std::fs::remove_dir_all(&hold);",
+   "番号": 2
+  },
+  {
+   "ファイル": "crates/amber-core/src/notebook.rs",
+   "関数": "restore",
+   "行の中身": "let _ = std::fs::remove_dir_all(&hold);",
+   "番号": 3
+  },
+  {
+   "ファイル": "crates/amber-core/src/sync.rs",
+   "関数": "moved",
+   "行の中身": "let _ = std::fs::create_dir_all(dir);",
+   "番号": 1
+  },
+  {
+   "ファイル": "crates/amber-core/src/sync.rs",
+   "関数": "moved",
+   "行の中身": "let _ = crate::text::put(&at, text.as_bytes());",
+   "番号": 1
+  },
+  {
+   "ファイル": "crates/amber-core/src/sync.rs",
+   "関数": "forget_moves",
+   "行の中身": "let _ = crate::text::put(&at, text.as_bytes());",
+   "番号": 1
+  },
+  {
+   "ファイル": "crates/amber-core/src/text.rs",
+   "関数": "put",
+   "行の中身": "let _ = std::fs::set_permissions(&tmp, m.permissions());",
+   "番号": 1
+  },
+  {
+   "ファイル": "crates/amber-core/src/text.rs",
+   "関数": "put",
+   "行の中身": "let _ = std::fs::remove_file(&tmp);",
+   "番号": 1
+  },
+  {
+   "ファイル": "crates/amber-onenote/src/lib.rs",
+   "関数": "attached",
+   "行の中身": "let _ = std::io::Read::read_to_end(&mut f.read(), &mut bytes);",
+   "番号": 1
+  },
+  {
+   "ファイル": "crates/amber-onenote/src/lib.rs",
+   "関数": "onepkg_を開くと_目次の順にセクションが並ぶ",
+   "行の中身": "let _ = std::fs::remove_dir_all(&tmp);",
+   "番号": 1
+  },
+  {
+   "ファイル": "crates/amber-onenote/src/lib.rs",
+   "関数": "フォルダの中に読めない一本があっても_残りは取り込む",
+   "行の中身": "let _ = std::fs::remove_dir_all(&tmp);",
+   "番号": 1
+  },
+  {
+   "ファイル": "crates/amber-onenote/src/lib.rs",
+   "関数": "フォルダの中に読めない一本があっても_残りは取り込む",
+   "行の中身": "let _ = std::fs::remove_dir_all(&tmp);",
+   "番号": 2
+  },
+  {
+   "ファイル": "crates/amber-onenote/src/lib.rs",
+   "関数": "一本も読めないフォルダでも_理由を連れて帰る",
+   "行の中身": "let _ = std::fs::remove_dir_all(&tmp);",
+   "番号": 1
+  },
+  {
+   "ファイル": "crates/amber-onenote/src/lib.rs",
+   "関数": "一本も読めないフォルダでも_理由を連れて帰る",
+   "行の中身": "let _ = std::fs::remove_dir_all(&tmp);",
+   "番号": 2
+  },
+  {
+   "ファイル": "gui/drive.js",
+   "関数": "secret",
+   "行の中身": "} catch {",
+   "番号": 1
+  },
+  {
+   "ファイル": "gui/drive.js",
+   "関数": "load",
+   "行の中身": "} catch {",
+   "番号": 1
+  },
+  {
+   "ファイル": "gui/drive.js",
+   "関数": "forget",
+   "行の中身": "try { fs.unlinkSync(tokenFile); } catch { /* 既に無い */ }",
+   "番号": 1
+  },
+  {
+   "ファイル": "gui/drive.js",
+   "関数": "exchange",
+   "行の中身": "const j = await r.json().catch(() => ({}));",
+   "番号": 1
+  },
+  {
+   "ファイル": "gui/drive.js",
+   "関数": "signIn",
+   "行の中身": "kept.who = await whoAmI(kept.access).catch(() => null);",
+   "番号": 1
+  },
+  {
+   "ファイル": "gui/drive.js",
+   "関数": "token",
+   "行の中身": "} catch {",
+   "番号": 1
+  },
+  {
+   "ファイル": "gui/drive.js",
+   "関数": "signOut",
+   "行の中身": "} catch { /* 取り消しに失敗しても、端末のキーは削除済み */ }",
+   "番号": 1
+  },
+  {
+   "ファイル": "gui/drive.js",
+   "関数": "api",
+   "行の中身": "try { why = JSON.parse(text).error.message || why; } catch { /* JSON でなければ HTTP の状態コードのまま */ }",
+   "番号": 1
+  },
+  {
+   "ファイル": "gui/gcal.js",
+   "関数": "api",
+   "行の中身": "try { why = JSON.parse(text).error.message || why; } catch { /* JSON でなければ HTTP の状態コードのまま */ }",
+   "番号": 1
+  },
+  {
+   "ファイル": "gui/main.js",
+   "関数": "recall",
+   "行の中身": "} catch {",
+   "番号": 1
+  },
+  {
+   "ファイル": "gui/main.js",
+   "関数": "add",
+   "行の中身": "} catch {",
+   "番号": 1
+  },
+  {
+   "ファイル": "gui/main.js",
+   "関数": "clouds",
+   "行の中身": "} catch { /* クラウドのサービスを1つも導入していない環境 */ }",
+   "番号": 1
+  },
+  {
+   "ファイル": "gui/main.js",
+   "関数": "walk",
+   "行の中身": "} catch {",
+   "番号": 1
+  },
+  {
+   "ファイル": "gui/main.js",
+   "関数": "on('focus')",
+   "行の中身": "win.on('focus', () => { try { win.webContents.invalidate(); } catch { /* 閉じかけ */ } });",
+   "番号": 1
+  },
+  {
+   "ファイル": "gui/main.js",
+   "関数": "on('show')",
+   "行の中身": "win.on('show', () => { try { win.webContents.invalidate(); } catch { /* 閉じかけ */ } });",
+   "番号": 1
+  },
+  {
+   "ファイル": "gui/main.js",
+   "関数": "edition",
+   "行の中身": "} catch {",
+   "番号": 1
+  },
+  {
+   "ファイル": "gui/main.js",
+   "関数": "watch",
+   "行の中身": "try { w.close(); } catch { /* 既に閉じている */ }",
+   "番号": 1
+  },
+  {
+   "ファイル": "gui/main.js",
+   "関数": "handle('amber:knownDirs')",
+   "行の中身": ": (k) => { try { return app.getPath(k); } catch { return ''; } };",
+   "番号": 1
+  },
+  {
+   "ファイル": "gui/main.js",
+   "関数": "handle('amber:reveal')",
+   "行の中身": "try { shell.showItemInFolder(target); return true; } catch { return false; }",
+   "番号": 1
+  },
+  {
+   "ファイル": "gui/main.js",
+   "関数": "handle('amber:userName')",
+   "行の中身": "try { return os.userInfo().username || ''; } catch { return ''; }",
+   "番号": 1
+  },
+  {
+   "ファイル": "gui/main.js",
+   "関数": "handle('amber:openLink')",
+   "行の中身": "} catch {",
+   "番号": 1
+  },
+  {
+   "ファイル": "gui/main.js",
+   "関数": "handle('amber:fileBytes')",
+   "行の中身": "} catch (e) {",
+   "番号": 1
+  },
+  {
+   "ファイル": "gui/main.js",
+   "関数": "handle('amber:savePDF')",
+   "行の中身": "fs.promises.unlink(tmp).catch(() => {});",
+   "番号": 1
+  },
+  {
+   "ファイル": "gui/preload.js",
+   "関数": "pathOf",
+   "行の中身": "} catch {",
+   "番号": 1
+  },
+  {
+   "ファイル": "gui/renderer.js",
+   "関数": "catchUp",
+   "行の中身": "catch { /* 失敗した保存ディレクトリは省いて次へ進む */ }",
+   "番号": 1
+  },
+  {
+   "ファイル": "gui/renderer.js",
+   "関数": "ringAllday",
+   "行の中身": "try { got = await window.amber.call('allday', { path: p.dir }); } catch { continue; }",
+   "番号": 1
+  },
+  {
+   "ファイル": "gui/renderer.js",
+   "関数": "ringAllday",
+   "行の中身": "try { shown = await ringNow(n.title, '今日の予定（終日）'); } catch { /* 下の say で知らせる */ }",
+   "番号": 1
+  },
+  {
+   "ファイル": "gui/renderer.js",
+   "関数": "cmdClip",
+   "行の中身": "} catch { /* 読めなくても、利用者が入力すればよい */ }",
+   "番号": 1
+  },
+  {
+   "ファイル": "gui/renderer.js",
+   "関数": "saveTab",
+   "行の中身": "} catch { /* 保存できなくても、閉じる処理は止めない（ファイルには前の内容が残っている） */ }",
+   "番号": 1
+  },
+  {
+   "ファイル": "gui/renderer.js",
+   "関数": "openNote",
+   "行の中身": "} catch { /* 色が付かなくても編集はできる */ }",
+   "番号": 1
+  },
+  {
+   "ファイル": "gui/renderer.js",
+   "関数": "loadVim",
+   "行の中身": "} catch {",
+   "番号": 1
+  },
+  {
+   "ファイル": "gui/renderer.js",
+   "関数": "clipText",
+   "行の中身": "} catch { /* 変換できない HTML の場合は、`text/plain` の文字を貼り付ける */ }",
+   "番号": 1
+  },
+  {
+   "ファイル": "gui/renderer.js",
+   "関数": "",
+   "行の中身": "} catch { /* 古い API のため、実行を拒否されても入力はできる */ }",
+   "番号": 1
+  },
+  {
+   "ファイル": "gui/renderer.js",
+   "関数": "atHead",
+   "行の中身": "} catch {",
+   "番号": 1
+  },
+  {
+   "ファイル": "gui/renderer.js",
+   "関数": "atTail",
+   "行の中身": "} catch {",
+   "番号": 1
+  },
+  {
+   "ファイル": "gui/renderer.js",
+   "関数": "atOwnTail",
+   "行の中身": "} catch {",
+   "番号": 1
+  },
+  {
+   "ファイル": "gui/renderer.js",
+   "関数": "cmd",
+   "行の中身": "try { document.execCommand(name, false, arg); } catch { /* 試験用の簡易な DOM には execCommand が無いため */ }",
+   "番号": 1
+  },
+  {
+   "ファイル": "gui/renderer.js",
+   "関数": "outOfDress",
+   "行の中身": "} catch { /* 解除できなくても、caret が書式の外にあることは変わらない */ }",
+   "番号": 1
+  },
+  {
+   "ファイル": "gui/renderer.js",
+   "関数": "pasteLines",
+   "行の中身": "try { document.execCommand('insertText', false, rows[0] || ''); } catch { /* 試験用の簡易な DOM には execCommand が無いため */ }",
+   "番号": 1
+  },
+  {
+   "ファイル": "gui/renderer.js",
+   "関数": "addEventListener('error')",
+   "行の中身": "} catch { /* 読み込めない場合は、下で onFail を呼ぶ */ }",
+   "番号": 1
+  },
+  {
+   "ファイル": "gui/renderer.js",
+   "関数": "paintCode",
+   "行の中身": "} catch {",
+   "番号": 1
+  },
+  {
+   "ファイル": "gui/renderer.js",
+   "関数": "addEventListener('click')",
+   "行の中身": "try { id = decodeURIComponent(id); } catch { /* そのまま使う */ }",
+   "番号": 1
+  },
+  {
+   "ファイル": "gui/renderer.js",
+   "関数": "mergeIn",
+   "行の中身": "try { await ask('keep', { root: rootOf(path), path, text: ours, gap: 0, force: true }); } catch { /* 履歴を保存できなくても統合を続ける */ }",
+   "番号": 1
+  },
+  {
+   "ファイル": "gui/renderer.js",
+   "関数": "loadLock",
+   "行の中身": "} catch { /* 問い合わせに失敗したときはロックなしとして扱う（編集できないより、編集できるほうが利用者が困らないため） */ }",
+   "番号": 1
+  },
+  {
+   "ファイル": "gui/renderer.js",
+   "関数": "save",
+   "行の中身": "} catch { /* 履歴を保存できなくても、ノートの保存は続ける */ }",
+   "番号": 1
+  },
+  {
+   "ファイル": "gui/renderer.js",
+   "関数": "refreshShelfColors",
+   "行の中身": "} catch { /* 色を読めなくても、予定そのものは表示する */ }",
+   "番号": 1
+  },
+  {
+   "ファイル": "gui/renderer.js",
+   "関数": "paintAll",
+   "行の中身": "} catch { /* 色が決まらなくても、予定そのものは表示する */ }",
+   "番号": 1
+  },
+  {
+   "ファイル": "gui/renderer.js",
+   "関数": "readCalTags",
+   "行の中身": "} catch { /* タグを読めなくても、予定そのものは表示する */ }",
+   "番号": 1
+  },
+  {
+   "ファイル": "gui/renderer.js",
+   "関数": "cmdCalendar",
+   "行の中身": "findGroupCal().catch(() => { /* 見つからなくても、カレンダーを開く処理は止めない */ });",
+   "番号": 1
+  },
+  {
+   "ファイル": "gui/renderer.js",
+   "関数": "calAdd",
+   "行の中身": "} catch { /* タグを書けなくても、予定そのものは登録する */ }",
+   "番号": 1
+  },
+  {
+   "ファイル": "gui/renderer.js",
+   "関数": "calAdd",
+   "行の中身": "} catch { /* 変換できなければアラームを付けない。誤った時刻に通知するよりよいため */ }",
+   "番号": 1
+  },
+  {
+   "ファイル": "gui/renderer.js",
+   "関数": "findGroupCal",
+   "行の中身": "} catch { return; }",
+   "番号": 1
+  },
+  {
+   "ファイル": "gui/renderer.js",
+   "関数": "awayFor",
+   "行の中身": "} catch { /* 取得できなかった予定表は飛ばす */ }",
+   "番号": 1
+  },
+  {
+   "ファイル": "gui/renderer.js",
+   "関数": "hereSlots",
+   "行の中身": "try { got = await ask('calspread', { from, to, events }); } catch { return []; }",
+   "番号": 1
+  },
+  {
+   "ファイル": "gui/renderer.js",
+   "関数": "drawToc",
+   "行の中身": "} catch {",
+   "番号": 1
+  },
+  {
+   "ファイル": "gui/renderer.js",
+   "関数": "dropShelf",
+   "行の中身": "try { await ask('shelf', { path: p.dir, name, drop: true }); } catch { /* 記録が無い保存ディレクトリもある */ }",
+   "番号": 1
+  },
+  {
+   "ファイル": "gui/renderer.js",
+   "関数": "moveNote",
+   "行の中身": "} catch { /* 記録に失敗しても、共有は止めない */ }",
+   "番号": 1
+  },
+  {
+   "ファイル": "gui/renderer.js",
+   "関数": "inlinePictures",
+   "行の中身": "} catch { /* 読み込めない画像は、パスのまま残す */ }",
+   "番号": 1
+  },
+  {
+   "ファイル": "gui/renderer.js",
+   "関数": "pickOneNote",
+   "行の中身": "try { found = (await window.amber.onenote('onenote_find', { dirs })).found || []; } catch { /* 探せない場合も、利用者は自分でファイルを選択できる */ }",
+   "番号": 1
+  },
+  {
+   "ファイル": "gui/renderer.js",
+   "関数": "runOneNote",
+   "行の中身": "window.amber.onenote('onenote_close', {}).catch(() => {});",
+   "番号": 1
+  },
+  {
+   "ファイル": "gui/renderer.js",
+   "関数": "runOneNote",
+   "行の中身": "window.amber.onenote('onenote_close', { key: got.key }).catch(() => {});",
+   "番号": 1
+  },
+  {
+   "ファイル": "gui/renderer.js",
+   "関数": "runOneNote",
+   "行の中身": "await window.amber.onenote('onenote_close', { key: got.key }).catch(() => {});",
+   "番号": 1
+  },
+  {
+   "ファイル": "gui/renderer.js",
+   "関数": "syncPlace",
+   "行の中身": "try { await ask('syncprint', { path: beside }); } catch { break; }",
+   "番号": 1
+  },
+  {
+   "ファイル": "gui/renderer.js",
+   "関数": "syncPlace",
+   "行の中身": "try { await ask('keep', { root, path: at, text: ours, gap: 0, force: true }); } catch { /* 履歴を保存できなくてもマージする */ }",
+   "番号": 1
+  },
+  {
+   "ファイル": "gui/renderer.js",
+   "関数": "run",
+   "行の中身": "try { await window.amber.driveSignOut(); } catch { /* 認証情報はすでに無効になっている */ }",
+   "番号": 1
+  },
+  {
+   "ファイル": "gui/renderer.js",
+   "関数": "pickPlaceDir",
+   "行の中身": "try { found = await window.amber.clouds(); } catch { /* クラウドのフォルダが一つも無い環境 */ }",
+   "番号": 1
+  },
+  {
+   "ファイル": "gui/renderer.js",
+   "関数": "boot",
+   "行の中身": "} catch { /* 改名できなくても起動は続ける */ }",
+   "番号": 1
+  },
+  {
+   "ファイル": "ios/Cian/Clipping.swift",
+   "関数": "warm",
+   "行の中身": "try? await Task.sleep(nanoseconds: 100_000_000)",
+   "番号": 1
+  },
+  {
+   "ファイル": "ios/Cian/ContentView.swift",
+   "関数": "body",
+   "行の中身": "Button(\"同期をはじめる\") { Task { _ = try? await sync.signIn() } }",
+   "番号": 1
+  },
+  {
+   "ファイル": "ios/Cian/ContentView.swift",
+   "関数": "body",
+   "行の中身": "Button(\"同期をはじめる\") { Task { _ = try? await sync.signIn() } }.font(.footnote.weight(.semibold))",
+   "番号": 1
+  },
+  {
+   "ファイル": "ios/Cian/Desk.swift",
+   "関数": "putWhole",
+   "行の中身": "_ = try? save(id, store, force: true)",
+   "番号": 1
+  },
+  {
+   "ファイル": "ios/Cian/Desk.swift",
+   "関数": "later",
+   "行の中身": "try? await Task.sleep(for: .milliseconds(900))",
+   "番号": 1
+  },
+  {
+   "ファイル": "ios/Cian/Drawing.swift",
+   "関数": "unpack",
+   "行の中身": "try? fm.removeItem(at: js)",
+   "番号": 1
+  },
+  {
+   "ファイル": "ios/Cian/Drawing.swift",
+   "関数": "unpack",
+   "行の中身": "} catch {",
+   "番号": 1
+  },
+  {
+   "ファイル": "ios/Cian/Drive.swift",
+   "関数": "signOut",
+   "行の中身": "_ = try? await URLSession.shared.data(for: req)",
+   "番号": 1
+  },
+  {
+   "ファイル": "ios/Cian/Mesh.swift",
+   "関数": "run",
+   "行の中身": "try? await Task.sleep(nanoseconds: 100_000_000)",
+   "番号": 1
+  },
+  {
+   "ファイル": "ios/Cian/NotesStore.swift",
+   "関数": "copyTree",
+   "行の中身": "try? fm.createDirectory(at: landing, withIntermediateDirectories: true)",
+   "番号": 1
+  },
+  {
+   "ファイル": "ios/Cian/NotesStore.swift",
+   "関数": "copyTree",
+   "行の中身": "try? fm.createDirectory(",
+   "番号": 1
+  },
+  {
+   "ファイル": "ios/Cian/NotesStore.swift",
+   "関数": "fetch",
+   "行の中身": "try? FileManager.default",
+   "番号": 1
+  },
+  {
+   "ファイル": "ios/Cian/NotesStore.swift",
+   "関数": "find",
+   "行の中身": "try? await Task.sleep(for: .milliseconds(250))",
+   "番号": 1
+  },
+  {
+   "ファイル": "ios/Cian/NotesStore.swift",
+   "関数": "shelf",
+   "行の中身": "for p in places { if let u = urls[p.id] { _ = try? Cian.call(\"shelf\", [\"path\": u.path, \"name\": name, \"drop\": true]) } }",
+   "番号": 1
+  },
+  {
+   "ファイル": "ios/Cian/NotesStore.swift",
+   "関数": "save",
+   "行の中身": "_ = try? Cian.call(\"keep\", [",
+   "番号": 1
+  },
+  {
+   "ファイル": "ios/Cian/Phone.swift",
+   "関数": "dropAll",
+   "行の中身": "try? store.remove(e, span: .futureEvents)",
+   "番号": 1
+  },
+  {
+   "ファイル": "ios/Cian/Syncing.swift",
+   "関数": "soon",
+   "行の中身": "try? await Task.sleep(nanoseconds: UInt64(seconds * 1_000_000_000))",
+   "番号": 1
+  },
+  {
+   "ファイル": "ios/Cian/Syncing.swift",
+   "関数": "clock",
+   "行の中身": "try? await Task.sleep(nanoseconds: 30_000_000_000)",
+   "番号": 1
+  },
+  {
+   "ファイル": "ios/Cian/Syncing.swift",
+   "関数": "now",
+   "行の中身": "try? await Task.sleep(nanoseconds: 6_000_000_000)",
+   "番号": 1
+  },
+  {
+   "ファイル": "ios/Cian/Syncing.swift",
+   "関数": "carry",
+   "行の中身": "_ = try? Cian.call(\"keep\", [\"root\": root, \"path\": at, \"text\": ours, \"gap\": 0, \"force\": true])",
+   "番号": 1
+  },
+  {
+   "ファイル": "ios/Cian/Syncing.swift",
+   "関数": "moved",
+   "行の中身": "try? load(to, store)",
+   "番号": 1
+  },
+  {
+   "ファイル": "ios/Cian/Walk.swift",
+   "関数": "run",
+   "行の中身": "defer { if let one = got.first { try? Phone.drop(one.path) } }",
+   "番号": 1
+  },
+  {
+   "ファイル": "ios/Cian/Walk.swift",
+   "関数": "run",
+   "行の中身": "defer { try? Phone.drop(one.path) }",
+   "番号": 1
+  },
+  {
+   "ファイル": "ios/Cian/Walk.swift",
+   "関数": "run",
+   "行の中身": "defer { try? FileManager.default.removeItem(at: at) }",
+   "番号": 1
+  },
+  {
+   "ファイル": "ios/Cian/Walk.swift",
+   "関数": "run",
+   "行の中身": "defer { try? store.remove(a); try? store.remove(b) }",
+   "番号": 1
+  },
+  {
+   "ファイル": "ios/Cian/Walk.swift",
+   "関数": "run",
+   "行の中身": "defer { try? store.remove(a); try? store.remove(b) }",
+   "番号": 2
+  },
+  {
+   "ファイル": "ios/Cian/Walk.swift",
+   "関数": "run",
+   "行の中身": "try? fm.removeItem(at: root.appendingPathComponent(\"付いてくる\"))",
+   "番号": 1
+  },
+  {
+   "ファイル": "ios/Cian/Walk.swift",
+   "関数": "run",
+   "行の中身": "defer { desk.close(n.path); try? store.remove(n) }",
+   "番号": 1
+  },
+  {
+   "ファイル": "ios/Cian/Walk.swift",
+   "関数": "placeWalk",
+   "行の中身": "defer { try? FileManager.default.removeItem(at: mark) }",
+   "番号": 1
+  },
+  {
+   "ファイル": "ios/Cian/Walk.swift",
+   "関数": "placeWalk",
+   "行の中身": "try? FileManager.default.removeItem(at: dir)",
+   "番号": 1
+  },
+  {
+   "ファイル": "scripts/grid.mjs",
+   "関数": "onclose",
+   "行の中身": "} catch { /* 終了している */ }",
+   "番号": 1
+  },
+  {
+   "ファイル": "scripts/grid.mjs",
+   "関数": "",
+   "行の中身": "try { await setBody({ ...FIXTURES[0], md: 'ここは総当たりが使うノートです。' }); } catch { /* 戻せなくても報告は書き出す */ }",
+   "番号": 1
+  },
+  {
+   "ファイル": "scripts/pack.js",
+   "関数": "run",
+   "行の中身": "catch { /* 既にある場合は、そのままにする */ }",
+   "番号": 1
+  },
+  {
+   "ファイル": "scripts/walk-harness.mjs",
+   "関数": "wasKilled",
+   "行の中身": "} catch {",
+   "番号": 1
+  },
+  {
+   "ファイル": "scripts/zip-test.js",
+   "関数": "",
+   "行の中身": "} catch { /* 作れないなら試さない */ }",
+   "番号": 1
+  },
+  {
+   "ファイル": "scripts/zip-test.js",
+   "関数": "",
+   "行の中身": "catch { return null; }",
+   "番号": 1
+  },
+  {
+   "ファイル": "scripts/devices.py",
+   "関数": "main",
+   "行の中身": "except Exception:",
+   "番号": 1
+  },
+  {
+   "ファイル": "scripts/onestore.py",
+   "関数": "text_of",
+   "行の中身": "except Exception:",
+   "番号": 1
+  },
+  {
+   "ファイル": "scripts/onestore.py",
+   "関数": "_str",
+   "行の中身": "except Exception: # noqa",
+   "番号": 1
+  },
+  {
+   "ファイル": "scripts/walk-first.py",
+   "関数": "",
+   "行の中身": "except Exception:",
+   "番号": 1
+  }
+ ],
+ "受け入れの記録": [
+  {
+   "日付": "2026-11-29",
+   "件数": 134,
+   "理由": "検査を作成した時点で既にあった箇所を記録した"
+  }
+ ]
+}

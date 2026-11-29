@@ -160,7 +160,7 @@ console.log('パスを、1行に収まる形にできるか');
 
     const winHome = make('C:\\Users\\t502960\\Documents\\amber');
     ok(winHome('C:\\Users\\t502960\\Documents\\OneNote') === '~\\Documents\\OneNote',
-        'Windows の家の下は ~ に畳む', winHome('C:\\Users\\t502960\\Documents\\OneNote'));
+        'Windows のホームフォルダの下は ~ に置き換えて表示する', winHome('C:\\Users\\t502960\\Documents\\OneNote'));
     const deep = winHome('C:\\Users\\t502960\\Documents\\a\\b\\c\\d\\OneNote');
     ok(deep.includes('…') && deep.endsWith('d\\OneNote'),
         '深い Windows のパスは、途中を … にする', deep);

@@ -141,6 +141,13 @@ jobs:
           # 設計の約束（`docs/design-rules.ja.md`）に書いた試験が実在するかを確認する（依頼 762）。
           # 試験の名前を変えると、約束の表が通知なく誤った内容になるため。
           node scripts/rules-test.js
+          # 機能の所在の一覧に書いた関数とファイルが実在するかを確認する（依頼 767）。
+          node scripts/feature-test.js
+          # 失敗を何も残さずに捨てる箇所・8 行以上のコメントの塊・日本語の識別子が、
+          # 記録ファイルの件数より増えていないかを確認する（依頼 769）。
+          node scripts/silent-test.js
+          node scripts/comments-test.js
+          node scripts/idents-test.js
 
       # **Windows でも core の試験を実行する**（依頼 434）。
       #

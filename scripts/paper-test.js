@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* 「表示」画面が、打っても文字を失わないかを確認する試験。
+/* 「表示」画面で入力・編集しても、文字が失われないかを確認する試験。
  *
  * **「表示」画面は、デスクトップ版と iPhone 版の両方で動く。** デスクトップ版は
  * `<div contenteditable>` を、iPhone 版は `WKWebView` の中の同じ `<div contenteditable>` を使う。

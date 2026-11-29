@@ -1,0 +1,56 @@
+{
+ "メモ": "日本語の識別子の記録ファイル。増えた場合だけ node scripts/idents-test.js が失敗する。英語の名前に変えて減らした後は --update で更新する。Rust の試験関数の名前は数えない",
+ "件数": {
+  "js": 14,
+  "py": 2,
+  "rs": 4,
+  "swift": 2
+ },
+ "ファイル": {
+  "crates/amber-core/src/team.rs": [
+   "東京の",
+   "始",
+   "終",
+   "teiれい"
+  ],
+  "gui/renderer.js": [
+   "名"
+  ],
+  "ios/Cian/Walk.swift": [
+   "無い",
+   "読むだけ"
+  ],
+  "scripts/key-test.js": [
+   "なし"
+  ],
+  "scripts/office-test.js": [
+   "札"
+  ],
+  "scripts/onenote-test.py": [
+   "そと",
+   "まぎれ"
+  ],
+  "scripts/round-test.js": [
+   "行",
+   "もと",
+   "戻り",
+   "落第",
+   "弱い",
+   "戻せない",
+   "強い",
+   "なぜ",
+   "どこ",
+   "全部"
+  ],
+  "scripts/words-test.js": [
+   "デスクトップ版"
+  ]
+ },
+ "受け入れの記録": [
+  {
+   "日付": "2026-11-29",
+   "件数": 22,
+   "理由": "検査を作成した時点で既にあった箇所を記録した"
+  }
+ ]
+}

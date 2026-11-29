@@ -30,7 +30,7 @@ Mac と iPhone で異なる不具合が、1回の編集で生じるためです�
 
 | ルール | 検査 |
 | --- | --- |
-| **頼まれたことは `REQUESTS.ja.md` に1行書く。** 行を消すと検査が失敗する | `python3 scripts/requests.py`（660 件） |
+| **頼まれたことは `REQUESTS.ja.md` に1行書く。** 行を消すと検査が失敗する | `python3 scripts/requests.py`（664 件） |
 | **検査を追加したら、必ず変異テストを行う。** 壊した版で検査が失敗することを確認してから戻す | `scripts/mutate.sh FILE FROM TO` |
 | **文章は [docs/writing-style.ja.md](docs/writing-style.ja.md) の書き方で書く。** 作った言い回し・たとえ・英語の地の文を使わない | `node scripts/plain-test.js` |
 | **判断は core に1回だけ書く。** 画面の側にコピーしない | `node scripts/round-test.js` ほか、往復の試験 |
@@ -42,7 +42,10 @@ Mac と iPhone で異なる不具合が、1回の編集で生じるためです�
 | **Electron の試験を2つ同時に実行しない** | `scripts/walk.sh` が実行中の試験を検出し、終わるまで待つ |
 | **本人の amber が起動しているときは、試験を実行しない** | `scripts/walk.sh` が検出し、実行を断る |
 | **Windows でも core の試験を通す** | CI（`cargo test --workspace` を Windows でも実行する） |
-| **識別子（変数・関数・型）は英語、コメントと画面の文言は日本語で書く。** Rust の試験名だけは日本語 | （手順。検査はまだ無い） |
+| **識別子（変数・関数・型）は英語、コメントと画面の文言は日本語で書く。** Rust の試験名だけは日本語 | `node scripts/idents-test.js`（今ある日本語の識別子は記録ファイルに控え、増えたら失敗する） |
+| **失敗を何も残さずに捨てない**（空の `catch`・`let _ =`・`_ = try?` など）。捨てる場合は、同じ行か直前の行に「記録しない: 理由」と書く | `node scripts/silent-test.js`（今ある箇所は記録ファイルに控え、増えたら失敗する） |
+| **8 行以上のコメントの塊を増やさない。** 経緯は CHANGELOG と引き継ぎに書く | `node scripts/comments-test.js`（記録ファイルの件数より増えたら失敗する） |
+| **機能を追加したら [docs/feature-map.ja.md](docs/feature-map.ja.md) に1行書く** | `node scripts/feature-test.js`（書いた関数とファイルの実在） |
 | **報告された不具合は、自分で再現してから直す。** 人の報告も、自分の推測も同じ | （手順） |
 | **版番号とタグは本人が決める。** `Cargo.toml` の version は自分から変更しない | （手順） |
 | **`git add -A` を使わない。** 同じ作業ツリーで2つのセッションが作業していることがあるため | （手順） |
@@ -153,6 +156,8 @@ python3 packaging/amber.py           # アイコンの葉の形（終了コー�
 | [REQUESTS.ja.md](REQUESTS.ja.md) | 頼まれたことの記録（検査が内容を確認する） |
 | [CHANGELOG.ja.md](CHANGELOG.ja.md) | 版ごとの変更の一覧（利用者向け） |
 | [docs/design-rules.ja.md](docs/design-rules.ja.md) | 設計の約束（繰り返し発生した不具合の種類と、確認する試験） |
+| [docs/feature-map.ja.md](docs/feature-map.ja.md) | 機能の所在の一覧（デスクトップ版・iPhone 版・core のどこにあるか） |
+| [docs/verification-checklist.ja.md](docs/verification-checklist.ja.md) | 実機での確認項目（自動の試験では確認できず、本人が実機で確認するもの） |
 | [PLANS.ja.md](PLANS.ja.md) | これから行うこと、行わないと決めたこと |
 | [PAPER.ja.md](PAPER.ja.md) | 表示画面の設計（最も壊れやすい部分） |
 | [docs/writing-style.ja.md](docs/writing-style.ja.md) | 文章の書き方 |

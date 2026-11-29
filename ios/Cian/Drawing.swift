@@ -134,7 +134,7 @@ enum Diagrams {
         const { svg } = await mermaid.render(id, src);
         box.innerHTML = svg;
       } catch (e) {
-        // **書かれていたものと、描けなかった理由を出す。** 何も表示しないと、
+        // **図を描画できなかった場合は、書かれていた文字列と、描画できなかった理由を表示する。** 何も表示しないと、
         // 利用者には「ノートの内容が失われた」ように見えるためである。
         const p = document.createElement('pre');
         p.id = 'bad';

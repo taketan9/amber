@@ -2927,7 +2927,7 @@ if (NOTES2) {
 
 // 十九の三。外から開く（依頼 658）。amber のフォルダの外にあるファイルを1本だけ開く。
 // **ノートの一覧にもタブにも追加しない。**
-await step('外から開く：帯に「元のファイルを直しています」とパスが出る', `
+await step('外から開く：お知らせ欄に「元のファイルを直しています」とパスが表示される', `
     const out = state.root.split('/').slice(0, -1).join('/') + '/外の試し.md';
     await ask('write', { path: out, text: ['# 外の試し', '', 'これは amber のフォルダの外にあります。'].join(String.fromCharCode(10)), force: true });
     await openGuest(out);
@@ -2935,8 +2935,8 @@ await step('外から開く：帯に「元のファイルを直しています�
     const what = bar.querySelector('.what').textContent;
     const where = el('guestwhere').textContent;
     const shut = el('guestclose').hidden;
-    if (bar.hidden) return '帯が表示されていません';
-    if (what !== '元のファイルを直しています') return '帯: ' + what;
+    if (bar.hidden) return 'お知らせ欄が表示されていません';
+    if (what !== '元のファイルを直しています') return 'お知らせ欄: ' + what;
     if (!where.includes('外の試し.md')) return 'パス: ' + where;
     if (shut) return '「閉じる」がありません';
     // ノートの一覧には追加されていないことを確認する。
@@ -2955,7 +2955,7 @@ await step('外から開く：開いている間は自動保存を止める（�
     if (inside !== false) return '外部のファイルを開いているあいだ、自動保存が有効のままです';
     if (after !== true) return '閉じたあと、自動保存が元に戻っていません';
     return true;`, true);
-await step('外から開く：.txt は素のまま（編集）で開く', `
+await step('外から開く：.txt は「コード」の画面で開く', `
     const out = state.root.split('/').slice(0, -1).join('/') + '/外の試し.txt';
     await ask('write', { path: out, text: ['# これは見出しではない', '* これも箇条ではない'].join(String.fromCharCode(10)), force: true });
     const wasView = view;
@@ -2966,7 +2966,7 @@ await step('外から開く：.txt は素のまま（編集）で開く', `
     applyView();
     if (now !== 'write') return '画面: ' + now;
     return true;`, true);
-await step('外から開く：取り込むと、元が消えて .md で入る', `
+await step('外から開く：取り込むと、元のファイルは削除され、.md のノートとして追加される', `
     const out = state.root.split('/').slice(0, -1).join('/') + '/取り込む試し.md';
     await ask('write', { path: out, text: ['たまご', 'ぎゅうにゅう'].join(String.fromCharCode(10)), force: true });
     await openGuest(out);
