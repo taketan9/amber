@@ -154,7 +154,7 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 			shellPath = /bin/sh;
-			shellScript = "# 初めて開いた人に見せるサンプルを、バンドルの中へ運ぶ。\n# **デスクトップ版と同じものを使う**（`packaging/welcome`）── iPhone 用に写しを\n# 置くと、片方だけ直った日に二つの amber が別のことを言う。\nset -e\nfrom=\"$SRCROOT/../packaging/welcome\"\nto=\"$BUILT_PRODUCTS_DIR/$UNLOCALIZED_RESOURCES_FOLDER_PATH/welcome\"\n[ -d \"$from\" ] || { echo \"warning: 見本がありません: $from\"; exit 0; }\nrm -rf \"$to\"\nmkdir -p \"$to\"\ncp -R \"$from/\" \"$to/\"\n# 見本のテンプレート（依頼 506）も同じ一組から。\ntf=\"$SRCROOT/../packaging/templates\"\ntt=\"$BUILT_PRODUCTS_DIR/$UNLOCALIZED_RESOURCES_FOLDER_PATH/templates\"\nif [ -d \"$tf\" ]; then rm -rf \"$tt\"; mkdir -p \"$tt\"; cp -R \"$tf/\" \"$tt/\"; fi\n";
+			shellScript = "# 初めて amber を開いた利用者に表示するサンプルのノートを、バンドルの中にコピーする。\n# **デスクトップ版と同じファイルを使う**（`packaging/welcome`）。iPhone 用のコピーを\n# 別に置くと、片方だけを直した場合に、2 つの amber で内容が異なるためである。\nset -e\nfrom=\"$SRCROOT/../packaging/welcome\"\nto=\"$BUILT_PRODUCTS_DIR/$UNLOCALIZED_RESOURCES_FOLDER_PATH/welcome\"\n[ -d \"$from\" ] || { echo \"warning: 見本がありません: $from\"; exit 0; }\nrm -rf \"$to\"\nmkdir -p \"$to\"\ncp -R \"$from/\" \"$to/\"\n# サンプルのテンプレート（依頼 506）も、デスクトップ版と同じファイルをコピーする。\ntf=\"$SRCROOT/../packaging/templates\"\ntt=\"$BUILT_PRODUCTS_DIR/$UNLOCALIZED_RESOURCES_FOLDER_PATH/templates\"\nif [ -d \"$tf\" ]; then rm -rf \"$tt\"; mkdir -p \"$tt\"; cp -R \"$tf/\" \"$tt/\"; fi\n";
 		};
 		1A0000000000000000000033 /* 図の道具 */ = {
 			isa = PBXShellScriptBuildPhase;
@@ -169,7 +169,7 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 			shellPath = /bin/sh;
-			shellScript = "# mermaid をバンドルの中へ。**デスクトップ版と同じものを使う**（`gui/vendor`）──\n# 別の版を iPhone に積むと、同じノートが二つの amber で違う図になる。\n#\n# `gui/vendor/` は git に入っていない（3.4MB を複製のたびに永久に配る\n# 理由が無い）。無いときは**図の出ないアプリが建つ** ── 落ちるのでは\n# なく、ノートは字のまま出る。それを警告で言う。\nset -e\nfrom=\"$SRCROOT/../gui/vendor/mermaid/mermaid.min.js\"\nto=\"$BUILT_PRODUCTS_DIR/$UNLOCALIZED_RESOURCES_FOLDER_PATH/mermaid.min.js\"\nif [ ! -f \"$from\" ]; then\n  echo \"warning: mermaid がありません（node gui/vendor.js）。図は字のまま出ます\"\n  rm -f \"$to\"\n  exit 0\nfi\ncp \"$from\" \"$to\"\n";
+			shellScript = "# mermaid をバンドルの中にコピーする。**デスクトップ版と同じファイルを使う**（`gui/vendor`）。\n# 別の版を iPhone 版に入れると、同じノートの図が 2 つの amber で異なるためである。\n#\n# `gui/vendor/` は git に含めていない（3.4MB をリポジトリの複製のたびに配布する\n# 理由が無いため）。ファイルが無い場合は、**図を描画しないアプリがビルドされる。**\n# ビルドは失敗せず、図はソースの文字のまま表示される。そのことを警告で表示する。\nset -e\nfrom=\"$SRCROOT/../gui/vendor/mermaid/mermaid.min.js\"\nto=\"$BUILT_PRODUCTS_DIR/$UNLOCALIZED_RESOURCES_FOLDER_PATH/mermaid.min.js\"\nif [ ! -f \"$from\" ]; then\n  echo \"warning: mermaid がありません（node gui/vendor.js）。図は字のまま出ます\"\n  rm -f \"$to\"\n  exit 0\nfi\ncp \"$from\" \"$to\"\n";
 		};
 		1A0000000000000000000034 /* 図の読み書き */ = {
 			isa = PBXShellScriptBuildPhase;
@@ -184,7 +184,7 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 			shellPath = /bin/sh;
-			shellScript = "# 図を読み戻す／組み立て直すところを、デスクトップ版から切り出してバンドルに入れる。\n#\n# **コピーを持たない。** 八種類の形をもう 1 つ Swift で書けば、答えが\n# もう一組できる ── 食い違うのはマインドマップの深さや予定表の日付と\n# いう、いちばん確かめにくいところになる。`scripts/diagram-test.js` が\n# 同じ切り出し方で往復を見ているので、電話が使うのは**試験の通った\n# ものそのもの**。\nset -e\nfrom=\"$SRCROOT/../gui/renderer.js\"\nto=\"$BUILT_PRODUCTS_DIR/$UNLOCALIZED_RESOURCES_FOLDER_PATH/diagram.js\"\npython3 - \"$from\" \"$to\" <<'PY'\nimport io, sys\nsrc = io.open(sys.argv[1], encoding='utf-8').read()\na = src.index('function mmdKind(')\nb = src.index('const FLOW_SHAPE')\nio.open(sys.argv[2], 'w', encoding='utf-8').write(src[a:b])\nPY\necho \"図の読み書きを入れました\"\n";
+			shellScript = "# 図のソースの読み込みと書き出しの処理を、デスクトップ版から切り出してバンドルに入れる。\n#\n# **処理のコピーを Swift で書かない。** 8 種類の図の処理を Swift で別に書くと、結果が\n# 2 通りになり、特に確認しにくい箇所（マインドマップの深さや予定表の日付）で\n# 結果が異なるためである。`scripts/diagram-test.js` が同じ切り出し方で、\n# 読み込んで書き出すと元に戻ることを確認しているため、iPhone 版が使うのは\n# **試験に合格した処理そのもの**である。\nset -e\nfrom=\"$SRCROOT/../gui/renderer.js\"\nto=\"$BUILT_PRODUCTS_DIR/$UNLOCALIZED_RESOURCES_FOLDER_PATH/diagram.js\"\npython3 - \"$from\" \"$to\" <<'PY'\nimport io, sys\nsrc = io.open(sys.argv[1], encoding='utf-8').read()\na = src.index('function mmdKind(')\nb = src.index('const FLOW_SHAPE')\nio.open(sys.argv[2], 'w', encoding='utf-8').write(src[a:b])\nPY\necho \"図の読み書きを入れました\"\n";
 		};
 		1A0000000000000000000035 /* 表示画面 */ = {
 			isa = PBXShellScriptBuildPhase;
@@ -199,7 +199,7 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 			shellPath = /bin/sh;
-			shellScript = "# 「表示」画面の組み立て方と書き戻し方を、デスクトップ版から切り出してバンドルに入れる。\n#\n# **コピーを持たない。** 書き戻しをもう 1 つ Swift で書けば、同じノートが\n# 端末によって別のテキストとして保存される ── 失うのはたいてい表とチェックボックスと図で、\n# 気づくのは何回か保存したあと。`scripts/paper-test.js` が同じ切り出し方で\n# 往復を見ているので、iPhone が使うのはテストの通ったものそのもの。\nset -e\nfrom=\"$SRCROOT/../gui/renderer.js\"\nto=\"$BUILT_PRODUCTS_DIR/$UNLOCALIZED_RESOURCES_FOLDER_PATH/paper.js\"\npython3 - \"$from\" \"$to\" <<'PY'\nimport io, sys\nsrc = io.open(sys.argv[1], encoding='utf-8').read()\na = src.index('function richBlock(')\nb = src.index('/// このデスクトップ版の「表示」画面を、上の切り出しに繋ぐ薄い包み。')\nio.open(sys.argv[2], 'w', encoding='utf-8').write(src[a:b])\nPY\necho \"表示画面を入れました\"\n";
+			shellScript = "# 「表示」画面の作成と Markdown への書き戻しの処理を、デスクトップ版から切り出してバンドルに入れる。\n#\n# **処理のコピーを Swift で書かない。** 書き戻しの処理を Swift で別に書くと、同じノートが\n# 端末によって別のテキストとして保存されるためである。失われやすいのは表・チェックボックス・図で、\n# 利用者が気づくのは何回か保存したあとになる。`scripts/paper-test.js` が同じ切り出し方で、\n# 作成して書き戻すと元に戻ることを確認しているため、iPhone 版が使うのは試験に合格した処理そのものである。\nset -e\nfrom=\"$SRCROOT/../gui/renderer.js\"\nto=\"$BUILT_PRODUCTS_DIR/$UNLOCALIZED_RESOURCES_FOLDER_PATH/paper.js\"\npython3 - \"$from\" \"$to\" <<'PY'\nimport io, sys\nsrc = io.open(sys.argv[1], encoding='utf-8').read()\na = src.index('function richBlock(')\nb = src.index('/// このデスクトップ版の「表示」画面を、上の切り出しに繋ぐ薄い包み。')\nio.open(sys.argv[2], 'w', encoding='utf-8').write(src[a:b])\nPY\necho \"表示画面を入れました\"\n";
 		};
 /* End PBXShellScriptBuildPhase section */
 

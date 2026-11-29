@@ -1,164 +1,160 @@
 # CLAUDE.md
 
-This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+このファイルは、このリポジトリで作業する Claude Code（claude.ai/code）への案内です。
 
-## What this project is
+## このプロジェクトについて
 
-amb**ə**r は **Advanced Markdown Browser & Editor for Readability**。
-ノートはただの Markdown ファイルで、**独自形式も隠しDBも持たない** ──
-front matter が題とタグ、フォルダがそのまま索引。狙いはライト層（iPhone を
-好むような人）で、売りは**書きやすさ・使いやすさ・美しさ**。
+amb**ə**r は **Advanced Markdown Browser & Editor for Readability** の略です。
+ノートは普通の Markdown ファイルで、**独自の形式や隠れたデータベースは持ちません。**
+題とタグは front matter に書き、フォルダの構成がそのまま索引になります。
+対象の利用者は、iPhone を好むような一般の利用者です。重視するのは**書きやすさ・使いやすさ・美しさ**です。
 
-- `crates/amber-core` ── 判断ぜんぶ（Rust）
-- `crates/amber-ffi` ── iPhone の扉（`amber_call` / `amber_free`）
-- `crates/amber-server` ── デスクトップ版の扉（標準入出力に JSON 一行ずつ）
-- `gui/` ── Electron。三列（行き先・ノート・中身）
-- `ios/` ── SwiftUI（`ios/Cian.xcodeproj`。名前は歴史的理由でそのまま）
+| 場所 | 役割 |
+| --- | --- |
+| `crates/amber-core` | すべての判断を行う部分（Rust） |
+| `crates/amber-ffi` | iPhone 版から core を呼び出す入口（`amber_call` / `amber_free`） |
+| `crates/amber-server` | デスクトップ版から core を呼び出す入口（標準入出力で JSON を1行ずつやり取りする） |
+| `gui/` | デスクトップ版（Electron）。フォルダ・ノート一覧・本文の三列の画面 |
+| `ios/` | iPhone 版（SwiftUI）。プロジェクトは `ios/Cian.xcodeproj`（名前は互換性のためそのまま） |
 
-**扉は二つ、答えは一つ。** iPhone もデスクトップ版も `amber_core::api::call` に
-訊く。片方に判断を写した瞬間、「同じ操作なのに Mac と iPhone で結果が違う」が
-一度の編集で作れる。
+**入口は2つですが、判断は core の1か所で行います。** デスクトップ版と iPhone 版は、どちらも
+`amber_core::api::call` を呼び出して結果を受け取ります。画面の側に判断を書くと、同じ操作の結果が
+Mac と iPhone で異なる不具合が、1回の編集で生じるためです。
 
 ---
 
-## ⛔ 開発のルール（**関門のあるものと、無いものを分けて書く**）
+## ⛔ 開発のルール
 
-**ルールは書いただけでは守られません。** 関門のある行は機械が落とします。
-`（手順）` の行は落ちません ── 守るのは人です。**関門を外すときは、理由を
-コミットに書くこと。**
+**検査で確認しているルールと、手順として守るだけのルールがあります。** 検査のあるルールは、破ると検査が失敗します。
+「（手順）」と書いたルールは検査が無いため、作業する人が守ります。**検査を外す場合は、理由をコミットに書きます。**
 
-| ルール | 関門 |
+| ルール | 検査 |
 | --- | --- |
-| **頼まれたことは `REQUESTS.ja.md` に1行**。消したら落ちる | `python3 scripts/requests.py`（592 件） |
-| **検査を足したら必ず変異テスト。** 壊した版で落ちるのを見てから戻す | `scripts/mutate.sh FILE FROM TO` |
-| **註は普通の日本語で。** 比喩と英語の地の文を入れない | `node scripts/plain-test.js`（152 ファイル・15 語） |
-| **判断は core に一度だけ書く。** 画面側に写さない | `node scripts/round-test.js` ほか往復の試験 |
+| **頼まれたことは `REQUESTS.ja.md` に1行書く。** 行を消すと検査が失敗する | `python3 scripts/requests.py`（660 件） |
+| **検査を追加したら、必ず変異テストを行う。** 壊した版で検査が失敗することを確認してから戻す | `scripts/mutate.sh FILE FROM TO` |
+| **文章は [docs/writing-style.ja.md](docs/writing-style.ja.md) の書き方で書く。** 作った言い回し・たとえ・英語の地の文を使わない | `node scripts/plain-test.js` |
+| **判断は core に1回だけ書く。** 画面の側にコピーしない | `node scripts/round-test.js` ほか、往復の試験 |
 | **表示画面の編集は、位置 × 操作の総当たりを通す** | `./scripts/walk.sh grid`（2755 件・約 50 分） |
-| **画面の動きは本物のアプリで通す** | `./scripts/walk.sh`（300 件）・`./scripts/walk-phone.sh`（938 件） |
-| **同梱する側（crmaine）との約束を壊さない** | `node scripts/contract.js` |
-| **葉の形は二か所で一致させる** | `python3 packaging/amber.py`（**終了コード 1 が合格**） |
-| **核のソースを触ったら iOS のエンジンを建て直す** | Xcode のビルド段（`エンジンがソースより古いです`） |
-| **Electron の試験を二つ同時に回さない** | `scripts/walk.sh` の見張り（空くまで待つ） |
-| **本人の amber が開いているときは試験を走らせない** | `scripts/walk.sh` の見張り（断る） |
-| **Windows でも core の判断を通す** | CI（`cargo test --workspace` を Windows でも） |
-| **識別子は英語**（変数・関数・型）。**註と画面の文言は日本語**。Rust の試験名だけ日本語 | （手順・**関門はまだ無い**） |
-| **主張は自分で再現してから直す。** 人の報告も、自分の推測も | （手順） |
-| **版番号とタグは本人が決める。** 自分から `Cargo.toml` の version に触らない | （手順） |
-| **`git add -A` を使わない**（同じ作業場に二つのセッションが居る） | （手順） |
+| **画面の動きは、実際のアプリを操作して確認する** | `./scripts/walk.sh`（300 件）・`./scripts/walk-phone.sh`（938 件） |
+| **amber を同梱する crmaine との取り決めを壊さない** | `node scripts/contract.js` |
+| **アイコンの葉の形は、2か所で一致させる** | `python3 packaging/amber.py`（**終了コード 1 が合格**） |
+| **core のソースを変更したら、iOS のエンジンをビルドし直す** | Xcode のビルド段（「エンジンがソースより古いです」と表示される） |
+| **Electron の試験を2つ同時に実行しない** | `scripts/walk.sh` が実行中の試験を検出し、終わるまで待つ |
+| **本人の amber が起動しているときは、試験を実行しない** | `scripts/walk.sh` が検出し、実行を断る |
+| **Windows でも core の試験を通す** | CI（`cargo test --workspace` を Windows でも実行する） |
+| **識別子（変数・関数・型）は英語、コメントと画面の文言は日本語で書く。** Rust の試験名だけは日本語 | （手順。検査はまだ無い） |
+| **報告された不具合は、自分で再現してから直す。** 人の報告も、自分の推測も同じ | （手順） |
+| **版番号とタグは本人が決める。** `Cargo.toml` の version は自分から変更しない | （手順） |
+| **`git add -A` を使わない。** 同じ作業ツリーで2つのセッションが作業していることがあるため | （手順） |
+| **修正する前に [docs/design-rules.ja.md](docs/design-rules.ja.md)（設計の約束）を読む。** 不具合を直した際に、同じ種類の約束が無い場合は、表に1行追加し、その約束を破ると失敗する試験も追加する | `node scripts/rules-test.js`（書いた試験の実在） |
+| **利用者に見える変更は、同じコミットで [CHANGELOG.ja.md](CHANGELOG.ja.md) の「Unreleased」の節に書く** | （手順） |
+| **作業を終えるときは、[docs/handoff.ja.md](docs/handoff.ja.md) の一番上に節を追加する**（何をしました・何が残っています・どこで止まっています） | （手順） |
 
 ---
 
-## 🔒 絶対に変えないもの
+## 🔒 変更してはいけないもの
 
-変えると**本人の端末からノートと設定が消えます。**
+次のものを変更すると、**本人の端末からノートと設定が失われます。**
 
-| | なぜ |
+| 対象 | 理由 |
 | --- | --- |
-| バンドル ID `com.taketan.cian` | 変えると iOS は別アプリと見なし、iPhone のノートと設定が全部消える |
-| Xcode のターゲット名と `ios/Cian` | 同じ理由。**表示名は既に `amber`** なので、人が見るところは変わらない |
-| `cian.look` / `cian.autosave` / `cian.notes.root` などの UserDefaults キー | 変えると設定が消える。**新しい鍵は `amber.` で始める** |
-| `~/Documents/cian` | いま本人のノートが入っている。デスクトップ版の既定はここを見に行く |
+| バンドル ID `com.taketan.cian` | 変更すると iOS は別のアプリとして扱い、iPhone のノートと設定がすべて失われる |
+| Xcode のターゲット名と `ios/Cian` | 同じ理由。**表示名は既に `amber`** のため、利用者に見える名前は変わらない |
+| `cian.look` / `cian.autosave` / `cian.notes.root` などの UserDefaults のキー | 変更すると設定が失われる。**新しいキーは `amber.` で始める** |
+| `~/Documents/cian` | 本人のノートが保存されている。デスクトップ版の初期設定はこのフォルダを参照する |
 
 ---
 
-## 💀 踏んだバグの型（**同じ形で何度も出る**）
+## 💀 繰り返し発生した不具合の型
 
-1. **画面に出ているのに、保存されない** ── いちばん怖い型。気づくのは何回か
-   保存したあと。`blockToMd` が読まない場所に文字が入ると起きる
-   （`</code>` の外・箱の直下の裸の文字節）
-2. **検査が黙る** ── 「指摘が消えた」と「検査が何も見ていない」は画面の上で
-   同じ顔をしている。だから変異テストが要る
-3. **画面から拾った文字が、画面の都合を連れてくる** ── 表示画面のコード枠は
-   Monaco が色を付けたあとの姿で、空白が U+00A0、タブが空白四つ。
-   `textContent` で拾うと**写して貼ったら動かないコード**になる
-4. **パスで持っているものを、片方だけ繋ぎ直す** ── ノートを移すとパスが変わる。
-   タブの `t.path` は直っても `t.keep.open.path` が古いまま、など
-5. **一語を二つの意味で使っていて、機械で置き換える** ── 置き換える前に、
-   その語の全用例を目で見る。**ファイル名も見る**（`網.md` → `総当たり.md` の
-   片直しで、総当たりが一か月走っていなかった）
-6. **決めごとの無いところを、自分の美意識で決める** ── 本人の指定を後のパスで
-   消さない。消す前に訊く
+繰り返し発生した不具合の種類と、それを防ぐ約束は [docs/design-rules.ja.md](docs/design-rules.ja.md) にまとめています。
+**修正する前に読みます。** 最も危険な型は「画面に表示されているのに、保存されない」で、気付くのは何回か保存したあとになります。
 
 ---
 
-## 🧭 迷ったときの寄りどころ
+## 🧭 迷ったときの判断の基準
 
-- **「まだ作っていない」と「作らないことにした」は、画面の上でもコードの上でも
-  同じ顔をしている。** どちらなのかを `PLANS.ja.md` に書く
-- **押せるのに効かないボタンを作らない。** 選ばせておいて断るのがいちばん悪い
-- **caret の無いものが一打で消えるのは事故。** 消すパスは、押したときの吹き出し
-- **鳴らないアラームより、鳴らないと分かっているほうがよい。** 効かない場面が
-  あるなら、画面がそう言う
-- **観測したことと、推測しただけのことを分けて言う**
+- **「まだ作っていない」と「作らないと決めた」は、画面の上でもコードの上でも区別できません。**
+  どちらなのかを `PLANS.ja.md` に書きます。
+- **押下できるのに効かないボタンを作らない。** 選択させてから断るのが、最も悪い作りです。
+- **caret の無い要素が1回のキー入力で消えるのは事故です。** 消す手段は、押下したときに表示する吹き出しに置きます。
+- **通知が届かない場面がある機能は、そのことを画面に表示します。** 通知が届くように見せかけないこと。
+- **観測したことと、推測しただけのことを分けて書きます。**
+- **決まりの無いところを、自分の好みで決めない。** 本人が指定したことを、あとの作業で消さないこと。
+  消す前に本人に確認します。
 
 ---
 
-## 🔧 毎回通すもの
+## 🔧 毎回実行する検査
 
 ```bash
 cargo test --workspace
 cargo clippy --workspace --all-targets -- -D warnings
-python3 scripts/requests.py          # 台帳
+python3 scripts/requests.py          # 依頼の記録ファイル
 node scripts/plain-test.js           # 普通の日本語
 ./scripts/walk.sh                    # 総ざらい（300 件・約 4 分）
 ```
 
-**版を上げるときは、これも**（`*test*.js` の輪に入っていない）:
+**版を上げる際は、次の検査も実行します**（`*test*.js` の一括実行には含まれていないため）:
 
 ```bash
-node scripts/contract.js             # 同梱する側との約束
+node scripts/contract.js             # crmaine との取り決め
 python3 scripts/onenote-test.py
 bash scripts/onenote-mutate.sh
-python3 packaging/amber.py           # 葉の形（終了コード 1 が合格）
+python3 packaging/amber.py           # アイコンの葉の形（終了コード 1 が合格）
 ```
 
-**版は五か所**（`Cargo.toml` / `gui/package.json` / `gui/package-lock.json` /
-`MARKETING_VERSION` 二つ）。順番は
-`検査 → 版を五か所 → cargo build → ios-build.sh → commit → tag → push`。
-**`ios-build.sh` を先に回さないと `phone-install.sh` が止まります。**
+**版番号は5か所に書きます**（`Cargo.toml` / `gui/package.json` / `gui/package-lock.json` /
+`MARKETING_VERSION` 2か所）。作業の順番は
+`検査 → 版番号を5か所 → cargo build → ios-build.sh → commit → tag → push` です。
+**`ios-build.sh` を先に実行しないと、`phone-install.sh` が途中で止まります。**
 
 ---
 
 ## 📱 iPhone
 
 ```bash
-./scripts/ios-build.sh               # エンジン（3 ターゲット）
-./scripts/phone-install.sh           # 実機に入れる
+./scripts/ios-build.sh               # エンジンをビルドする（3 ターゲット）
+./scripts/phone-install.sh           # 実機にインストールする
 ./scripts/walk-phone.sh              # 総ざらい（938 件）
 ```
 
-- **無料署名は 7 日で切れる。** 延ばすには証書を消してから入れ直す
+- **無料の署名は7日で期限が切れます。** 延長するには、プロビジョニングプロファイルを削除してからインストールし直します
   （`rm ~/Library/Developer/Xcode/UserData/Provisioning\ Profiles/*.mobileprovision`）。
-  **`launchd` に預けてある**（依頼 709・`scripts/resign.sh`・一日一度見て、
-  残り 4 日を切った日だけ入れ直す）。記録は `~/Library/Logs/amber-resign.log`
-- **初めてその端末に入れたときは、本人の操作が一度だけ要る** ──
+  **この作業は `launchd` で自動実行しています**（依頼 709・`scripts/resign.sh`）。1日に1回期限を確認し、
+  残りが4日を切った日だけインストールし直します。記録は `~/Library/Logs/amber-resign.log` に残ります。
+- **初めてその端末にインストールした際は、本人の操作が1回だけ必要です。**
   設定 → 一般 → VPN とデバイス管理 → デベロッパ APP → 信頼
-- **入れたあとは端末から版を読んで確かめる** ──
-  `xcrun devicectl device info apps --device <UDID>`。道具の「入れました」だけを信じない
-- **`navigationDestination(isPresented:)` を同じ画面に二つ置くと、あとの一つしか
-  効かない。** 行き先は道（`NavigationStack(path:)`）で持つ
+- **インストールしたあとは、端末から版番号を読み取って確認します**
+  （`xcrun devicectl device info apps --device <UDID>`）。インストールの道具が表示する「インストールしました」だけを信用しないこと。
+- **`navigationDestination(isPresented:)` を同じ画面に2つ置くと、あとの1つしか効きません。**
+  遷移先は `NavigationStack(path:)` のパスで管理します。
 
 ---
 
-## 🖥 この Mac の癖
+## 🖥 この Mac の注意点
 
-- **rustup は keg-only で PATH に居ない**（`/usr/local/opt/rustup/bin`）。
-  ツールチェーン側の cargo を使わないと「can't find crate for `core`」
-- **`[profile.ios]` が要る** ── release は `strip` で `_amber_call` を消す
-- **swap が 6GB しかない。** Electron の試験を二つ同時に回すと描く側が
-  ページングで止まり、**落ちる段が毎回ばらける** ── コードの不具合と
-  見分けがつかない。`uptime` と `sysctl vm.swapusage` を先に見る
-- **総ざらいが「固まった」ように見えたら、まず機械を疑う。** CPU 0.1% は
-  固まっている証拠にならない（一件ごとに `await` で待つので）
+- **rustup は keg-only のため、PATH に含まれていません**（`/usr/local/opt/rustup/bin`）。
+  ツールチェーン側の cargo を使わないと、「can't find crate for `core`」が発生します。
+- **`[profile.ios]` が必要です。** release のプロファイルは `strip` で `_amber_call` の記号を削除してしまうためです。
+- **swap が 6GB しかありません。** Electron の試験を2つ同時に実行すると、描画のプロセスがページングで止まり、
+  **失敗する項目が毎回変わります。** この状態はコードの不具合と区別できません。
+  試験の前に `uptime` と `sysctl vm.swapusage` を確認します。
+- **総ざらいが止まったように見えた場合は、まず Mac の負荷を確認します。** CPU 使用率 0.1% は、
+  止まっている証拠になりません（1件ごとに `await` で待つため）。
 
 ---
 
 ## 📚 ほかの文書
 
-| | |
+| 文書 | 内容 |
 | --- | --- |
-| [REQUESTS.ja.md](REQUESTS.ja.md) | 果たしたことの台帳（機械が検査する） |
-| [PLANS.ja.md](PLANS.ja.md) | これから果たすこと／やらないと決めたこと |
-| [PAPER.ja.md](PAPER.ja.md) | 表示画面の設計図（いちばん壊れやすい場所） |
-| [docs/on-device.ja.md](docs/on-device.ja.md) | 実機に入れる |
-| [docs/open-with.ja.md](docs/open-with.ja.md) | ほかの形のファイルを開く |
+| [docs/handoff.ja.md](docs/handoff.ja.md) | 引き継ぎ（**作業を始める前に一番上の節を読む**） |
+| [REQUESTS.ja.md](REQUESTS.ja.md) | 頼まれたことの記録（検査が内容を確認する） |
+| [CHANGELOG.ja.md](CHANGELOG.ja.md) | 版ごとの変更の一覧（利用者向け） |
+| [docs/design-rules.ja.md](docs/design-rules.ja.md) | 設計の約束（繰り返し発生した不具合の種類と、確認する試験） |
+| [PLANS.ja.md](PLANS.ja.md) | これから行うこと、行わないと決めたこと |
+| [PAPER.ja.md](PAPER.ja.md) | 表示画面の設計（最も壊れやすい部分） |
+| [docs/writing-style.ja.md](docs/writing-style.ja.md) | 文章の書き方 |
+| [docs/on-device.ja.md](docs/on-device.ja.md) | 実機へのインストール |
+| [docs/open-with.ja.md](docs/open-with.ja.md) | 他の形式のファイルを開く |

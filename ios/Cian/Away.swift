@@ -1,14 +1,14 @@
 import SwiftUI
 
-/// **よその予定表**（依頼 456・iPhone の側）。
+/// **購読する予定表**（依頼 456・iPhone 版）。
 ///
-/// Google カレンダーの非公開 URL も、iCloud の公開リンクも、中身は同じ形
-/// （iCal）── 読むのは核（`ics`）で、**デスクトップ版と同じ一組**。同じ URL を貼れば、
-/// デスクトップ版と iPhone に同じ予定が同じ日に並ぶ。
+/// Google カレンダーの非公開 URL も、iCloud の公開リンクも、内容は同じ形式（iCal）である。
+/// 内容を読み取るのは core（`ics`）で、**デスクトップ版と同じ処理**を使う。このため、
+/// 同じ URL を貼り付けると、デスクトップ版と iPhone 版に同じ予定が同じ日に表示される。
 ///
-/// **アドレスは、この iPhone の中だけに持つ。** それを知っている人が予定を
-/// 全部読めるので、キーと同じ扱い ── ノートにも `.amber/` にも書かない
-/// （あそこはフォルダと一緒に旅をする）。
+/// **URL は、この iPhone の中だけに保存する。** URL を知っている人は予定をすべて
+/// 参照できるため、キーと同じように扱う。ノートにも `.amber/` にも書かない。
+/// `.amber/` はフォルダと一緒に同期されるため。
 @MainActor
 enum Away {
     struct Feed: Identifiable, Hashable {
@@ -44,7 +44,7 @@ enum Away {
         }
     }
 
-    /// 取ってくる。**`http`/`https` だけ**（`Clipping` と同じ理由）。
+    /// 予定表を取得する。**`http`/`https` だけを受け付ける**（`Clipping` と同じ理由）。
     static func fetch(_ url: URL) async throws -> String {
         var ask = URLRequest(url: url, timeoutInterval: 15)
         ask.setValue("amber (+calendar)", forHTTPHeaderField: "User-Agent")
@@ -63,16 +63,16 @@ enum Away {
         }
     }
 
-    /// 読めるかどうか見て、予定表の名前を返す。
+    /// 予定表を読み取れるかを確認し、予定表の名前を返す。
     static func check(_ text: String) throws -> String {
         let got = try Cian.call("ics", ["text": text, "year": 2026, "month": 1])
         return got["name"] as? String ?? ""
     }
 
-    /// ひと月ぶん、購読しているところぜんぶから。
+    /// 購読しているすべての予定表から、指定した月の予定を返す。
     ///
-    /// **一つ取れなくても、ほかは出す。** ネットワークの向こうの都合で全部が出ない
-    /// のは、カレンダーとして使いものにならない。
+    /// **1 つの予定表を取得できなくても、ほかの予定表の予定は表示する。**
+    /// 1 つのサーバーの障害ですべての予定が表示されなくなると、カレンダーとして使えないため。
     static func month(_ year: Int, _ month: Int) async -> [Calendaring.Slot] {
         var out: [Calendaring.Slot] = []
         for f in feeds {
@@ -82,7 +82,7 @@ enum Away {
                 "text": text, "year": year, "month": month,
             ]) else { continue }
             for r in got["days"] as? [[String: Any]] ?? [] {
-                // 終わりの時刻も受け取る（依頼 751・前は捨てていた・C-012）。
+                // 終わりの時刻も受け取る（依頼 751・C-012）。
                 out.append(Calendaring.Slot(
                     day: r["day"] as? String ?? "",
                     at: r["at"] as? String,
@@ -98,7 +98,7 @@ enum Away {
     }
 }
 
-/// 読んでいる予定表を、増やす・やめる。
+/// 購読する予定表を追加・解除する画面。
 struct Feeds: View {
     @Environment(\.dismiss) private var dismiss
     @State private var feeds = Away.feeds
@@ -128,8 +128,8 @@ struct Feeds: View {
                 } header: {
                     Text("読んでいる予定表")
                 } footer: {
-                    Text("読むだけです。同期先の予定表は何も変わりません。"
-                         + "アドレスはこの iPhone の中だけに置きます。")
+                    Text("参照のみです。同期先の予定表は更新しません。"
+                         + "URL はこの iPhone の中だけに保存します。")
                 }
                 Section {
                     Button {
@@ -139,8 +139,8 @@ struct Feeds: View {
                         Label("カレンダーを追加する", systemImage: "plus")
                     }
                 } footer: {
-                    Text("Google カレンダーなら「設定 → カレンダーの統合 → "
-                         + "非公開 URL（iCal 形式）」のアドレスです。")
+                    Text("Google カレンダーの場合は、「設定 → カレンダーの統合 → "
+                         + "非公開 URL（iCal 形式）」の URL を入力します。")
                 }
             }
             .navigationTitle("カレンダー設定追加")
@@ -155,7 +155,7 @@ struct Feeds: View {
                         Color.black.opacity(0.25).ignoresSafeArea()
                         VStack(spacing: 10) {
                             ProgressView()
-                            Text("取りに行っています").font(.footnote)
+                            Text("取得しています").font(.footnote)
                         }
                         .padding(22)
                         .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 14))
@@ -170,7 +170,7 @@ struct Feeds: View {
                 Button("追加する") { add() }
                 Button("やめる", role: .cancel) {}
             } message: {
-                Text("iCal（.ics）のアドレスを貼ってください。")
+                Text("iCal（.ics）の URL を貼り付けてください。")
             }
             .alert("できません", isPresented: Binding(
                 get: { trouble != nil }, set: { if !$0 { trouble = nil } })
@@ -179,8 +179,8 @@ struct Feeds: View {
     }
 
     private func add() {
-        // **`webcal://` も受ける**（依頼 725）── iCloud の公開カレンダーの共有リンクは
-        // この形。読み替えは core に一つ（デスクトップ版も同じ所に訊く）。
+        // **`webcal://` の URL も受け付ける**（依頼 725）。iCloud の公開カレンダーの共有リンクが
+        // この形式のため。読み替えは core の 1 か所で行う（デスクトップ版も同じ処理を呼び出す）。
         let typed = (try? Cian.call("icsurl", ["url": url]))?["url"] as? String ?? url
         guard let u = Clipping.reach(typed) else {
             trouble = "URL の形になっていません"

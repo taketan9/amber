@@ -1,26 +1,26 @@
 #!/usr/bin/env node
-/* よそから来た HTML が、ノートの文字になるか（依頼 421）。
+/* ウェブページの HTML が、ノートの Markdown に変換されるかを確認する試験（依頼 421）。
  *
- *     ブラウザの clipboard の text/html ──▶ webToMd（js）──▶ .md の文字
+ *     ブラウザのクリップボードの text/html ──▶ webToMd（js）──▶ .md の文字
  *
- * **二本目の変換器を書かない**のがこの機能の芯なので、ここで見張るのも
- * そこ ── `webToMd` は「均す」だけで、文字にするのは画面の書き戻しと同じ
- * `blockToMd`。均しが足りなければ、見出しも一覧も一行の文字になって出る。
+ * **Markdown への変換処理を2つ書かない**ことがこの機能の基本方針のため、この試験もその点を
+ * 確認する。`webToMd` は HTML を整えるだけで、Markdown に変換するのは画面の書き戻しと同じ
+ * `blockToMd`。整え方が足りないと、見出しも一覧も一行の文字になって出力されるため。
  *
- * 見るのは七つ:
- *   一。要らない札（script、nav、隠してあるもの）が落ちること
- *   二。入れ物（div、section）がほどけて、中の形が残ること
- *   三。相対の行き先が、絶対のパスになること
- *   四。画像が `![](…)` として残り、数取りの 1px は落ちること
- *   五。枠（`<pre>`）が ``` で囲まれること
- *   六。ページの題から、サイト名の尻尾が落ちること（`clipTitle`）
- *   七。本文らしいところだけ採れること（`bestPart`）
+ * 確認するのは次の7つ:
+ *   1. 不要な要素（script・nav・隠してある要素）が落ちること
+ *   2. コンテナ（div・section）が外れて、中の構造が残ること
+ *   3. 相対のリンク先が、絶対の URL になること
+ *   4. 画像が `![](…)` として残り、アクセス解析用の 1px の画像は落ちること
+ *   5. コードブロック（`<pre>`）が ``` で囲まれること
+ *   6. ページのタイトルから、末尾のサイト名が落ちること（`clipTitle`）
+ *   7. 本文と思われる部分だけを取得できること（`bestPart`）
  *
- * **六と七も、切り出しの中で見る。** ここは切り出し（`richBlock` から
- * 「薄い包み」まで）だけを読んで動かしているので、`clipTitle` と
- * `bestPart` が切り出しの外へ出た日にはこの検査が落ちる ── iPhone は
- * この二つをデスクトップ版と同じ一組から呼んでいて、外へ出た瞬間にiPhone だけ
- * 取り込めなくなる（実際にそうなった）。
+ * **6と7も、切り出した範囲の中で確認する。** この試験は切り出した範囲（`richBlock` から
+ * 「薄い包み」の行まで）だけを読み込んで実行するため、`clipTitle` と
+ * `bestPart` が範囲の外へ移ると、この試験が失敗する。iPhone 版は
+ * この2つを、デスクトップ版と同じ切り出した範囲から呼び出す。範囲の外へ移ると、iPhone 版だけ
+ * ウェブページを取り込めなくなるため。
  *
  *     node scripts/web-test.js
  */
@@ -34,7 +34,7 @@ let JSDOM;
 try {
     ({ JSDOM } = require(path.join(root, 'gui', 'node_modules', 'jsdom')));
 } catch {
-    console.log('jsdom がありません（gui で npm install すると走ります）── 飛ばします');
+    console.log('jsdom がありません。この試験を飛ばします（gui で npm install を実行すると、試験が実行されます）');
     process.exit(0);
 }
 
@@ -56,7 +56,7 @@ global.URL = dom.window.URL;
 
 const BASE = 'https://example.com/記事/段取り';
 
-/// [名前, 入れる HTML, 出てほしい .md]
+/// [名前, 入力する HTML, 期待する .md]
 const CASES = [
     ['見出しと段落',
         '<h2>段取り</h2><p>本文です。</p>',
@@ -66,23 +66,23 @@ const CASES = [
         '<p><b>朝</b>に<i>必ず</i><a href="/次">次</a>を見る</p>',
         '**朝**に*必ず*[次](https://example.com/次)を見る'],
 
-    ['入れ物をほどく ── div の中の形が残る',
+    ['コンテナを外す（div の中の構造が残る）',
         '<div><div><h3>朝</h3><ul><li>一つめ</li><li>二つめ</li></ul></div></div>',
         '### 朝\n\n- 一つめ\n- 二つめ'],
 
-    ['要らないラベルは落ちる',
+    ['不要な要素は落ちる',
         '<nav>案内</nav><p>本文</p><script>alert(1)</script><style>p{}</style><footer>ここは footer</footer>',
         '本文'],
 
-    ['隠してあるものは、読む人に見えていない',
+    ['隠してある要素は、読む人に見えていないため落ちる',
         '<p>見える</p><p hidden>隠し</p><p aria-hidden="true">読み上げ用</p>',
         '見える'],
 
-    ['相対の行き先が、絶対のパスになる',
+    ['相対のリンク先が、絶対の URL になる',
         '<p><a href="../ほか">ほか</a></p>',
         '[ほか](https://example.com/ほか)'],
 
-    ['行き先の無いリンクは、文字だけ残る',
+    ['リンク先の無いリンクは、文字だけ残る',
         '<p><a>ただの文字</a>と<a href="#中">中へ</a></p>',
         'ただの文字と中へ'],
 
@@ -90,15 +90,15 @@ const CASES = [
         '<p><img src="/絵/a.png" alt="図"></p>',
         '![図](https://example.com/絵/a.png)'],
 
-    ['数取りの 1px と data: は落ちる',
+    ['アクセス解析用の 1px の画像と data: は落ちる',
         '<p>本文<img src="/t.gif" width="1" height="1"><img src="data:image/gif;base64,R0lGOD"></p>',
         '本文'],
 
-    ['枠は囲まれる',
+    ['コードブロックは ``` で囲まれる',
         '<pre><code class="language-rust">fn main() {}\n</code></pre>',
         '```rust\nfn main() {}\n```'],
 
-    ['枠の中に ``` があっても、途中で閉じない',
+    ['コードブロックの中に ``` があっても、途中で閉じない',
         '<pre><code>これは ``` です</code></pre>',
         '````\nこれは ``` です\n````'],
 
@@ -112,7 +112,7 @@ const CASES = [
         '<ol><li>まず</li><li>つぎ</li></ol>',
         '1. まず\n2. つぎ'],
 
-    ['空の入れ物だらけでも、隙間だらけにならない',
+    ['空のコンテナが多くても、空行が増えない',
         '<div></div><p>本文</p><div><span></span></div><p>つづき</p><div></div>',
         '本文\n\nつづき'],
 
@@ -121,45 +121,45 @@ const CASES = [
         ''],
 ];
 
-/// [名前, 入れる HTML まるごと, 出てほしい題]
+/// [名前, 入力する HTML 全体, 期待するタイトル]
 const TITLES = [
-    ['サイト名の尻尾を落とす',
+    ['末尾のサイト名を落とす',
         '<title>段取りの決め方 | example</title>', '段取りの決め方'],
     ['全角の縦棒でも落とす',
         '<title>段取りの決め方 ｜ example</title>', '段取りの決め方'],
     ['ダッシュでも落とす',
         '<title>段取りの決め方 — example</title>', '段取りの決め方'],
-    ['尻尾が無ければ、そのまま',
+    ['末尾のサイト名が無ければ、そのまま',
         '<title>段取りの決め方</title>', '段取りの決め方'],
-    ['実体参照はほどく',
+    ['文字参照を元の文字に戻す',
         '<title>朝 &amp; 夜</title>', '朝 & 夜'],
-    ['題が無ければ、何も返さない', '<p>本文</p>', ''],
+    ['タイトルが無ければ、何も返さない', '<p>本文</p>', ''],
 ];
 
-/// [名前, 入れる HTML まるごと, 本文として出てほしい .md]
+/// [名前, 入力する HTML 全体, 本文として期待する .md]
 const PARTS = [
-    ['article が名乗っていれば、それを信じる',
+    ['article 要素があれば、それを本文とする',
         '<nav>案内</nav><header><h1>ここは書式</h1></header>'
         + '<article><h1>本題</h1><p>' + 'あ'.repeat(300) + '</p></article>'
         + '<footer>足</footer>',
         '# 本題\n\n' + 'あ'.repeat(300)],
-    ['名乗りが無ければ、いちばん文字の多いかたまり',
+    ['article 要素が無ければ、いちばん文字の多いブロック',
         '<div><p>案内</p></div><div><h2>本題</h2><p>' + 'い'.repeat(200)
         + '</p><p>' + 'ろ'.repeat(200) + '</p></div>',
         '## 本題\n\n' + 'い'.repeat(200) + '\n\n' + 'ろ'.repeat(200)],
-    ['長い台本は、文字の量で本文に勝てない',
+    ['長いスクリプトは、文字の量が多くても本文として扱わない',
         '<script type="application/ld+json">' + 'x'.repeat(2000)
         + '</script><div><h2>本題</h2><p>' + 'は'.repeat(200)
         + '</p><p>' + 'に'.repeat(200) + '</p></div>',
         '## 本題\n\n' + 'は'.repeat(200) + '\n\n' + 'に'.repeat(200)],
 ];
 
-// **切り出しが caret の憶えを持っていること**（依頼 461）。
+// **切り出した範囲に、caret の位置を記録する関数があること**を確認する（依頼 461）。
 //
-// iPhone の「表示」画面は、絵文字を入れる前にここへ caret を戻す ── デスクトップ版の
-// 走査は実際に押して見張っているが、iPhone は押せないので、**一組が
-// 切り出しの中に居ること**だけでも見ておく（`clipTitle` が外へ出て
-// iPhone だけ取り込めなくなった、と同じ形を防ぐ）。
+// iPhone の「表示」画面は、絵文字を入力する前に、記録した位置へ caret を戻す。デスクトップ版は
+// 総ざらいで実際に操作して確認しているが、iPhone 版は操作できないため、**2つの関数が
+// 切り出した範囲の中にあること**だけを確認する。`clipTitle` が範囲の外へ移って
+// iPhone 版だけ取り込めなくなる、という不具合と同じ形を防ぐため。
 let bad = 0;
 for (const name of ['markCaret', 'caretBack']) {
     if (typeof globalThis[name] !== 'function') {
@@ -172,30 +172,30 @@ for (const [name, html, want] of CASES) {
     if (got === want) continue;
     bad += 1;
     console.log('✗ ' + name);
-    console.log('  ほしい: ' + JSON.stringify(want));
-    console.log('  出た　: ' + JSON.stringify(got));
+    console.log('  期待: ' + JSON.stringify(want));
+    console.log('  結果: ' + JSON.stringify(got));
 }
 for (const [name, html, want] of TITLES) {
     const got = clipTitle(html);
     if (got === want) continue;
     bad += 1;
-    console.log('✗ 題：' + name);
-    console.log('  ほしい: ' + JSON.stringify(want));
-    console.log('  出た　: ' + JSON.stringify(got));
+    console.log('✗ タイトル：' + name);
+    console.log('  期待: ' + JSON.stringify(want));
+    console.log('  結果: ' + JSON.stringify(got));
 }
 for (const [name, html, want] of PARTS) {
     const got = webToMd(bestPart(html), BASE);
     if (got === want) continue;
     bad += 1;
     console.log('✗ 本文：' + name);
-    console.log('  ほしい: ' + JSON.stringify(want));
-    console.log('  出た　: ' + JSON.stringify(got));
+    console.log('  期待: ' + JSON.stringify(want));
+    console.log('  結果: ' + JSON.stringify(got));
 }
 
 console.log('');
 if (bad) {
     console.log((CASES.length + TITLES.length + PARTS.length)
-        + ' 件中 ' + bad + ' 件おかしいです');
+        + ' 件中 ' + bad + ' 件が期待と違います');
     process.exit(1);
 }
 console.log('ぜんぶ通りました');

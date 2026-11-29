@@ -2,18 +2,18 @@ import SwiftUI
 
 /// **ノートから使われていない画像を削除する**（依頼 449）。
 ///
-/// `attachments/` に置かれた画像は、貼ったノートが消えても・その行だけ
-/// 消しても、そこに残る。1 つずつは小さいが、**消すパスがどこにも無い**ので、
-/// 使っているうちにフォルダだけが重くなる。
+/// `attachments/` に保存された画像は、貼ったノートを削除しても、画像の行だけを
+/// 削除しても、フォルダに残る。1 枚ずつは小さいが、**削除する手段がほかに無い**ため、
+/// 使い続けるうちにフォルダの容量だけが増える。
 ///
-/// **小さく見せて、選んで消す**（本人が甲を選んだ）── 名前だけの一覧では、
-/// 消していいかどうかを誰も判断できない。
+/// **画像を縮小して表示し、利用者が選択して削除する**（本人の決定）。
+/// 名前だけの一覧では、削除してよいかを利用者が判断できないためである。
 ///
-/// 数えるのは core（`spare`）。**デスクトップ版と同じ一組**なので、同じフォルダを
-/// デスクトップ版と iPhone の両方から見ても、同じ枚数が出る。
+/// 使われていない画像を数えるのは core（`spare`）である。**デスクトップ版と同じ処理**を
+/// 使うため、同じフォルダをデスクトップ版と iPhone 版のどちらで確認しても、同じ枚数が表示される。
 ///
-/// **iPhone にはゴミ箱が無い。** デスクトップ版は OS のゴミ箱へ入れるので戻せるが、
-/// こちらは消したら終わり ── 訊くときに、そう言う。
+/// **iPhone にはゴミ箱が無い。** デスクトップ版は OS のゴミ箱へ移すので元に戻せるが、
+/// iPhone 版で削除した画像は元に戻せない。このため、削除の確認でそのことを表示する。
 struct Sparing: View {
     @ObservedObject var store: NotesStore
     @Environment(\.dismiss) private var dismiss
@@ -22,7 +22,7 @@ struct Sparing: View {
         let path: String
         let bytes: Int
         let when: Double
-        /// 名前から見て、もとはどのノートのものらしいか。
+        /// ファイル名から推測した、画像を使っていたノートの名前。
         let note: String
         var id: String { path }
     }
@@ -87,8 +87,8 @@ struct Sparing: View {
                     }
                 }
             }
-            // **戻せないことを、訊くときに言う。** デスクトップ版は OS のゴミ箱へ
-            // 入れるので戻せるが、iPhone にゴミ箱は無い。
+            // **削除の確認で、元に戻せないことを表示する。** デスクトップ版は OS のゴミ箱へ
+            // 移すので元に戻せるが、iPhone にはゴミ箱が無いため。
             .confirmationDialog("\(picked.count) 枚を削除しますか",
                                 isPresented: $asking, titleVisibility: .visible) {
                 Button("削除する", role: .destructive) { drop() }
@@ -127,7 +127,7 @@ struct Sparing: View {
             .frame(height: 92)
             .clipped()
             VStack(alignment: .leading, spacing: 2) {
-                Text(on ? "選んでいます" : (p.note.isEmpty ? "出どころは分かりません"
+                Text(on ? "選んでいます" : (p.note.isEmpty ? "元のノートは不明です"
                                             : "\(p.note) のもの"))
                     .font(.caption2).bold()
                     .lineLimit(1)
@@ -151,7 +151,7 @@ struct Sparing: View {
         defer { looking = false }
         guard !store.rootPath.isEmpty else { pictures = []; return }
         do {
-            // ぜんぶの保存ディレクトリを数えて、一つの表に（依頼 511）。
+            // すべての保存ディレクトリの画像を数え、1 つの一覧にまとめる（依頼 511）。
             var all: [Picture] = []
             var unsureAll: [String] = []
             for p in store.places {
@@ -187,14 +187,14 @@ struct Sparing: View {
         if picked.isEmpty || gone == picked.count { dismiss() }
     }
 
-    /// バイトを、人の読む文字に。
+    /// バイト数を、人が読める大きさの表記（KB・MB など）にする。
     static func size(_ n: Int) -> String {
         if n < 1024 { return "\(n) B" }
         if n < 1024 * 1024 { return "\(Int((Double(n) / 1024).rounded())) KB" }
         return String(format: "%.1f MB", Double(n) / 1024 / 1024)
     }
 
-    /// 秒を、その環境の日付に。
+    /// 秒を、端末の地域の設定に合わせた日付の表記にする。
     static func day(_ sec: Double) -> String {
         if sec <= 0 { return "日付なし" }
         let f = DateFormatter()

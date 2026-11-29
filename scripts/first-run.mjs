@@ -1,8 +1,9 @@
 #!/usr/bin/env node
-/* 初めて開いた人が見るもの（`first-run.sh` が呼ぶ）。
+/* 初めて開いた人が見るものを、デスクトップ版を操作して確認する（`first-run.sh` が実行する）。
  *
- * **ウィンドウへ送る文字の中に、逆引用符と円記号を書かないこと** ── そこで
- * テンプレートが閉じる（`walk.mjs` の頭と同じ罠）。
+ * **ウィンドウへ送る文字列の中に、逆引用符と円記号を書かないこと。**
+ * 送る文字列はテンプレート文字列で囲んでいるため、逆引用符を書くとそこでテンプレートが閉じ、
+ * 円記号はエスケープとして解釈されるため（`walk.mjs` の先頭の説明と同じ）。
  */
 import { existsSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
@@ -56,49 +57,49 @@ const ok = async (name, src, want) => {
     if (r.bad) why.push(r.bad);
     if (noise.length) why.push(...noise);
     if (want !== undefined && r.value !== want) {
-        why.push(`返り値が ${JSON.stringify(r.value)}（ほしいのは ${JSON.stringify(want)}）`);
+        why.push(`返り値が ${JSON.stringify(r.value)} です（期待する値は ${JSON.stringify(want)}）`);
     }
     if (why.length) bad.push({ name, why });
 };
 
-// 初めの組み立てが済むまで待つ。
+// デスクトップ版が最初の画面を表示し終えるまで待つ。
 await sleep(2500);
 
-// 一。置き場所が決まる。
-await ok('置き場所が決まる',
+// 一。保存ディレクトリが決まる。
+await ok('保存ディレクトリが決まる',
     `return state.root.endsWith('/Documents/amber');`, true);
 
-// 二。サンプルが入る ── 空のデスクトップ版を見せない。
+// 二。サンプルのノートが入る。空のデスクトップ版を表示しないため。
 await ok('サンプルのノートが入っている',
     `return state.notes.length > 0;`, true);
 await ok('「ようこそ」がある',
     `return state.notes.some((n) => /ようこそ/.test(n.title || ''));`, true);
 
-// 三。読める形で出る ── 組めずに白いまま、を許さない。
-await ok('サンプルが読める形で出る', `
+// 三。サンプルが読める形で表示される。表示に失敗して白いままの画面を許さないため。
+await ok('サンプルが読める形で表示される', `
     const one = state.notes.find((n) => /ようこそ/.test(n.title || ''));
     if (!one) return 'ようこそがありません';
     await openNote(one.path);
     await new Promise((g) => setTimeout(g, 800));
     const box = el('read');
-    if (box.children.length < 5) return 'かたまりが ' + box.children.length + ' しかありません';
-    if (!box.querySelector('h1, h2')) return '見出しが組めていません';
-    if (!box.querySelector('table')) return '表が組めていません';
+    if (box.children.length < 5) return 'ブロックが ' + box.children.length + ' 個しかありません';
+    if (!box.querySelector('h1, h2')) return '見出しが表示されていません';
+    if (!box.querySelector('table')) return '表が表示されていません';
     return true;`, true);
-await ok('サンプルが文字に戻せる', `
+await ok('サンプルを Markdown に戻せる', `
     return paperToMd(el('read'), state.head) === null ? '戻せません' : true;`, true);
 
-// 四。絵も付いてくる（サンプルは絵を 1 つ使っている）。
+// 四。画像も一緒に入る（サンプルのノートは画像を1つ使っている）。
 if (HOME_DIR) {
     const notes = join(HOME_DIR, 'Documents', 'amber');
     const shot = join(notes, 'attachments');
     if (!existsSync(shot) || !readdirSync(shot).length) {
-        bad.push({ name: 'サンプルの絵', why: ['attachments が空です（絵が付いてきていません）'] });
+        bad.push({ name: 'サンプルの画像', why: ['attachments が空です（画像がコピーされていません）'] });
     }
 }
 
-// 五。二度目に開いても増えない ── 同じ名前は飛ばす。
-await ok('二度置いても増えない', `
+// 五。2回目に開いてもサンプルが増えない。同じ名前のファイルは作成しないため。
+await ok('2回入れてもサンプルが増えない', `
     const was = state.notes.length;
     const r = await window.amber.welcome(state.root);
     await reload({ quiet: true });
@@ -106,11 +107,11 @@ await ok('二度置いても増えない', `
 
 console.log('');
 if (!bad.length) {
-    console.log('初めて開いた人のパスは、通っています');
+    console.log('初めて開いた人向けの処理は、すべて通りました。');
     ws.close();
     process.exit(0);
 }
-console.log(`${bad.length} 件おかしいです`);
+console.log(`${bad.length} 件が失敗しました。`);
 for (const b of bad) {
     console.log('✗ ' + b.name);
     for (const w of b.why) console.log('   ' + w);

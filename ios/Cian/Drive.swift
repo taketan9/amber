@@ -4,14 +4,14 @@ import CryptoKit
 import Security
 import UIKit
 
-/// **Google Drive と話す口**（iPhone・依頼 500）── デスクトップ版の `gui/drive.js` の写し。
+/// **Google Drive と通信する処理**（iPhone 版・依頼 500）。デスクトップ版の `gui/drive.js` と同じ処理である。
 ///
-/// 押すのは「Google でサインイン」だけ。URL は打たせない・Drive の設定画面は
-/// 触らせない（本人が決めた・案 甲）。キーはキーチェーンに。**判断はしない** ──
-/// 何を運ぶかは core の `syncplan`、運ぶのは `Syncing`。ここは通信だけ。
+/// 利用者がタップするのは「Google でサインイン」だけとする。URL の入力や、Drive の設定画面の
+/// 操作は求めない（本人の決定）。アクセスのためのキーはキーチェーンに保存する。**同期の判断はしない。**
+/// 何を同期するかは core の `syncplan` が決め、同期を実行するのは `Syncing` である。ここは通信だけを行う。
 ///
-/// iOS 用のクライアント ID には秘密が無い（Google がそう決めている）ので、
-/// 焼き込んでよい。折り返し先はそのクライアントの URL スキーム。
+/// iOS 用のクライアント ID には秘密の値が無い（Google の仕様）ため、
+/// アプリに埋め込んでよい。認証後の戻り先は、そのクライアントの URL スキームである。
 final class Drive {
     static let shared = Drive()
 
@@ -19,14 +19,14 @@ final class Drive {
     static let scheme = "com.googleusercontent.apps.306373349806-paqosepmbnclbibibnq9ktodk42h6qbr"
     static let redirect = scheme + ":/oauth2redirect"
     static let scope = "https://www.googleapis.com/auth/drive.file"
-    /// **カレンダーの許可は、要る瞬間に足す**（依頼 532・デスクトップ版の `CAL_SCOPE` と同じ）。
-    /// ノートの同期しか使わない人に、カレンダーの許可を訊かない ── 同意の画面に
-    /// 並ぶ数が増えるほど、押す前に引き返す人が増える。`calendar.app.created` は
-    /// 「アプリが自分で作った二次カレンダーだけ」で、**非機密**（審査が要らない）。
+    /// **カレンダーの権限は、必要になった時点で追加する**（依頼 532・デスクトップ版の `CAL_SCOPE` と同じ）。
+    /// ノートの同期だけを使う利用者には、カレンダーの権限を求めない。同意の画面に
+    /// 並ぶ権限が増えるほど、同意せずに中止する利用者が増えるためである。`calendar.app.created` は
+    /// 「アプリが自分で作成したカレンダーだけ」を対象とする権限で、**非機密**（Google の審査が不要）である。
     static let calScope = "https://www.googleapis.com/auth/calendar.app.created"
     static let homeName = "ambər"
 
-    /// 試験のための差し替え（`walk-phone.sh` が偽の Drive を指す）。人のパスには出ない。
+    /// 試験のための接続先の差し替え（`walk-phone.sh` が偽の Drive を指定する）。通常の利用では使わない。
     private let env = ProcessInfo.processInfo.environment
     private var apiUrl: String { env["AMBER_DRIVE_URL"] ?? "https://www.googleapis.com" }
     private var tokenUrl: String { env["AMBER_DRIVE_URL"].map { $0 + "/token" } ?? "https://oauth2.googleapis.com/token" }
@@ -34,7 +34,7 @@ final class Drive {
     private var revokeUrl: String { env["AMBER_DRIVE_URL"].map { $0 + "/revoke" } ?? "https://oauth2.googleapis.com/revoke" }
     private var fakeToken: String? { env["AMBER_DRIVE_TOKEN"] }
 
-    /// この端末の名前（向こうの端末に「誰の版か」と見せる札）。
+    /// この端末の名前（ほかの端末に「誰が変更したか」を表示するために使う）。
     var by: String { env["AMBER_DEVICE"] ?? UIDevice.current.name }
 
     struct Who: Codable, Equatable { let name: String; let email: String }
@@ -43,8 +43,8 @@ final class Drive {
         var refresh: String?
         var until: TimeInterval
         var who: Who?
-        /// **貰えた許可**（頼んだ許可ではない）── 断られたものを持っていると
-        /// 思い込むと、使う瞬間まで気づけない。
+        /// **実際に付与された権限**（要求した権限ではない）。拒否された権限を持っていると
+        /// 判断すると、その権限を使う時点まで誤りに気づけないためである。
         var scope: String?
     }
     struct Remote { let rel: String; let id: String; let tag: String; let by: String }
@@ -56,12 +56,12 @@ final class Drive {
             case .signedOut: return "同期のサインインが切れています。設定の「同期」からもう一度サインインしてください"
             case .http(let code, let why): return why.isEmpty ? "HTTP \(code)" : why
             case .bad(let why): return why
-            case .cancelled: return "サインインをやめました"
+            case .cancelled: return "サインインを中止しました"
             }
         }
     }
 
-    // ── 鍵 ──
+    // MARK: キーの保存
 
     private static let keychainKey = "amber.drive.token"
 
@@ -82,26 +82,25 @@ final class Drive {
     var signedIn: Bool { load() != nil }
     var who: Who? { load()?.who }
 
-    // ── サインイン（OAuth 2.0・PKCE）──
+    // MARK: サインイン（OAuth 2.0・PKCE）
 
     private static func b64url(_ d: Data) -> String {
         d.base64EncodedString().replacingOccurrences(of: "+", with: "-")
             .replacingOccurrences(of: "/", with: "_").replacingOccurrences(of: "=", with: "")
     }
 
-    /// その許可を持っているか。**使う前に訊く** ── 持っていないまま叩くと、
-    /// 人には「HTTP 403」としか見えない。
+    /// その権限を持っているかを返す。**API を呼び出す前に確認する。** 権限が無いまま呼び出すと、
+    /// 利用者には「HTTP 403」としか表示されないためである。
     func grants(_ one: String) -> Bool {
         guard let kept = load() else { return false }
         return (kept.scope ?? Self.scope).split(separator: " ").map(String.init).contains(one)
     }
 
-    /// ブラウザで「許可」を押してもらい、キーに換えてキーチェーンへ。返すのは誰か。
-    /// `want` を渡すと、その許可だけを足しにいく。
+    /// 利用者にブラウザで「許可」をタップしてもらい、受け取ったコードをキーに交換してキーチェーンに保存する。
+    /// 戻り値はサインインしたアカウントである。`want` を渡すと、その権限だけを追加で要求する。
     ///
-    /// **`@MainActor` はここに付いていないといけない** ── ブラウザの画面を
-    /// 出すので。一度、この上に別の関数を挟んで付け替えてしまい、**それでも
-    /// ビルドは通った**（2026-09-13）。
+    /// **この関数には `@MainActor` を付ける。** ブラウザの画面を表示するためである。
+    /// 付ける位置を誤っても、ビルドは成功するため注意する。
     @MainActor
     func signIn(want: String? = nil) async throws -> Who {
         var raw = [UInt8](repeating: 0, count: 32)
@@ -117,8 +116,8 @@ final class Drive {
             .init(name: "redirect_uri", value: Self.redirect),
             .init(name: "response_type", value: "code"),
             .init(name: "scope", value: want ?? Self.scope),
-            // **前に貰った許可を落とさない。** これが無いと、カレンダーの許可を
-            // 足しにいった瞬間に Drive の許可が消えて、同期が黙って止まる。
+            // **以前に付与された権限を残す。** 残さないと、カレンダーの権限を
+            // 追加した時点で Drive の権限が消え、同期が通知なく止まるためである。
             .init(name: "include_granted_scopes", value: "true"),
             .init(name: "code_challenge", value: challenge),
             .init(name: "code_challenge_method", value: "S256"),
@@ -130,7 +129,7 @@ final class Drive {
             let session = ASWebAuthenticationSession(url: parts.url!, callbackURLScheme: Self.scheme) { url, err in
                 if let url { go.resume(returning: url) }
                 else if let e = err as? ASWebAuthenticationSessionError, e.code == .canceledLogin { go.resume(throwing: Trouble.cancelled) }
-                else { go.resume(throwing: Trouble.bad(err?.localizedDescription ?? "ブラウザから戻ってきませんでした")) }
+                else { go.resume(throwing: Trouble.bad(err?.localizedDescription ?? "ブラウザから応答がありませんでした")) }
             }
             session.presentationContextProvider = Presenter.shared
             session.prefersEphemeralWebBrowserSession = false
@@ -138,14 +137,14 @@ final class Drive {
         }
         let q = URLComponents(url: callback, resolvingAgainstBaseURL: false)?.queryItems ?? []
         let got = Dictionary(uniqueKeysWithValues: q.map { ($0.name, $0.value ?? "") })
-        if let e = got["error"] { throw Trouble.bad("Google に断られました: " + e) }
-        guard got["state"] == stateWord else { throw Trouble.bad("合言葉が違います（別のサインインの返事）") }
-        guard let code = got["code"], !code.isEmpty else { throw Trouble.bad("許可の符号がありません") }
+        if let e = got["error"] { throw Trouble.bad("Google がサインインを拒否しました: " + e) }
+        guard got["state"] == stateWord else { throw Trouble.bad("サインインの確認用の値（state）が一致しません。別のサインインの応答の可能性があります") }
+        guard let code = got["code"], !code.isEmpty else { throw Trouble.bad("Google から認可コードが返されませんでした") }
         let tok = try await post(tokenUrl, form: [
             "client_id": Self.clientId, "code": code, "code_verifier": verifier,
             "redirect_uri": Self.redirect, "grant_type": "authorization_code",
         ])
-        guard let access = tok["access_token"] as? String else { throw Trouble.bad("キーが返ってきませんでした") }
+        guard let access = tok["access_token"] as? String else { throw Trouble.bad("Google からアクセスキーが返されませんでした") }
         var kept = Kept(access: access, refresh: tok["refresh_token"] as? String,
                         until: Date().timeIntervalSince1970 + ((tok["expires_in"] as? Double) ?? 3600) - 60,
                         who: nil, scope: (tok["scope"] as? String) ?? want ?? Self.scope)
@@ -154,7 +153,7 @@ final class Drive {
         return kept.who ?? Who(name: "", email: "")
     }
 
-    /// やめる ── Google 側の許可も取り消して、キーを捨てる。
+    /// サインアウトする。Google 側の権限も取り消し、キーを削除する。
     func signOut() async {
         let kept = load()
         forget()
@@ -174,7 +173,7 @@ final class Drive {
         return Who(name: user?["displayName"] as? String ?? "", email: user?["emailAddress"] as? String ?? "")
     }
 
-    /// いま使える鍵。切れていれば黙って新しくする。無ければ nil。
+    /// 現在使えるアクセスキーを返す。期限が切れている場合は、利用者に確認せずに更新する。キーが無い場合は nil を返す。
     private func token() async throws -> String? {
         guard var kept = load() else { return nil }
         if Date().timeIntervalSince1970 < kept.until { return kept.access }
@@ -208,7 +207,7 @@ final class Drive {
         return obj
     }
 
-    // ── Drive の API（使うぶんだけ）──
+    // MARK: Drive の API（使う分だけ）
 
     private func api(_ pathAndQuery: String, method: String = "GET", body: Data? = nil,
                      contentType: String? = nil) async throws -> (Data, Int) {
@@ -237,26 +236,24 @@ final class Drive {
         s.addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? s
     }
 
-    /// **グループカレンダーを1 つ作る**（依頼 532）。返すのは `(id, name)`。
+    /// **グループカレンダーを 1 つ作成する**（依頼 532）。戻り値は `(id, name)` である。
     ///
-    /// **押すのは一回。** サインインも、カレンダーの許可も、ここで面倒を見る ──
-    /// 使う人に段取りを踏ませない。まだ Google に繋いでいなければ二つまとめて
-    /// 訊く（「サインイン」と「カレンダーの許可」でブラウザを二度開かせない）。
+    /// **利用者のタップは 1 回で済むようにする。** サインインもカレンダーの権限も、この関数で処理し、
+    /// 利用者に複数の手順を求めない。まだ Google にサインインしていない場合は、2 つの権限をまとめて
+    /// 要求する（「サインイン」と「カレンダーの権限」で、ブラウザを 2 回開かせないため）。
     ///
-    /// **予定の読み書きはこのパスを通らない。** 作ったカレンダーは、Google の
-    /// アカウントが iPhone に足してあれば端末のカレンダーに降りてくる ──
-    /// そこから先は EventKit の仕事で、通信は要らない。
+    /// **予定の読み書きには、この関数を使わない。** 作成したカレンダーは、Google の
+    /// アカウントが iPhone に追加してあれば、端末のカレンダーに同期される。
+    /// それ以降は EventKit が処理するため、amber からの通信は不要である。
     func makeGroupCalendar(named name: String) async throws -> (id: String, name: String) {
         if !grants(Self.calScope) {
             let want = (load() == nil) ? Self.scope + " " + Self.calScope : Self.calScope
             _ = try await signIn(want: want)
             if !grants(Self.calScope) { throw Trouble.bad("カレンダーへのアクセスが許可されませんでした") }
         }
-        // **時間帯を言う**（依頼 706）。言わないと Google は UTC で作る ──
-        // 2026-10-31 に本人のアカウントを見たら、amber が作った
-        // 「ambər グループ」だけ UTC で、手で作ったものは Asia/Tokyo だった。
-        // あのカレンダーに Google の画面から予定を足すと、九時間ずれた
-        // 時刻が既定になる。
+        // **タイムゾーンを指定する**（依頼 706）。指定しないと、Google は UTC のカレンダーを作成する。
+        // UTC のカレンダーに Google の画面から予定を追加すると、初期値の時刻が
+        // 日本時間から 9 時間ずれるためである。
         let body = try JSONSerialization.data(withJSONObject: [
             "summary": name, "timeZone": TimeZone.current.identifier,
         ])
@@ -266,13 +263,13 @@ final class Drive {
         return (id, (got["summary"] as? String) ?? name)
     }
 
-    /// **グループカレンダーを消す**（依頼 535）。持ち主が消すと、グループの
-    /// 人の画面からも消える ── 呼ぶ側は、押す前にそう言うこと。
+    /// **グループカレンダーを削除する**（依頼 535）。所有者が削除すると、グループの
+    /// ほかの人の画面からも削除される。呼び出し側は、利用者がタップする前にそのことを表示すること。
     ///
-    /// **もう向こうに無ければ、消し終わっている**（依頼 536）。人が Google の
-    /// 画面で先に消していることはある ── そこで「Not Found」と言って止まると、
-    /// **amber の憶えだけが永久に外せなくなる**。返すのは「本当に消したか」で、
-    /// `false` は「もう無かった」。
+    /// **Google 側に既に無い場合は、削除が完了したものとして扱う**（依頼 536）。利用者が Google の
+    /// 画面で先に削除している場合がある。そこで「Not Found」のエラーで止まると、
+    /// **amber に保存したカレンダーの設定を削除できなくなる**ためである。戻り値は「実際に削除したか」で、
+    /// `false` は「既に無かった」ことを表す。
     @discardableResult
     func dropGroupCalendar(_ id: String) async throws -> Bool {
         guard !id.isEmpty else { throw Trouble.bad("削除するカレンダーが特定できません") }
@@ -284,7 +281,7 @@ final class Drive {
         }
     }
 
-    /// そのカレンダーが、まだ向こうにあるか。**消されていたら nil。**
+    /// そのカレンダーが、まだ Google 側にあるかを確認する。**削除されていた場合は nil を返す。**
     func groupCalendar(_ id: String) async throws -> (id: String, name: String)? {
         do {
             let got = try await json("/calendar/v3/calendars/" + Self.q(id))
@@ -298,7 +295,7 @@ final class Drive {
     private var homeId: String?
     private var dirIds: [String: String] = [:]
 
-    /// amber の置き場所（無ければ作る）。
+    /// Drive 上の amber のフォルダを返す（無ければ作成する）。
     private func home() async throws -> String {
         if let homeId { return homeId }
         let got = try await json("/drive/v3/files?q=" + Self.q("name='\(Self.homeName)' and mimeType='application/vnd.google-apps.folder' and trashed=false and 'root' in parents") + "&fields=files(id,name)")
@@ -314,7 +311,7 @@ final class Drive {
         return homeId ?? ""
     }
 
-    /// `仕事/入れ子` のフォルダ（無ければ作る・親から順に）。
+    /// `仕事/入れ子` のようなフォルダを返す（無ければ、親から順に作成する）。
     private func dir(_ relDir: String) async throws -> String {
         if relDir.isEmpty { return try await home() }
         if let id = dirIds[relDir] { return id }
@@ -337,7 +334,7 @@ final class Drive {
         return id
     }
 
-    /// 向こうにあるノートと画像の一覧。
+    /// Drive 上にあるノートと画像の一覧を返す。
     func list() async throws -> [Remote] {
         var out: [Remote] = []
         var pageToken = ""
@@ -362,7 +359,7 @@ final class Drive {
                 "heic": "image/heic", "bmp": "image/bmp", "svg": "image/svg+xml"][e] ?? "application/octet-stream"
     }
 
-    /// 一本上げる（`id` があれば上書き）。文字か画像。返すのは新しい id。
+    /// 1 件のファイルをアップロードする（`id` があれば上書きする）。対象は文字列か画像で、戻り値は新しい id である。
     func upload(rel: String, text: String? = nil, bytes: Data? = nil, print: String, id: String?) async throws -> String {
         let relDir = rel.contains("/") ? String(rel[..<rel.lastIndex(of: "/")!]) : ""
         let parent = id == nil ? try await dir(relDir) : nil
@@ -383,22 +380,22 @@ final class Drive {
         return got["id"] as? String ?? (id ?? "")
     }
 
-    /// 一本下ろす（文字）。
+    /// 1 件のファイルをダウンロードする（文字列として）。
     func download(_ id: String) async throws -> String {
         let (data, _) = try await api("/drive/v3/files/" + Self.q(id) + "?alt=media")
         return String(data: data, encoding: .utf8) ?? ""
     }
-    /// 一本下ろす（画像・bytes のまま）。
+    /// 1 件のファイルをダウンロードする（画像・バイト列のまま）。
     func downloadBytes(_ id: String) async throws -> Data {
         let (data, _) = try await api("/drive/v3/files/" + Self.q(id) + "?alt=media")
         return data
     }
-    /// 向こうで消す ── ゴミ箱へ。
+    /// Drive 上のファイルを削除する（Drive のゴミ箱へ移す）。
     func trash(_ id: String) async throws {
         _ = try await json("/drive/v3/files/" + Self.q(id), method: "PATCH",
                            body: try JSONSerialization.data(withJSONObject: ["trashed": true]), contentType: "application/json")
     }
-    /// 向こうの名前（と親）を変える ── 同じ ID のまま。
+    /// Drive 上のファイルの名前（と親のフォルダ）を変更する。ID は変わらない。
     func rename(_ id: String, rel: String) async throws {
         let name = rel.split(separator: "/").last.map(String.init) ?? rel
         let relDir = rel.contains("/") ? String(rel[..<rel.lastIndex(of: "/")!]) : ""
@@ -415,7 +412,7 @@ final class Drive {
     }
 }
 
-/// ブラウザのダイアログを、いまのデスクトップ版の上に出すための係。
+/// サインインのブラウザの画面を、現在のウィンドウの上に表示するための処理。
 private final class Presenter: NSObject, ASWebAuthenticationPresentationContextProviding {
     static let shared = Presenter()
     func presentationAnchor(for session: ASWebAuthenticationSession) -> ASPresentationAnchor {
@@ -424,7 +421,7 @@ private final class Presenter: NSObject, ASWebAuthenticationPresentationContextP
     }
 }
 
-/// キーチェーンの読み書き（キーは暗号化して置く ── 設定ファイルには書かない）。
+/// キーチェーンの読み書き。キーは暗号化して保存し、設定ファイルには書かない。
 enum Keychain {
     private static func query(_ key: String) -> [String: Any] {
         [kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: "amber", kSecAttrAccount as String: key]

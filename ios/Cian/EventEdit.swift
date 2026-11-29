@@ -1,22 +1,21 @@
 import SwiftUI
 
-/// **予定を修正する画面**（依頼 754・本人「日時も直せるように」「両方作る」）。
+/// **予定を修正する画面**（依頼 754）。
 ///
-/// 前は「予定を修正する」の中に題を打つ欄が一つあるだけで、時刻を間違えた
-/// 予定は消して登録し直すしかなかった。デスクトップ版（`askEvent` の修正の形）と
-/// 同じものを直せる: タイトル・日付・終日・開始・終了・日をまたぐ（いつまで）、
-/// グループの予定なら「だれの」。
+/// 修正できる項目は、デスクトップ版（`askEvent` の修正の形）と同じである。
+/// 対象は、タイトル・日付・終日・開始・終了・日をまたぐ（いつまで）と、
+/// グループの予定の場合は「だれの」である。
 ///
-/// **行き先・アラーム・色は出さない。** 行き先を変えるのは別の予定表へ移すことで、
-/// 色は「色を変える」で直す。
+/// **登録先・アラーム・色は表示しない。** 登録先を変えることは別の予定表へ移すことに
+/// なり、色は「色を変える」で修正するため。
 struct EventEdit: View {
     let slot: Calendaring.Slot
-    /// グループカレンダーの名前（空なら、まだ作っていない）。
+    /// グループカレンダーの名前（空の場合は、まだ作成していない）。
     let groupName: String
     let save: (Change) -> Void
 
-    /// 直した中身。`at` が `nil` なら終日、`until` は日をまたぐ予定の最後の日。
-    /// `tags` はグループの予定のときだけ入る。
+    /// 修正した内容。`at` が `nil` の場合は終日、`until` は日をまたぐ予定の最後の日を表す。
+    /// `tags` はグループの予定の場合だけ値が入る。
     struct Change {
         let title: String
         let day: String
@@ -39,14 +38,14 @@ struct EventEdit: View {
     @State private var said = ""
     @State private var naming = false
     @State private var typed = ""
-    /// いまの中身を入れ終えたか。**入れ終えるまでは、開始を動かしても終了を
-    /// 一時間後に置き直さない** ── 置き直すと、開いただけで終わりの時刻が変わる。
+    /// 現在の予定の内容を入力欄に設定し終えたか。**設定し終えるまでは、開始を変更しても
+    /// 終了を一時間後に設定し直さない。** 設定し直すと、画面を開いただけで終わりの時刻が変わるため。
     @State private var ready = false
 
     private var isGroup: Bool { !groupName.isEmpty && slot.from == groupName }
 
-    /// 十五分刻みに、いまの時刻を足したもの ── 予定表アプリで 10:10 と入れた
-    /// 予定を開いても、その時刻が消えないように。
+    /// 十五分刻みの時刻に、現在の予定の時刻を加えた一覧。予定表アプリで 10:10 と入力した
+    /// 予定を開いても、その時刻が選択肢から消えないようにするため。
     private func choices(_ now: String) -> [String] {
         EventForm.times.contains(now) || now.isEmpty ? EventForm.times : (EventForm.times + [now]).sorted()
     }
@@ -85,7 +84,7 @@ struct EventEdit: View {
                                     Spacer()
                                     if who.contains(t) { Image(systemName: "checkmark").foregroundStyle(.tint) }
                                 }
-                                // 行のどこを押しても効く（`EventForm` と同じ）。
+                                // 行のどこをタップしても選択できるようにする（`EventForm` と同じ）。
                                 .contentShape(Rectangle())
                             }
                             .buttonStyle(.plain)
@@ -111,14 +110,14 @@ struct EventEdit: View {
                     if !who.contains(name) { who.append(name) }
                 }
             }
-            // 直したら、言い分を消す（依頼 728 と同じ）。
+            // 入力を修正したら、エラーの文言を消す（依頼 728 と同じ）。
             .onChange(of: [title, start, till, String(allDay), String(manyDays),
                            EventForm.ymd(date), EventForm.ymd(until)]) { _, _ in said = "" }
             .onAppear(perform: fill)
         }
     }
 
-    /// いまの予定の中身を入れて開く。
+    /// 現在の予定の内容を入力欄に設定して、画面を開く。
     private func fill() {
         let span = slot.span
         title = slot.title
@@ -135,7 +134,7 @@ struct EventEdit: View {
         until = Self.date(manyDays ? last : first) ?? date
         known = CalPrefs.tagsKnown
         who = slot.tags
-        // 予定に付いているのに、この端末がまだ知らない名前も出す。
+        // 予定に付いている名前のうち、この端末がまだ読み込んでいない名前も表示する。
         for t in slot.tags where !known.contains(t) { known.append(t) }
         DispatchQueue.main.async { ready = true }
     }

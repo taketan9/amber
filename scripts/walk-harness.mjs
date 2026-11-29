@@ -1,26 +1,27 @@
-/* 総ざらいの**足場**。デスクトップ版と話す口・一つ動かして見張る `step`・落ちたものの
- * 帳画面。`walk.mjs`（ぜんぶ）と `walk-sync.mjs`（同期だけ）が同じものを使う。
+/* 総ざらいの共通部分。デスクトップ版との接続・1項目を実行して確認する `step`・
+ * 失敗した項目の一覧の表示をまとめる。`walk.mjs`（すべての項目）と `walk-sync.mjs`（同期の項目のみ）が
+ * 同じものを使う。
  *
  *     import { step, run, bad, tally, sleep, ready, report, NOTES } from './walk-harness.mjs';
  *
- * **ウィンドウへ送る文字の中に、逆引用符と円記号を書かないこと。** ここは
- * テンプレートの中なので、そこでテンプレートが閉じる・改行が本物になる
- * ── 三度踏んだ（2026-09-09）。註にも書けない。改行が要るなら
- * String.fromCharCode(10)。
+ * **ウィンドウへ送る文字列の中に、逆引用符と円記号を書かないこと。**
+ * 送る文字列はテンプレート文字列の中にあるため、逆引用符を書くとそこでテンプレートが閉じ、
+ * 円記号を書くと改行などのエスケープとして解釈されるため。送る文字列の中のコメントにも書けない。
+ * 改行が必要な場合は String.fromCharCode(10) を使う。
  */
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 export const PORT = process.env.PORT || 9333;
-/// 試し場のノートが置いてある道（`walk.sh` が渡す）。
+/// 試し場のノートを置いたフォルダのパス（`walk.sh` が環境変数で渡す）。
 export const NOTES = process.env.NOTES || '';
 
-/* ── デスクトップ版と話す ── */
+/* デスクトップ版との接続 */
 
 const tabs = await (await fetch(`http://127.0.0.1:${PORT}/json`)).json();
 const page = tabs.find((x) => x.type === 'page');
 if (!page) {
-    console.error(`デスクトップ版が見つかりません（${PORT} で出ていますか）`);
+    console.error(`デスクトップ版が見つかりません。ポート ${PORT} で起動しているか確認してください。`);
     process.exit(2);
 }
 const ws = new WebSocket(page.webSocketDebuggerUrl);
@@ -28,7 +29,7 @@ await new Promise((go, no) => { ws.onopen = go; ws.onerror = no; });
 
 let id = 0;
 const waits = new Map();
-/// デスクトップ版が言ったこと（error と warning と、飛んだ例外）。
+/// デスクトップ版が出力したエラー（console の error と assert、および発生した例外）。
 let noise = [];
 let pausedAt = null;
 ws.onmessage = (e) => {
@@ -53,11 +54,11 @@ await send('Runtime.enable');
 
 export const sleep = (ms) => new Promise((go) => setTimeout(go, ms));
 
-/// デスクトップ版の中で一つ動かす。返ってくるのは値か、落ちた理由。
+/// デスクトップ版の中でスクリプトを1つ実行する。戻り値は、実行結果の値か、失敗した理由である。
 ///
-/// **待ちきりにしない。** 小デスクトップ版を開ける命令を `await` すると、閉じる人が
-/// いないので永久に返ってこない ── 総ざらいが黙って止まる（実際に止めた）。
-/// 待つのをやめたことは、落第として出す。
+/// **応答を無期限には待たない。** ダイアログを開く命令を `await` すると、ダイアログを閉じる人が
+/// いないため応答が返らず、総ざらいが何も報告せずに止まるため。
+/// 待つのをやめた場合は、その項目を失敗として報告する。
 export async function run(src) {
     const r = await Promise.race([
         send('Runtime.evaluate', {
@@ -67,8 +68,8 @@ export async function run(src) {
         sleep(Number(process.env.PATIENCE || 8000)).then(() => 'まった'),
     ]);
     if (r === 'まった') {
-        // **どこで待っているかを言う。** デスクトップ版の JS が回りっぱなしなら 1+1 も返らず、
-        // 約束が解けないだけなら 1+1 は返る ── 直す場所がまるで違う。
+        // **どこで止まっているかを報告する。** デスクトップ版の JS が実行され続けている場合は 1+1 も返らない。
+        // Promise が解決しないだけの場合は 1+1 は返る。2つの場合で直す場所が異なるため、区別して報告する。
         const alive = await Promise.race([
             send('Runtime.evaluate', { expression: '1+1', returnByValue: true }),
             sleep(2000).then(() => null),
@@ -78,38 +79,36 @@ export async function run(src) {
             sleep(2000).then(() => null),
         ]);
         if (!alive) {
-            // 眠らされているだけかもしれない ── 十秒おいてもう一度だけ訊く。
+            // OS がアプリを一時的に停止しているだけの場合もあるため、10秒待ってからもう一度だけ問い合わせる。
             await sleep(10000);
             const again = await Promise.race([
                 send('Runtime.evaluate', { expression: '1+1', returnByValue: true }),
                 sleep(3000).then(() => null),
             ]);
-            if (again) return { bad: '返ってきません（デスクトップ版は十秒ほど止まっていた）' };
-            // **固まったデスクトップ版に、残りの段を押しても意味が無い** ── 一段ごとに十秒
-            // 待って二時間かける前に、**どこで回っているか**を取って止まる。
-            // 回りっぱなしの JS も `Debugger.pause` なら止められる（次の割り込みで）。
-            // **「応えない」を、ぜんぶ「固まっている」と言わない。**
+            if (again) return { bad: '応答が返ってきません（デスクトップ版は約10秒停止していました）' };
+            // **応答しないデスクトップ版に、残りの項目を実行しても意味が無い。**
+            // 1項目ごとに10秒待つと全体で2時間かかるため、**どこで実行が止まっているか**を取得して終了する。
+            // 実行され続けている JS も、`Debugger.pause` を送れば次の割り込みで停止できる。
+            // **応答しない場合を、すべて「固まっている」と報告しない。**
             //
-            // 殺されたときも同じ顔をする ── 2026-09-28、走査が四回とも別々の段で
-            // 「固まっている」と落ちた。ログを見たら毎回 `SIGKILL` で、二十秒ごとに
-            // 数えたら**もう一つのセッション（`~/workspace/crmaine`）が自分の
-            // Electron を立ち上げた瞬間に、こちらが消えて**いた（あちらが起動前に
-            // Electron をまとめて殺している）。**環境を調べて一時間溶かした。**
+            // デスクトップ版が外部から強制終了された場合も、応答しない点では固まった場合と区別できない。
+            // たとえば、別の作業場のセッション（`~/workspace/crmaine`）は、自分の Electron を起動する前に
+            // Electron をまとめて強制終了する。そのため、先にアプリのログで強制終了を確認する。
             const killed = wasKilled();
             if (killed) return { bad: killed, killed: true };
             const where = await whereStuck();
-            return { bad: 'デスクトップ版が固まっている（1+1 も返らない）', frozen: true, where };
+            return { bad: 'デスクトップ版が固まっています（1+1 の結果も返りません）', frozen: true, where };
         }
-        return { bad: '返ってきません（デスクトップ版は生きている・' + (busy && busy.result && busy.result.result ? busy.result.result.value : '?') + '）' };
+        return { bad: '応答が返ってきません（デスクトップ版は動いています・' + (busy && busy.result && busy.result.result ? busy.result.result.value : '?') + '）' };
     }
-    // **CDP が値の代わりにエラーを返した**（描く側が消えた・作り直された）。
-    // ここを素通りすると「返り値が undefined」になり、何が起きたか読めない。
+    // **CDP が値の代わりにエラーを返した場合**（画面を描画するプロセスが終了した・作り直された）。
+    // ここで扱わないと「返り値が undefined」とだけ報告され、何が起きたかが分からないため。
     if (r.error) {
-        // 止められたことをアプリがログに書くのは、CDP が答えたあとのことがある
-        // （2026-11-28 に「Promise was collected」とだけ出た）── 少し待ってから見る。
+        // アプリが強制終了をログに書くのは、CDP がエラーを返したあとになる場合がある。
+        // そのため、少し待ってからもう一度ログを確認する。
         const killed = wasKilled() || (await sleep(1500), wasKilled());
         if (killed) return { bad: killed, killed: true };
-        return { bad: 'デスクトップ版が答えずにエラーを返しました: ' + String(r.error.message || r.error.code) };
+        return { bad: 'デスクトップ版が値の代わりにエラーを返しました: ' + String(r.error.message || r.error.code) };
     }
     const bad = r.result?.exceptionDetails;
     if (bad) {
@@ -118,10 +117,10 @@ export async function run(src) {
     return { value: r.result?.result?.value };
 }
 
-/// 外から殺されたか ── `walk.sh` が書いているアプリのログの終わりを見る。
+/// デスクトップ版が外部から強制終了されたかを、`walk.sh` が書いているアプリのログの末尾で確認する。
 ///
-/// **殺されたのと固まったのは、同じ顔をしている。** どちらも `1+1` が返らない。
-/// 見分けないと、コードと環境を疑って時間を溶かす（実際に溶かした）。
+/// **強制終了された場合と固まった場合は、応答だけでは区別できない。** どちらも `1+1` が返らない。
+/// 区別しないと、原因ではないコードと環境を調べることになるため。
 function wasKilled() {
     const at = join(process.env.TMPDIR || '/tmp', 'amber-walk', 'win.log');
     let tail = '';
@@ -130,49 +129,47 @@ function wasKilled() {
     } catch {
         return null;
     }
-    // 本体が殺されたときと、**描く側だけが殺されたとき**の二通りがある
-    // （2026-11-28）。描く側だけのときは本体が生きているので、一つ目の字は
-    // 出ない ── 隣の作業場の試験が Electron をまとめて止め、「片づける」が
-    // 「返り値が undefined」とだけ言って落ちた。
+    // 強制終了には、本体のプロセスが終了する場合と、**画面を描画するプロセスだけが終了する場合**の2通りがある。
+    // 描画するプロセスだけが終了した場合は本体が動いているため、1つ目の文言はログに出力されない。
+    // そのため、2つ目の文言も確認する。
     const m = /exited with signal (\w+)/.exec(tail)
         || /描く側が消えました: (killed) \(exit (\d+)\)/.exec(tail);
     if (!m) return null;
-    return 'デスクトップ版が外から殺されました（' + m[1] + (m[2] ? '・終了コード ' + m[2] : '') + '）'
-        + ' ── 機械やコードの問題ではありません。'
-        + 'ほかのセッションが Electron をまとめて殺していないか見てください'
-        + '（`pkill` は amber の道で絞る）。';
+    return 'デスクトップ版が外部から強制終了されました（' + m[1] + (m[2] ? '・終了コード ' + m[2] : '') + '）。'
+        + 'Mac の負荷やコードの不具合が原因ではありません。'
+        + 'ほかのセッションが Electron をまとめて終了していないか確認してください'
+        + '（`pkill` で終了するプロセスは、amber のパスで絞り込みます）。';
 }
 
-/* ── 見張りながら、一つ動かす ── */
+/* 1項目を実行して確認する */
 
 export const bad = [];
 
-/// `name` を動かして、落ちなかったか・言わなかったか・戻せるかを見る。
+/// 項目 `name` のスクリプトを実行し、例外が発生しないか・エラーが出力されないか・Markdown に戻せるかを確認する。
 ///
-/// `want` を渡すと、返り値がそれと合うかも見る（合わなければ落第）。
+/// `want` を渡した場合は、返り値が `want` と一致するかも確認する（一致しなければ失敗とする）。
 export async function step(name, src, want) {
     noise = [];
     tally.ran += 1;
     const r = await run(src);
     await sleep(Number(process.env.WAIT || 260));
     const said = noise.filter((s) => !QUIET.some((q) => s.includes(q)));
-    // **触ったあと、まだテキストに戻せるか。** ここが `null` になったノートは、
-    // 見た目は何ともないのに、そこから先の保存が黙って止まる。
+    // **操作したあとも、表示画面の内容を Markdown に戻せるかを確認する。**
+    // 戻した結果が `null` になったノートは、見た目に変化が無いまま、以降の保存が通知なく止まるため。
     const back = await run(`
         if (!state.open || view === 'write') return 'skip';
-        return paperToMd(el('read'), state.head) === null ? 'もう文字に戻せません' : 'ok';
+        return paperToMd(el('read'), state.head) === null ? '表示画面の内容を Markdown に戻せなくなりました' : 'ok';
     `);
-    // **机の上が、しまってあるノートとずれていないか**（2026-09-20）。
-    // タブは `t.path`、しまってあるノートは `t.keep.open.path` で同じ一本を
-    // 指している。移した（共有に入れる・外す・フォルダへ移す）ときに片方
-    // だけ繋ぎ直すと、そのタブへ戻ったとたん `state.open` が**もう無い
-    // パス**になり、そこから先の保存が黙って落ちる ── 画面は何ともない
-    // ので、**気づくのは同期が「変わっていません」と言うとき**。実際に
-    // 同期の段が 7 つ落ちていて、元をたどると 100 段ほど前のここだった。
+    // **タブのパスと、タブが保存しているノートのパスが一致しているかを確認する。**
+    // タブは `t.path` と `t.keep.open.path` の2か所で同じノートを指している。
+    // ノートを移した（共有に入れる・外す・フォルダへ移す）ときに片方だけを更新すると、
+    // そのタブへ戻ったときに `state.open` が**存在しないパス**になり、以降の保存が通知なく失敗する。
+    // 画面には変化が無く、同期が「変わっていません」と表示するまで気づけない。
+    // そのため、失敗の原因になった項目で検出できるように、毎項目で確認する。
     const tabsOk = await run(`
         const ずれ = tabs.filter((t) => t.keep && t.keep.open && t.keep.open.path !== t.path);
         if (!ずれ.length) return 'ok';
-        return '机の上としまってあるノートがずれています: ' + JSON.stringify(ずれ.map((t) => [
+        return 'タブのパスと、タブが保存しているノートのパスが一致しません: ' + JSON.stringify(ずれ.map((t) => [
             t.path.replace(state.root, ''), t.keep.open.path.replace(state.root, '')]));
     `);
     const why = [];
@@ -186,48 +183,48 @@ export async function step(name, src, want) {
     if (said.length) why.push(...said);
     if (back.value && back.value !== 'ok' && back.value !== 'skip') why.push(back.value);
     if (typeof want === 'function') {
-        // 見張り方を渡された ── 速さのように、値そのものではなく
-        // 「その範囲か」を見たいとき。
+        // 確認する関数が渡された場合。速さのように、値そのものではなく
+        // 「値が範囲内か」を確認したいときに使う。
         const said2 = want(r.value);
         if (said2 !== true) why.push(String(said2));
     } else if (want !== undefined && r.value !== want) {
-        why.push(`返り値が ${JSON.stringify(r.value)}（ほしいのは ${JSON.stringify(want)}）`);
+        why.push(`返り値が ${JSON.stringify(r.value)} です（期待する値は ${JSON.stringify(want)}）`);
     }
     if (why.length) bad.push({ name, why });
 }
 
-/// **黙って見逃すもの。** デスクトップ版のせいでないもの・試す場所のせいのもの。
+/// **報告せずに除外するエラー。** デスクトップ版の不具合ではないもの・試験の環境が原因のもの。
 const QUIET = [
-    'Autofill.enable',                 // CDP を繋いだときに Chromium が言う
+    'Autofill.enable',                 // CDP を接続したときに Chromium が出力する
     'Request Autofill.setAddresses',
-    'net::ERR_FILE_NOT_FOUND',         // 試す場所に置いていない絵
+    'net::ERR_FILE_NOT_FOUND',         // 試験の保存ディレクトリに置いていない画像
 ];
 
 
-/// 固まったデスクトップ版の、いまの呼び出しの列（上から六つ）。取れなければ空。
+/// 固まったデスクトップ版の、現在の呼び出し履歴（先頭から8件）を返す。取得できない場合は理由を1行返す。
 async function whereStuck() {
     const got = new Promise((go) => { pausedAt = go; });
     send('Debugger.enable');
     send('Debugger.pause');
     const p = await Promise.race([got, sleep(6000).then(() => null)]);
     pausedAt = null;
-    if (!p) return ['（止められませんでした ── 描く側そのものが応えない）'];
+    if (!p) return ['（一時停止できませんでした。画面を描画するプロセス自体が応答しません）'];
     const rows = (p.callFrames || []).slice(0, 8).map((f) =>
         (f.functionName || '（無名）') + ' @ ' + String(f.url || '').split('/').pop() + ':' + (f.location.lineNumber + 1));
     send('Debugger.resume');
-    return rows.length ? rows : ['（列が空）'];
+    return rows.length ? rows : ['（呼び出し履歴が空です）'];
 }
 
-/// 落ちたものの帳画面と、動かした数。
+/// 実行した項目の件数。失敗した項目は `bad` に入る。
 export const tally = { ran: 0 };
 
-/// **デスクトップ版の台本とエンジンが立ち上がるのを待つ。** デスクトップ版が出た直後の一回目は、
-/// まだ子が起きていないことがある ── 一度きりで見ると、たまに落ちる検査に
-/// なる（実際に何度か落ちた）。**時々鳴る検査は、無いより悪い。**
-/// そのあと、勝手に運ぶのを切る（同期の段で手で呼ぶ ── 裏で運ぶと数が動く）。
+/// **デスクトップ版のスクリプトとエンジンが起動するのを待つ。**
+/// デスクトップ版が表示された直後は、エンジンの子プロセスがまだ起動していない場合がある。
+/// 1回だけ確認すると、ときどき失敗する検査になるため、繰り返し確認する。**ときどき失敗する検査は信用されなくなり、検査が無いよりも悪いため。**
+/// そのあと、自動の同期を止める。同期の項目では同期を手動で呼び出すため、自動で同期すると件数が変わるため。
 export async function ready() {
     await step('読み込み直す', `
-        // renderer.js が評価されていないことがある（reload is not defined）。
+        // 起動直後は renderer.js がまだ評価されていない場合がある（reload is not defined）。
         for (let i = 0; i < 40 && typeof reload !== 'function'; i += 1) {
             await new Promise((g) => setTimeout(g, 250));
         }
@@ -236,19 +233,19 @@ export async function ready() {
             if (state.notes.length > 0) return true;
             await new Promise((g) => setTimeout(g, 250));
         }
-        return 'ノートが一本も読めません';
+        return 'ノートを1本も読み込めません';
     `, true);
-    await step('同期を手だけにする', `
+    await step('同期を手動にする', `
         syncAuto = false;
-        // 改名も手だけに（固定のファイル名で押して回るので）── 改名の段で入れる。
+        // 自動の改名も止める。総ざらいは固定のファイル名でノートを操作するため。改名の項目で有効にする。
         nameAuto = false;
         clearTimeout(syncTimer);
-        // 開いた直後の一度目が裏で走っているなら、終わるまで待つ。
+        // 起動直後の1回目の同期が実行中の場合は、終わるまで待つ。
         for (let i = 0; i < 80 && syncBusy; i += 1) await new Promise((g) => setTimeout(g, 250));
-        return syncBusy ? '裏の同期が終わりません' : true;`, true);
+        return syncBusy ? '実行中の同期が終わりません' : true;`, true);
 }
 
-/// 報せて、デスクトップ版との口を閉じて、終わる。落ちたものだけ出す。ぜんぶ通れば一行。
+/// 結果を表示し、デスクトップ版との接続を閉じて終了する。失敗した項目だけを表示し、すべて通った場合は1行だけ表示する。
 export function report(times = []) {
     console.log('');
     if (times.length) {
@@ -257,11 +254,11 @@ export function report(times = []) {
         console.log('');
     }
     if (!bad.length) {
-        console.log(`${tally.ran} とおり動かして、落ちたものはありません`);
+        console.log(`${tally.ran} 件を実行し、失敗した項目はありません。`);
         ws.close();
         process.exit(0);
     }
-    console.log(`${tally.ran} とおり動かして、${bad.length} 件おかしいです`);
+    console.log(`${tally.ran} 件を実行し、${bad.length} 件が失敗しました。`);
     console.log('');
     for (const b of bad) {
         console.log('✗ ' + b.name);

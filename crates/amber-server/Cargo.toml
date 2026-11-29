@@ -7,8 +7,8 @@ license.workspace = true
 description = "amber のデスクトップ版が呼び出す相手。標準入出力に JSON を 1 行ずつ"
 
 [dependencies]
-# **机の上で動く。** ゴミ箱があるので `desktop` を立てる ── iPhone の側
-# （`amber-ffi`）は立てない。`version` が返す `desktop` はその違い。
+# **amber-server はデスクトップ版で動く。** デスクトップにはゴミ箱があるため、`desktop` を有効にする。
+# iPhone の側（`amber-ffi`）は有効にしない。`version` が返す `desktop` の値は、この違いを表す。
 amber-core = { workspace = true, features = ["desktop"] }
 anyhow = { workspace = true }
 serde_json = { workspace = true }

@@ -1,43 +1,43 @@
 #!/usr/bin/env bash
-# **実機の iPhone に入れる**（依頼 533）。
+# **実機の iPhone に amber を入れる**（依頼 533）。
 #
-#     ./scripts/phone-install.sh              つながっている実機ぜんぶに入れる
-#     ./scripts/phone-install.sh --list       いま見えている実機を数えるだけ
-#     ./scripts/phone-install.sh <名前の一部> その端末にだけ入れる
+#     ./scripts/phone-install.sh              接続している実機すべてに入れる
+#     ./scripts/phone-install.sh --list       今認識している実機を一覧するだけ
+#     ./scripts/phone-install.sh <名前の一部> 名前が一致する端末にだけ入れる
 #
-# **シミュレータには入れない。** あちらは `xcodebuild ... -sdk iphonesimulator`
-# で別に建てる ── 実機に入れたつもりでシミュレータを見ていた、が起きないように
-# パスを分ける（2026-09-13 に実際にそれをやった）。
+# **シミュレータには入れない。** シミュレータ向けは `xcodebuild ... -sdk iphonesimulator`
+# で別にビルドする。実機に入れたつもりでシミュレータを確認する取り違えを防ぐため、
+# 処理を分けている。
 #
-# **識別子は二つある。** 入れるときのものと、ビルドするときのものは別物で、取り違える
-# と「その端末は見つかりません」で止まる。一覧は `scripts/devices.py` が JSON で
-# 訊いて、両方そのまま返す ── 名前で突き合わせると、名前に含まれる「の」が
-# 文字化けして一致せず、**その端末が黙って飛ばされる**（実際に飛ばされた）。
+# **識別子は二つある。** 入れるときの識別子と、ビルドするときの識別子は別のもので、
+# 取り違えると「その端末は見つかりません」で止まる。`scripts/devices.py` が JSON で
+# 端末の一覧を取得し、両方の識別子をそのまま返す。名前で照合すると、名前に含まれる
+# 「の」が文字化けして一致せず、**その端末が通知されずに飛ばされる**ため。
 #
-# # 新しい端末を足すには
+# # 新しい端末を追加するには
 #
-# **一度だけ、ケーブルでこの Mac につないで「信頼」を押してもらう**（その端末の
-# 暗証番号が要る）。持ち主自身にやってもらうこと ── 人の端末なので。
-# つないだあと、この道具をもう一度走らせれば一覧に出てくる。
+# **一度だけ、ケーブルでこの Mac に接続し、端末で「信頼」をタップしてもらう**（その端末の
+# パスコードが必要）。他人の端末なので、操作は持ち主自身に行ってもらう。
+# 接続したあと、このスクリプトをもう一度実行すると一覧に表示される。
 #
-# # 七日で切れる
+# # 7 日で期限が切れる
 #
-# いまの署名は**無料の個人チーム**なので、入れたアプリは **7 日で起動しなく
-# なる**。切れたらこの道具をもう一度走らせる。七日ごとに端末を集めて回るのが
-# 続かないなら、Apple Developer Program（年 99 ドル）の TestFlight にすると、
-# ケーブルも Mac も要らず 90 日動く ── そこは本人が決めること。
+# 今の署名は**無料の個人チーム**なので、入れたアプリは **7 日で起動しなく
+# なる**。期限が切れたら、このスクリプトをもう一度実行する（`scripts/resign.sh` が
+# 自動で実行する）。Apple Developer Program（年 99 ドル）の TestFlight を使うと、
+# ケーブルも Mac も不要で 90 日起動できる。どちらにするかは利用者が決める。
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
 want="${1:-}"
 
 rows=$(python3 scripts/devices.py || true)
-echo "── つながっている実機 ──"
+echo "── 接続している実機 ──"
 if [ -z "$rows" ]; then
     echo "  ありません。"
     echo
-    echo "ケーブルでつないで、その端末で「信頼」を押してもらってください"
-    echo "（持ち主自身に。暗証番号が要ります）。"
+    echo "ケーブルで接続し、その端末で「信頼」をタップしてもらってください"
+    echo "（持ち主自身に操作してもらってください。パスコードが必要です）。"
     exit 1
 fi
 while IFS=$'\t' read -r name ident udid model trouble; do
@@ -48,7 +48,7 @@ done <<< "$rows"
 
 hit=0
 failed=0
-# 組むはずの版。**入れたものがこれと違えば、入れたとは言わない。**
+# ビルドするはずの版。**入れたアプリの版がこれと異なる場合は、入れたと表示しない。**
 version=$(sed -n 's/.*MARKETING_VERSION = \([0-9.]*\);.*/\1/p' ios/Cian.xcodeproj/project.pbxproj | head -1)
 while IFS=$'\t' read -r name ident udid model trouble; do
     [ -z "$ident" ] && continue
@@ -56,55 +56,53 @@ while IFS=$'\t' read -r name ident udid model trouble; do
     hit=1
     echo
     echo "── $name に入れる ──"
-    # **端末が言っている理由を、そのまま出す。** こちらで当て推量を並べない。
+    # **端末が返した理由を、そのまま表示する。** こちらで推測した理由は表示しない。
     if [ -n "$trouble" ]; then echo "  $trouble"; continue; fi
-    # **端末を署名の書類に入れてもらう**（`-allowProvisioningUpdates`・依頼 543）。
-    # 新しい端末は、はじめは書類に入っていないので「この端末は入っていません」で
-    # 止まる。この旗があると Xcode が Apple に登録しにいく ── **本人の Apple ID に
-    # 「この端末で開発する」と記録される**（Xcode からいつでも消せる）。
+    # **端末をプロビジョニングプロファイルに登録する**（`-allowProvisioningUpdates`・依頼 543）。
+    # 新しい端末は、はじめはプロファイルに含まれていないので「この端末は入っていません」で
+    # 止まる。このオプションを付けると、Xcode が Apple に端末を登録する。つまり
+    # **利用者の Apple ID に「この端末で開発する」と記録される**（Xcode からいつでも削除できる）。
     out=$(xcodebuild -project ios/Cian.xcodeproj -scheme Cian \
         -destination "platform=iOS,id=$udid" -configuration Debug \
         -allowProvisioningUpdates build 2>&1 || true)
     printf '%s\n' "$out" | grep -E 'error:|\*\* BUILD' || true
-    # **組めなかったら、入れない**（2026-09-22）。前は失敗を `|| true` で飲み込み、
-    # そのあと DerivedData に**前回組めた古い `Cian.app`** を見つけて入れていた ──
-    # 署名が切れて組めなかった日に「入れました」と言い、実際には一つ前の版が
-    # 入り直しただけだった（3.2.4 のつもりで 3.2.3 が二台に入った）。
+    # **ビルドに失敗した場合は、入れない。** 失敗を無視して続けると、DerivedData にある
+    # **前回ビルドした古い `Cian.app`** を入れて「入れました」と表示してしまうため。
     if ! printf '%s\n' "$out" | grep -q '\*\* BUILD SUCCEEDED \*\*'; then
-        echo "  組めませんでした ── 上の error を見てください。入れていません"
+        echo "  ビルドに失敗しました。上の error を確認してください。この端末にはインストールしていません"
         failed=1
         continue
     fi
     app=$(find ~/Library/Developer/Xcode/DerivedData/Cian-*/Build/Products/Debug-iphoneos \
           -maxdepth 1 -name 'Cian.app' 2>/dev/null | head -1)
-    [ -n "$app" ] || { echo "  組めていません"; failed=1; continue; }
-    # **入れる前に、版を見る** ── 組めたと言っても、見つけた `Cian.app` が
-    # 別の場所の古いものなら同じことが起きる。
+    [ -n "$app" ] || { echo "  ビルドしたアプリが見つかりません"; failed=1; continue; }
+    # **入れる前に、版を確認する。** ビルドに成功しても、見つけた `Cian.app` が
+    # 別の場所にある古いものの場合は、古い版を入れてしまうため。
     got=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$app/Info.plist" 2>/dev/null || true)
     if [ "$got" != "$version" ]; then
-        echo "  組んだはずの版（$version）ではなく $got が見つかりました。入れていません"
+        echo "  ビルドしたはずの版（$version）ではなく $got が見つかりました。入れていません"
         failed=1
         continue
     fi
     if xcrun devicectl device install app --device "$ident" "$app" >/dev/null 2>&1; then
         echo "  入れました（$version）。"
     else
-        echo "  入れられませんでした（端末のロックを解いて、つないだままにしてください）"
+        echo "  入れられませんでした（端末のロックを解除し、接続したままにしてください）"
         failed=1
     fi
 done <<< "$rows"
 
-[ "$hit" = "1" ] || { echo; echo "「$want」に当たる端末がありません。"; exit 1; }
+[ "$hit" = "1" ] || { echo; echo "「$want」に一致する端末がありません。"; exit 1; }
 
-# **一台でも入らなければ、そう言って止まる。** 下の「いつまで動くか」は、
-# 入らなかったときは**前に組んだ古い署名の日付**を読んでしまうので、出さない。
+# **一台でも入れられなかった場合は、そう表示して終了する。** 下の期限の表示は、
+# 入れられなかった場合に**前にビルドした古い署名の日付**を読み取ってしまうので、表示しない。
 if [ "$failed" = "1" ]; then
     echo
     echo "入らなかった端末があります。上の理由を見てください。"
     exit 1
 fi
 
-# **いつ切れるかを言う。** 言わないと、ある朝いきなり起動しなくなる。
+# **期限がいつ切れるかを表示する。** 表示しないと、利用者が知らないうちにアプリが起動しなくなるため。
 prof=$(find ~/Library/Developer/Xcode/DerivedData/Cian-*/Build/Products/Debug-iphoneos/Cian.app \
        -name 'embedded.mobileprovision' 2>/dev/null | head -1)
 if [ -n "$prof" ]; then
@@ -115,7 +113,7 @@ d = plistlib.loads(sys.stdin.buffer.read())
 end = d.get('ExpirationDate')
 if end:
     left = (end - datetime.datetime.now(datetime.timezone.utc).replace(tzinfo=None)).days
-    print(f'この版は {end:%Y-%m-%d} まで動きます（あと {left} 日）。')
-    print('切れたら、この道具をもう一度走らせてください。')
+    print(f'この版は {end:%Y-%m-%d} まで起動できます（あと {left} 日）。')
+    print('期限が切れたら、このスクリプトをもう一度実行してください。')
 "
 fi

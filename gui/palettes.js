@@ -1,15 +1,15 @@
-/* **cian の配色の写し**（依頼 495）。手で直さない ──
+/* **cian の配色のコピー**（依頼 495）。このファイルは手で編集しない。
  *
  *     node scripts/themes-test.js --write
  *
- * で隣の cian（`crates/cian-core/src/theme.rs` と `gui/index.html`）から作り直す。
- * 本人が決めた: 「全テーマを全く同一に合わせたい」。amber は cian を知らない
- * （依存は cian → amber の一方向）ので、表を写して持つ。写しが古くなれば
- * `themes-test` が鳴る。
+ * を実行すると、同じ階層の cian（`crates/cian-core/src/theme.rs` と `gui/index.html`）から作り直す。
+ * 本人が決めた: 「全テーマを全く同一に合わせたい」。amber は cian のコードを参照しない
+ * （依存は cian → amber の一方向）ので、配色の表をコピーして持つ。コピーが古くなった場合は
+ * `themes-test` が失敗する。
  */
 'use strict';
 
-/// 十八の配色。並び順は cian の `:theme` と同じ。
+/// 18 の配色。並び順は cian の `:theme` と同じ。
 const CIAN_PALETTES = [
     { name: "solarized-light", bg: "#fdf6e3", fg: "#657b83", dim: "#93a1a1", border: "#93a1a1", accent: "#268bd2", sel: "#dcd5be", visual: "#f7e4b0", mark: "#cb4b16", popup: "#f5efdc", status: "#eee8d5", blue: "#268bd2", yellow: "#b58900", cyan: "#2aa198", magenta: "#d33682", red: "#dc322f", green: "#859900", doc: "#586e75" },
     { name: "solarized-dark", bg: "#002b36", fg: "#839496", dim: "#586e75", border: "#586e75", accent: "#268bd2", sel: "#073642", visual: "#0a4a5a", mark: "#cb4b16", popup: "#073642", status: "#073642", blue: "#268bd2", yellow: "#b58900", cyan: "#2aa198", magenta: "#d33682", red: "#dc322f", green: "#859900", doc: "#93a1a1" },
@@ -31,24 +31,24 @@ const CIAN_PALETTES = [
     { name: "finder", bg: "#ffffff", fg: "#1d1d1f", dim: "#86868b", border: "#d8d8dc", accent: "#0a84ff", sel: "#0a84ff", visual: "#d6e9ff", mark: "#ff9500", popup: "#f7f7f9", status: "#ececee", blue: "#2f7de0", yellow: "#9a6b00", cyan: "#0a7f8c", magenta: "#a63aa6", red: "#c0392b", green: "#2f8a3e", doc: "#3a3a3c" },
 ];
 
-/// デスクトップ版の3 つの装い（白磁・陰翳・端末譲り）── cian の `index.html` の変数そのまま。
+/// デスクトップ版の 3 つの外観（白磁・陰翳・端末譲り）。値は cian の `index.html` の変数と同じ。
 const CIAN_LOOKS = {
     hakuji: { "bg": "#f7f8f8", "pane": "#ffffff", "pane-off": "#f3f5f5", "line": "#e3e7e6", "text": "#2b3333", "dim": "#8b9493", "dir": "#17706a", "accent": "#0e9e8f", "accent-dim": "#e6f1ef", "on-accent": "#ffffff", "sel-strong": "#c8e4df", "row-hover": "#eef2f1", "mark": "#bf6b34" },
     inei: { "bg": "#14110f", "pane": "#1c1714", "pane-off": "#161211", "line": "#2b2320", "text": "#d9d0c5", "dim": "#7c6f64", "dir": "#c9a227", "accent": "#e8b84b", "accent-dim": "#2e2519", "on-accent": "#1a1409", "sel-strong": "#3d3120", "row-hover": "#241d19", "mark": "#c8703c" },
     terminal: { "bg": "#0c0c0c", "pane": "#111111", "pane-off": "#0d0d0d", "line": "#232323", "text": "#c8c8c8", "dim": "#6a6a6a", "dir": "#5fafff", "accent": "#5fffd7", "accent-dim": "#1c2a28", "on-accent": "#04120f", "sel-strong": "#263a37", "row-hover": "#1a1a1a", "mark": "#ffd75f" },
 };
 
-/* ── cian の色を、amber の十五の変数に組み替える ──
- * **ここが唯一の算数。** ウィンドウ（renderer.js）もiPhone（Palettes.swift を作るとき）も
- * これを通る ── 二か所に書くと、片方だけ直した日に同じ配色が二つの顔になる。 */
+/* ── cian の色を、amber の 15 の変数に変換する ──
+ * **色の計算はここにだけ書く。** デスクトップ版（renderer.js）も iPhone 版（Palettes.swift を作るとき）も
+ * この関数を使う。二か所に書くと、片方だけを直した場合に、同じ配色が端末によって異なる色になるため。 */
 
-/// 明るい色か（cian-core の `is_light` と同じ・Rec. 601）。
+/// 明るい色かを判定する（cian-core の `is_light` と同じ・Rec. 601）。
 function lightColor(hex) {
     const n = parseInt(String(hex).slice(1), 16);
     const [r, g, b] = [(n >> 16) & 255, (n >> 8) & 255, n & 255];
     return (299 * r + 587 * g + 114 * b) / 1000 > 128;
 }
-/// `a` を `b` へ `t` だけ寄せた色（0 なら a、1 なら b）。
+/// `a` と `b` を `t` の割合で混ぜた色を返す（0 なら a、1 なら b）。
 function mixColor(a, b, t) {
     const rgb = (h) => [1, 3, 5].map((i) => parseInt(String(h).slice(i, i + 2), 16));
     const [ar, ag, ab] = rgb(a);
@@ -56,7 +56,7 @@ function mixColor(a, b, t) {
     const one = (x, y) => Math.round(x + (y - x) * t).toString(16).padStart(2, '0');
     return '#' + one(ar, br) + one(ag, bg) + one(ab, bb);
 }
-/// 名前から `{ light, vars }`（amber の十五の変数）。知らない名前なら null。
+/// 配色の名前から `{ light, vars }`（amber の 15 の変数）を返す。一覧に無い名前の場合は null を返す。
 function amberVarsOf(name) {
     const look = CIAN_LOOKS[name];
     if (look) {
@@ -74,7 +74,7 @@ function amberVarsOf(name) {
     const p = CIAN_PALETTES.find((x) => x.name === name);
     if (!p) return null;
     const light = lightColor(p.bg);
-    // 明るい紙では、リンクやセルに乗る濃い側を文字のほうへ寄せて読めるようにする。
+    // 明るい背景の配色では、リンクなどに使う濃い色を文字の色に近づける。背景の上で読みやすくするため。
     const deep = light ? mixColor(p.accent, p.fg, 0.3) : p.accent;
     return { light, vars: {
         '--paper': p.bg, '--rail': p.popup, '--list': mixColor(p.bg, p.popup, 0.5),

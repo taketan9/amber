@@ -1,26 +1,26 @@
 'use strict';
-// `amber-server` の子と、その口を約束一本に包むもの。
+// `amber-server` を子プロセスとして起動し、その標準入出力を Promise で呼び出せる形にする。
 //
-// 一行に JSON 一つ、両向き。返りは呼び出しの `id` を持っているので、何本
-// 同時に飛んでも、返る順は当てにしなくていい ── ディレクトリの読み取りが
-// 打鍵より遅くなった瞬間に、その順序は崩れる。
+// 送信も受信も、1行に JSON を1つ書く。応答は呼び出しの `id` を持っているため、
+// 複数の呼び出しを同時に送っても、応答の順序に依存しなくてよい。
+// ディレクトリの読み取りがキー入力の処理より遅くなると、応答の順序は入れ替わるため。
 //
-// cian の `gui/engine.js` と同じ形。**写したのは配管だけで、判断は写して
-// いない** ── 答えるのは `amber_core::api` の 1 つだけ。
+// cian の `gui/engine.js` と同じ構造である。**コピーしたのは通信の処理だけで、判断は
+// コピーしていない。** 判断を返すのは `amber_core::api` だけである。
 
 const { spawn } = require('node:child_process');
 const readline = require('node:readline');
 const path = require('node:path');
 const fs = require('node:fs');
 
-/// エンジンの居場所。二通りの走り方それぞれに。
+/// エンジン（`amber-server`）のパスを返す。配布物とソースからの起動の両方に対応する。
 ///
-/// 配ったものはデスクトップ版の隣に居る。ソースから走らせるときは `target/` の下で、
-/// **新しいほうが勝つ ── release ではなく。**
+/// 配布物では、`engine.js` と同じフォルダにある。ソースから起動する場合は `target/` の下にあり、
+/// **release と debug のうち、更新日時が新しいほうを使う。**
 ///
-/// release を優先するのは丁寧に見えて逆だった（cian で踏んだ）。朝の release
-/// ビルドが残っているのに、午後の `cargo build` は debug に入る。前端は古い
-/// エンジンに話しかけ続け、一時間前に書いた操作に「知らない操作」と答える。
+/// release を常に優先すると、古い release のビルドが残っている場合に、新しく
+/// `cargo build` した debug が使われないため。その場合デスクトップ版は古いエンジンを呼び出し、
+/// 新しく追加した操作に「知らない操作」というエラーが返る。
 function enginePath() {
     const exe = process.platform === 'win32' ? 'amber-server.exe' : 'amber-server';
     const beside = path.join(__dirname, exe);
@@ -30,7 +30,7 @@ function enginePath() {
         .filter((p) => fs.existsSync(p))
         .sort((a, b) => fs.statSync(b).mtimeMs - fs.statSync(a).mtimeMs);
     if (built.length) return built[0];
-    throw new Error('amber-server が見つかりません — cargo build -p amber-server');
+    throw new Error('amber-server が見つかりません。cargo build -p amber-server でビルドしてください');
 }
 
 class Engine {
@@ -43,8 +43,8 @@ class Engine {
             try {
                 msg = JSON.parse(line);
             } catch {
-                // 約束の外の行。エンジンが何か言ったなら記録に回す ──
-                // 捨てると、あとで「何も言わずに黙った」ように見える。
+                // JSON ではない行。エンジンが出力した内容は、ログに記録する。
+                // 捨てると、後から見たときにエンジンが何も出力しなかったように見えるため。
                 console.error('engine said:', line);
                 return;
             }
@@ -55,18 +55,18 @@ class Engine {
             else waiting.resolve(msg.ok);
         });
         this.child.stderr.on('data', (b) => console.error('engine:', String(b).trimEnd()));
-        // 死んだエンジンが、呼び出し側を永久に待たせない。
+        // エンジンが終了した場合は、待っている呼び出しをすべて失敗させる。呼び出し側を永久に待たせないため。
         this.child.on('exit', (code) => {
             this.gone = true;
             const dead = new Error(`エンジンが止まりました (exit ${code})`);
             for (const { reject } of this.pending.values()) reject(dead);
             this.pending.clear();
         });
-        // **デスクトップ版を閉じるときに書き込むと、相手はもう居ない。** 最後にやるのは
-        // 憶えごと（大きさ・見た目・開いていたノート）で、そのどれもが呼び出し。
-        // 落ちたパイプへの書き込みは `write EOF` になり、誰も聞いていない
-        // `error` として Node が例外に昇格させる。閉じかけのエンジンは
-        // 事故ではない ── どのみち答えは捨てるところだった。
+        // **デスクトップ版を閉じる際の書き込みでは、エンジンが既に終了していることがある。**
+        // 閉じる直前には設定（大きさ・見た目・開いていたノート）を保存し、そのどれもがエンジンの呼び出しになる。
+        // 閉じたパイプへの書き込みは `write EOF` になり、処理する関数が無い `error` として
+        // Node が例外にするため、ここで受け止める。閉じかけのエンジンへの書き込みの失敗は
+        // 不具合ではない。どのみち応答は使わないため。
         const quiet = () => { this.gone = true; };
         this.child.stdin.on('error', quiet);
         this.child.on('error', quiet);

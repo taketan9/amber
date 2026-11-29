@@ -23,6 +23,7 @@ const path = require('node:path');
 const { execFileSync } = require('node:child_process');
 
 const ROOT = path.join(__dirname, '..');
+const ONLY = process.argv.slice(2);
 
 /// 使わないと決めた語 → 代わりに使う語。**表そのものが決めごと**なので、
 /// 増やすときは本人に訊く（依頼 642 で一つずつ決めた）。
@@ -32,12 +33,26 @@ const PLAIN = [
     ['一枚', 'ファイル／ビルド'], ['一冊', 'ノートブック'], ['機械', '端末／環境'],
     ['持ち物', '自前の型'], ['借り物', '外部クレート'], ['束ね', 'バンドル'],
     ['見本', 'サンプル'], ['字下げ', 'インデント'], ['鍵盤', 'キーボード'],
+    // 2026-11-28 に追加（crmaine と同じ書き方にそろえた。`docs/writing-style.ja.md` の4章）。
+    ['旗', '起動オプション／フラグ／設定名'], ['鍵束', 'キーチェーン'], ['鐘', 'ベルのアイコン'],
+    ['黙', '通知せずに／何も報告しない'], ['鳴', '検出する／失敗する'], ['札', 'ラベル／タグ／名前'],
+    ['束', 'グループ／一覧'], ['写し', 'コピー'], ['写す', 'コピーする'], ['写して', 'コピーして'],
+    ['写した', 'コピーした'], ['道', 'パス'], ['選び口', '選択画面'], ['受け口', '処理する関数'],
+    ['箱', 'ブロック／要素'], ['机', 'デスクトップ版／作業画面'], ['用の家', 'ホームフォルダ'],
+    ['引き出し', '保存領域'], ['糸', 'スレッド'], ['根っこ', 'ルート'], ['根に', 'ルートに'],
+    ['根まで', 'ルートまで'], ['台帳', '依頼の記録ファイル'], ['関門', '検査'], ['見張', '監視／検査'],
+    ['台本', 'スクリプト'], ['一打', '1回のキー入力'], ['裸', '何にも囲まれていない'],
+    ['拾', '取得する／読み取る'], ['届か', '反映されない／渡らない'], ['焼', '生成する／埋め込む'],
+    ['生え', '追加される'], ['嘘', '誤った結果'], ['踏ん', '発生した'], ['転ぶ', '失敗する'],
+    ['顔をし', '区別できない'], ['溶け', '時間がかかる'], ['正解', '正しい'], ['芯', '基本方針'],
+    ['網', '総当たり'], ['字の節', 'テキストノード'], ['文字節', 'テキストノード'], ['輪', '枠線'],
+    ['化け', '文字化け'], ['右押し', '右クリック'],
 ];
 
 /// 見にいく場所。`crates/vendor` は本家の写しなので触らない（依頼 636）。
 const DIRS = ['crates/amber-core', 'crates/amber-ffi', 'crates/amber-server',
               'crates/amber-onenote', 'gui', 'ios/Cian', 'scripts', 'docs',
-              'packaging', '.github'];
+              'packaging', '.github', '.claude/skills'];
 
 /// **リポジトリの直下にある文書も見る**（2026-09-21）。
 ///
@@ -48,7 +63,7 @@ const DIRS = ['crates/amber-core', 'crates/amber-ffi', 'crates/amber-server',
 /// `REQUESTS*.md` は入れない ── **本人の逐語**と、あの日に何があったかの
 /// 記録なので、あとから言葉を直すものではない（用語表を決めた行そのものも
 /// あそこに居る）。
-const ROOTS = ['README.ja.md', 'PAPER.ja.md', 'PLANS.ja.md'];
+const ROOTS = ['README.ja.md', 'PAPER.ja.md', 'PLANS.ja.md', 'CLAUDE.md', 'CHANGELOG.ja.md'];
 
 /// 見ない場所。
 ///
@@ -57,7 +72,7 @@ const ROOTS = ['README.ja.md', 'PAPER.ja.md', 'PLANS.ja.md'];
 ///   * このファイル自身 ── **使わないと決めた語を並べるのが仕事**なので、
 ///     自分を見ると必ず鳴る。作った直後は追跡下に無くて通り、コミットした
 ///     瞬間に鳴った（`git ls-files` は追跡しているものだけ返す）
-const SKIP = ['packaging/welcome/', 'scripts/plain-test.js'];
+const SKIP = ['packaging/welcome/', 'scripts/plain-test.js', 'docs/writing-style.ja.md'];
 
 /// 直さないと決めたもの。**一つずつ理由を書く** ── 理由の書けない例外は、
 /// 例外ではなく直し忘れ。
@@ -77,6 +92,16 @@ const KEEP = [
     // 普通の日本語で、比喩ではない。
     /添え字/, /星印/, /目印/, /印を付け/, /印刷/, /来た道/, /道があれば/,
     /窓口/, /葉に字を書いた/,
+    // 普通の日本語で、たとえではない（2026-11-28）。
+    /道具/, /北海道/, /都道府県/, /報道/, /約束/, /ゴミ箱/, /ごみ箱/, /網羅/, /輪郭/, /文字化け/,
+    /悲鳴/, /(アラーム|通知|音|ベル|着信)(が|を)?鳴/, /鳴らす時刻/, /「鳴らす」/, /焼き(肉|鳥|魚|そば)/,
+    /分かれ道/, /通知が届[かくい]/,
+    // 試験データ。直すと試験の入力と期待値がずれる。
+    /#持ち物/, /字下げた段落/, /枠の中の升/, /根っこ\\n/, /まる 正解 circle/, /^根っこ$/, /写し\.md/,
+    // 本人の言葉の引用（依頼 669）。
+    /変な文字に化けていないか/,
+    // Rust の試験関数名（識別子）を文書から参照している箇所。
+    /裸のハッシュは人の書いた文字なので残す/, /本文に書く道は_いつもスラッシュ/,
     // 「機械的に」は道具の話ではなく「手でなく決まりどおりに」の意味。
     // 端末とも環境とも言い換えられない。
     /機械的/,
@@ -124,7 +149,7 @@ function kept(line, at, word) {
 /// しても誰も打てない。CSS の選び方・記号の名前・引用したエラーの文面も
 /// 同じ ── あれは説明ではなく、そう打つもの・そう出るもの。
 function englishProse(line) {
-    let t = line.replace(/^\s*(\/\/\/|\/\/!|\/\/|#(?!!)|\*|<!--)\s*/, '').trim();
+    let t = line.replace(/^\s*(\/\/\/|\/\/!|\/\/|\/\*+|#(?!!)|\*|<!--)\s*/, '').trim();
     if (/[ぁ-んァ-ヶ一-龥]/.test(t)) return false;
     // 打ち方の見本・パス・旗。
     if (/^(node|npm|npx|cargo|python3?|bash|sh|zsh|git|gh|curl|scripts[\\/]|\.[\\/]|--|\||dist[\\/]|target[\\/]|package\.json|Error:|MARK:)/.test(t)) return false;
@@ -146,7 +171,7 @@ function comments(file, text) {
     const out = [];
     const ext = path.extname(file);
     const mark = ext === '.py' || ext === '.sh' || ext === '.yml' || ext === '.toml'
-        ? /^\s*#(?!!)/ : /^\s*(\/\/\/|\/\/!|\/\/|\*|<!--)/;
+        ? /^\s*#(?!!)/ : /^\s*(\/\/\/|\/\/!|\/\/|\/\*|\*|<!--)/;
     let fence = false;
     // **Python は説明文（三連引用符）も見る**（2026-10-18）。`#` の行しか
     // 見ていなかったので、`walk-first.py` の説明に混ぜた「窓」と「一枚」が
@@ -160,7 +185,16 @@ function comments(file, text) {
             if (ticks % 2 === 1) doc = !doc;
             if (inside || ticks) { out.push([i + 1, line, fence]); return; }
         }
-        if (mark.test(line) || (ext === '.md' && line.trim())) out.push([i + 1, line, fence]);
+        if (mark.test(line) || (ext === '.md' && line.trim())) { out.push([i + 1, line, fence]); return; }
+        // **画面の文言とログも見る**（2026-11-28）。コード中の文字列のうち、日本語を含む
+        // ものを語彙の検査にかける。英語の地の文の検査はかけない（識別子や打ち方が混ざるため）。
+        // 見るのは引用符の中だけ。引用符の外は識別子（Rust の日本語の試験関数名など）で、
+        // 識別子は直さない決まりのため（`docs/writing-style.ja.md` の6章）。
+        if (ext !== '.md') {
+            const quoted = (line.match(/'[^'\n]*'|"[^"\n]*"|`[^`\n]*`/g) || [])
+                .filter((q) => /[ぁ-んァ-ヶ一-龥]/.test(q));
+            if (quoted.length) out.push([i + 1, quoted.join(' '), true]);
+        }
     });
     return out;
 }
@@ -171,7 +205,9 @@ function main() {
         .filter((f) => DIRS.some((d) => f.startsWith(d)) || ROOTS.includes(f))
         .filter((f) => !f.startsWith('gui/node_modules') && !f.includes('/vendor/'))
         .filter((f) => !SKIP.some((s) => f.startsWith(s)))
-        .filter((f) => /\.(rs|swift|js|mjs|py|sh|yml|toml|md|html)$/.test(f));
+        .filter((f) => /\.(rs|swift|js|mjs|py|sh|yml|toml|md|html)$/.test(f))
+        // 引数を渡した場合は、そのパスで始まるファイルだけを見て、見つけた場所をすべて表示する。
+        .filter((f) => !ONLY.length || ONLY.some((o) => f.startsWith(o)));
 
     const bad = [];
     for (const f of files) {
@@ -196,11 +232,12 @@ function main() {
     }
     if (bad.length) {
         console.error(`普通の日本語でないところが ${bad.length} か所あります（依頼 642）:\n`);
-        for (const b of bad.slice(0, 20)) {
+        const shown = ONLY.length ? bad.length : 20;
+        for (const b of bad.slice(0, shown)) {
             console.error(`  ${b.f}:${b.n}  「${b.word}」→ ${b.instead}`);
             console.error(`      ${b.line.slice(0, 90)}`);
         }
-        if (bad.length > 20) console.error(`  … ほか ${bad.length - 20} か所`);
+        if (bad.length > shown) console.error(`  … ほか ${bad.length - shown} か所`);
         process.exit(1);
     }
     console.log(`コメントは普通の日本語です（${files.length} ファイル・${PLAIN.length} 語と、英語の地の文を見ました）`);

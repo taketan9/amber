@@ -1,20 +1,21 @@
 #!/usr/bin/env node
-/* 総ざらいの**この Mac の予定表に本当に書く段**（依頼 753・754）。
+/* 総ざらいのうち、**この Mac のカレンダーに実際に予定を書き込む項目**（依頼 753・754）。
  *
  *     scripts/walk.sh walk-cal
  *
- * 走らせるときは、環境変数を二つ付ける: `AMBER_ELECTRON`（試験用の Electron の写し・
- * `scripts/cal-electron.sh`）と `PATIENCE=70000`（許可の画面を待つ）。
+ * 実行する際は、環境変数を2つ付ける。`AMBER_ELECTRON`（試験用の Electron のコピー・
+ * `scripts/cal-electron.sh`）と `PATIENCE=70000`（アクセスの許可を求める画面を待つ時間）である。
  *
- * 書くのは「このMac内」の「amber 試験」の予定表だけ。試験用の家で起動した
- * デスクトップ版は、Mac の道具に `AMBER_CAL_ONLY=amber 試験` を渡すので、
- * ほかの予定表は読みも書きもしない（`gui/main.js`・`mac/amber-cal.swift`）。
- * 終わりに予定表ごと消す。
+ * 書き込む先は「このMac内」の「amber 試験」のカレンダーだけである。試験用のホームフォルダで起動した
+ * デスクトップ版は、Mac のカレンダーを操作する道具に `AMBER_CAL_ONLY=amber 試験` を渡す。
+ * そのため、ほかのカレンダーは参照も更新もしない（`gui/main.js`・`mac/amber-cal.swift`）。
+ * 最後の項目で、試験のカレンダーごと削除する。
  *
- * **初めて走らせるときは、Mac が「予定表へのアクセス」を訊く。** 許可を出せるのは
- * 本人だけ。許可が無ければ、最初の段で止まる（ほかの段は走らせない）。
+ * **初めて実行する際は、Mac が「カレンダーへのアクセス」の許可を求める。** 許可できるのは
+ * 利用者本人だけである。許可が無い場合は、最初の項目で終了する（ほかの項目は実行しない）。
  *
- * `walk.mjs` からは呼ばない ── 総ざらいは許可の無い Mac でも回るようにしておく。
+ * `walk.mjs` からは呼び出さない。総ざらいを、カレンダーへのアクセスが許可されていない Mac でも
+ * 実行できるようにしておくためである。
  */
 import { step, bad, tally, ready, report } from './walk-harness.mjs';
 
@@ -41,7 +42,7 @@ await step('予定表：試験のあいだは、ほかの予定表へ登録で�
     const got = await window.amber.cal(['add', '試し', '2026-12-01', '09:00', '10:00', '', 'ホーム']);
     return got && got.error && got.error.includes('amber 試験') ? true : JSON.stringify(got);`, true);
 
-/// 登録の画面を開いて埋め、「登録する」を押す（`calAdd` のふつうの道）。
+/// 予定の登録画面を開いて各欄に入力し、「登録する」を押下する（`calAdd` の通常の処理）。
 const fill = (f) => `
     const p = calAdd('${f.day}', ${f.at ? `'${f.at}'` : 'undefined'});
     for (let i = 0; i < 40 && el('evform').hidden; i += 1) await new Promise((g) => setTimeout(g, 100));
@@ -58,7 +59,7 @@ const fill = (f) => `
     el('evok').click();
     await new Promise((g) => setTimeout(g, 600));
     const err = el('everr').hidden ? '' : el('everr').textContent;
-    if (err) { el('evcancel').click(); await p; return '断られました: ' + err; }
+    if (err) { el('evcancel').click(); await p; return '登録できませんでした: ' + err; }
     await p;
     const m = await window.amber.cal(['month', ${f.y || 2026}, ${f.m || 12}]);
     const rows = (m.days || []).filter((r) => r.title === '${f.title}');
@@ -86,12 +87,12 @@ await step('予定表：日をまたがない 22:00〜02:00 は断る', `
     await p;
     return err;`, '終了は開始より後にしてください');
 
-/// 予定を押して「予定を修正する」を選び、画面に `f` を入れて「修正する」を押す。
+/// 予定を押下して「予定を修正する」を選択し、画面に `f` の値を入力して「修正する」を押下する。
 const edit = (title, day, f) => `
     calMonth = { y: 2026, m: 12 };
     await drawCal();
     const one = calSlots.find((s) => s.kind === 'here' && s.title === '${title}' && s.day === '${day}');
-    if (!one) return '押す予定がありません';
+    if (!one) return '押下する予定がありません';
     const p = hereEdit(one.path, '${day}');
     await new Promise((g) => setTimeout(g, 300));
     closeSheet('rename');
@@ -120,10 +121,10 @@ await step('予定表：日をまたぐ予定の二日目を押しても、始�
     edit('旅行', '2026-12-06', { day: '2026-12-12', until: '2026-12-13' }),
     '旅行 2026-12-05   true 2026-12-07 → 2026-12-12  2026-12-13 ');
 
-/* ── 繰り返しの予定のどの回か（依頼 754） ──
+/* 繰り返しの予定の、どの回を操作するか（依頼 754）
  *
- * 繰り返しの予定は、どの回も同じ名札を持っている。名札だけで消すと、
- * OS は最初の回を返す ── 三回目を押して消したつもりで、一回目が消える。
+ * 繰り返しの予定は、どの回も同じ識別子を持っている。識別子だけを指定して削除すると、
+ * OS は最初の回を対象にする。つまり、3回目を押下して削除したつもりでも、1回目が削除される。
  */
 const weekly = (title) => `
     const made = await window.amber.cal(['shelf', 'weekly', '${title}', '2026-12-02', '07:00']);
@@ -134,14 +135,14 @@ const left = (title) => `
     const m = await window.amber.cal(['month', 2026, 12]);
     return (m.days || []).filter((r) => r.title === '${title}').map((r) => r.day).join(' ');`;
 
-await step('予定表：（前の呼び方）名札だけで消すと、どの回が消えるか', weekly('朝会A'),
+await step('予定表：（前の呼び方）識別子だけで消すと、どの回が消えるか', weekly('朝会A'),
     '2026-12-02 2026-12-09 2026-12-16 2026-12-23 2026-12-30');
-await step('予定表：（前の呼び方）三回目のつもりで名札だけで消す', `
+await step('予定表：（前の呼び方）三回目のつもりで識別子だけで消す', `
     const m = await window.amber.cal(['month', 2026, 12]);
     const third = (m.days || []).find((r) => r.title === '朝会A' && r.day === '2026-12-16');
     const got = await window.amber.cal(['drop', third.id]);
     return got.ok ? true : JSON.stringify(got);`, true);
-// 観測するための段 ── 一回目が消えていれば、前の不具合がこの Mac で起きている。
+// OS の動作を観測するための項目である。1回目が削除されていれば、以前の不具合がこの Mac で起きることを示す。
 await step('予定表：（前の呼び方）消えたのは三回目ではない', left('朝会A'),
     '2026-12-09 2026-12-16 2026-12-23 2026-12-30');
 

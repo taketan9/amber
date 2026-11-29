@@ -2,22 +2,23 @@ import Foundation
 import UIKit
 import WebKit
 
-/// **Web のページを、一本のノートに**（依頼 421 の乙・iPhone の側）。
+/// **Web のページを 1 件のノートとして取り込む**（依頼 421 の乙・iPhone 版の処理）。
 ///
-/// デスクトップ版と同じ手順を、同じ道具で: 取りに行く → 均す → 文字にする → ノートにする。
-/// **文字にするのはデスクトップ版と同じ一組**（`paper.js` の `webClean` / `webToMd`）──
-/// 二本目の変換器を書くと、同じページが端末によって別の文字で残る。
+/// デスクトップ版と同じ手順を、同じ処理で行う。ページを取得し、不要な部分を取り除き、
+/// Markdown に変換し、ノートにする。
+/// **Markdown への変換は、デスクトップ版と同じ処理**（`paper.js` の `webClean` / `webToMd`）を使う。
+/// 別の変換の処理を書くと、同じページが端末によって別の文字列で保存されるためである。
 ///
-/// そのために見えない `WKWebView` を一つ持つ。重そうに見えるが、**開くのは
-/// 取り込むときだけ**で、終われば捨てる ── 常に居るものではない。
+/// このために、画面に表示しない `WKWebView` を 1 つ使う。**`WKWebView` を作成するのは
+/// 取り込みの際だけ**であり、常に作成しておくものではない。
 @MainActor
 final class Clipping: NSObject {
-    /// 取りに行ける URL か。**`http`/`https` だけ** ── `file:` を許すと、
-    /// 打った URL で環境の中のファイルを読み出せることになる（デスクトップ版と同じ）。
+    /// 取得できる URL かを確認する。**`http`/`https` だけを許可する。** `file:` を許可すると、
+    /// 入力した URL で端末の中のファイルを読み出せるためである（デスクトップ版と同じ）。
     static func reach(_ text: String) -> URL? {
         var t = text.trimmingCharacters(in: .whitespacesAndNewlines)
         if t.isEmpty { return nil }
-        // 「example.com/…」と打つ人のために、頭が無ければ足す。
+        // 「example.com/…」のように入力する利用者のために、`https://` が無ければ先頭に追加する。
         if !t.contains("://") { t = "https://" + t }
         guard let u = URL(string: t), let s = u.scheme?.lowercased(),
               s == "http" || s == "https", u.host != nil else { return nil }
@@ -38,7 +39,7 @@ final class Clipping: NSObject {
         }
     }
 
-    /// 取ってきて、ノートに入れる文字にする。題も返す。
+    /// ページを取得し、ノートに入れる Markdown に変換する。タイトルも返す。
     func clip(_ url: URL) async throws -> (title: String, body: String) {
         let (data, answer) = try await fetch(url)
         let kind = (answer as? HTTPURLResponse)?.value(forHTTPHeaderField: "Content-Type") ?? ""
@@ -52,8 +53,8 @@ final class Clipping: NSObject {
             throw Trouble.empty
         }
 
-        // **出どころは本文の最後に、文字として**（依頼 423・デスクトップ版と同じ）。
-        // 前書きに `source:` は足さない ── amber の都合をノートに書かない。
+        // **取り込み元の URL は、本文の最後に文字として書く**（依頼 423・デスクトップ版と同じ）。
+        // front matter に `source:` は追加しない。amber だけが使う項目をノートに書かないためである。
         let day = DateFormatter()
         day.dateFormat = "yyyy-MM-dd"
         let from = Self.host(here) + here.path
@@ -62,12 +63,12 @@ final class Clipping: NSObject {
         return (got.title, body)
     }
 
-    /// 出どころの行に出す**宿の名前**。
+    /// 取り込み元の行に表示する**ホスト名**。
     ///
-    /// **デスクトップ版と同じ形にする。** JS の `new URL(…).host` は番号を付ける
-    /// （既定の 80 と 443 のときだけ落とす）が、Swift の `URL.host` は
-    /// いつも落とす ── 同じページを取り込んでも、iPhone の一行だけ番号が
-    /// 消えていた。
+    /// **デスクトップ版と同じ形にする。** JS の `new URL(…).host` はポート番号を付ける
+    /// （標準の 80 と 443 の場合だけ省く）が、Swift の `URL.host` は
+    /// 常にポート番号を省く。そのまま使うと、同じページを取り込んでも、iPhone 版だけ
+    /// ポート番号が表示されないためである。
     private static func host(_ url: URL) -> String {
         let name = url.host ?? ""
         guard let port = url.port else { return name }
@@ -77,7 +78,7 @@ final class Clipping: NSObject {
 
     private func fetch(_ url: URL) async throws -> (Data, URLResponse) {
         var ask = URLRequest(url: url, timeoutInterval: 15)
-        // **名乗る。** 名乗らないものを断る先がある。
+        // **User-Agent を送る。** User-Agent の無い要求を拒否するサーバーがあるため。
         ask.setValue("amber (+markdown clipper)", forHTTPHeaderField: "User-Agent")
         ask.setValue("text/html,application/xhtml+xml", forHTTPHeaderField: "Accept")
         do {
@@ -93,8 +94,8 @@ final class Clipping: NSObject {
         }
     }
 
-    /// **ページが名乗る文字の種類を先に見る。** 日本語の古いページは
-    /// Shift_JIS のことがあり、UTF-8 で読むと全部化ける（デスクトップ版と同じ）。
+    /// **ページが指定している文字コードを先に確認する。** 日本語の古いページは
+    /// Shift_JIS の場合があり、UTF-8 で読むとすべて文字化けするためである（デスクトップ版と同じ）。
     private static func text(_ data: Data, said kind: String) -> String {
         let names = [name(in: kind), name(in: String(decoding: data.prefix(4096), as: UTF8.self))]
         for n in names.compactMap({ $0 }) {
@@ -115,20 +116,20 @@ final class Clipping: NSObject {
         return got.isEmpty ? nil : String(got)
     }
 
-    // MARK: 文字にするところ
+    // MARK: Markdown への変換
 
     private var web: WKWebView?
 
-    /// HTML を **題と本文**に。**デスクトップ版と同じ切り出しに通す。**
+    /// HTML を **タイトルと本文**に変換する。**デスクトップ版から切り出した処理を使う。**
     ///
-    /// 見えない画面を一つ建てて `paper.js` を読ませ、その中の `clipTitle` と
-    /// `bestPart` と `webToMd` を、**デスクトップ版の `cmdClip` と一字一句同じ順で**呼ぶ
-    /// ── Swift 側で書き直さないので、片方だけ直った日にデスクトップ版と iPhone で別の文字に
-    /// ならない。
+    /// 画面に表示しない `WKWebView` を 1 つ作成して `paper.js` を読み込み、その中の `clipTitle` と
+    /// `bestPart` と `webToMd` を、**デスクトップ版の `cmdClip` とまったく同じ順で**呼び出す。
+    /// Swift 側で処理を書き直さないため、片方だけを直してデスクトップ版と iPhone 版で
+    /// 結果が異なる、ということが起きない。
     ///
-    /// **文字は引数で渡す。** 前は本文を JS の中に差し込んでいたが、差し込む
-    /// 目印（`HTML`）が `outerHTML` の中にもあって、置き換えが命令を壊した
-    /// ── 実際に「JavaScript の例外処理」だけが出て、何も取り込めなかった。
+    /// **HTML は引数で渡す。** 本文を JS のコードの中に文字列として差し込むと、
+    /// 差し込む位置の目印（`HTML`）が本文の `outerHTML` の中にもある場合に、置き換えで
+    /// コードが壊れ、取り込みに失敗するためである。
     private func turn(_ html: String, at url: URL) async throws
         -> (title: String, md: String) {
         let web = try ready()
@@ -144,8 +145,8 @@ final class Clipping: NSObject {
         } catch let e as Trouble {
             throw e
         } catch {
-            // **中で何が落ちたかを言う。** `WKError` の言い分は「例外が
-            // 起きました」だけで、直す手がかりが一つも残らない。
+            // **JavaScript の中で発生した例外の内容を記録する。** `WKError` のメッセージは
+            // 「例外が発生しました」だけで、原因を調べる手がかりが残らないため。
             let why = (error as NSError)
                 .userInfo["WKJavaScriptExceptionMessage"] as? String
             NSLog("amber clip: %@", why ?? error.localizedDescription)
@@ -153,20 +154,20 @@ final class Clipping: NSObject {
         }
     }
 
-    /// 見えない画面を建てて、切り出しを読ませる。
+    /// 画面に表示しない `WKWebView` を作成し、デスクトップ版から切り出した処理を読み込む。
     ///
-    /// 二つ、素直に書くと動かないところがある:
+    /// 単純に書くと動作しない点が 2 つある。
     ///
-    /// 一。**切り出しは `WKUserScript` で入れる。** HTML の文字の中に混ぜると、
-    /// ページの側の都合（`</script` の並び）一つで途中で切れる。
+    /// 1 つ目。**切り出した処理は `WKUserScript` で読み込む。** HTML の文字列の中に含めると、
+    /// ページの内容（`</script` という文字の並び）によって、処理が途中で切れるためである。
     ///
-    /// 二。**画面をデスクトップ版にぶら下げる。** どこにも乗っていない `WKWebView` は
-    /// 中身の処理が止められることがあり、`evaluateJavaScript` が返って
-    /// こない ── 実際に「取りに行っています…」から動かなくなった。
-    /// 大きさ零で置いて、誰にも見えないまま生かしておく。
+    /// 2 つ目。**`WKWebView` をウィンドウに追加する。** どのウィンドウにも追加されていない
+    /// `WKWebView` は、中の処理が止められることがあり、`evaluateJavaScript` から結果が
+    /// 返らなくなる。その場合、画面は「取得しています」のまま止まる。
+    /// このため、大きさを 0 にして、利用者に見えない状態でウィンドウに追加しておく。
     private func ready() throws -> WKWebView {
         if let web { return web }
-        // `paper.js` はウィンドウから切り出したもの（組み立てのときに写している）。
+        // `paper.js` はデスクトップ版の `gui/renderer.js` から切り出したもの（ビルドの際にコピーしている）。
         let slice = Bundle.main.url(forResource: "paper", withExtension: "js")
             .flatMap { try? String(contentsOf: $0, encoding: .utf8) } ?? ""
         let setup = WKWebViewConfiguration()
@@ -179,16 +180,16 @@ final class Clipping: NSObject {
             .compactMap({ ($0 as? UIWindowScene)?.keyWindow }).first {
             on.addSubview(made)
         }
-        // **パスは付けない。** `amber://` を渡すと、そのパスを配る係が
-        // この画面には居ないので、ページがそもそも建たない ── 建たなければ
-        // 切り出しも入らず、`webClean` が居ないと言われる。
+        // **baseURL は指定しない。** `amber://` を指定すると、そのパスのファイルを返す処理が
+        // この `WKWebView` には無いため、ページが読み込まれない。ページが読み込まれないと
+        // 切り出した処理も読み込まれず、`webClean` が見つからないというエラーになる。
         made.loadHTMLString("<!doctype html><meta charset=\"utf-8\"><body>",
                             baseURL: nil)
         web = made
         return made
     }
 
-    /// 読み終わるまで待つ。**待たずに呼ぶと `webToMd` がまだ居ない。**
+    /// 切り出した処理の読み込みが終わるまで待つ。**待たずに呼び出すと、`webToMd` がまだ定義されていない。**
     func warm() async {
         guard let web = try? ready() else { return }
         for _ in 0..<40 {

@@ -1,17 +1,17 @@
 import SwiftUI
 
-/// 絞り込みの帯（iPhone）── **デスクトップ版と同じ形**（`gui/renderer.js` の引き出し）。
+/// iPhone 版の、絞り込みのボタンの列である。**デスクトップ版と同じ形**にする（`gui/renderer.js` の絞り込みの欄）。
 ///
-/// タグ・フォルダ・期間の3 つが一覧の頭に常に並び、いくつでも重なる。
-/// **絞れることが、絞る前から見えている** ── 「フィルタ」という言葉を
-/// 覚えなくてよい。押すと、そのすぐ下に選ぶ画面が開く。
+/// タグ・フォルダ・期間の 3 つのボタンが、一覧の上部に常に並び、条件はいくつでも重ねられる。
+/// **絞り込みができることが、絞り込む前から画面に表示されている。** 利用者が
+/// 「フィルタ」という言葉を知らなくても使えるためである。ボタンをタップすると、そのすぐ下に選択画面が開く。
 ///
-/// 重なり方は種類で違う: **タグは全部・フォルダはどれか**。ノートは一つの
-/// フォルダにしか居ないので、フォルダを「全部」にすると二つ選んだ瞬間に
-/// 必ず 0 件になる。どちらなのかは開いた画面に書く。
+/// 条件の重ね方は、種類によって異なる。**タグはすべてに一致・フォルダはいずれかに一致**とする。
+/// ノートは 1 つのフォルダにしか入らないため、フォルダを「すべてに一致」にすると、
+/// 2 つ選択した時点で必ず 0 件になるためである。どちらの重ね方かは、開いた選択画面に表示する。
 struct Sifting: View {
     @ObservedObject var store: NotesStore
-    /// いま開いている引き出し。
+    /// 現在開いている選択画面。
     @Binding var open: Which?
 
     enum Which: String, Identifiable { case tag, book, span; var id: String { rawValue } }
@@ -41,8 +41,9 @@ struct Sifting: View {
         }
     }
 
-    /// 帯の一つに出す文字。**選んだものを、開かずに読ませる** ──「タグ 1」では
-    /// 何で絞っているか分からない。一つなら名前、二つ以上なら数。
+    /// ボタンの 1 つに表示する文字。**選択した条件を、選択画面を開かずに読めるようにする。**
+    /// 「タグ 1」では、何で絞り込んでいるかが分からないためである。
+    /// 1 つ選択した場合は名前を、2 つ以上の場合は数を表示する。
     private func name(_ head: String, _ on: [String]) -> String {
         if on.isEmpty { return head }
         if on.count == 1 { return head + " " + on[0] }
@@ -80,7 +81,7 @@ struct Sifting: View {
     }
 }
 
-/// 開いた引き出しの中身。
+/// 開いた選択画面の中身。
 struct Sifted: View {
     @ObservedObject var store: NotesStore
     let which: Sifting.Which
@@ -92,7 +93,7 @@ struct Sifted: View {
                   rows: store.tagsHere.map { t in
                       (t, t, store.notes.filter { $0.tags.contains(t) }.count)
                   },
-                  none: "タグがまだありません（ノートに付けると出ます）",
+                  none: "タグがまだありません（ノートにタグを付けると表示されます）",
                   on: { store.only.contains($0) },
                   tap: { if store.only.contains($0) { store.only.remove($0) } else { store.only.insert($0) } })
         case .book:
@@ -140,22 +141,22 @@ struct Sifted: View {
     }
 }
 
-/// カレンダー ── **いつからいつまでを、押して決める**（デスクトップ版と同じ）。
+/// **期間を選択する月の表**である（予定表の機能ではない）。利用者は、**いつからいつまでかを、
+/// 日付をタップして決める**（デスクトップ版と同じ）。
 ///
-/// 「7日以内」のような決め打ちは**去年の秋**を探せない。押した日が範囲の端に
-/// なり、片方だけでもよい（「この日から先ぜんぶ」が言えないと範囲は使いもの
-/// にならない）。次に押した日がどちらへ入るかは、先に見せる。
-/// **期間を選ぶ月表**（本物のカレンダーではない）。
+/// 「7日以内」のような固定の選択肢では、**去年の秋**のような期間を探せない。このため、
+/// タップした日を範囲の端にする。範囲の端は片方だけでもよい。「この日以降すべて」を
+/// 指定できないと、期間の絞り込みとして使えないためである。次にタップした日が、
+/// 開始と終了のどちらに入るかは、先に表示する。
 ///
-/// 名前を `Calendaring` から変えた（依頼 424）── 本物のカレンダーが
-/// 同じ名前を名乗ろうとして、コンパイラに止められた。ここがやるのは
-/// 「いつからいつまで」を押して決めることだけ。
+/// 型の名前は `Calendaring` ではない（依頼 424）。予定表の機能の型が `Calendaring` という
+/// 名前を使うためである。
 struct Spanning: View {
     @ObservedObject var store: NotesStore
-    /// いま見ている月。**開くたびに今月へ戻さない** ── 去年の秋を探して
-    /// いる人は、閉じて開くたびに今月へ連れ戻されると探せない。
+    /// 現在表示している月。**開くたびに今月へ戻さない。** 去年の秋を探している利用者が、
+    /// 閉じて開くたびに今月へ戻されると、探せないためである。
     @State private var month = Calendar.current.dateInterval(of: .month, for: Date())!.start
-    /// 次に押した日を、どちらに入れるか。
+    /// 次にタップした日を、開始と終了のどちらに入れるか。
     @State private var edge: Edge = .from
     enum Edge { case from, to }
 
@@ -205,7 +206,7 @@ struct Spanning: View {
         .padding(.vertical, 4)
     }
 
-    /// 日付を一つも選んでいない間の「どちらの日付で」。
+    /// 日付を 1 つも選択していない間の、「どちらの日付で」絞り込むかの設定。
     @State private var held = false
 
     private var title: String {
@@ -242,7 +243,7 @@ struct Spanning: View {
         let first = cal.dateInterval(of: .month, for: month)!.start
         let lead = cal.component(.weekday, from: first) - 1
         let days = cal.range(of: .day, in: .month, for: month)!.count
-        // 前の月と次の月のはみ出しも押せる ── 月末をまたぐ範囲はよくある。
+        // 表に表示される前の月と次の月の日付もタップできるようにする。月末をまたぐ範囲はよく使われるため。
         let before = cal.date(byAdding: .month, value: -1, to: first)!
         let beforeDays = cal.range(of: .day, in: .month, for: before)!.count
         let after = cal.date(byAdding: .month, value: 1, to: first)!
@@ -290,15 +291,15 @@ struct Spanning: View {
         .buttonStyle(.plain)
     }
 
-    /// 範囲の端を決める。**前後が入れ替わったら、黙って入れ替える** ──
-    /// たいていは始まりを言い直しているので、0 件を返して考えさせる場面
-    /// ではない。
+    /// 範囲の端を決める。**開始と終了の前後が逆になった場合は、確認せずに入れ替える。**
+    /// 多くの場合、利用者は開始日を選択し直しているため、0 件を表示して
+    /// 利用者に原因を考えさせる必要は無いためである。
     private func put(_ side: Edge, _ day: String?) {
         var s = store.span ?? NotesStore.Span(created: held, from: nil, to: nil)
         if side == .from { s.from = day } else { s.to = day }
         if let f = s.from, let t = s.to, f > t { s.from = t; s.to = f }
         store.span = (s.from == nil && s.to == nil) ? nil : s
-        // 次はもう片方 ── 二度押しで範囲が決まる。
+        // 次のタップでは、もう片方の端を決める。2 回のタップで範囲が決まる。
         if day != nil { edge = side == .from ? .to : .from }
     }
 }
@@ -313,9 +314,9 @@ extension Calendar {
         return NotesStore.day(UInt64(max(0, at.timeIntervalSince1970)))
     }
 
-    /// 帯に出す短い呼び名。**今年なら年を言わない** ── 帯は狭いし、たいてい
-    /// は今年。年が違うときだけ年を出す（`12/31` が去年か今年かは見て分から
-    /// ない）。
+    /// ボタンに表示する短い日付。**今年の日付の場合は年を表示しない。** ボタンは幅が狭く、
+    /// 多くの場合は今年の日付であるため。年が異なる場合だけ年を表示する
+    /// （`12/31` だけでは、去年か今年かを判断できないため）。
     static func short(_ day: String?) -> String {
         guard let day, day.count == 10 else { return "" }
         let year = String(day.prefix(4))

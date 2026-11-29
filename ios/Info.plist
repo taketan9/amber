@@ -2,11 +2,10 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
-	<!-- Written out rather than generated. `GENERATE_INFOPLIST_FILE` only
-	     knows the keys Xcode has a build setting for, and it has none for
-	     `UIFileSharingEnabled` — so that one was silently dropped and the
-	     app's folder never appeared in Files. A plist that says what it
-	     contains cannot lose a key that way. -->
+	<!-- この Info.plist は自動生成せず、手で書く。`GENERATE_INFOPLIST_FILE` は
+	     Xcode に build setting があるキーしか扱えず、`UIFileSharingEnabled` には
+	     build setting が無いため、通知なく除外されるためである。除外されると、
+	     アプリのフォルダが「ファイル」アプリに表示されない。 -->
 	<key>CFBundleDevelopmentRegion</key>
 	<string>ja</string>
 	<key>CFBundleDisplayName</key>
@@ -25,18 +24,18 @@
 	<string>$(MARKETING_VERSION)</string>
 	<key>CFBundleVersion</key>
 	<string>$(CURRENT_PROJECT_VERSION)</string>
-	<!-- カレンダー（依頼 460）。**なぜ要るのかを、その場で言う** ── iOS が
-	     この文字列をそのまま出すので、ここが「アクセスします」だけだと、
-	     何に使うのか分からないまま許可を訊かれることになる。 -->
+	<!-- カレンダーの許可（依頼 460）。**許可が必要な理由を、この文で説明する。**
+	     iOS はこの文字列を許可の確認画面にそのまま表示する。「アクセスします」だけだと、
+	     利用者は何に使うのか分からないまま許可を求められるためである。 -->
 	<key>NSCalendarsFullAccessUsageDescription</key>
-	<string>この iPhone の予定表を、ambər のカレンダーに並べます。予定を足すときにも使います。</string>
-	<!-- **`.md` を開けると名乗る**（依頼 659）── これが無いと、「ファイル」や
-	     共有シートの「ほかのアプリで開く」に ambər が並ばない。
-	     `LSSupportsOpeningDocumentsInPlace` は**自分のフォルダを見せるため**の
-	     もので、外から受け取る話ではなかった。
+	<string>この iPhone の予定表の予定を、ambər のカレンダーに表示します。ambər で予定を追加する際にも使います。</string>
+	<!-- **ambər が `.md` を開けることを OS に登録する**（依頼 659）。登録しないと、「ファイル」アプリや
+	     共有シートの「ほかのアプリで開く」に ambər が表示されないためである。
+	     `LSSupportsOpeningDocumentsInPlace` は**アプリ自身のフォルダを表示するため**の
+	     設定であり、ほかのアプリからファイルを受け取る設定ではない。
 
-	     役目は `Editor` ── `Viewer` だと開くだけで、直したものを書き戻せない。
-	     `net.daringfireball.markdown` は Apple が用意している UTI。 -->
+	     役割（CFBundleTypeRole）は `Editor` にする。`Viewer` だと開くだけで、編集した内容を書き戻せないためである。
+	     `net.daringfireball.markdown` は Apple が用意している UTI である。 -->
 	<key>CFBundleDocumentTypes</key>
 	<array>
 		<dict>
@@ -64,9 +63,9 @@
 			</array>
 		</dict>
 	</array>
-	<!-- The two that make the notes folder a real place. `in place` is what
-	     lets cian read the files where they live instead of a copy — a copy
-	     would sync back to nowhere. -->
+	<!-- 次の 2 つの設定で、ノートのフォルダを「ファイル」アプリの場所として表示する。
+	     `in place` は、amber がファイルをコピーせずに元の場所のまま読み書きするための設定である。
+	     コピーを編集すると、変更が元のファイルに反映されず、同期されないためである。 -->
 	<key>LSSupportsOpeningDocumentsInPlace</key>
 	<true/>
 	<key>UIFileSharingEnabled</key>

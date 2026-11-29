@@ -4,23 +4,22 @@
 <meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy"
       content="default-src 'none'; script-src 'self' 'unsafe-eval'; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; img-src 'self' data: file:; font-src 'self'; connect-src 'self'">
-<!-- `worker-src` を足したのは Monaco のため。**無いと色分けが本体スレッドで
-     走る** ── 動くので気づかないが、長いノートでデスクトップ版が固まる。`script-src` が
-     `worker-src` の代わりに使われ、Monaco は自分の worker を `blob:` で
-     組み立てるので弾かれていた（`console-message` を端末へ流して初めて
-     見えた）。通すのは `blob:` だけで、外のパスは開けない。 -->
+<!-- `worker-src` は Monaco のために指定する。**指定が無いと、色分けの処理がメインスレッドで
+     実行される。** 動作はするので気づきにくいが、長いノートでデスクトップ版が固まる。
+     指定が無いと `script-src` が `worker-src` の代わりに使われ、Monaco が `blob:` で
+     作成する worker が拒否されるため。許可するのは `blob:` だけで、外部の URL は許可しない。 -->
 <title>ambər</title>
 <style>
 /* ── 色 ──
-   既定は「琥珀」── アイコンと同じ色（packaging/amber-master.png）。デスクトップ版と
-   アプリで別の琥珀にすると、同じものに見えなくなる。
+   初期設定は「琥珀」で、アイコンと同じ色（packaging/amber-master.png）である。
+   デスクトップ版とアプリで別の琥珀にすると、同じアプリに見えなくなるため。
 
-   **明暗を切り替えるのは OS。** 琥珀だけは `prefers-color-scheme` に従い、
-   名前で選んだテーマは、選んだとおりに出る ── 「ayu-dark にしたのに昼は
-   明るい」は、選んだことにならない。
+   **明暗を切り替えるのは OS である。** 琥珀だけは `prefers-color-scheme` に従う。
+   名前で選択したテーマは、選択したとおりに表示する。「ayu-dark を選択したのに昼は
+   明るい」のでは、選択した意味が無いため。
 
-   足すときは 15 の変数を全部埋める。**一つ抜けると、そこだけ前のテーマの
-   色が残る**（変数は継承するので、抜けは崩れではなく“混ざり”として出る）。 */
+   テーマを追加する際は、15 の変数をすべて設定する。**1つでも抜けると、その色だけ前のテーマの
+   色が残る**ため（変数は継承されるので、抜けは表示の崩れではなく色の混在として現れる）。 */
 :root {
   color-scheme: light;
   --amber:      #f0a52b;
@@ -37,18 +36,18 @@
   --ink-3:   #9a8a6f;
   --sel:     #f7e2b6;
   --hover:   #f1e6cf;
-  /* まとめて選んだ行。**琥珀ではない色**にする ── 「いま開いている一本」
-     が琥珀なので、同じ色だと二つの意味が同じ顔になる。
-     **一か所だけ書く。** 地（`--list`）に混ぜて作るので、テーマが六つ
-     あっても、それぞれの紙の明るさに合う ── 六つに書き足すと、テーマを
-     一つ足した日に一つだけ色の無い一覧ができる。 */
+  /* まとめて選択した行。**琥珀ではない色**にする。「現在開いているノート」
+     が琥珀なので、同じ色だと2つの意味を区別できないため。
+     **定義は一か所だけに書く。** 一覧の背景色（`--list`）に混ぜて作るので、テーマが
+     いくつあっても、それぞれの背景の明るさに合う。テーマごとに書くと、テーマを
+     追加した際に、そのテーマだけ色の無い一覧ができるため。 */
   --pick-seed:  #7fae4e;
   --pick:       color-mix(in srgb, var(--pick-seed) 20%, var(--list));
   --pick-hover: color-mix(in srgb, var(--pick-seed) 30%, var(--list));
   --pick-line:  color-mix(in srgb, var(--pick-seed) 72%, var(--list));
-  /* 名札のシュワ。**明るい地では濃い琥珀** ── `--amber`（#f0a52b）は
-     明るい黄橙で、白い紙の上の一文字だと薄れて沈む。テーマごとの
-     「濃い琥珀」に乗せておけば、紙でもあゆでも、その画面の色になる。 */
+  /* 名前のラベルの「ə」。**明るい背景では濃い琥珀にする。** `--amber`（#f0a52b）は
+     明るい黄橙で、白い背景の上の一文字だと薄くて目立たないため。テーマごとの
+     「濃い琥珀」を使えば、どのテーマでも、その画面に合った色になる。 */
   --brand-s: var(--amber-deep);
 }
 @media (prefers-color-scheme: dark) {
@@ -65,14 +64,14 @@
     --ink-3:   #8a7d66;
     --sel:     #3b2f16;
     --hover:   #262017;
-    /* **ここだけ名指しする。** OS まかせの暗い方は `--amber-deep` を
-       上書きしていないので、明るい版の #b5760f が残っている ── 暗い紙の
-       上ではただの焦げ茶になる。暗い地は `--amber` のほうが灯る。 */
+    /* **ここだけ名指しする。** つまり、このセレクタだけテーマを名前で指定する。
+       OS に従う暗い表示では `--amber-deep` を上書きしていないため、明るい版の #b5760f が残り、
+       暗い背景の上ではただの焦げ茶になるため。暗い背景では `--amber` のほうが目立つ。 */
     --brand-s: #f0a52b;
   }
 }
 
-/* 琥珀を名指しで（OS が暗くても明るいまま／暗いまま） */
+/* 琥珀を名前で指定した場合（OS が暗い表示でも、明るい版・暗い版のまま） */
 :root[data-theme="amber-light"] {
   color-scheme: light;
   --amber: #f0a52b; --amber-soft: #ffd97f; --amber-deep: #b5760f;
@@ -88,17 +87,17 @@
   --line: #302a20; --line-2: #262017;
   --ink: #f0e7d6; --ink-2: #bcac91; --ink-3: #8a7d66;
   --sel: #3b2f16; --hover: #262017;
-  /* 名札のシュワは `--amber-deep`（#e0a94e）ではなく `--amber` ──
-     暗い紙の上では、落ち着いた方は引っ込む。灯るほうを採った。 */
+  /* 名前のラベルの「ə」は、`--amber-deep`（#e0a94e）ではなく `--amber` にする。
+     暗い背景の上では、落ち着いた色は目立たないため、明るい色を使う。 */
   --brand-s: #f0a52b;
 }
 
-/* ayu と紙は cian の配色の表（`palettes.js`・依頼 495）に移った ── ここには
-   琥珀だけを書く。ほかの配色は変数を直に差す（`setTheme`）。 */
+/* ayu などの配色は cian の配色の表（`palettes.js`・依頼 495）に移した。ここには
+   琥珀だけを書く。ほかの配色は変数を直接設定する（`setTheme`）。 */
 
 * { box-sizing: border-box; margin: 0; padding: 0; }
-/* **`hidden` は `display:flex` に負ける。** 属性は付いているのに出ている、
-   という形で必ず一度は踏む（cian で踏んだ）。ここで勝たせておく。 */
+/* **`hidden` 属性は `display:flex` より弱い。** 属性が付いているのに要素が表示される
+   不具合が起きるため、ここで `hidden` を優先させる。 */
 [hidden] { display: none !important; }
 html, body { height: 100%; }
 body {
@@ -111,7 +110,7 @@ body {
 button { font: inherit; color: inherit; background: none; border: 0; cursor: pointer; }
 
 /* ── 左: 行き先 ── */
-/* カレンダーと「新しいノート」のあいだの、ひと呼吸。 */
+/* カレンダーと「新しいノート」の間の余白。 */
 #rail .sp { height: 10px; }
 #rail {
   width: 208px; flex: none; display: flex; flex-direction: column;
@@ -119,38 +118,34 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: poi
   overflow-y: auto; padding-bottom: 12px;
 }
 /* **名前だけ置く。マークは置かない。**
-   長いあいだここは空だった ── アプリの名前はデスクトップ版の外（Dock・タスクバー・
-   ⌘Tab）が既に言っていて、中で二度言うとそのぶんノートが下がるので
-   （依頼 175）。戻したのは、名前に**姿**ができたから ── 外したのは
-   「アイコン＋ただの名前」で、あれは確かに二度言っているだけだった。
-   `ambər` の綴りは、外のどこにも出ていない。
+   つまり、アプリの名前（`ambər`）の文字だけを表示し、アイコンの絵は表示しない。
+   アプリの名前はデスクトップ版の外（Dock・タスクバー・⌘Tab）が既に表示している。
+   それでも表示するのは、`ambər` の綴りが外のどこにも表示されないためである（依頼 175）。
 
-   **マークは置かない**（本人の言葉で「くどい」）── 絵と文字を並べると、
-   同じことを二つの形で言うことになる。
+   **アイコンの絵は置かない**（本人の判断で「くどい」）。絵と文字を並べると、
+   同じことを2つの形で表示することになるため。
 
-   mac では**高さが変わらない**: 34px は信号機のぶんで既に空けてある。
-   Windows と Linux は 14px しか無いので 30px へ伸ばす ── そこだけは
-   一覧が 16px 下がる。承知のうえで本人が選んだ（Ｗ１）。
+   mac では**高さが変わらない**。信号機（ウィンドウのボタン）の分の 34px を既に空けてあるため。
+   Windows と Linux は 14px しか無いので 30px へ広げる。そのため一覧が 16px 下がるが、
+   本人が承知のうえで選んだ（Ｗ１）。
 
-   帯そのものは掴んで動かす場所なので、文字も一緒に掴める（`drag`）。 */
+   この帯はウィンドウを掴んで動かす場所なので、文字の上でも掴める（`drag`）。 */
 #railtop {
   height: 30px; flex: none; -webkit-app-region: drag;
   display: flex; align-items: center; padding: 0 14px;
 }
-/* 信号機（`hiddenInset`）は x=20 から並んで右端が 74 あたり ──
-   その右に置く。詰めると、閉じるつもりの指が文字に当たる。 */
+/* 信号機（`hiddenInset`）は x=20 から並び、右端は 74 前後である。
+   その右に置く。間を詰めると、ウィンドウを閉じようとした操作が文字に当たるため。 */
 body.mac #railtop { height: 34px; padding-left: 88px; }
 #railtop .wm {
   font-size: 13px; font-weight: 600; color: var(--ink-3); letter-spacing: .01em;
 }
-/* 名札と同じ差し方（`--brand-s`）── 明るい地では濃い琥珀、暗い地では明るい琥珀。 */
+/* 名前のラベルと同じ色の付け方（`--brand-s`）。明るい背景では濃い琥珀、暗い背景では明るい琥珀。 */
 #railtop .wm .s { color: var(--brand-s); }
-/* **一つだけの、押させたいボタン ── ただし塊にはしない。**
-   前は琥珀のべた塗りに階調と、琥珀色に光る影を二枚。古く見えていたのは
-   色ではなく**塊であること**で、階調と影はその塊を立体に見せるための書式
-   だった。塊をやめ、琥珀は 22px の丸だけに残す ── 面積が小さいぶん色は
-   強く効き、文字も高さも列の他の行と揃うので、左の列が一本の並びとして
-   読める。押せることは丸の形が言うので、地も枠も要らない。 */
+/* **押下してほしいボタンは1つだけで、ただし目立つ塊にはしない。**
+   琥珀のべた塗りと影にすると古く見えるため、琥珀は 22px の丸だけに残す。
+   面積が小さいため色はよく目立ち、文字も高さも列の他の行と揃うので、
+   左の列が1つの並びとして読める。押下できることは丸の形で分かるため、背景も枠も不要である。 */
 #new {
   display: flex; align-items: center; gap: 9px; width: 100%;
   margin: 2px 0 4px; padding: 7px 14px;
@@ -165,8 +160,8 @@ body.mac #railtop { height: 34px; padding-left: 88px; }
   transition: transform .08s;
 }
 #new .ring svg { width: 12px; height: 12px; }
-/* 他の行と同じ光り方をする ── ここだけ別の反応をすると、列の中で
-   この一行だけ別の作りに見える。 */
+/* 他の行と同じ強調のしかたにする。ここだけ別の反応をすると、列の中で
+   この1行だけ別の部品に見えるため。 */
 #new:hover { background: var(--hover); }
 #new:active .ring { transform: scale(.9); }
 .head {
@@ -182,15 +177,15 @@ body.mac #railtop { height: 34px; padding-left: 88px; }
 .dest.on { background: var(--sel); color: var(--ink); font-weight: 600; }
 .dest .n { margin-left: auto; font-size: 11.5px; color: var(--ink-3); font-variant-numeric: tabular-nums; }
 /* **カレンダー・新しいノート・すべてのノートは、同じ大きさ・同じ色**（本人・2026-09-12）
-   ── 文字は `#new` と同じ太さと大きさ、マークはアクセント色で 18px。 */
+   にする。文字は `#new` と同じ太さと大きさ、マークはアクセント色で 18px。 */
 .dest[data-kind="cal"], .dest[data-kind="all"] {
   color: var(--ink); font-weight: 600; padding: 7px 14px; gap: 9px;
 }
 .dest[data-kind="cal"] .mk, .dest[data-kind="all"] .mk { width: 18px; height: 18px; color: var(--amber-deep); }
 .dest[data-kind="cal"].on .mk, .dest[data-kind="all"].on .mk { color: var(--amber-deep); }
-/* 行き先の印。**形で分ける** ── 色を付けたフォルダにだけ四角が出ていた
-   頃は、色の無いフォルダとブックマークのフォルダが文字の形しか違わなかった。
-   色は形の上に載せる（色だけで分けない）。 */
+/* 行き先のマーク。**形で区別する。** 色だけで区別すると、色の無いフォルダと
+   ブックマークのフォルダが、文字の形しか違わなくなるため。
+   色は形の上に重ねる（色だけで区別しない）。 */
 .dest .mk { width: 15px; height: 15px; flex: none; color: var(--ink-3); }
 .dest.on .mk { color: var(--amber-deep); }
 .dest[data-kind="book"] .mk[style] { color: inherit; }
@@ -198,8 +193,8 @@ body.mac #railtop { height: 34px; padding-left: 88px; }
 .dest[data-depth="1"] { padding-left: 28px; }
 .dest[data-depth="2"] { padding-left: 42px; }
 .dest[data-depth="3"] { padding-left: 56px; }
-/* 保存ディレクトリの行（依頼 511）── フォルダの親。文字は少し濃く、右に
-   同期先の札（Drive のときだけ）。読めていないものは薄く。 */
+/* 保存ディレクトリの行（依頼 511）。フォルダの親にあたる。文字は少し濃くし、右に
+   同期先のラベルを表示する（Drive の場合だけ）。読み込めていない保存ディレクトリは薄く表示する。 */
 .dest[data-kind="place"] { color: var(--ink); font-weight: 600; }
 .dest[data-kind="place"] .mk { color: var(--ink-2); }
 .dest .sy {
@@ -210,11 +205,11 @@ body.mac #railtop { height: 34px; padding-left: 88px; }
 .dest .sy + .n { margin-left: 6px; }
 .dest.lost { opacity: .55; }
 
-/* ── 巻き物の棒（依頼 596）──
-   **地の上に浮かせない。** 既定の棒は白い帯と丸い摘みで、琥珀色の地の上に
-   別の板が乗って見える（本人の言葉で「浮いて見える」）。地は透かして、
-   摘みだけを線の色で出す ── **触っていないときは、ほとんど居ない。**
-   幅は 10px 取るが、摘みは内側に 3px の余白を持つので、見えるのは 4px。 */
+/* ── スクロールバー（依頼 596）──
+   **背景の上に浮かせない。** 初期設定のスクロールバーは白い帯と丸いつまみで、琥珀色の背景の上に
+   別の板が乗って見える（本人の言葉で「浮いて見える」）ため。背景は透明にし、
+   つまみだけを線の色で表示する。**操作していないときは、ほとんど見えない。**
+   幅は 10px 取るが、つまみは内側に 3px の余白を持つので、見えるのは 4px。 */
 * { scrollbar-width: thin; scrollbar-color: var(--line) transparent; }
 ::-webkit-scrollbar { width: 10px; height: 10px; }
 ::-webkit-scrollbar-track { background: transparent; }
@@ -223,13 +218,13 @@ body.mac #railtop { height: 34px; padding-left: 88px; }
   border: 3px solid transparent; background-clip: content-box;
 }
 ::-webkit-scrollbar-thumb:hover { background: var(--ink-3); background-clip: content-box; }
-/* **角の四角は出さない。** 縦と横が交わるところに地の色のセルが出て、
-   そこだけ板が残って見える。 */
+/* **角の四角は表示しない。** 縦と横のスクロールバーが交わるところに背景色のセルが表示され、
+   そこだけ板が残って見えるため。 */
 ::-webkit-scrollbar-corner { background: transparent; }
 
-/* ── 掴んで動かす縦棒（依頼 596）──
-   **線の上に置く。** 幅を持つ帯を挟むと、そのぶん中身が痩せるうえ、
-   境目が二本に見える。掴めるのは 7px だが、見えるのは元の一本のまま。 */
+/* ── 列の幅を変える縦の境界線（依頼 596）──
+   **線の上に重ねて置く。** 幅のある帯を挟むと、その分だけ中身が狭くなるうえ、
+   境界線が2本に見えるため。掴める幅は 7px だが、見えるのは元の1本の線のままである。 */
 .grab {
   flex: none; width: 0; position: relative; z-index: 5;
 }
@@ -237,7 +232,7 @@ body.mac #railtop { height: 34px; padding-left: 88px; }
   content: ''; position: absolute; top: 0; bottom: 0; left: -3px; width: 7px;
   cursor: col-resize;
 }
-/* 掴んでいる間だけ、線を濃くする ── いま何を動かしているかを見せる。 */
+/* 掴んでいる間だけ、線を濃くする。現在何を動かしているかを示すため。 */
 .grab.on::after {
   content: ''; position: absolute; top: 0; bottom: 0; left: -1px; width: 2px;
   background: var(--brand-s);
@@ -256,8 +251,8 @@ body.grabbing { cursor: col-resize; user-select: none; }
 body.mac #listhead { padding-top: 30px; }
 #where { font-size: 15px; font-weight: 700; }
 #count { font-size: 11.5px; color: var(--ink-3); font-variant-numeric: tabular-nums; }
-/* 探す欄は**畳んでおく**。頭に置きっぱなしにすると、絞り込みの帯と
-   合わせて毎回二段ぶん取る ── 言葉で探すのは、絞るより回数が少ない。 */
+/* 検索欄は**折りたたんでおく**。常に表示すると、絞り込みの帯と
+   合わせて毎回2行分の高さを取るため。言葉で検索する回数は、絞り込みより少ない。 */
 #tools {
   display: flex; align-items: center; gap: 10px; margin-top: 7px;
   -webkit-app-region: no-drag;
@@ -284,8 +279,8 @@ body.mac #listhead { padding-top: 30px; }
 #findoff { color: var(--ink-3); padding: 2px 5px; border-radius: 6px; }
 #findoff:hover { background: var(--hover); color: var(--ink); }
 
-/* 絞り込みの帯。**絞れることが、絞る前から見えている** ── 「フィルタ」
-   という言葉を覚えなくてよい。押すと下に開く。 */
+/* 絞り込みの帯。**絞り込めることが、絞り込む前から見えている**ようにする。
+   利用者が「フィルタ」という言葉を知らなくても使えるようにするため。押下すると下に開く。 */
 #drawers {
   display: flex; flex-wrap: wrap; gap: 5px; margin-top: 8px;
   -webkit-app-region: no-drag;
@@ -333,7 +328,7 @@ body.mac #listhead { padding-top: 30px; }
 }
 #drawer .none { padding: 9px 16px 12px; font-size: 12px; color: var(--ink-3); }
 
-/* カレンダー。**いつからいつまでを、押して決める。** 日付を打たせない。 */
+/* カレンダー。**期間を、押下して選択する。** 日付を入力させない。 */
 #drawer .calhead {
   display: flex; align-items: center; gap: 6px; padding: 4px 16px 6px;
   font-size: 12.5px; font-weight: 600;
@@ -363,16 +358,16 @@ body.mac #listhead { padding-top: 30px; }
 }
 #drawer .span button.on { border-color: var(--amber-deep); background: var(--sel); color: var(--ink); }
 #drawer .span .x { color: var(--ink-3); padding: 2px 5px; border: none; }
-/* 色のメニューの丸。**名前の隣に、その色そのものを置く** ── 「ベルガモット」が
-   どれかを覚えている人はいない。 */
+/* 色のメニューの丸。**名前の隣に、その色そのものを表示する。** 「ベルガモット」が
+   どの色かを覚えている利用者はいないため。 */
 #more .dot {
   width: 11px; height: 11px; border-radius: 50%; border: 1.5px solid; flex: none;
 }
-/* 工房の色の選び口 ── 選んだ色で、選び口そのものを塗る。 */
-/* **色の列も、ほかの列と同じ左揃え。** ここだけ真ん中に寄っていて、
-   上下に並んだ選び口の文字がそこだけ揃わなかった。 */
+/* 図の作成画面の色の選択欄。選択した色で、選択欄そのものを塗る。 */
+/* **色の列も、ほかの列と同じ左揃え。** 中央揃えにすると、
+   上下に並んだ選択欄の文字が、この列だけ揃わなくなるため。 */
 #studio .paint select { text-align: left; }
-/* 段の見出しの ＋ */
+/* 行の見出しの ＋ */
 .head { display: flex; align-items: center; }
 .head .plus {
   margin-left: auto; display: inline-flex; align-items: center; justify-content: center;
@@ -380,10 +375,10 @@ body.mac #listhead { padding-top: 30px; }
 }
 .head .plus svg { width: 13px; height: 13px; }
 .head .plus:hover { background: var(--hover); color: var(--ink); }
-/* クラウドの置き土産。**黙って足りない一覧を見せない** ── 落ちてきていない
-   ノートも、同時に書いた控えも、amber の側では直せないが、言わないと
-   「ノートが消えた」にしか見えない。 */
-/* 同期の様子（一覧の頭）。色は `#cloudsay` と同じ作り ── 決めた色を地に薄く混ぜる。 */
+/* クラウドが残したファイルの知らせ。**通知せずに、不足のある一覧を表示しない。**
+   ダウンロードされていないノートも、同時に書いて残されたコピーも、amber の側では直せないが、
+   知らせないと「ノートが消えた」ようにしか見えないため。 */
+/* 同期の状態（一覧の先頭）。色は `#cloudsay` と同じ作り方で、決めた色を背景に薄く混ぜる。 */
 #syncsay { flex: none; border-bottom: 1px solid var(--line-2); padding: 9px 16px; font-size: 11.5px; line-height: 1.5; }
 #syncsay[hidden], #syncmark[hidden] { display: none !important; }
 #syncsay b { display: block; font-size: 12.5px; }
@@ -426,14 +421,14 @@ body.mac #listhead { padding-top: 30px; }
 #cloudsay .wait b { color: #2c6183; }
 #cloudsay .clash { background: color-mix(in srgb, #D07A2E 12%, var(--list)); }
 #cloudsay .clash b { color: var(--amber-deep); }
-/* 共有中の札。**書く前に分かるように** ── グループが読むノートに、そうと
-   知らずに書くことがないように。 */
+/* 共有中のラベル。**書く前に分かるようにする。** グループが読むノートに、
+   そうと知らずに書くことを防ぐため。 */
 .row .sharemark {
   margin-left: 6px; font-size: 10px; font-weight: 700; padding: 1px 6px;
   border-radius: 999px; background: color-mix(in srgb, #3FA05C 20%, transparent);
   color: #2c7742; vertical-align: 1px;
 }
-/* 控えの札。**行から消さずに貼る** ── 消すと中身を助け出すパスが無くなる。 */
+/* 同期の競合で残したコピーのラベル。**行から消さずに表示する。** 消すと、中身を取り出す手段が無くなるため。 */
 .row .clashmark {
   margin-left: 6px; font-size: 10px; font-weight: 700; padding: 1px 6px;
   border-radius: 999px; background: color-mix(in srgb, #D07A2E 22%, transparent);
@@ -442,20 +437,20 @@ body.mac #listhead { padding-top: 30px; }
 #rows { flex: 1; overflow-y: auto; }
 .row {
   padding: 10px 16px; border-bottom: 1px solid var(--line-2); cursor: pointer;
-  /* 見えていない行は組まない（DOM はそのまま・依頼 693）。2,400 行で保存のたびに 0.5〜0.9 秒かかっていた。高さは一度組んだら憶える。 */
+  /* 画面に見えていない行は描画しない（DOM はそのまま・依頼 693）。2,400 行の一覧では、描画すると保存のたびに 0.5〜0.9 秒かかるため。高さは一度描画したら記録しておく。 */
   content-visibility: auto; contain-intrinsic-size: auto 59.3px;
 }
 .row:hover { background: var(--hover); }
 .row.on { background: var(--sel); }
-/* **まとめて選んでいる行。** セルは出さない ── ふだんの一覧の形が変わると、
-   選びはじめた瞬間に行がずれて、押そうとしていた行が逃げる。地色と、
-   左の縁の一本だけ。開いている行（`.on`）とは別の色にする ── 同じ色だと
-   「いま見ている一本」と「選んだ二十本」が同じ顔になる。 */
+/* **まとめて選択している行。** チェックボックスのセルは表示しない。通常の一覧の形が変わると、
+   選択を始めた瞬間に行がずれ、押下しようとしていた行の位置が動くため。背景色と、
+   左の縁の線1本だけで示す。開いている行（`.on`）とは別の色にする。同じ色だと
+   「現在開いている1件」と「選択した20件」を区別できないため。 */
 .row.pick { background: var(--pick); box-shadow: inset 3px 0 0 var(--pick-line); }
 .row.pick:hover { background: var(--pick-hover); }
-/* いま開いていて、かつ選ばれている行。縁は残す。 */
+/* 現在開いていて、かつ選択されている行。縁の線は残す。 */
 .row.on.pick { background: var(--pick); }
-/* 選んでいる間の帯。**一覧の頭に出る** ── 何本選んでいるかと、やめる道。 */
+/* 選択している間の帯。**一覧の先頭に表示する。** 選択している件数と、選択をやめるボタンを置く。 */
 #picked {
   display: flex; align-items: center; gap: 8px;
   padding: 7px 12px; background: var(--pick);
@@ -486,14 +481,14 @@ body.mac #listhead { padding-top: 30px; }
   background: var(--line-2); color: var(--ink-2); white-space: nowrap;
 }
 .row .star { color: var(--amber); flex: none; }
-/* いくつ済んだか。**数えるだけ** ── 進み具合は既にノートの中に書いてある。 */
+/* 済んだ項目の数。**数えるだけにする。** 進み具合は既にノートの中に書いてあるため。 */
 .row .done {
   font-size: 10.5px; padding: 0 5px; border-radius: 999px; flex: none;
   background: var(--sel); color: var(--ink-2); font-variant-numeric: tabular-nums;
 }
 #empty { padding: 34px 20px; color: var(--ink-3); font-size: 13px; text-align: center; }
 
-/* ── 机（タブ） ── */
+/* ── タブ ── */
 #strip {
   display: flex; gap: 4px; align-items: center; flex: none;
   padding: 5px 10px; background: var(--list);
@@ -501,11 +496,11 @@ body.mac #listhead { padding-top: 30px; }
   overflow-x: auto; overflow-y: hidden; scrollbar-width: none;
 }
 #strip::-webkit-scrollbar { display: none; }
-/* **見切れたタブへ行く道**（依頼 625・本人「タブが溢れかえっている時、見切れているタブに
+/* **表示しきれないタブへ移動する手段**（依頼 625・本人「タブが溢れかえっている時、見切れているタブに
    アクセスできず不便だ。右や左にスクロールまたはフリックして動かせるようにできないかい？」）。
-   帯は前から横に動く作りだったが、**棒を隠していて、ふつうのマウスのホイールは縦にしか回らない**
-   ── Windows のマウスでは、見切れたタブへ行く手段が一つも無かった。3 つ足した:
-   ホイールで横に動く・掴んで引っ張る・端の ‹ › を押す（溢れているときだけ出る）。 */
+   帯は横にスクロールできるが、**スクロールバーを隠しており、通常のマウスのホイールは縦にしか回らない。**
+   そのため、Windows のマウスでは表示しきれないタブへ移動する手段が無い。次の3つを用意する:
+   ホイールで横に動かす・掴んで引っ張る・端の ‹ › を押下する（溢れているときだけ表示する）。 */
 #stripwrap { display: flex; align-items: stretch; flex: none; min-width: 0;
   background: var(--list); border-bottom: 1px solid var(--line); }
 #stripwrap[hidden] { display: none !important; }
@@ -531,52 +526,51 @@ body.zen #stripwrap { display: none; }
   cursor: pointer; user-select: none;
 }
 .tab:hover { background: var(--hover); }
-/* いま出しているタブ。**下の縁で言う** ── 地色だけだと、選んだノートの
-   地色（琥珀）と見分けがつかない。 */
+/* 現在表示しているタブ。**下の縁の線で示す。** 背景色だけだと、選択したノートの
+   背景色（琥珀）と区別できないため。 */
 .tab.on {
   background: var(--paper); color: var(--ink); font-weight: 600;
   border-color: var(--amber); box-shadow: inset 0 -2px 0 var(--amber);
 }
 .tab .t { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-/* まだ書き込まれていない印。**閉じるかどうかを決める、まさにその場所で言う。** */
+/* まだ保存されていない印。**タブを閉じるかどうかを判断する、その場所に表示する。** */
 .tab .d { width: 6px; height: 6px; border-radius: 50%; background: var(--amber); flex: none; }
 .tab .x {
   border: 0; background: none; padding: 0 3px; cursor: pointer;
   color: var(--ink-3); font-size: 12px; line-height: 1; flex: none;
 }
 .tab .x:hover { color: var(--ink); }
-/* ノートだけを大きくしているときは、机も畳む。 */
+/* ノートだけを拡大しているときは、タブの帯も折りたたむ。 */
 body.zen #strip { display: none; }
 
 /* ── 右: 中身 ── */
 #pane { flex: 1; display: flex; flex-direction: column; min-width: 0; background: var(--paper); }
-/* **帯には、幅の要るものだけ置く。** 1180px（既定のウィンドウ）だと中の列が
-   636px しかなく、画面のラベルとボタンを並べただけで一杯になる ── 右端の文字数と
-   状態は縮んで消えていた（「保存しました」が見えるのに押したボタンが動く、
-   の裏側はこれ）。目次（☰）と拡大（⤢）は名前の付いた命令として
-   「ノート ▾」へ移した ── 名無しの記号二つより、名前のほうが見つかる。 */
+/* **帯には、幅が必要なものだけを置く。** 1180px（初期設定のウィンドウ）では中の列が
+   636px しかなく、画面のラベルとボタンを並べただけで一杯になるため。そのままでは右端の文字数と
+   状態の表示が縮んで消える。目次（☰）と拡大（⤢）は、名前の付いたコマンドとして
+   「ノート ▾」へ移した。名前の無い記号2つより、名前のあるほうが見つけやすいため。 */
 #top {
   display: flex; align-items: center; gap: 7px;
   padding: 12px 14px; border-bottom: 1px solid var(--line-2);
   -webkit-app-region: drag;
 }
 body.mac #top { padding-top: 30px; }
-/* **題は、一文字まで縮まない。** 帯には画面のラベルも文字数もタグも並ぶので、
-   題だけが `min-width: 0` だと、そこが全部のしわ寄せを引き受けて
-   「amber へようこそ」が「a」になる（実際になった）。題に床を敷き、
-   縮むのは右端の meta のほうにする。 */
+/* **タイトルは、一文字まで縮めない。** 帯には画面のラベルも文字数もタグも並ぶので、
+   タイトルだけが `min-width: 0` だと、タイトルが縮められて
+   「amber へようこそ」が「a」になるため。タイトルに最小の幅を設け、
+   縮めるのは右端の meta のほうにする。 */
 #title {
   font-size: 17px; font-weight: 700; flex: 1 1 auto; min-width: 9ch;
-  /* **帯から自分を切り抜く。** `#top` はウィンドウごと引きずる四角
-     （`-webkit-app-region: drag`）で、そこから抜けるには **`no-drag` と
-     書くしかない** ── 何も書かないと `none` になるが、`none` は
-     「引きずらない」ではなく「切り抜かない」で、親の四角に含まれたまま。
-     OS が先に押しを取るので `onclick` は一度も鳴らず、題を押しても
-     デスクトップ版が動くだけで文字が打てなかった（実際にそうなっていた・依頼 477）。 */
+  /* **帯から、この要素の領域を除外する。** `#top` はウィンドウごと移動させる領域
+     （`-webkit-app-region: drag`）で、そこから除外するには **`no-drag` と
+     書くしかない。** 何も書かないと `none` になるが、`none` は
+     「引きずらない」ではなく「切り抜かない」で、親の領域に含まれたままになる。
+     その場合は OS が先にクリックを受け取るので `onclick` が一度も実行されず、タイトルを押下しても
+     ウィンドウが動くだけで文字を入力できないため（依頼 477）。 */
   -webkit-app-region: no-drag;
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
-  /* 押せば直せる。**ふだんはボタンに見せない** ── 帯の題は読むものが先で、
-     直すのはたまに。触れたときだけ、直せることが分かればいい。 */
+  /* 押下すれば編集できる。**通常はボタンに見せない。** 帯のタイトルは読むことが主で、
+     編集するのはたまにであるため。カーソルを乗せたときだけ、編集できることが分かればよい。 */
   border: 1px solid transparent; border-radius: 5px;
   margin: -2px -6px; padding: 2px 6px;
 }
@@ -586,17 +580,15 @@ body.mac #top { padding-top: 30px; }
   border-color: var(--amber); box-shadow: 0 0 0 3px var(--amber-soft);
   background: var(--paper); cursor: text;
 }
-/* ノートを開いていないときは、帯に ⚙ だけが残る ── 右端に寄せる。 */
+/* ノートを開いていないときは、帯に ⚙ だけが残るため、右端に寄せる。 */
 #title[hidden] ~ #gear { margin-left: auto; }
-/* **文字数と状態は、幅の決まった枠に住む。**
-   前はどちらも中身の長さぶんの幅を取っていた ── 「保存しました」が出た
-   瞬間に帯じゅうが左へずれ、いま押したボタンがカーソルの下から逃げる。
-   取り消しを続けて二回押せないのはこれで、一覧の行が一度で開けなかった
-   のと同じ「押した先が動く」不具合。**枠を先に取っておけば動かない。** */
+/* **文字数と状態の表示には、固定の幅を割り当てる。**中身の長さで幅が決まると、
+   「保存しました」が表示された瞬間に帯全体が左へずれ、押下したボタンがカーソルの下から動くため。
+   **幅を先に確保しておけば、ボタンは動かない。** */
 #meta {
-  /* **幅は中身で決まらない。** `0 1 132px` は「132px から、足りなければ
-     縮む」── 縮むかどうかはデスクトップ版の広さで決まり、中の文字の長さでは決まらない。
-     だから「保存しました」が出てもボタンは動かない。 */
+  /* **幅は中身で決めない。** `0 1 132px` は「132px で、足りなければ
+     縮む」という指定である。縮むかどうかはウィンドウの広さで決まり、中の文字の長さでは決まらない。
+     そのため「保存しました」が表示されてもボタンは動かない。 */
   flex: 0 1 112px; min-width: 0; display: flex; flex-direction: column;
   align-items: flex-end; gap: 1px; -webkit-app-region: no-drag; overflow: hidden;
 }
@@ -606,26 +598,26 @@ body.mac #top { padding-top: 30px; }
 #state {
   font-size: 11.5px; color: var(--ink-3);
 }
-/* いま何文字か。**題の隣ではなく右端** ── 書いている間ずっと動く数字が
-   題のとなりにあると、視線が題に戻るたびに数字を読んでしまう。 */
+/* 現在の文字数。**タイトルの隣ではなく右端に置く。** 書いている間ずっと変わる数字が
+   タイトルの隣にあると、タイトルを見るたびに数字が目に入るため。 */
 /* **⋯ と ⚙ の区別を、形ではなく言葉で付ける。**
-   前は点3 つと歯車が並んでいて、どちらがノートの話でどちらがアプリの話か
-   画面のどこにも書いていなかった。片方に名前を付ける。 */
+   点3つと歯車が並んでいるだけでは、どちらがノートのメニューでどちらがアプリの設定かが
+   画面のどこにも書かれていないため。片方に名前を付ける。 */
 #tocbtn, #dots, #gear {
   flex: none; padding: 3px 8px; border-radius: 8px;
   color: var(--ink-2); -webkit-app-region: no-drag; line-height: 1.3;
 }
 #dots { font-size: 12.5px; font-weight: 600; }
-/* **目次と設定は、線で描いた絵**（2026-09-27・crmaine から）── 前は `☰` と
-   `⚙` の文字で、隣に並ぶ鐘や矢印（手描きの SVG）と明らかに別人に見えた。
-   大きさは鐘・矢印と同じ 19px、枠の背丈も揃える。 */
+/* **目次と設定のボタンは、線で描いた SVG のアイコンにする**（crmaine と揃える）。`☰` と
+   `⚙` の文字のままだと、隣に並ぶベルのアイコンや矢印（SVG）と見た目が揃わないため。
+   大きさはベルのアイコン・矢印と同じ 19px にし、枠の高さも揃える。 */
 #tocbtn, #gear {
   width: 32px; height: 30px; padding: 0;
   display: flex; align-items: center; justify-content: center;
 }
 #tocbtn svg, #gear svg { width: 19px; height: 19px; }
-/* **記号のボタンは、どれも線で描いた絵**（2026-09-27）── 大きさはその場の
-   文字に合わせる。ここに足し忘れると、絵が既定の 300×150 で出て枠を割る。 */
+/* **記号のボタンは、どれも線で描いた SVG のアイコンにする。** 大きさはその場所の
+   文字に合わせる。ここに追加し忘れると、SVG が初期値の 300×150 で表示され、枠からはみ出す。 */
 #findoff svg { width: 13px; height: 13px; }
 #zenbtn svg { width: 15px; height: 15px; }
 #stripwrap .go svg { width: 15px; height: 15px; }
@@ -636,11 +628,11 @@ body.mac #top { padding-top: 30px; }
 #drawer .span .x svg { width: 11px; height: 11px; }
 #tocbtn:hover, #dots:hover, #gear:hover { background: var(--hover); color: var(--ink); }
 
-/* 戻す・やり直す。**歯車の左** ── ノートに対してすることなので、
-   amber に対してすること（歯車）より手前に置く。戻れないときは薄くする
-   ── 消すと、押せるものの位置が押すたびに動く。 */
-/* **小さすぎた。** 15px の線画を 27px の枠に置いていて、鐘か矢印かを
-   見分けるのに目を寄せることになっていた。歯車と同じ背丈に揃える。 */
+/* 元に戻す・やり直す。**歯車の左に置く。** ノートに対する操作なので、
+   amber に対する操作（歯車）より手前に置くため。戻せないときは薄く表示する。
+   非表示にすると、押下するたびにボタンの位置が動くため。 */
+/* **小さすぎた。** つまり、15px の線画を 27px の枠に置くと、ベルのアイコンか矢印かを
+   見分けにくいため、歯車と同じ高さに揃える。 */
 #back, #fwd, #bell {
   flex: none; width: 32px; height: 30px; border-radius: 8px;
   color: var(--ink-2); -webkit-app-region: no-drag;
@@ -649,16 +641,16 @@ body.mac #top { padding-top: 30px; }
 #back[hidden], #fwd[hidden], #bell[hidden] { display: none !important; }
 #back svg, #fwd svg, #bell svg { width: 19px; height: 19px; }
 #bell:hover { background: var(--hover); color: var(--ink); }
-/* 仕掛けてあるノートは、鐘が琥珀になる ── 開くたびにメニューを開いて
-   確かめなくていい。 */
+/* 通知を設定してあるノートは、ベルのアイコンが琥珀になる。開くたびにメニューを開いて
+   確認しなくてよいようにするため。 */
 #bell.on { color: var(--amber-deep); }
 #back:hover:not(:disabled), #fwd:hover:not(:disabled) {
   background: var(--hover); color: var(--ink);
 }
 #back:disabled, #fwd:disabled { opacity: .3; }
 
-/* 編集画面の画像。**文字は消さず、行の下に空きを作って置く** ── 消して画像に
-   すると、パスを一文字直したいだけのときに直しようがない。 */
+/* 編集画面の画像。**文字は消さず、行の下に空きを作って画像を表示する。** 文字を消して画像に
+   置き換えると、パスを一文字直したいときに直せなくなるため。 */
 .zoneimg {
   display: flex; align-items: center; padding: 6px 0 6px 34px;
 }
@@ -671,16 +663,15 @@ body.mac #top { padding-top: 30px; }
   font-size: 12px; color: #C4564E; padding-left: 34px;
 }
 
-/* ── 表示画面で書く ── */
-/* **画面ぜんぶが入力欄。** 置いて打てる ── 押して開く一手は挟まない。 */
+/* ── 表示画面での編集 ── */
+/* **画面全体が入力欄である。** カーソルを置いてそのまま入力できる。押下して開く操作は挟まない。 */
 #read { outline: none; caret-color: var(--amber-deep); cursor: text; }
 #read:focus { outline: none; }
-/* 触れないかたまりだけ、指を乗せると分かるようにする ── そこは押すと
-   編集画面へ行く（打てるのに保存されない、を作らないため）。 */
-/* **注記と表は、ここから外した。** どちらも「表示」で直せるようになった
-   のに、指の形と枠だけが「触れないもの」のまま残っていた ── 押すと編集画面
-   へ飛ぶマークが出ているところを、打てると思う人はいない（実際に「注記は表示
-   モードで直せなかった」と言われた）。顔ぶれは `richBlock()` と揃える。 */
+/* 表示画面で編集できないブロックだけ、カーソルを乗せると分かるようにする。そのブロックは押下すると
+   編集画面へ移る（入力できるのに保存されない、という状態を作らないため）。 */
+/* **注記と表は、ここから外した。** つまり、注記と表は表示画面で編集できるため、編集できない
+   ブロックの見た目（カーソルの形と枠）を付けない。編集画面へ移るマークが表示されている場所を、
+   入力できると思う利用者はいないため。対象は `richBlock()` と揃える。 */
 #read pre, #read figure, #read .mermaid { cursor: pointer; }
 #read pre:hover, #read figure:hover, #read .mermaid:hover {
   outline: 2px solid color-mix(in srgb, var(--amber) 45%, transparent);
@@ -691,8 +682,8 @@ body.mac #top { padding-top: 30px; }
   font-variant-numeric: tabular-nums;
 }
 #count2:empty { display: none; }
-/* 書く・読む・並べる。**キーだけにしない** ── ⌘E を知らない人には
-   無い機能と同じで、あることを画面が言わないと誰も押さない。 */
+/* 編集・表示・並べて表示。**キー操作だけにしない。** ⌘E を知らない利用者には
+   機能が無いのと同じで、画面に表示しないと誰も押下しないため。 */
 #views {
   display: flex; gap: 2px; flex: none; padding: 2px; border-radius: 8px;
   background: var(--rail); border: 1px solid var(--line-2);
@@ -703,7 +694,7 @@ body.mac #top { padding-top: 30px; }
   white-space: nowrap;
 }
 #views button:hover { background: var(--hover); }
-/* 文字の大きさ。**書く・読む・並べるの枠と同じ形** ── 帯に違う形の箱を増やさない。 */
+/* 文字の大きさ。**編集・表示・並べて表示の枠と同じ形にする。** 帯に違う形の部品を増やさないため。 */
 #fontbtns {
   display: flex; gap: 2px; flex: none; padding: 2px; border-radius: 8px;
   background: var(--rail); border: 1px solid var(--line-2);
@@ -717,34 +708,33 @@ body.mac #top { padding-top: 30px; }
 #fontbtns button:disabled { opacity: .35; }
 #views button.on { background: var(--paper); color: var(--ink); font-weight: 700;
   box-shadow: 0 1px 2px rgba(0,0,0,.06); }
-/* 編集画面と表示画面。**同じ場所に重ねず、横に並べる** ── 重ねると
-   Monaco の `automaticLayout` が幅ゼロのまま測り、戻したとき行が折り返し
-   直されるまで一瞬崩れる。 */
+/* 編集画面と表示画面。**同じ場所に重ねず、横に並べる。** 重ねると
+   Monaco の `automaticLayout` が幅ゼロのまま測り、元に戻したときに行が折り返し
+   直されるまで一瞬表示が崩れるため。 */
 #work { flex: 1; min-height: 0; display: flex; flex-direction: column; }
 #panes { flex: 1; min-height: 0; display: flex; }
 #ed { flex: 1; min-width: 0; }
-/* ── 読める形 ──
+/* ── 表示画面 ──
 
-   直したのは3 つ。
+   読みやすさのために、次の3つを決めている。
 
-   1. **一行の長さ。** 前は画面の幅いっぱいに流していた。デスクトップ版を広げるほど一行が
-      長くなり、行を折り返すたびに目が左端を探す ── 読みにくさの半分はこれ
-      で、字体や色の話ではない。34em（およそ日本語 40〜45文字）で止める。
-   2. **見出しの上下。** 前は上下が同じだけ空いていたので、見出しがどちらの
-      段落のものか決まらなかった。**上を厚く、下を薄く** ── 見出しは次の
-      かたまりの自前の型。
-   3. **画像。** 前は裸で置いていた。地と同じ白い画像を貼ると、どこからが画像なのか
-      分からない。細い枠と丸みと薄い影を付け、`alt` があれば下に添える。 */
+   1. **一行の長さ。** 画面の幅いっぱいに流すと、ウィンドウを広げるほど一行が
+      長くなり、行を折り返すたびに目が左端を探すことになるため。
+      34em（日本語でおよそ 40〜45文字）で止める。
+   2. **見出しの上下の余白。** 上下が同じだと、見出しがどちらの段落のものかが分からないため、
+      **上を広く、下を狭くする。** 見出しは次のブロックに属するため。
+   3. **画像。** 何にも囲まれていない画像は、背景と同じ白い画像を貼ると、どこからが画像なのか
+      分からないため。細い枠と角の丸みと薄い影を付け、`alt` がある場合は下に表示する。 */
 #read {
   flex: 1; min-width: 0; overflow-y: auto;
   padding: 26px 32px 64px; font-size: 14.5px; line-height: 1.9;
 }
-/* ── 入ってきたもの ──────────────────────────────────────
-   同じノートを二人が書いたときは黙って混ぜる（依頼 336）。**混ぜたことは
-   ノートに書かない**ので、来た行がどれかは画面が色で言う。
+/* ── 同期で入ってきた行 ──────────────────────────────────────
+   同じノートを2人が書いた場合は、利用者に確認せずに統合する（依頼 336）。**統合したことは
+   ノートに書かない**ため、入ってきた行がどれかは画面が色で示す。
 
-   **淡く敷く（案二）。** 柱ではなく地色にしたのは本人が選んだ形 ──
-   目が勝手に行く。濃く敷くと文字が沈むので、地は琥珀の淡いほう。 */
+   **背景に薄い色を付ける（案二）。** 縦の線ではなく背景色にしたのは、本人が選んだ形である。
+   濃い色にすると文字が読みにくくなるため、背景は琥珀の淡い色にする。 */
 #band {
   display: flex; align-items: center; gap: 9px; flex: none;
   padding: 9px 15px; font-size: 12.5px; color: var(--ink);
@@ -752,7 +742,7 @@ body.mac #top { padding-top: 30px; }
   border-bottom: 1px solid var(--line-2);
 }
 #band[hidden] { display: none !important; }
-/* 錠の帯（依頼 629）。報せの帯と同じ形で、地の色だけ変える。 */
+/* ロックの帯（依頼 629）。知らせの帯と同じ形で、背景の色だけ変える。 */
 #lockbar {
   display: flex; align-items: center; gap: 9px; flex: none;
   padding: 9px 15px; font-size: 12.5px; color: var(--ink);
@@ -767,7 +757,7 @@ body.mac #top { padding-top: 30px; }
 }
 #lockbar #lockedit { margin-left: auto; }
 #lockbar .act:hover { background: var(--hover); }
-/* 錠のあいだは、書く道具を薄く ── 押せないものが、押せる顔で並ばない。 */
+/* ロック中は、編集の道具を薄く表示する。押下できないものを、押下できる見た目で並べないため。 */
 body.locked #marks { opacity: .5; }
 #band .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--brand-s); flex: none; }
 #band.eyes .dot { background: #C4564E; }
@@ -782,13 +772,13 @@ body.locked #marks { opacity: .5; }
   background: var(--paper); color: var(--ink); cursor: pointer;
 }
 #band .k.go { background: var(--amber); border-color: var(--amber); }
-/* **押せるものは、乗せたら応える**（依頼 613）。指の形は出ているのに
-   色が一つも動かないと、押せると思ってもらえない。 */
+/* **押下できるものは、カーソルを乗せたら見た目を変える**（依頼 613）。カーソルの形は変わっているのに
+   色が少しも変わらないと、押下できると思ってもらえないため。 */
 #band .k:hover { background: var(--hover); border-color: var(--ink-3); }
 #band .k.go:hover { background: var(--amber-deep); border-color: var(--amber-deep); }
 #band .fld { flex-basis: 100%; display: flex; gap: 6px; align-items: center; flex-wrap: wrap; font-size: 12px; }
 #band .fld b { color: var(--amber-deep); }
-/* ぶつかった場所の、その場の選び口。**文字ではない**（書き戻さない）。 */
+/* 競合した場所の、その場の選択欄。**ノートの文字ではない**（ファイルに書き戻さない）。 */
 #read .gadget {
   display: flex; gap: 8px; align-items: center; flex-wrap: wrap;
   margin: 10px 0 2px; padding: 5px 10px; font-size: 12px; line-height: 1.6;
@@ -804,24 +794,22 @@ body.locked #marks { opacity: .5; }
 #read .gadget button:hover { background: var(--hover); border-color: var(--ink-3); }
 #read .gadget button.go:hover { background: var(--amber-deep); border-color: var(--amber-deep); }
 #read .gadget .hint { color: var(--ink-2); }
-/* 来た行。**地色だけ** ── 文字も並びも動かさない。 */
+/* 入ってきた行。**背景色だけを変える。** 文字も並びも変えない。 */
 #read .came { background: color-mix(in srgb, var(--amber) 12%, transparent); }
-/* 同じ場所を二人が書いて、両方残したところ。**ここだけ強くする** ──
-   人が読んで、要らないほうを消すしかない場所なので。 */
+/* 同じ場所を2人が書いて、両方残した箇所。**ここだけ強調する。**
+   利用者が読んで、不要なほうを消すしかない箇所のため。 */
 #read .both {
   background: color-mix(in srgb, var(--amber) 12%, transparent);
   box-shadow: inset 3px 0 0 #C4564E;
 }
 
-/* **柱は一本。左端で揃える。**
-   `34em` は要素ごとの文字の大きさで効くので、同じ「34em」でも
-   見出し・本文・罫線が**全部ちがう幅**になっていた ── 実測で
-   H1 が左から 32px、本文が 169px、罫線に至っては 300px で、
-   230px の棒が真ん中に浮いていた。**左端がガタガタ**だった。
+/* **本文の幅は1つの値で決め、すべてのブロックの左端を揃える。**
+   `34em` は要素ごとの文字の大きさで決まるので、同じ「34em」でも
+   見出し・本文・罫線で**すべて異なる幅**になり、左端が揃わないため。
 
-   `rem` なら画面の文字（16px）で一度だけ決まるので、どのかたまりも
-   同じ幅・同じ左端になる。そして**真ん中に寄せない** ── 「並べて」も
-   「コード」も文字は左から始まるので、画面を替えるたびに柱が横へ跳ぶ。 */
+   `rem` なら画面の文字の大きさ（16px）で一度だけ決まるので、どのブロックも
+   同じ幅・同じ左端になる。また**中央に寄せない。** 「並べて表示」も
+   「コード」も文字は左から始まるので、中央に寄せると、画面を切り替えるたびに本文が横へ動くため。 */
 #read > * { max-width: 34rem; margin-left: 0; margin-right: 0; }
 #read > :first-child { margin-top: 0; }
 body.split #read { border-left: 1px solid var(--line-2); }
@@ -843,27 +831,26 @@ body.split #read { border-left: 1px solid var(--line-2); }
 #read li::marker { color: var(--ink-3); }
 #read li > ul, #read li > ol { margin: .2em 0; max-width: none; }
 
-/* チェックは押せる。**押せると分かる形にする** ── 読める形の中で
-   ただ一つ触れるものなので、触れないものと同じ見た目では見つからない。 */
+/* チェックボックスは押下できる。**押下できると分かる形にする。** 表示画面の中で
+   操作できる唯一のものなので、操作できないものと同じ見た目では見つけられないため。 */
 #read li.task { list-style: none; margin-left: -1.3em; }
-/* **枠はこちらで描く ── iPhone と同じ形**（2026-09-27・依頼 653）。
-   前はデスクトップ版だけが core の入れる `☑` / `☐` の**文字をそのまま**出していて、
-   同じノートのチェックが端末によって別の絵だった（iPhone は 2026-09-08 から
-   枠を描いている）。**文字は出さない** ── 出すと、塗った枠の中に小さい
-   チェックがもう一つ見える（本人が「気持ち悪い」と言ったのがそれ）。
-   大きさは `em` ── デスクトップ版は文字の大きさを変えられるので、px で描くと
-   文字だけ大きくなって枠が取り残される。 */
+/* **チェックボックスの枠は CSS で描く。iPhone 版と同じ形にする**（依頼 653）。
+   core が入れる `☑` / `☐` の文字をそのまま表示すると、同じノートのチェックボックスが
+   端末によって異なる見た目になるため（iPhone 版は枠を描いている）。**文字は表示しない。**
+   表示すると、塗った枠の中に小さいチェックがもう1つ見えるため（本人が「気持ち悪い」と指摘した点）。
+   大きさは `em` で指定する。デスクトップ版は文字の大きさを変更できるので、px で描くと
+   文字だけ大きくなって枠が小さいまま残るため。 */
 #read .box {
   appearance: none; display: inline-block; cursor: pointer;
   width: 1.3em; height: 1.3em; padding: 0; margin: 0 .45em 0 0;
   border: 1.6px solid var(--ink-3); border-radius: .34em; background: none;
   vertical-align: -.28em; position: relative; user-select: none;
-  /* 中の字を、枠の外へ追い出す（`font-size: 0` にすると `em` が効かなくなる）。 */
+  /* 中の文字を、枠の外へ移動する（`font-size: 0` にすると `em` が使えなくなるため）。 */
   color: transparent; text-indent: -9em; overflow: hidden;
 }
 #read .box:hover { border-color: var(--amber); }
 #read .box[aria-pressed="true"] { background: var(--amber); border-color: var(--amber); }
-/* 済みのマークは、枠の上に自分で引く（iPhone と同じ引き方）。 */
+/* 済みのチェックのマークは、枠の上に CSS で描く（iPhone 版と同じ描き方）。 */
 #read .box[aria-pressed="true"]::after {
   content: ""; position: absolute; left: .42em; top: .18em;
   width: .26em; height: .58em; border: solid #fff;
@@ -885,17 +872,17 @@ body.split #read { border-left: 1px solid var(--line-2); }
 }
 /* **枠は、文の幅に従わない**（依頼 614・本人「横幅にものすごく余裕が
    あるのに、狭いコード表記になって横スクロールが表示されている」）。
-   34rem は目が一行を追える長さの話で（`#read` の頭に書いた理由）、
-   コードはそもそも文ではない ── 折り返さないので、狭い枠に入れると
-   画面が空いていても横棒が出る。図で同じ判断をしている（`.mermaid`）。 */
+   34rem は、目が一行を追える長さとして決めた値である（`#read` の先頭に書いた理由）。
+   コードは文章ではなく折り返さないので、狭い枠に入れると、
+   画面が空いていても横のスクロールバーが表示されるため。図でも同じ判断をしている（`.mermaid`）。 */
 #read pre {
   margin: 1.1em 0; padding: 13px 16px; overflow-x: auto;
   background: var(--rail); border: 1px solid var(--line-2); border-radius: 10px;
   max-width: 100%; position: relative;
 }
-/* 押すだけで写せる（依頼 614）。**乗せるまで出さない** ── いつも出して
-   おくと、読んでいるあいだじゅう文字の上にラベルが浮く。焦点が来ても出す
-   （キーボードだけの人にも届く）。 */
+/* 押下するだけでコピーできる（依頼 614）。**カーソルを乗せるまで表示しない。** 常に表示して
+   おくと、読んでいる間ずっと文字の上にラベルが重なるため。フォーカスが来たときも表示する
+   （キーボードだけで操作する利用者にも使えるようにするため）。 */
 #read pre .cp {
   position: absolute; top: 7px; right: 7px; z-index: 1;
   font: inherit; font-size: 11.5px; line-height: 1;
@@ -907,21 +894,20 @@ body.split #read { border-left: 1px solid var(--line-2); }
 #read pre .cp:hover { background: var(--hover); color: var(--ink); border-color: var(--ink-3); }
 #read pre .cp.done { color: var(--brand-s); border-color: var(--brand-s); opacity: 1; }
 #read pre code { background: none; border: 0; padding: 0; font-size: .86em; }
-/* **枠の中に、琥珀の文字**（依頼 437）。` ```amber ` と書いた枠だけ、この色で
-   出す ── 初めて開いた人に見せる絵のため。Monaco はこの語彙を知らないので
-   色を付けず、書いた文字がそのまま残る。**メモ帳でも GitHub でも、ただの枠と
-   して読める**（色は amber で開いた人のぶん）── ノートに入るのは囲みの中の
+/* **枠の中に、琥珀の文字**（依頼 437）。` ```amber ` と書いたコードブロックだけ、この色で
+   表示する。初めて開いた利用者に見せる絵のためである。Monaco はこの言語を知らないので
+   色を付けず、書いた文字がそのまま残る。**メモ帳でも GitHub でも、ただのコードブロックと
+   して読める**（色が付くのは amber で開いた場合だけ）。ノートに入るのはコードブロックの中の
    文字だけで、覚える記法は増えない。 */
 #read pre > code.language-amber {
   color: var(--amber);
   /* **行間をゼロに。** 絵は半分の高さの記号（▀▄█）で描いてあるので、
-     行が離れていると縦の棒が繋がらず、文字が横縞に割れて読めない
-     （実際にそう出た）。ここだけ詰める。 */
+     行の間が空いていると縦の線がつながらず、文字が横縞に割れて読めないため。ここだけ行間を詰める。 */
   display: block; line-height: 1; letter-spacing: 0;
 }
 
-/* 区切り線は端まで引かない ── 全幅の線は「ここで終わり」に見えるが、
-   Markdown の `---` は「話が変わる」でしかない。 */
+/* 区切り線は端まで引かない。全幅の線は「ここで終わり」に見えるが、
+   Markdown の `---` は「話が変わる」という意味でしかないため。 */
 #read hr {
   margin: 2.2em 0; border: 0; height: 1px; width: 30%;
   background: var(--line);
@@ -934,9 +920,9 @@ body.split #read { border-left: 1px solid var(--line-2); }
 }
 #read a:hover { text-decoration-color: currentColor; }
 
-/* 原寸で見るウィンドウ（依頼 637）。**地を暗くする** ── 紙の上に紙を重ねると、
-   どちらを見ているのか分からない。大きい画像はそのまま置いて、はみ出したぶんは
-   このデスクトップ版を転がして見る（縮めない ── 縮めるなら開く意味が無い）。 */
+/* 画像を原寸で表示するウィンドウ（依頼 637）。**背景を暗くする。** 紙の上に紙を重ねると、
+   どちらを見ているのか分からないため。大きい画像はそのまま表示し、はみ出した分は
+   スクロールして見る（縮小しない。縮小するなら開く意味が無いため）。 */
 #lens {
   position: fixed; inset: 0; z-index: 60; display: flex; flex-direction: column;
   background: rgba(20, 16, 10, .82);
@@ -961,7 +947,7 @@ body.split #read { border-left: 1px solid var(--line-2); }
 #lensbar button:hover { background: var(--hover); }
 
 /* ── 画像 ──
-   裸で置かない。**地と同じ色の画像は、どこからが画像か分からない。** */
+   何にも囲まれていない状態で表示しない。**背景と同じ色の画像は、どこからが画像か分からないため。** */
 #read figure { margin: 1.4em 0; text-align: center; }
 #read img {
   max-width: 100%; height: auto; border-radius: 10px;
@@ -972,8 +958,8 @@ body.split #read { border-left: 1px solid var(--line-2); }
   margin-top: .55em; font-size: 12px; color: var(--ink-3); line-height: 1.6;
 }
 
-/* **表も、文の幅に従わない**（依頼 614 と同じ理由）── セルは折り返せるが、
-   セルの数は折り返せない。四列あれば 34rem では必ず横棒が出る。 */
+/* **表も、文の幅に従わない**（依頼 614 と同じ理由）。セルの中の文字は折り返せるが、
+   セルの数は折り返せないため。4列あれば 34rem では必ず横のスクロールバーが表示される。 */
 #read table {
   border-collapse: collapse; margin: 1.1em 0; display: block;
   overflow-x: auto; max-width: 100%; font-size: .95em;
@@ -983,21 +969,21 @@ body.split #read { border-left: 1px solid var(--line-2); }
 #read tbody tr:nth-child(even) { background: color-mix(in srgb, var(--rail) 45%, transparent); }
 #read del { color: var(--ink-3); }
 
-/* **図は、文の幅に従わない。** 34em は目が一行を追える長さの話で（`#read`
-   の頭に書いた理由）、図はそもそも行ではない。狭い枠に押し込むと
-   `useMaxWidth` が全体を縮め、年表のラベルの文字が 14px から 8px になって
-   読めなくなった ── 図は図の幅で描かせ、はみ出すぶんだけ横に流す。 */
+/* **図は、文の幅に従わない。** 34em は、目が一行を追える長さとして決めた値で（`#read`
+   の先頭に書いた理由）、図は文章ではないため。狭い枠に入れると
+   `useMaxWidth` が図全体を縮め、年表のラベルの文字が 14px から 8px になって
+   読めなくなる。図は図の幅で描画させ、はみ出す分だけ横にスクロールさせる。 */
 #read .mermaid {
   margin: 1.4em 0; overflow-x: auto; text-align: center;
   max-width: min(100%, 52em);
 }
 #read .mermaid svg { max-width: 100%; height: auto; }
-/* 描けなかった図は、書いた文字のまま残す ── 消すと直しようがない。 */
+/* 描画できなかった図は、書いた文字のまま残す。消すと直せなくなるため。 */
 #read pre.bad { border-color: #C4564E; }
 
-/* **折りたたみ**（依頼 619）。閉じている姿で「何が畳んであるか」が読める
-   ように、見出しは文字として出す（三角だけでは分からない）。
-   **押すところを広く** ── 指でもマウスでも、行のどこを押しても開く。 */
+/* **折りたたみ**（依頼 619）。閉じた状態で「何が折りたたまれているか」が読めるように、
+   見出しは文字として表示する（三角だけでは分からないため）。
+   **押下できる範囲を広くする。** 指でもマウスでも、行のどこを押下しても開く。 */
 #read details {
   margin: 1.1em 0; border: 1px solid var(--line-2); border-radius: 10px;
   background: color-mix(in srgb, var(--rail) 45%, transparent);
@@ -1008,19 +994,19 @@ body.split #read { border-left: 1px solid var(--line-2); }
   list-style: none; border-radius: 10px;
 }
 #read details > summary:hover { background: var(--hover); }
-/* 既定の三角は土台ごとに形が違う ── 自分で出して、開き具合で回す。 */
+/* 初期設定の三角は OS ごとに形が違うため、CSS で描き、開閉の状態に合わせて回転させる。 */
 #read details > summary::-webkit-details-marker { display: none; }
 #read details > summary::before {
   content: '▸'; display: inline-block; width: 1.1em; color: var(--ink-3);
   transition: transform .12s;
 }
 #read details[open] > summary::before { transform: rotate(90deg); }
-/* 中身は枠の内側に。**畳みの中でも、枠は画面いっぱい**（依頼 614 と同じ理由）。 */
+/* 中身は枠の内側に表示する。**折りたたみの中でも、枠は画面いっぱいに広げる**（依頼 614 と同じ理由）。 */
 #read details > :not(summary) { margin: .8em 14px; }
 #read details > :not(summary):last-child { margin-bottom: 12px; }
 
-/* GitHub 風の注記。**色だけで区別しない** ── 見出しの語を必ず出す。
-   色が見えない人にも、白黒で刷ったときにも、種類が残る。 */
+/* GitHub 形式の注記。**色だけで区別しない。** 見出しの語を必ず表示する。
+   色が見えない利用者にも、白黒で印刷したときにも、種類が分かるようにするため。 */
 #read .alert {
   margin: 1.2em 0; padding: .1em 1.1em .1em 1em;
   border-left: 4px solid var(--ink-3);
@@ -1042,24 +1028,23 @@ body.split #read { border-left: 1px solid var(--line-2); }
 #read .alert.warning .alert-h { color: #D07A2E; }
 #read .alert.caution .alert-h { color: #C4564E; }
 
-/* 最大化（Inkdrop の distraction free）。**畳むのは左の二列だけ** ──
-   上の帯を消すと、いま何を開いているのか分からない画面になる。 */
+/* 最大化（Inkdrop の distraction free）。**折りたたむのは左の2列だけにする。**
+   上の帯を消すと、現在何を開いているのか分からない画面になるため。 */
 body.zen #rail, body.zen #list { display: none; }
-/* 左の列だけ畳む（⌘/）。一覧は残す ── 行き先と一覧は別の問いで、
-   狭いときに先に要らなくなるのは「どこにいるか」のほう。 */
+/* 左の列だけを折りたたむ（⌘/）。一覧は残す。画面が狭いときに先に不要になるのは、
+   行き先（現在どこにいるか）のほうであるため。 */
 body.norail #rail { display: none; }
 body.nolist #list { display: none; }
-/* **狭めるのは文字であって、巻物ではない。**
-   `#read` は自分で縦に巻く箱なので、箱ごと 760px に狭めて真ん中に置くと
-   **巻物の摘みも真ん中に来る** ── 広いデスクトップ版では画面のまんなかに棒が浮いて
-   見えた。表示画面の文字はもともと `#read > *` が 34em に収めているので、
-   箱を狭める意味は初めから無かった（狭めていたのは棒の居場所だけ）。
-   編集画面（Monaco）は行が箱の端まで伸びて折り返すので、あちらは箱ごと
-   狭めるのが行の長さそのもの ── こちらは残す。 */
+/* **表示画面で幅を狭めるのは文字だけで、スクロールする領域（`#read`）は狭めない。**
+   `#read` は自分で縦にスクロールする要素なので、要素ごと 760px に狭めて中央に置くと
+   **スクロールバーのつまみも中央に来る**ため。表示画面の文字は `#read > *` が 34em に収めているので、
+   要素を狭める必要は無い。
+   編集画面（Monaco）は行が要素の端まで伸びて折り返すので、要素ごと
+   狭めることが行の長さを決める。そのため編集画面は要素ごと狭める。 */
 body.zen #ed { max-width: 760px; margin: 0 auto; width: 100%; }
 
-/* vim の状態行。`-- INSERT --` と `:` の入力欄がここに出る。
-   **道具の帯より下、画面のいちばん下** ── vim を使う人が目を落とす場所。 */
+/* vim の状態行。`-- INSERT --` と `:` の入力欄がここに表示される。
+   **道具の帯より下、画面のいちばん下に置く。** vim を使う利用者が目を向ける場所であるため。 */
 #vim {
   flex: none; display: none; padding: 3px 12px;
   border-top: 1px solid var(--line-2); background: var(--rail);
@@ -1072,13 +1057,13 @@ body.vim #vim { display: block; }
   outline: none; width: 60%;
 }
 
-/* ── 書く道具。**キーボードの手前に置く** ── iPhone と同じ並び順 ── */
+/* ── 編集の道具。**キーボードの手前に置く**（iPhone 版と同じ並び順） ── */
 #marks {
   flex: none; border-top: 1px solid var(--line-2); background: var(--rail);
   -webkit-app-region: no-drag;
 }
 #marks .r { display: flex; gap: 4px; padding: 5px 8px; align-items: center; }
-/* 流れるのは記号だけ ── 「ほかの記号」のボタンは端に残す。 */
+/* スクロールするのは記号のボタンだけにする。「ほかの記号」のボタンは端に固定する。 */
 #marks .rs { display: flex; gap: 4px; flex: 1; min-width: 0; overflow-x: auto; }
 #marks .r + .r { border-top: 1px solid var(--line-2); }
 #marks button {
@@ -1086,15 +1071,15 @@ body.vim #vim { display: block; }
   padding: 3px 9px; border-radius: 7px; font-size: 12.5px;
   color: var(--ink-2); white-space: nowrap; border: 1px solid transparent;
 }
-/* **名前だけ。絵は置かない**（2026-09-08）── 一度は絵だけにしたが、
-   「ビギナーには何がなんだか分からない」で戻した。分かることを、訳の
-   都合で捨てない。外へ配る日は、文字をその国の言葉に置き換えればいい。 */
+/* **名前だけ。絵は置かない。** 絵だけにすると「ビギナーには何がなんだか分からない」ため、
+   名前の文字で表示する。翻訳の都合で、分かりやすさを捨てない。他の言語で配布する際は、
+   文字をその言語に置き換えればよい。 */
 #marks button:hover { background: var(--hover); border-color: var(--line-2); }
 #marks button:active { background: var(--sel); }
 #marks button.on { background: var(--sel); color: var(--ink); }
 #marks .sep { flex: none; width: 1px; background: var(--line); margin: 3px 3px; }
-/* **表示画面でも道具の帯は出す。** 記号を覚えていない人の道具なので、
-   記号の見えない画面でこそ要る。 */
+/* **表示画面でも道具の帯は表示する。** 記号を覚えていない利用者のための道具なので、
+   記号が見えない画面でこそ必要なため。 */
 
 
 #blank {
@@ -1103,25 +1088,24 @@ body.vim #vim { display: block; }
 }
 #blank img { width: 54px; height: 54px; opacity: .5; }
 
-/* ── ダイアログ ── 命令を選ぶ・文字を打つ・一つ選ぶ、を一つで賄う ──
-   別々に作ると、3 つの微妙に違う「Esc で閉じる」ができる。 */
+/* ── ダイアログ ── コマンドの選択・文字の入力・1つの選択を、1つの部品で扱う。
+   別々に作ると、少しずつ異なる「Esc で閉じる」が3つできるため。 */
 #veil {
-  /* **ダイアログは、何よりも上。** カレンダー（60）や「使われていない画像」
-     （60）から呼ばれたダイアログが下に開くと、暗幕の裏で開いたまま押せない
-     ── 画面の上では「押しても何も起きない」にしか見えない
-     （実際に「予定を登録する」がそうなっていた・依頼 477）。 */
+  /* **ダイアログは、すべての要素より上に表示する。** カレンダー（60）や「使われていない画像」
+     （60）から呼び出したダイアログが下に開くと、背景を暗くする層の裏で開いたまま押下できず、
+     画面の上では「押下しても何も起きない」ようにしか見えないため（依頼 477）。 */
   position: fixed; inset: 0; z-index: 80; display: flex;
   justify-content: center; align-items: flex-start; padding-top: 12vh;
   background: rgba(0,0,0,.28);
-  /* 帯（`-webkit-app-region: drag`）より上に出るので、切っておかないと
-     黙って押せなくなる（理由は `#studio` に書いた）。 */
+  /* 帯（`-webkit-app-region: drag`）より上に表示されるため、除外しておかないと
+     通知せずに押下できなくなる（理由は `#studio` に書いた）。 */
   -webkit-app-region: no-drag;
 }
 #veil[hidden] { display: none !important; }
-/* 予定を登録するダイアログ（依頼 493）── ダイアログと同じ高さ・同じ紙。 */
-/* **運ぶ確認**（依頼 655）── サインインの直後に一度だけ。上げるを既定に
-   して、最上位のフォルダごとに外せる。**外しても向こうのものは消さない**
-   （本人が決めた）── これから運ばないだけ。 */
+/* 予定を登録するダイアログ（依頼 493）。ダイアログと同じ高さ・同じ背景にする。 */
+/* **同期の対象の確認**（依頼 655）。サインインの直後に一度だけ表示する。初期設定はアップロードにし、
+   最上位のフォルダごとに対象から外せる。**外しても Drive 上のファイルは削除しない**
+   （本人の決定）。以後アップロードしないだけである。 */
 #syncfirst {
   position: fixed; inset: 0; z-index: 96; display: flex; justify-content: center;
   align-items: center; background: rgba(0,0,0,.52); -webkit-app-region: no-drag;
@@ -1143,8 +1127,8 @@ body.vim #vim { display: block; }
 #syncfirst .rows .r .nm { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis;
   white-space: nowrap; }
 #syncfirst .rows .r .n { color: var(--ink-3); font-size: 11.5px; flex: none; }
-/* 外した段は、外したと見て分かる形に ── 文字を薄くするだけだと、
-   「押せていないのか、外れているのか」が見分けられない。 */
+/* 対象から外した行は、外したと見て分かる形にする。文字を薄くするだけだと、
+   「押下できていないのか、外れているのか」を区別できないため。 */
 #syncfirst .rows .r.off .nm { color: var(--ink-3); text-decoration: line-through; }
 #syncfirst .rows .r button {
   flex: none; border: 1px solid var(--line-2); border-radius: 8px; padding: 3px 9px;
@@ -1154,7 +1138,7 @@ body.vim #vim { display: block; }
 #syncfirst .rows .r.off button { border-color: var(--amber-deep); color: var(--ink);
   background: color-mix(in srgb, var(--amber) 22%, var(--paper)); font-weight: 600; }
 #syncfirst .acts { display: flex; align-items: center; gap: 12px; justify-content: flex-end; }
-/* 琥珀の上の字は `#3a2408` で固定（ようこそ画面と同じ理由）。 */
+/* 琥珀の上の文字は `#3a2408` で固定する（ようこそ画面と同じ理由）。 */
 #syncfirst .acts .go {
   padding: 9px 18px; border-radius: 10px; border: 1px solid var(--amber-deep);
   background: var(--amber); color: #3a2408; font-size: 13px; font-weight: 700; cursor: pointer;
@@ -1164,14 +1148,14 @@ body.vim #vim { display: block; }
   cursor: pointer; text-decoration: underline;
 }
 #syncfirst .acts .later:hover { color: var(--ink-2); }
-/* **はじめの案内**（依頼 656）── 初めての人に、左の列を上から四つと、
-   書く道具の帯を一つ。**次へを押すまで進めない**（本人が決めた）ので、
-   後ろは押せない。指している先だけ輪で囲って、そこが明るく見えるようにする。 */
+/* **はじめの案内**（依頼 656）。初めての利用者に、左の列の上から4つと、
+   編集の道具の帯を1つ案内する。**「次へ」を押下するまで進めない**（本人の決定）ので、
+   背景は押下できない。指している対象だけを枠線で囲み、そこが明るく見えるようにする。 */
 #tour { position: fixed; inset: 0; z-index: 97; -webkit-app-region: no-drag; }
 #tour[hidden] { display: none !important; }
 #tour .veil { position: absolute; inset: 0; background: rgba(0,0,0,.5); }
-/* 指している先の輪。**穴は開けない** ── 影を大きく広げて、そこだけ暗幕が
-   退いたように見せる（四枚の板で囲うより、角の丸みが素直に出る）。 */
+/* 指している対象の枠線。**背景に穴は開けない。** 影を大きく広げて、そこだけ暗い背景が
+   無いように見せる（4枚の板で囲うより、角の丸みがきれいに表示されるため）。 */
 #tour .ring {
   position: absolute; border-radius: 9px; border: 2px solid var(--amber);
   box-shadow: 0 0 0 9999px rgba(0,0,0,.5); pointer-events: none;
@@ -1184,7 +1168,7 @@ body.vim #vim { display: block; }
 #tour .bub .t { font-size: 13px; line-height: 1.65; color: var(--ink); white-space: pre-line; }
 #tour .bub .ft { display: flex; align-items: center; gap: 10px; }
 #tour .bub .n { font-size: 11px; color: var(--ink-3); flex: 1; }
-/* 琥珀の上の字は `#3a2408` で固定（ようこそ画面と同じ理由）。 */
+/* 琥珀の上の文字は `#3a2408` で固定する（ようこそ画面と同じ理由）。 */
 #tour .bub .next {
   padding: 7px 15px; border-radius: 9px; border: 1px solid var(--amber-deep);
   background: var(--amber); color: #3a2408; font-size: 12.5px; font-weight: 700; cursor: pointer;
@@ -1194,11 +1178,11 @@ body.vim #vim { display: block; }
   cursor: pointer; text-decoration: underline;
 }
 #tour .bub .stop:hover { color: var(--ink-2); }
-/* **ようこそ画面**（依頼 654）── 初めて開いた人に、まず三つだけ見せる。
-   後ろを暗くして、押すものを二つに絞る（大きな「Google で始める」と、
-   小さな文字リンク）。**逃げ道を小さくするが、必ず置く** ── Apple の
-   5.1.1(v) は「主な機能に要らないサインインを強いてはいけない」と書いて
-   いるので、ここを塞ぐと iPhone 版が審査で止まる。 */
+/* **ようこそ画面**（依頼 654）。初めて開いた利用者に、まず3つだけ表示する。
+   背景を暗くして、押下するものを2つに絞る（大きな「Google で始める」と、
+   小さな文字リンク）。**サインインしない選択肢は小さくするが、必ず置く。** Apple の
+   審査ガイドライン 5.1.1(v) は「主な機能に不要なサインインを強制してはいけない」と定めて
+   いるので、ここを塞ぐと iPhone 版が審査を通らないため。 */
 #hello {
   position: fixed; inset: 0; z-index: 95; display: flex; justify-content: center;
   align-items: center; background: rgba(0,0,0,.52); -webkit-app-region: no-drag;
@@ -1215,19 +1199,19 @@ body.vim #vim { display: block; }
   flex-direction: column; gap: 13px; }
 #hello .sell li { font-size: 13.5px; line-height: 1.6; color: var(--ink-2); }
 #hello .sell b { color: var(--ink); font-weight: 600; }
-/* **添えの一文は、見出しの下の行に。** 本人が書いた形（見出し＋説明）を
-   そのまま出す ── 見出しの尻に続けると、折り返しが途中で切れて読みにくい
+/* **説明の一文は、見出しの下の行に表示する。** 本人が書いた形（見出し＋説明）を
+   そのまま表示する。見出しの後ろに続けると、折り返しが途中で切れて読みにくいため
    （iPhone で「予定表を／共有できます。」と割れた）。 */
 #hello .sell .rest { display: block; margin-top: 3px; color: var(--ink-3); }
-/* **琥珀の上の字は `#3a2408` で固定**（引き出しの札や帯のボタンと同じ）──
-   `var(--ink)` にすると、暗い装いで字まで明るくなって琥珀に沈む。 */
+/* **琥珀の上の文字は `#3a2408` で固定する**（保存ディレクトリのラベルや帯のボタンと同じ）。
+   `var(--ink)` にすると、暗い表示で文字まで明るくなり、琥珀の上で読みにくくなるため。 */
 #hello .go {
   margin-top: 2px; padding: 11px 14px; border-radius: 11px; border: 1px solid var(--amber-deep);
   background: var(--amber); color: #3a2408; font-size: 14px; font-weight: 700; cursor: pointer;
 }
 #hello .go:hover { background: var(--amber-deep); }
-/* **逃げ道は文字リンク**（本人が決めた）── ボタンにすると二択に見えて、
-   どちらでもよいことになる。 */
+/* **サインインしない選択肢は文字リンクにする**（本人の決定）。ボタンにすると二択に見えて、
+   どちらでもよいように見えるため。 */
 #hello .skip {
   align-self: center; border: none; background: none; padding: 4px;
   font-size: 11.5px; color: var(--ink-3); cursor: pointer; text-decoration: underline;
@@ -1239,17 +1223,17 @@ body.vim #vim { display: block; }
   -webkit-app-region: no-drag;
 }
 #evform[hidden], #newform[hidden] { display: none !important; }
-/* **押せないボタンは、押せないように見せる**（依頼 544）── 行き先を選ぶまで
-   登録できないのに、見た目が変わらないと「押しても何も起きない」になる。 */
+/* **押下できないボタンは、押下できないように見せる**（依頼 544）。行き先を選択するまで
+   登録できないのに、見た目が変わらないと「押下しても何も起きない」になるため。 */
 #evform .acts button:disabled { background: var(--line-2); border-color: var(--line);
   color: var(--ink-3); cursor: default; }
-/* どこに入れるか（依頼 544）── 二つ並べて、選ばれたほうだけ色が付く。 */
+/* 登録先（依頼 544）。2つ並べて、選択されたほうだけ色を付ける。 */
 #evform .pick2 { display: flex; gap: 8px; }
 #evform .pick2 button { flex: 1; border: 1px solid var(--line); border-radius: 10px;
   padding: 9px 10px; font-size: 13px; color: var(--ink-2); background: var(--paper); }
 #evform .pick2 button:hover { background: var(--hover); }
-/* だれの用事か（依頼 544）── 色の丸を添えて、選んだものだけ色を付ける。
-   ラベルの形は「新しいノート」のダイアログと同じ ── 同じものは同じ形にする。 */
+/* 誰の用事か（依頼 544）。色の丸を添えて、選択したものだけ色を付ける。
+   ラベルの形は「新しいノート」のダイアログと同じにする。同じものは同じ形にするため。 */
 #evform .chips { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
 #evform #evtags .chip {
   display: inline-flex; align-items: center; gap: 6px; --c: var(--ink-3);
@@ -1296,14 +1280,14 @@ body.vim #vim { display: block; }
 #newform .chips button:hover { background: var(--hover); }
 #newform .chips button.on { background: var(--sel); color: var(--ink); border-color: var(--amber); }
 #newform .chips .hint { width: 100%; }
-/* 「保存」── 自動保存を切っているときだけ（依頼 512）。 */
+/* 「保存」のボタン。自動保存を切っているときだけ表示する（依頼 512）。 */
 #savenow {
   font-size: 12px; padding: 4px 11px; border-radius: 8px; background: var(--amber);
   border: 1px solid var(--amber-deep); color: #3a2408; font-weight: 600;
   -webkit-app-region: no-drag;
 }
 #savenow[hidden] { display: none !important; }
-/* 最大化・最小化（本人・2026-09-12「めっちゃ使う」）── F12 と同じもの。 */
+/* 最大化・最小化（本人の依頼「めっちゃ使う」）。F12 と同じ動作。 */
 #zenwrap { display: flex; flex: none; -webkit-app-region: no-drag; }
 #zenbtn { font-size: 14px; line-height: 1; padding: 3px 7px; border-radius: 6px; color: var(--ink-3); -webkit-app-region: no-drag; }
 #zenbtn:hover { background: var(--hover); color: var(--ink); }
@@ -1312,19 +1296,19 @@ body.vim #vim { display: block; }
   background: var(--paper); border: 1px solid var(--line); border-radius: 13px;
   box-shadow: 0 18px 48px rgba(0,0,0,.3); overflow: hidden;
 }
-/* **名前を名前として見せる、ただ一つの場所。**
-   ここだけは題でも行でもなく「名札」なので、綴りに琥珀を一点差せる
-   ── ホーム画面の名札もデスクトップ版の題名も OS が描くので色を持てず、
-   README は GitHub が色を落とす。 */
+/* **アプリの名前を、名前として表示する唯一の場所。**
+   ここはタイトルでも行でもなく「名前のラベル」なので、綴りの「ə」に琥珀を一点付けられる。
+   ホーム画面の名前もウィンドウのタイトルも OS が描画するので色を付けられず、
+   README は GitHub が色を消すため。 */
 #sheet .brand { padding: 16px 15px 13px; }
 #sheet .brand .nm { font-size: 27px; font-weight: 600; color: var(--ink); line-height: 1.2; }
 #sheet .brand .ex { font-size: 11.5px; color: var(--ink-3); margin-top: 3px; }
-/* **明るい地では濃い琥珀、暗い地では明るい琥珀。**
-   `--amber`（#f0a52b）は明るい黄橙なので、明るい紙の上では一文字だけだと
-   薄れて沈む ── 地の明暗で入れ替える（`--amber-deep` は既にその色）。 */
+/* **明るい背景では濃い琥珀、暗い背景では明るい琥珀にする。**
+   `--amber`（#f0a52b）は明るい黄橙なので、明るい背景の上では一文字だけだと
+   薄くて目立たないため、背景の明暗で入れ替える（`--amber-deep` は既にその色）。 */
 #sheet .brand .s { color: var(--brand-s); }
 #sheet .hd { padding: 11px 15px 0; font-size: 12px; color: var(--ink-3); }
-/* 名札が題を兼ねるダイアログでは、題は空になる ── 空のまま置くと余白だけが残る。 */
+/* 名前のラベルがタイトルを兼ねるダイアログでは、タイトルは空になる。空のまま置くと余白だけが残るため、表示しない。 */
 #sheet .hd:empty { display: none; }
 #sheet input {
   margin: 7px 12px 10px; padding: 8px 11px; border-radius: 9px; font: inherit;
@@ -1332,7 +1316,7 @@ body.vim #vim { display: block; }
   color: var(--ink); outline: none;
 }
 #sheet input:focus { border-color: var(--amber); }
-/* はい／いいえのときは、欄を見せない（キーボードは受け続ける）。 */
+/* はい／いいえの確認では、入力欄を表示しない（キーボードの入力は受け付け続ける）。 */
 #sheet.bare input {
   height: 0; margin: 0; padding: 0; border: 0; opacity: 0; pointer-events: none;
 }
@@ -1345,36 +1329,36 @@ body.vim #vim { display: block; }
   font-size: 13.5px;
 }
 #sheet .it .k { margin-left: auto; font-size: 11px; color: var(--ink-3); white-space: nowrap; }
-/* **添え書きは、はみ出さずに省く**（依頼 603・本人「保存ディレクトリの
-   見た目が横に長くなりすぎない？」）。ダイアログの幅は 560px で決め打ちなので、
-   長いパスを入れた行は**中で横にはみ出して**、名前ごと右へ押し出されていた。
-   名前は縮めず（それが行の顔）、添え書きだけを `…` で畳む。
-   `min-width: 0` が要る ── flex の子は既定で中身より縮まない。 */
+/* **補足の文字は、はみ出さずに省略する**（依頼 603・本人「保存ディレクトリの
+   見た目が横に長くなりすぎない？」）。ダイアログの幅は 560px で固定のため、
+   長いパスを入れた行は**中で横にはみ出し**、名前ごと右へ押し出されるため。
+   名前は縮めず（行の主な情報のため）、補足の文字だけを `…` で省略する。
+   `min-width: 0` が必要である。flex の子要素は、初期設定では中身より縮まないため。 */
 #sheet .it .sub { font-size: 11.5px; color: var(--ink-3);
   min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-/* 描ききれなかったぶんの一行。**押せない** ── 行き先ではなく、断り書き。 */
+/* 表示しきれなかった件数の1行。**押下できない。** 行き先ではなく、注意書きのため。 */
 #sheet .more { padding: 7px 12px; font-size: 11.5px; color: var(--ink-3); }
-/* 束の見出し。押せないので、行としての床（背景・当たり）を持たない。 */
+/* グループの見出し。押下できないので、行としての背景・カーソルを乗せたときの反応を持たない。 */
 #sheet .gp { display: flex; gap: .6em; padding: 11px 12px 3px;
   font-size: 11.5px; color: var(--ink-3); }
 #sheet .gp .sub { color: var(--ink-3); opacity: .75; }
 #sheet .it.on { background: var(--sel); }
-/* **改行をそのまま出す。** `textContent` に入れた `\n` は既定では
-   ただの空白に潰れる ── 二行のつもりで書いた添え書きが一本の長い行に
-   なり、書いたほうは画面を見るまで気づかない。 */
+/* **改行をそのまま表示する。** `textContent` に入れた `\n` は初期設定では
+   ただの空白になるため。2行のつもりで書いた補足の文字が1つの長い行に
+   なり、書いた開発者は画面を見るまで気づかない。 */
 #sheet .foot { padding: 8px 15px; font-size: 11.5px; color: var(--ink-3);
   border-top: 1px solid var(--line-2); white-space: pre-line; }
 
-/* ── 図の工房 ── 左に表、右に図。**直したそばから見える** ──
-   見えないまま文字を直させるのが、mermaid をいちばん難しくしていた。 */
+/* ── 図の作成画面 ── 左に表、右に図。**修正するとすぐに図に反映される。**
+   図を見ないまま文字を直させることが、mermaid をいちばん難しくしていたため。 */
 #studio {
   position: fixed; inset: 0; z-index: 32; display: flex;
   align-items: center; justify-content: center; padding: 4vh 4vw;
   background: rgba(0,0,0,.34);
-  /* **デスクトップ版を掴む場所を、ここでは切る。** `#top` はウィンドウごと引きずるための帯
-     （`-webkit-app-region: drag`）で、上に重ねたものより先に押しを取る ──
-     重ね順は効かない。工房は上から 4vh に出るので帯とちょうど重なり、
-     切らないと「この形にする」も「やめる」も押せない（実際に押せなかった）。 */
+  /* **ウィンドウを掴んで動かす領域を、ここでは除外する。** `#top` はウィンドウごと移動させる帯
+     （`-webkit-app-region: drag`）で、上に重ねた要素より先にクリックを受け取る。
+     つまり重ね順は効かない。図の作成画面は上から 4vh に表示されるので帯とちょうど重なり、
+     除外しないと「この形にする」も「やめる」も押下できないため。 */
   -webkit-app-region: no-drag;
 }
 #studio[hidden] { display: none !important; }
@@ -1438,8 +1422,8 @@ body.vim #vim { display: block; }
 }
 #studiobox .row.hd .sp { flex: 0 0 84px; }
 #studiobox .row.hd .sp.wide { flex: 0 0 140px; }
-/* 深さは、インデントそのもので見せる ── 「2」と書くより、ずれている形の
-   ほうが枝に見える。 */
+/* 深さは、インデントで表示する。「2」と書くより、ずれている形の
+   ほうが木の枝として読めるため。 */
 #studiobox .row .deep {
   color: var(--ink-3); font-size: 11px; text-align: right;
   padding-right: 3px; white-space: nowrap; overflow: hidden;
@@ -1450,7 +1434,7 @@ body.vim #vim { display: block; }
   min-width: 0; padding: 5px 8px; border-radius: 7px; font: inherit; font-size: 13px;
   background: var(--bg); border: 1px solid var(--line-2); color: var(--ink); outline: none;
 }
-/* 日付の欄は、狭めると「2026/(」で切れて何日か読めなくなる ── 縮めない。 */
+/* 日付の欄は、狭めると「2026/(」で切れて日付が読めなくなるため、縮めない。 */
 #studiobox .row > input[type="date"] { flex: 0 0 132px !important; }
 #studiobox .row .slide { display: flex; align-items: center; gap: 5px; min-width: 0; }
 #studiobox .row .slide input { flex: 1; min-width: 0; accent-color: var(--amber); }
@@ -1503,7 +1487,7 @@ body.vim #vim { display: block; }
 }
 #more[hidden] { display: none !important; }
 
-/* 絵文字の板。**押して入れるだけ** ── 記法も名前も覚えないで済むように。 */
+/* 絵文字の一覧。**押下して挿入するだけにする。** 記法も名前も覚えなくて済むようにするため。 */
 #emoji {
   position: fixed; z-index: 26; width: 274px; padding: 8px;
   background: var(--paper); border: 1px solid var(--line); border-radius: 12px;
@@ -1531,8 +1515,8 @@ body.vim #vim { display: block; }
   padding: 4px 0; border-radius: 6px; font-size: 19px; line-height: 1.25;
 }
 #emojigrid button:hover { background: var(--sel); }
-/* 見つからないときの一行。**盤の幅いっぱいに置く** ── セルの一つに
-   見えると、押せるものだと思われる。 */
+/* 見つからないときの1行。**一覧の幅いっぱいに置く。** セルの1つに
+   見えると、押下できるものだと思われるため。 */
 #emojigrid .none { grid-column: 1 / -1; padding: 14px 4px; text-align: center;
   font-size: 12px; color: var(--ink-3); }
 #emojiname {
@@ -1545,14 +1529,14 @@ body.vim #vim { display: block; }
 }
 #more button:hover { background: var(--hover); }
 #more button .k { margin-left: auto; font-size: 11px; color: var(--ink-3); }
-/* **さらに開く段の、右向きの矢印**（依頼 664）── 三点リーダーをやめたので、
-   「押すとまだ先がある」ことを言う印が要る。左右の列を畳むボタンと同じ線。 */
+/* **さらに開くメニューの、右向きの矢印**（依頼 664）。三点リーダーをやめたので、
+   「押下するとまだ先がある」ことを示す印が必要なため。左右の列を折りたたむボタンと同じ線で描く。 */
 #more button .arw { margin-left: auto; display: inline-flex; align-items: center; color: var(--ink-3); }
 #more button .arw svg { width: 13px; height: 13px; }
-/* いまどうなっているかは**右端に揃える** ── 名前のすぐ後ろに置くと、
-   命令ごとに違う位置で始まって、目が毎回探しに行く。 */
-/* **予定の中身を出すダイアログ**（依頼 574）── 件名は折り返して全部出す。
-   切れたラベルを読むためのダイアログなので、ここで切ったら意味が無い。 */
+/* 現在の状態は**右端に揃える。** 名前のすぐ後ろに置くと、
+   コマンドごとに異なる位置で始まり、目が毎回探すことになるため。 */
+/* **予定の内容を表示するダイアログ**（依頼 574）。件名は折り返してすべて表示する。
+   途中で切れたラベルを読むためのダイアログなので、ここで切ると意味が無いため。 */
 #more .evh { display: block; white-space: normal; line-height: 1.35; max-width: 22rem;
   font-weight: 700; }
 #more button:disabled { opacity: 1; color: var(--ink-2); cursor: default }
@@ -1560,8 +1544,8 @@ body.vim #vim { display: block; }
 #more button .sub { margin-left: auto; font-size: 11.5px; color: var(--ink-3); }
 #more .sep { height: 1px; background: var(--line-2); margin: 4px 6px; }
 
-/* 表の道具。**縦棒を数えさせない** ── 打ち込む表は縦棒を数え続ける表で、
-   揃え方の行（`:---` `---:`）の形は誰も覚えていない。 */
+/* 表の道具。**縦線（|）の数を数えさせない。** 手で入力する表は縦線を数え続ける必要があり、
+   揃え方の行（`:---` `---:`）の形は誰も覚えていないため。 */
 #tablebar {
   position: fixed; z-index: 22; display: flex; align-items: center; gap: 2px;
   padding: 3px 5px; border-radius: 9px;
@@ -1576,8 +1560,8 @@ body.vim #vim { display: block; }
 #tablebar button:hover { background: var(--hover); color: var(--ink); }
 #tablebar .sep { width: 1px; height: 15px; background: var(--line-2); margin: 0 3px; }
 
-/* 外から来た一本。**異例な開き方だと、画面が言う** ── 言わないと、
-   いつもの一本と見分けが付かないまま別のフォルダへ書く。 */
+/* 外から開いた1件。**通常と異なる開き方であることを、画面に表示する。** 表示しないと、
+   いつものノートと区別できないまま、別のフォルダへ書き込むため。 */
 #guestbar {
   flex: none; display: flex; align-items: center; gap: 10px;
   padding: 7px 18px; font-size: 12px;
@@ -1588,9 +1572,9 @@ body.vim #vim { display: block; }
 body.mac.guest #guestbar { padding-top: 30px; }
 #guestbar[hidden] { display: none !important; }
 #guestbar .what { font-weight: 700; color: var(--ink); flex: none; }
-/* **末尾から削らない。** パスは後ろのほうが効くので、`direction: rtl` で
-   逃げると `/` の位置まで入れ替わって別のパスに見える（一度そうなった）。
-   長いパスは真ん中を落として渡す（`shortPath`）。 */
+/* **末尾から省略しない。** パスは後ろのほうが重要なので、`direction: rtl` で
+   省略すると `/` の位置まで入れ替わり、別のパスに見えるため。
+   長いパスは中央を省略して渡す（`shortPath`）。 */
 #guestwhere {
   flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis;
   white-space: nowrap; font-variant-numeric: tabular-nums;
@@ -1601,8 +1585,8 @@ body.mac.guest #guestbar { padding-top: 30px; }
   -webkit-app-region: no-drag;
 }
 #guestclose:hover { background: var(--amber); color: #3a2408; }
-/* **「保存」だけ大きく**（依頼 658・本人）── 押すものが一つだと分かる形。
-   琥珀の上の字は `#3a2408` で固定（ようこそ画面と同じ理由）。 */
+/* **「保存」だけ大きくする**（依頼 658・本人）。押下するものが1つだと分かる形にするため。
+   琥珀の上の文字は `#3a2408` で固定する（ようこそ画面と同じ理由）。 */
 #guestsave {
   flex: none; padding: 3px 14px; border-radius: 7px; font-size: 12px; font-weight: 700;
   background: var(--amber); border: 1px solid var(--amber-deep); color: #3a2408;
@@ -1610,19 +1594,19 @@ body.mac.guest #guestbar { padding-top: 30px; }
 }
 #guestsave:hover { background: var(--amber-deep); }
 #guestsave[hidden] { display: none !important; }
-/* 取り込みは小さい文字リンク ── ボタンにすると二択に見えて、どちらでも
-   よいことになる（ようこそ画面の逃げ道と同じ扱い）。 */
+/* 取り込みは小さい文字リンクにする。ボタンにすると二択に見えて、どちらでも
+   よいように見えるため（ようこそ画面の、サインインしない選択肢と同じ扱い）。 */
 #guestadopt {
   flex: none; border: none; background: none; padding: 2px; font-size: 11.5px;
   color: var(--ink-3); text-decoration: underline; -webkit-app-region: no-drag;
 }
 #guestadopt:hover { color: var(--ink-2); }
 #guestadopt[hidden] { display: none !important; }
-/* 単発のときは、左の二列を出さない ── 索引の外にあるものなので。 */
+/* 単発のエディタでは、左の2列を表示しない。保存ディレクトリの索引の外にあるファイルのため。 */
 body.guest #rail, body.guest #list { display: none; }
 body.guest #top { padding-top: 12px; }
 
-/* 落としている間、受け取ると分かるように。 */
+/* ファイルをドラッグしている間、ドロップできることが分かるように表示する。 */
 body.dropping::after {
   content: ''; position: fixed; inset: 8px; z-index: 40; pointer-events: none;
   border: 3px dashed var(--amber); border-radius: 14px;
@@ -1662,8 +1646,8 @@ body.dropping::after {
 #say.on { opacity: .94; }
 
 /* ── ノートから使われていない画像 ──
-   **小さく並べて、目で見て決める。** 名前だけの一覧では、消していいか
-   どうかを誰も判断できない（消すのは戻せる形とはいえ、判断が要る）。 */
+   **小さく並べて、目で見て判断させる。** 名前だけの一覧では、削除してよいか
+   どうかを判断できないため（削除はゴミ箱へ移すので戻せるが、判断は必要である）。 */
 #spare { position: fixed; inset: 0; z-index: 60; background: rgba(0,0,0,.5);
   display: flex; align-items: center; justify-content: center; }
 #sparebox { width: min(56rem, 92vw); max-height: 86vh; display: flex;
@@ -1690,7 +1674,7 @@ body.dropping::after {
   color: var(--ink-2); line-height: 1.4; word-break: break-all; }
 #sparebox .cell .cap b { color: var(--ink); font-weight: 600; }
 #sparebox .none { padding: 2rem; text-align: center; color: var(--ink-2); }
-/* ボタンは工房と同じ形 ── 同じ見た目のものは、同じ意味であってほしい。 */
+/* ボタンは図の作成画面と同じ形にする。同じ見た目のものは、同じ意味であるべきため。 */
 #sparebox .hd button {
   padding: 5px 13px; border-radius: 8px; font-size: 12.5px;
   border: 1px solid var(--line); background: var(--paper); color: var(--ink);
@@ -1704,17 +1688,17 @@ body.dropping::after {
 }
 
 /* ── カレンダー（依頼 453）──
-   月の表と、その日の中身。**ノートを描いたまま出せるのが、この道具で
-   カレンダーを持つ意味** ── 予定表とノートが別のアプリなら作れない。 */
-/* **カレンダーは画面の一つ**（依頼 478）── ノートと同じ場所に、同じ広さで
-   出す。ダイアログとして重ねていたころは左右が狭く、全画面にしても広がらな
-   かった（予定を眺めるのは「ちょっと開く」ではなく「しばらく居る」）。 */
+   月の表と、その日の内容。**ノートの画面と同じ場所に表示できることが、amber が
+   カレンダーを持つ理由である。** 予定表とノートが別のアプリでは、これができないため。 */
+/* **カレンダーは画面の1つ**（依頼 478）。ノートと同じ場所に、同じ広さで
+   表示する。ダイアログとして重ねると左右が狭く、全画面にしても広がらないため
+   （予定を確認するときは、短時間開くのではなく、しばらく表示したままにする）。 */
 #cal { flex: 1; min-height: 0; min-width: 0; display: flex; }
 #calbox { flex: 1; min-width: 0; display: flex; flex-direction: column;
   background: var(--paper); color: var(--ink); overflow: hidden; }
-/* **文字は割らせず、帯のほうを折る**（依頼 529）。幅が足りないとき、既定だと
-   ボタンが縮んで中の文字が二行に割れる（「自分だ／け」）── 読めない。
-   デスクトップ版の幅はいくらでも狭くなりうるので、溢れたら段を足すほうを選ぶ。 */
+/* **文字は折り返させず、帯のほうを折り返す**（依頼 529）。幅が足りないとき、初期設定では
+   ボタンが縮んで中の文字が2行に割れ（「自分だ／け」）、読めなくなるため。
+   ウィンドウの幅はいくらでも狭くなりうるので、溢れたら行を増やすほうを選ぶ。 */
 #calbox .hd button, #calbox .hd .seg { white-space: nowrap; flex: none }
 #calbox .hd { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem;
   padding: .6rem .9rem; border-bottom: 1px solid var(--line); }
@@ -1728,8 +1712,8 @@ body.dropping::after {
   border: 1px solid var(--line); background: var(--paper); color: var(--ink); }
 #calbox .hd button:hover { background: var(--hover); }
 #calbox .body { flex: 1; display: flex; min-height: 0; min-width: 0; }
-/* 空の知らせ。**表の上に重ねる** ── 段を増やすと表が下がる（カレンダーは
-   縦が命）。押すのは下の表なので、当たり判定は通す。 */
+/* 予定が無いことの知らせ。**表の上に重ねる。** 行を増やすと表が下がるため（カレンダーは
+   縦の広さが重要である）。押下するのは下の表なので、クリックは下の表へ通す。 */
 #calbox .calnone {
   position: absolute; left: 0; right: 0; top: 46%; text-align: center;
   color: var(--ink-3); font-size: 13px; pointer-events: none; z-index: 1;
@@ -1753,40 +1737,40 @@ body.dropping::after {
 #calbox .d .n { font-size: 1em; font-weight: 600; color: var(--ink); font-variant-numeric: tabular-nums }
 #calbox .d.today .n { color: var(--amber); font-weight: 700 }
 #calbox .d .ev { font-size: .92em; line-height: 1.5; margin-top: 3px; padding: 2px 6px; color: var(--ink);
-  /* タグの色（依頼 539）は JS が差す。**差されなかったときの色を、ここに
-     置いておく** ── 定義の無い `var()` は黙って透明になるので（依頼 474）、
-     差し損ねた日に予定が消える。 */
+  /* タグの色（依頼 539）は JS が設定する。**設定されなかったときの色を、ここに
+     書いておく。** 定義の無い `var()` は通知せずに透明になるため（依頼 474）、
+     設定に失敗すると予定が見えなくなるため。 */
   --c: var(--amber-deep); --bands: none;
   border-left: 3px solid var(--amber-deep); border-radius: 3px; background: color-mix(in srgb, var(--amber) 28%, var(--paper));
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 #calbox .d .ev.note { background: none; border-left-color: transparent; color: var(--ink-2) }
-/* **よその予定表のものは、別の色。** 自分が直せるものと、読むだけの
-   ものが同じ顔をしていると、押してから分かることになる。 */
+/* **他の予定表の予定は、別の色にする。** 自分が修正できる予定と、参照のみの
+   予定が同じに見えると、押下するまで区別できないため。 */
 #calbox .d .ev.away { border-left-color: #3b78c9;
   background: color-mix(in srgb, #3b78c9 24%, var(--paper)) }
-/* **この環境の予定表のものは、直せる。** よそ（読むだけ）と、自分の
-   ノート（琥珀）と、3 つを見分けられるように。 */
+/* **この Mac の予定表の予定は、修正できる。** 他の予定表（参照のみ）と、自分の
+   ノート（琥珀）と、3つを区別できるようにする。 */
 #calbox .d .ev.here { border-left-color: var(--cal-here, #2f8a52);
   background: color-mix(in srgb, var(--cal-here, #2f8a52) 24%, var(--paper)) }
 /* チームの予定は紫（日・週の表と揃える）。**月の表だけ色が無いと、
-   同じ予定が見方によって別のものに見える。** */
+   同じ予定が表示のしかたによって別のものに見えるため。** */
 #calbox .d .ev.team { border-left-color: #8e5cb3;
   background: color-mix(in srgb, #8e5cb3 24%, var(--paper)) }
-/* **塗ってあるものが、グループに見えている予定**（依頼 529）。自分だけの
-   予定は塗らず、左の帯の色だけで出す ── 色はタグ（誰の用事か）にだけ使う
-   ので、見えているかどうかは塗りで言う。**出どころ別の色より後に書く** ──
-   同じ強さなので、前に置くと負ける（実際に負けて、塗り分けが出なかった）。 */
+/* **塗りつぶしてある予定が、グループに公開されている予定**（依頼 529）。自分だけの
+   予定は塗りつぶさず、左の帯の色だけで表示する。色はタグ（誰の用事か）にだけ使う
+   ので、公開されているかどうかは塗りつぶしで示す。**出どころ別の色より後に書く。**
+   詳細度が同じなので、前に置くと後のルールに上書きされるため。 */
 #calbox .d .ev.lo { background: none }
-/* **タグの色**（依頼 539）── 誰の用事かで色を変える。差されたときだけ効く
-   ので、タグの無い予定は出どころ別の色のまま。二人以上の用事は、左の帯を
-   人数ぶんに分ける（どちらか片方の色にすると、嘘になる）。 */
+/* **タグの色**（依頼 539）。誰の用事かで色を変える。JS が設定したときだけ反映される
+   ので、タグの無い予定は出どころ別の色のままになる。2人以上の用事は、左の帯を
+   人数分に分ける（どちらか片方の色にすると、誤った情報を表示することになるため）。 */
 #calbox .d .ev[style*="--c"] {
   border-left-color: var(--c);
   background: color-mix(in srgb, var(--c) 24%, var(--paper));
 }
-/* **二人以上の用事は、塗らない**（依頼 540・本人が並べて選んだ案ア）──
-   薄く塗っていた頃は、隣の「その色ひとりの用事」と地の色が近くて紛らわしい
-   （実際に紛らわしかった）。左の帯だけを人数ぶんに分ける。 */
+/* **2人以上の用事は、塗りつぶさない**（依頼 540・本人が並べて選んだ案ア）。
+   薄く塗りつぶすと、隣の「その色の1人の用事」と背景の色が近くて紛らわしいため。
+   左の帯だけを人数分に分ける。 */
 #calbox .d .ev[style*="--bands"] {
   border-left: 0; padding-left: 8px; position: relative;
   background: none;
@@ -1800,16 +1784,16 @@ body.dropping::after {
     color-mix(in srgb, var(--ink-3) 22%, transparent) 5px 10px); }
 #calbox .d .more { font-size: .85em; color: var(--ink-2); padding-left: 5px }
 
-/* 日・週の表（依頼 468）── 時間が縦に並ぶ。 */
+/* 日・週の表（依頼 468）。時間が縦に並ぶ。 */
 #calbox .seg { display: inline-flex; border: 1px solid var(--line);
   border-radius: 8px; overflow: hidden; margin-left: .3rem; }
 #calbox .seg button { border: 0; border-radius: 0; padding: 4px 12px;
   font-size: 13px; color: var(--ink-2); background: none; }
 #calbox .seg button.on { background: var(--sel); color: var(--ink); }
-/* 何を出しているか（依頼 529）。**光り方は見方と同じ** ── 別の色にして
-   みたら、配色によっては紙に混ざって見えなくなった（白磁で消えた）。
-   二つの切り替えは文字（自分だけ／グループ／両方 と 日／週／月／並べて）で
-   見分けが付くので、光りまで変える必要が無い。太字だけ足す。 */
+/* 何を表示しているか（依頼 529）。**強調のしかたは表示の切り替えと同じにする。** 別の色にすると、
+   配色によっては背景に混ざって見えなくなるため（白磁で見えなくなった）。
+   2つの切り替えは文字（自分だけ／グループ／両方 と 日／週／月／並べて）で
+   区別できるので、強調のしかたまで変える必要が無い。太字だけを追加する。 */
 #calbox .seg.side button.on { font-weight: 600; }
 #calbox .hours { flex: 1; display: flex; flex-direction: column; min-height: 0;
   padding: .4rem .5rem .5rem; }
@@ -1829,27 +1813,27 @@ body.dropping::after {
   padding: 4px 0; }
 #calbox .hd.sat { color: #3b78c9 } #calbox .hd.sun { color: #cf4f45 }
 #calbox .hd.today { color: var(--amber); font-weight: 700 }
-/* 縦の表の帯も2 段に組む（依頼 562）── 高さが足りるものだけ時刻を出す。 */
+/* 縦の表の予定も2行に組む（依頼 562）。高さが足りる予定だけ時刻を表示する。 */
 #calbox .blk.two { display: flex; flex-direction: column; }
 #calbox .blk i { font-style: normal; font-size: .85em; opacity: .75;
   font-variant-numeric: tabular-nums }
 #calbox .blk b { font-weight: 600; overflow: hidden; text-overflow: ellipsis;
   white-space: nowrap }
-/* **時間帯の外にある予定**（依頼 562）── 端に寄せて置くので、位置が本当
-   ではないことを形で言う。落とすと「その日は空いている」と読めてしまう。 */
+/* **時間帯の外にある予定**（依頼 562）。端に寄せて表示するので、位置が実際の時刻
+   ではないことを形で示す。表示しないと「その日は空いている」と読めてしまうため。 */
 #calbox .blk.out { border-left-style: dotted; opacity: .8 }
-/* **並べて表示のラベルは二段**（依頼 562・本人）── 時刻を上、件名を下。横に
-   並べると「13:00」に幅を取られて、三十分の会議の件名が三文字で切れる。 */
+/* **並べて表示のラベルは2行**（依頼 562・本人）。時刻を上、件名を下に置く。横に
+   並べると「13:00」に幅を取られて、30分の会議の件名が3文字で切れるため。 */
 #calbox .crowd .chip.two { display: flex; flex-direction: column; align-items: flex-start;
   line-height: 1.25; white-space: normal; }
 #calbox .crowd .chip.two i { font-size: .82em; }
 #calbox .crowd .chip.two b { font-weight: 600; max-width: 100%;
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-/* 一日の帯は、幅が足りるときだけ時刻を出す。文字は少し小さく ── 三十分の
-   会議で一文字でも多く入れるため。**二行まで回す**（依頼 574・本人「日を
-   並べて表示してもまだ見えない」）── 三十分の幅に六文字は入らないが、
-   二行なら入る。三行目からは切る（段の高さが札ごとに変わらないように）。
-   それでも切れるものは、押せばダイアログで全部読める。 */
+/* 1日の表の予定は、幅が足りるときだけ時刻を表示する。文字は少し小さくする。30分の
+   会議で一文字でも多く表示するため。**2行まで折り返す**（依頼 574・本人「日を
+   並べて表示してもまだ見えない」）。30分の幅に6文字は入らないが、
+   2行なら入る。3行目からは切る（行の高さがラベルごとに変わらないようにするため）。
+   それでも切れるものは、押下すればダイアログですべて読める。 */
 #calbox .crowd .bar { font-size: .84em; padding: 1px 5px; line-height: 1.2;
   white-space: normal; display: -webkit-box; -webkit-box-orient: vertical;
   -webkit-line-clamp: 2; overflow: hidden; }
@@ -1859,14 +1843,14 @@ body.dropping::after {
   font-variant-numeric: tabular-nums }
 #calbox .blk b { font-weight: 600; overflow: hidden; text-overflow: ellipsis;
   white-space: nowrap }
-/* 重なるぶんは横に分ける（依頼 574）── 置き場所は `style` が言うので、
-   ここで左右を決め打ちにしない。 */
+/* 重なる予定は横に分ける（依頼 574）。位置は `style` で指定するので、
+   ここで左右を固定しない。 */
 #calbox .blk { position: absolute; border-radius: 5px;
   padding: 2px 7px; font-size: .92em; line-height: 1.4; overflow: hidden; color: var(--ink);
   border-left: 3px solid var(--amber-deep); background-color: color-mix(in srgb, var(--amber) 30%, var(--paper)); cursor: pointer; }
-/* **予定も押せる**（押すと中身が出る）ので、乗せたら応える（依頼 613）。
-   地の色は予定ごとに違う（自分・グループ・不在…）ので、**塗り替えずに
-   外枠と浮きで言う** ── 色を上書きすると、誰の予定かが読めなくなる。 */
+/* **予定も押下できる**（押下すると内容が表示される）ので、カーソルを乗せたら見た目を変える（依頼 613）。
+   背景の色は予定ごとに違う（自分・グループ・不在など）ので、**背景を塗り替えずに
+   外枠と影で示す。** 色を上書きすると、誰の予定かが読めなくなるため。 */
 #calbox .blk:hover, #calbox .crowd .chip:hover, #calbox .crowd .bar:hover,
 #calbox .allday .ad:hover, #calbox .crowd .span:hover {
   outline: 1.5px solid var(--ink-3); outline-offset: -1px;
@@ -1878,17 +1862,17 @@ body.dropping::after {
   background: color-mix(in srgb, var(--cal-here, #2f8a52) 26%, var(--paper)) }
 #calbox .blk.team { border-left-color: #8e5cb3;
   background: color-mix(in srgb, #8e5cb3 26%, var(--paper)) }
-/* 中身の見えない予定は縞 ── どの見方でも同じ顔で出す。 */
+/* 内容が見えない予定は縞模様にする。どの表示でも同じ見た目で表示する。 */
 #calbox .blk.shut, #calbox .allday .ad.shut { color: var(--ink-2);
   background-image: repeating-linear-gradient(135deg, transparent 0 5px,
     color-mix(in srgb, var(--ink-3) 22%, transparent) 5px 10px); }
 #calbox .blk.note { border-left-color: transparent; background: none; color: var(--ink-2) }
 
-/* みんなの予定を、人ごとに並べる（依頼 471）。
-   横に時間（または日付）、縦に人 ── 一日を画面幅に押し込むと三十分の
-   会議が線になるので、幅は決め打ちにして横に流す。 */
+/* 全員の予定を、人ごとに並べる（依頼 471）。
+   横に時間（または日付）、縦に人を並べる。1日を画面の幅に押し込むと30分の
+   会議が線になるため、幅は固定にして横にスクロールさせる。 */
 #calbox .crowdbtn { margin-left: .2rem }
-/* グループのボタン（依頼 527）── マークと文字を並べる。マークは左の列の共有と同じ形。 */
+/* グループのボタン（依頼 527）。マークと文字を並べる。マークは左の列の共有と同じ形。 */
 #calbox .groupbtn { display: inline-flex; align-items: center; gap: 5px; }
 #calbox .groupbtn svg { width: 13px; height: 13px; flex: none; color: var(--amber-deep); }
 #calbox .crowdbtn.on { background: var(--sel); border-color: var(--amber); color: var(--ink) }
@@ -1902,21 +1886,21 @@ body.dropping::after {
   border-left: 1px solid var(--line); font-variant-numeric: tabular-nums; }
 #calbox .crowd .tk.sat { color: #3b78c9 } #calbox .crowd .tk.sun { color: #cf4f45 }
 #calbox .crowd .tk.today { color: var(--amber); font-weight: 700 }
-/* **一段の名前は `row` にしない。** 一覧のノート一行が `.row` を持って
-   いて、そちらの `padding-left: 16px` が段にも効き、その段の目盛りだけ
-   16 ずれていた（実際にずれた）── 一般的すぎる名前は、いつか必ず当たる。 */
+/* **1行の名前は `row` にしない。** 一覧のノートの1行が `.row` を持って
+   いて、そちらの `padding-left: 16px` がこの行にも適用され、その行の目盛りだけ
+   16px ずれるため。一般的すぎるクラス名は、他のクラスと衝突しやすい。 */
 #calbox .crowd .ln { display: flex; border-bottom: 1px solid var(--line);
   min-height: 3.6rem; padding: 0; --lane: var(--amber) }
-/* **段の下地は、時間ぶんの幅を持つ。** 日は一日を横に流すので、幅を
-   画面のぶんしか取らないと、区切り線と段の下線が途中で切れる。 */
+/* **行の背景は、時間の分の幅を持つ。** 日の表は1日を横に並べるので、幅を
+   画面の分しか取らないと、区切り線と行の下線が途中で切れるため。 */
 #calbox .crowd:not(.wk) .rows, #calbox .crowd:not(.wk) .ln,
 #calbox .crowd:not(.wk) .axis { width: max-content; min-width: 100% }
-/* **名前は左に貼りつける。** 横に流したときに誰の段か分からなくなる
-   のが、この表でいちばん困る壊れ方。 */
+/* **名前は左に固定する。** 横にスクロールしたときに誰の行か分からなくなることが、
+   この表でいちばん困る問題のため。 */
 /* **名前の欄は、名前の長さで広がってはいけない。**
-   flex の中では `min-width: auto` が効いていて、折り返さない文字は
-   その文字の幅より細くならない ── 長い名前の段だけ欄が広がり、その段の
-   目盛りだけ右へずれていた（実際にずれた）。`min-width: 0` で床を外す。 */
+   flex の中では `min-width: auto` が適用され、折り返さない文字は
+   その文字の幅より狭くならない。そのため長い名前の行だけ欄が広がり、その行の
+   目盛りだけ右へずれる。`min-width: 0` で最小の幅を外す。 */
 #calbox .crowd .who { flex: 0 0 10rem; width: 10rem; min-width: 0;
   position: sticky; left: 0; z-index: 1;
   background: var(--rail); border-right: 1px solid var(--line); padding: 4px 8px;
@@ -1950,28 +1934,28 @@ body.dropping::after {
 #calbox .crowd .bar.team { border-left-color: #8e5cb3;
   background: color-mix(in srgb, #8e5cb3 28%, var(--paper)) }
 /* **人ごとに色を変える**（依頼 498・本人「花木は青、山田はピンク、佐藤は黄」）。
-   段（`.ln`）が `--lane` を持ち、その段の帯・札・名前のマークはぜんぶその色。
-   種類の色（この Mac・よそ・チーム）より、人の色が勝つ。 */
-/* **地の色は `background-color` で置く。`background` の一括指定を使わない**
-   （依頼 561）── あれは `background-image` も道連れに `none` へ戻す。ここは
-   段の色を塗るだけのつもりだったのに、**縞（中身の見えない予定）を消して
-   いた**。しかもこちらのほうが強い（`[style*=…]` のぶん）ので、縞を後ろに
-   動かしても直らない ── 付いているラベルを DOM で見て、やっと分かった。 */
+   行（`.ln`）が `--lane` を持ち、その行の予定・ラベル・名前のマークはすべてその色にする。
+   種類の色（この Mac・他の予定表・チーム）より、人の色を優先する。 */
+/* **背景の色は `background-color` で指定する。`background` の一括指定を使わない**
+   （依頼 561）。一括指定は `background-image` も `none` に戻すため。ここは
+   行の色を塗るだけのつもりでも、**縞模様（内容が見えない予定）を消してしまう。**
+   しかもこちらのほうが詳細度が高い（`[style*=…]` の分）ので、縞模様のルールを後ろに
+   移動しても直らない。 */
 #calbox .crowd .ln[style*="--lane"] .bar, #calbox .crowd .ln[style*="--lane"] .chip {
   border-left-color: var(--lane); background-color: color-mix(in srgb, var(--lane) 30%, var(--paper)); }
 #calbox .crowd .ln[style*="--lane"] .who::before { background-color: var(--lane) }
 #calbox .crowd .ln[style*="--lane"] .span { background-color: color-mix(in srgb, var(--lane) 22%, var(--paper)) }
-/* 終日は、一日ぶんの帯。**「終日」と書く** ── 00:00 と書くと、
-   その時刻に何かがあるように読める。 */
+/* 終日の予定は、1日分の帯にする。**「終日」と書く。** 00:00 と書くと、
+   その時刻に何かがあるように読めるため。 */
 #calbox .crowd .span { position: absolute; left: 0; right: 0; top: 3px; bottom: 3px;
   border-radius: 5px; font-size: .9em; padding: 2px 0; color: var(--ink);
   background: color-mix(in srgb, var(--ink-3) 30%, transparent);
   white-space: nowrap; cursor: pointer; line-height: 1.6;
   border-left: 2px solid color-mix(in srgb, var(--ink-3) 55%, transparent); }
-/* **`overflow` は帯に付けない。** 付けるとその帯が「スクロールする箱」に
-   なってしまい、中の貼りつく文字がどこにも貼りつかなくなる。 */
-/* 貼りつく先は**名前の欄の右**。`0` にすると、名前の欄の下に潜って
-   見えなくなる（あちらも貼りついていて、下地を持っている）。 */
+/* **`overflow` は行に付けない。** 付けるとその行が「スクロールする要素」に
+   なり、中の固定表示（sticky）の文字が固定されなくなるため。 */
+/* 固定する位置は**名前の欄の右**にする。`0` にすると、名前の欄の下に隠れて
+   見えなくなるため（名前の欄も固定表示で、背景を持っている）。 */
 #calbox .crowd .span b { position: sticky; left: 10rem; display: block;
   width: fit-content; max-width: 100%; padding: 0 5px; font-weight: 400;
   overflow: hidden; text-overflow: ellipsis; }
@@ -1979,7 +1963,7 @@ body.dropping::after {
   color: var(--ink-3); font-size: .92em }
 #calbox .crowd .chip.all { background: color-mix(in srgb, var(--ink-3) 12%, transparent);
   border-left-color: color-mix(in srgb, var(--ink-3) 55%, transparent); color: var(--ink-2) }
-/* 週は画面に収める ── 七日のうち五日しか見えない週の表は、週の表ではない。 */
+/* 週の表は画面に収める。7日のうち5日しか見えない週の表は、週の表として使えないため。 */
 #calbox .crowd.wk .track, #calbox .crowd.wk .ticks { display: flex; flex: 1 1 0; min-width: 0 }
 #calbox .crowd.wk .tk, #calbox .crowd.wk .cell { flex: 1 1 0; width: auto; min-width: 0 }
 #calbox .crowd .cell { flex: none; width: 160px; border-left: 1px solid var(--line);
@@ -2006,23 +1990,22 @@ body.dropping::after {
 #calbox .allday .ad.here { border-left-color: var(--cal-here, #2f8a52);
   background-color: color-mix(in srgb, #5fa87a 16%, transparent) }
 
-/* ── **予定の「確かさ」は、出どころの色より後ろに書く**（依頼 561）──────
+/* ── **予定の「確定度」は、出どころの色より後ろに書く**（依頼 561）──────
    ここより上の `.chip.team` などは `background:` の一括指定なので、
-   **同じ強さなら後ろが勝つ** ── 前に置いた縞は `background-image: none` に
-   戻されていて、画面では一度も出ていなかった（付いているラベルを DOM で見て
-   気づいた）。`.ev.lo` で踏んだのと同じ罠（依頼 478）。 */
+   **詳細度が同じなら後ろのルールが優先される。** 前に置いた縞模様は `background-image: none` に
+   戻され、画面に表示されないため（依頼 478 の `.ev.lo` と同じ原因）。 */
 
-/* 中身の見えない予定は、**縞にする** ── 「取れなかった」ではなく
-   「見せてもらえていない」ことが、一目で分かるように。 */
+/* 内容が見えない予定は、**縞模様にする。** 「取得できなかった」ではなく
+   「公開されていない」ことが、一目で分かるようにするため。 */
 #calbox .crowd .bar.shut, #calbox .crowd .chip.shut { color: var(--ink-2);
   background-image: repeating-linear-gradient(135deg, transparent 0 4px,
     color-mix(in srgb, var(--ink-3) 42%, transparent) 4px 8px); }
 
-/* **仮の予定は、点線の枠**（取り決めの `show_as: tentative`）。チームの紙は
-   「いつなら空いているか」を読む紙なので、まだ決まっていないものが確定と
-   同じ顔で並ぶと読めない。**地は塗らない** ── 塗ると、隣の確定した予定と
-   同じ重さに見える。縞とは別の話で、あちらは「見せてもらえていない」、
-   こちらは「まだ決まっていない」。 */
+/* **仮の予定は、点線の枠にする**（取り決めの `show_as: tentative`）。チームの表は
+   「いつなら空いているか」を読むための表なので、まだ決まっていない予定が確定した予定と
+   同じ見た目で並ぶと読めないため。**背景は塗りつぶさない。** 塗りつぶすと、隣の確定した予定と
+   同じ重さに見えるため。縞模様とは別の意味で、縞模様は「公開されていない」、
+   点線は「まだ決まっていない」を示す。 */
 #calbox .crowd .bar.soft, #calbox .crowd .chip.soft, #calbox .crowd .span.soft,
 #calbox .blk.soft, #calbox .allday .ad.soft, #calbox .d .ev.soft {
   background-color: transparent;
@@ -2048,23 +2031,23 @@ body.dropping::after {
       </div>
       <div id="drawers"></div>
     </div>
-    <!-- **同期の様子**（依頼 491・案甲）。色つきの列は、始める前・運んだ直後・
-         困ったときだけ。ふだんは一行（`#syncmark`）。 -->
+    <!-- **同期の状態**（依頼 491・案甲）。色つきの表示は、開始前・転送の直後・
+         問題が起きたときだけにする。通常は1行（`#syncmark`）で表示する。 -->
     <div id="syncsay" hidden></div>
     <div id="syncmark" hidden></div>
     <div id="drawer" hidden></div>
     <div id="cloudsay" hidden></div>
-    <!-- **選んでいる間だけ出る帯。** 何本選んでいるかと、まとめてすること
-         と、やめる道。一覧の頭（`#rows` の外）に置く ── 中に入れると
-         一覧をたどるたびに流れて消える。 -->
+    <!-- **選択している間だけ表示する帯。** 選択している件数と、まとめて実行する操作と、
+         選択をやめるボタンを置く。一覧の先頭（`#rows` の外）に置く。中に入れると
+         一覧をスクロールするたびに見えなくなるため。 -->
     <div id="picked" hidden></div>
     <div id="rows"></div>
   </div>
   <div class="grab" id="grab2" data-for="list"></div>
   <div id="pane">
-    <!-- 外から開いた一本の帯（依頼 658）。**押すものは「保存」だけ大きく** ──
+    <!-- 外から開いたファイルの帯（依頼 658）。**押下するものは「保存」だけを大きくする。**
          本人「圧倒的に　もとのファイルを更新する　が優勢になる UI」。
-         取り込みは小さい文字リンクで、押したら一度訊く。 -->
+         取り込みは小さい文字リンクで、押下したら一度確認する。 -->
     <div id="guestbar" hidden>
       <span class="what">元のファイルを直しています</span>
       <span id="guestwhere"></span>
@@ -2075,25 +2058,24 @@ body.dropping::after {
     <div id="top" hidden>
       <div id="title"></div>
       <button id="savenow" hidden title="書きかけを保存する（自動保存を切っているとき）">保存</button>
-      <!-- 押せるものは no-drag の箱に入れる（帯はデスクトップ版を引きずる四角）。 -->
+      <!-- 押下できるものは no-drag の要素に入れる（帯はウィンドウを移動させる領域のため）。 -->
       <span id="zenwrap"><button id="zenbtn" title="ノートだけを大きく（F12）"></button></span>
       <div id="views">
         <button data-view="read" title="表示（⌘E で入れ替え）">表示</button>
         <button data-view="split" title="並べて表示（⌘P）">並べて表示</button>
-        <button data-view="write" title="コード ── Markdown そのもの（⌘E）">コード</button>
+        <button data-view="write" title="コード（Markdown をそのまま表示・⌘E）">コード</button>
       </div>
-      <!-- **文字の大きさを、押して変える**（依頼 623・本人「文字サイズを大きくするボタン、
-           小さくするボタンを設けてもらえないかな」）。Ctrl＋「＋」「ー」を知らない人にも。 -->
+      <!-- **文字の大きさを、押下して変える**（依頼 623・本人「文字サイズを大きくするボタン、
+           小さくするボタンを設けてもらえないかな」）。Ctrl＋「＋」「ー」を知らない利用者のため。 -->
       <div id="fontbtns">
         <button id="fontdown" title="文字を小さく">A−</button>
         <button id="fontup" title="文字を大きく">A＋</button>
       </div>
-      <!-- **目次はボタンで出す。** 一度、帯の幅を空けるためにメニューへ引っ込めた
-           ことがある（依頼 297）── メニューの中では見つからず、「消えた」と
-           言われた。幅は `#meta` を固定してから空いている。 -->
+      <!-- **目次はボタンで出す。** メニューの中に入れると見つけられず、「消えた」と
+           受け取られるため（依頼 297）。帯の幅は、`#meta` を固定したことで空いている。 -->
       <button id="tocbtn" title="目次（⌘⇧O）"></button>
-      <button id="dots" title="このノートにすること（右押しでも同じ）">ノート ▾</button>
-      <button id="bell" title="通知 ── いつ知らせるか" hidden></button>
+      <button id="dots" title="このノートの操作（右クリックのメニューと同じ）">ノート ▾</button>
+      <button id="bell" title="通知（通知する日時を設定）" hidden></button>
       <button id="back" title="一つ戻す（⌘Z）" hidden></button>
       <button id="fwd" title="やり直す（⌘⇧Z）" hidden></button>
       <button id="gear" title="ambər の設定と見た目（⌘⇧P で全部）"></button>
@@ -2106,25 +2088,25 @@ body.dropping::after {
       <div id="blankmark"></div>
       <div>左からノートを選ぶか、<b>新しいノート</b>で書きはじめてください</div>
     </div>
-    <!-- **机（タブ）。** 題の帯の下、ノートの上 ── iPhone と同じ並び。
-         一本しか開いていないときは出ない（ふだんの画面を、タブのために
-         一段ぶん狭くしない）。 -->
+    <!-- **タブ。** タイトルの帯の下、ノートの上に置く（iPhone 版と同じ並び）。
+         1件しか開いていないときは表示しない（通常の画面を、タブのために
+         1行分狭くしないため）。 -->
     <div id="stripwrap" hidden>
       <button class="go" id="stripleft" title="左のタブへ" hidden></button>
       <div id="strip"></div>
       <button class="go" id="stripright" title="右のタブへ" hidden></button>
       <!-- **開いているノートの一覧**（依頼 627・本人「実装してほしいぞ。PC版でも一覧は出せるかい？」）。
-           何十枚も開くと、はじいても引っ張っても探すのは遠い ── 名前で選べる一覧を、帯の右端に。 -->
+           何十件も開くと、スクロールしても引っ張っても探しにくいため、名前で選択できる一覧を帯の右端に置く。 -->
       <button class="go all" id="stripall" title="開いているノートの一覧"></button>
     </div>
     <div id="work" hidden>
-      <!-- **入ってきたものの報せ。** 画面の上に置く ── 「並べて」でも
+      <!-- **同期で入ってきた変更の知らせ。** 画面の上に置く。「並べて表示」でも
            「コード」でも同じことが起きているので、片方の画面の中に入れると
-           画面を替えたときに消えたように見える。 -->
+           画面を切り替えたときに消えたように見えるため。 -->
       <div id="band" hidden></div>
-      <!-- **錠**（依頼 629・本人「間違って更新しなくなるように 1 手間いれる
-           ような仕組みを期待しているんだが」）。報せの帯と同じ場所・同じ形で、
-           色だけ変える ── 画面を替えても消えない。 -->
+      <!-- **ロック**（依頼 629・本人「間違って更新しなくなるように 1 手間いれる
+           ような仕組みを期待しているんだが」）。知らせの帯と同じ場所・同じ形で、
+           色だけ変える。画面を切り替えても消えない。 -->
       <div id="lockbar" hidden>
         <span class="k">🔒</span>
         <span class="t"></span>
@@ -2139,18 +2121,18 @@ body.dropping::after {
       <div id="marks"></div>
       <div id="vim"></div>
     </div>
-  <!-- **カレンダー**（依頼 453・478）。ノートと同じ場所に、画面として出す
-       ── ダイアログとして重ねていたころは左右が狭く、全画面にしても広がらな
-       かった。右のその日の欄は落とした（同じことが表の中に出ている）。 -->
+  <!-- **カレンダー**（依頼 453・478）。ノートと同じ場所に、画面として表示する。
+       ダイアログとして重ねると左右が狭く、全画面にしても広がらないため。
+       右のその日の欄は削除した（同じ内容が表の中に表示されているため）。 -->
   <div id="cal" hidden><div id="calbox">
     <div class="hd">
       <button class="prev" title="前へ"></button>
       <b class="mo"></b>
       <button class="next" title="次へ"></button>
       <button class="today">今日</button>
-      <!-- **どのカレンダーを見るか**（依頼 529）── どう並べるか（日・週・月）
-           より先に置く。グループカレンダーが無ければ出さない ── 選べない
-           ものを見せない。 -->
+      <!-- **どのカレンダーを表示するか**（依頼 529）。表示のしかた（日・週・月）
+           より前に置く。グループカレンダーが無い場合は表示しない。選択できない
+           ものを表示しないため。 -->
       <span class="seg side" hidden>
         <button data-side="me">自分だけ</button>
         <button data-side="group">グループ</button>
@@ -2160,62 +2142,62 @@ body.dropping::after {
         <button data-view="day">日</button>
         <button data-view="week">週</button>
         <button data-view="month">月</button>
-        <!-- **並べて表示も、見方の一つ**（依頼 528・案ア）── 横に時間、縦に人
-             （依頼 471）。別のボタンにしていた頃は帯が一つぶん広く、
-             「自分だけ／グループ／両方」を足すと折れた。 -->
+        <!-- **並べて表示も、表示のしかたの1つ**（依頼 528・案ア）。横に時間、縦に人を並べる
+             （依頼 471）。別のボタンにすると帯が1つ分広くなり、
+             「自分だけ／グループ／両方」を追加すると折り返すため。 -->
         <button data-view="crowd" title="横に時間、縦に人で並べます">並べて</button>
       </span>
       <button class="whobtn" title="並べる人を選びます" hidden>人を選ぶ</button>
-      <!-- グループカレンダー（依頼 525・527）。**設定の中ではなく、ここに置く**
-           ── IT に明るくない人に「設定を開いてください」と言わないため
-           （`PLANS.ja.md` の前提）。まだ無ければ「作る」、あれば「招待」。 -->
+      <!-- グループカレンダー（依頼 525・527）。**設定の中ではなく、ここに置く。**
+           IT に詳しくない利用者に「設定を開いてください」と言わないため
+           （`PLANS.ja.md` の前提）。まだ無い場合は「作る」、ある場合は「招待」を表示する。 -->
       <button class="groupbtn"></button>
-      <!-- **予定を登録するパスは、いつも見えているところに。** 前は右の欄の
-           いちばん下にあって、日を選ばないと出てこなかった。 -->
+      <!-- **予定を登録するボタンは、常に見える場所に置く。** 右の欄の下に置くと、
+           日を選択しないと表示されないため。 -->
       <button class="add">＋ 予定を登録する</button>
       <span class="grow"></span>
-      <!-- 読んでいるあいだの入口（依頼 475）。合言葉は、ここでは訊かない。 -->
+      <!-- 他の予定表を読み込む入口（依頼 475）。パスワードは、ここでは入力させない。 -->
       <button class="teamat" hidden></button>
-      <!-- **日を替えても読み直さない**（依頼 476）── 読むのは、ここを
-           押したときと、毎時十分。 -->
+      <!-- **日を切り替えても読み込み直さない**（依頼 476）。読み込むのは、ここを
+           押下したときと、毎時10分。 -->
       <button class="teamnow" title="いま読みにいきます" hidden>更新</button>
-      <!-- カレンダーの文字の大きさ（依頼 623）。**ノートの大きさとは別に憶える** ──
-           月のセルは狭く、ノートと同じだけ大きくすると予定がセルからはみ出す。 -->
+      <!-- カレンダーの文字の大きさ（依頼 623）。**ノートの文字の大きさとは別に記録する。**
+           月のセルは狭く、ノートと同じだけ大きくすると予定がセルからはみ出すため。 -->
       <span class="seg fontseg">
         <button class="fdown" title="カレンダーの文字を小さく">A−</button>
         <button class="fup" title="カレンダーの文字を大きく">A＋</button>
       </span>
       <button class="x">閉じる</button>
     </div>
-    <!-- **空のときだけ、表の真ん中で言う**（依頼 528・案ア）── 件数は帯から
-         外した（表を見れば分かる）が、何も無いときだけは言う。何も無いのか、
-         読めていないのかが分からないのが、いちばん困る。 -->
+    <!-- **予定が無いときだけ、表の中央に表示する**（依頼 528・案ア）。件数は帯から
+         外した（表を見れば分かるため）が、予定が無いときだけは表示する。予定が無いのか、
+         読み込めていないのかを区別できないことが、いちばん困るため。 -->
     <div class="calnone" hidden>予定はありません</div>
     <div class="body">
       <div class="month">
         <div class="dow"><i>月</i><i>火</i><i>水</i><i>木</i><i>金</i><i class="sat">土</i><i class="sun">日</i></div>
         <div class="days"></div>
       </div>
-      <!-- 週と日は、時間が縦に並ぶ ── 「いつなら空いているか」は、
-           月の表からは読み取れない。 -->
+      <!-- 週と日の表は、時間が縦に並ぶ。「いつなら空いているか」は、
+           月の表からは読み取れないため。 -->
       <div class="hours" hidden>
         <div class="allday"></div>
         <div class="cols"></div>
       </div>
-      <!-- みんなの予定を、人ごとに一段。横は時間（日）か日付（週）。 -->
+      <!-- 全員の予定を、人ごとに1行で表示する。横は時間（日）か日付（週）。 -->
       <div class="crowd" hidden></div>
     </div>
   </div></div>
   </div>
-  <!-- **予定を登録するダイアログ**（依頼 493）。題と、終日か、開始と終了の時刻。時刻は
-       打たせず選ばせる。 -->
+  <!-- **予定を登録するダイアログ**（依頼 493）。件名と、終日かどうか、開始と終了の時刻。時刻は
+       入力させず選択させる。 -->
   <div id="evform" hidden><div class="box">
     <div class="hd"></div>
-    <!-- **どこに入れるかを、いちばん先に選ばせる**（依頼 544・本人が決めた丙）。
-         どちらも選ばれていない状態で開き、選ぶまで登録できない ── 既定を
-         持たせると、その既定のまま押した予定が出る。出す・出さないは、
-         押し間違えたときに戻すパスが無いほうの話なので、毎回選ばせる。
-         グループカレンダーが無ければ、選ぶものが無いので出さない。 -->
+    <!-- **登録先を、最初に選択させる**（依頼 544・本人の決定 丙）。
+         どちらも選択されていない状態で開き、選択するまで登録できない。初期値を
+         持たせると、初期値のまま登録した予定がグループに公開されることがあるため。公開するかどうかは、
+         間違えたときに戻す手段が無いので、毎回選択させる。
+         グループカレンダーが無い場合は、選択肢が無いので表示しない。 -->
     <div class="f" id="evwhere" hidden><span>どこに入れる</span>
       <div class="pick2">
         <button data-to="me">自分だけ</button>
@@ -2226,47 +2208,47 @@ body.dropping::after {
       <div id="evtags" class="chips"></div>
     </div>
     <label class="f"><span>タイトル</span><input id="evtitle" type="text" spellcheck="false"></label>
-    <!-- **予定を修正するときだけ、日付を選べる**（依頼 754）。登録するときは、
-         押した日がそのまま日付になる。 -->
+    <!-- **予定を修正するときだけ、日付を選択できる**（依頼 754）。登録するときは、
+         押下した日がそのまま日付になる。 -->
     <label class="f" id="evdayf" hidden><span>日付</span><input id="evday" type="date"></label>
     <label class="chk"><input id="evall" type="checkbox"><span>終日</span></label>
     <div class="row">
       <label class="f"><span>開始</span><select id="evstart"></select></label>
       <label class="f"><span>終了</span><select id="evend"></select></label>
     </div>
-    <!-- **「日をまたぐ」と「いつまで」**（依頼 753・iPhone 版の依頼 699 と同じ字）。
-         終日の何日間も、22:00〜翌 02:00 のような夜をまたぐ予定も、この一言で登録する。 -->
+    <!-- **「日をまたぐ」と「いつまで」**（依頼 753・iPhone 版の依頼 699 と同じ文言）。
+         終日の複数日の予定も、22:00〜翌 02:00 のような日付をまたぐ予定も、この項目で登録する。 -->
     <label class="chk"><input id="evmany" type="checkbox"><span>日をまたぐ</span></label>
     <label class="f" id="evuntilf" hidden><span>いつまで</span><input id="evuntil" type="date"></label>
-    <!-- **アラーム**（依頼 753・iPhone 版の依頼 701 と同じ字）。選択肢は core の
-         `alarmwords` から組む。「全員に通知する」は、アラームを選んだときだけ出す。 -->
+    <!-- **アラーム**（依頼 753・iPhone 版の依頼 701 と同じ文言）。選択肢は core の
+         `alarmwords` から作成する。「全員に通知する」は、アラームを選択したときだけ表示する。 -->
     <label class="f" id="evalarmf"><span>アラーム</span><select id="evalarm"></select></label>
     <label class="chk" id="evallf" hidden><input id="evallwho" type="checkbox"><span>全員に通知する</span></label>
     <div class="hint" id="evalarmhint" hidden></div>
     <div class="err" id="everr" hidden></div>
-    <!-- **作るときに色を選べる**（依頼 713・本人が決めた）。先頭は「自分の色」
-         ── ほとんどの予定はそれで、選ばなければいままでと同じ色で入る。
-         中身は renderer が core の八色から組む（決めるのは core・依頼 711）。 -->
+    <!-- **作成するときに色を選択できる**（依頼 713・本人の決定）。先頭は「自分の色」で、
+         ほとんどの予定はこの色である。選択しなければ従来と同じ色で登録される。
+         選択肢は renderer が core の8色から作成する（色を決めるのは core・依頼 711）。 -->
     <label class="f" id="evcolorf"><span>色</span><select id="evcolor"></select></label>
     <div class="acts"><button id="evcancel">やめる</button><button id="evok" class="go">登録する</button></div>
   </div></div>
-  <!-- **新しいノートのダイアログ**（依頼 513・iPhone と同じ3 つ）。何も入れずに「作成」でも作れる。 -->
+  <!-- **新しいノートのダイアログ**（依頼 513・iPhone 版と同じ3項目）。何も入力せずに「作成」を押下しても作成できる。 -->
   <div id="newform" hidden><div class="box">
     <div class="hd">新しいノート</div>
     <label class="f"><span>タイトル</span><input id="nntitle" type="text" spellcheck="false" placeholder="例: 買い物メモ（空のままでもかまいません）"></label>
     <div class="hint">空のままなら、本文の一行目がタイトルになります</div>
     <div class="f"><span>タグ</span>
       <div id="nntags" class="chips"></div>
-      <input id="nntag" type="text" spellcheck="false" placeholder="タグを打って Enter（あとからでも付けられます）">
+      <input id="nntag" type="text" spellcheck="false" placeholder="タグを入力して Enter（あとからでも付けられます）">
       <div id="nnknown" class="chips known"></div>
     </div>
     <div class="f"><span>テンプレートから作る</span><div id="nntmpl" class="chips"></div></div>
     <div class="acts"><button id="nncancel">やめる</button><button id="nnok" class="go">作成</button></div>
   </div></div>
-  <!-- **画像を原寸で見る**（依頼 637・本人「OneNote の画像サイズが、
+  <!-- **画像を原寸で表示する**（依頼 637・本人「OneNote の画像サイズが、
        インポートするとものすごく縮小されて…画像をクリックしたら、実際の
        画像サイズに拡大してポップアップ表示する、みたいなことはできないかなぁ」）。
-       紙の幅に合わせて描いているので、文字の入った画面写真は縮むと読めない。 -->
+       表示画面の幅に合わせて描画しているので、文字の入った画面の写真は縮小すると読めないため。 -->
   <div id="lens" hidden>
     <div id="lensbox"><img alt=""></div>
     <div id="lensbar">
@@ -2285,15 +2267,15 @@ body.dropping::after {
     <div class="items"></div>
     <div class="foot"></div>
   </div></div>
-  <!-- ようこそ画面（依頼 654）。中身は `drawHello` が入れる ── 会社向けの
-       ビルドでは一行少なく、サインインのボタンも出ないので、文は一か所で決める。 -->
+  <!-- ようこそ画面（依頼 654）。内容は `drawHello` が入れる。会社向けの
+       ビルドでは1行少なく、サインインのボタンも表示しないので、文言は1か所で決める。 -->
   <div id="hello" hidden><div class="box">
     <div class="brand"></div>
     <ul class="sell"></ul>
     <button type="button" class="go"></button>
     <button type="button" class="skip"></button>
   </div></div>
-  <!-- はじめの案内（依頼 656）。輪と吹き出しの場所は `tourStep` が測って置く。 -->
+  <!-- はじめの案内（依頼 656）。枠線と吹き出しの位置は `tourStep` が測って決める。 -->
   <div id="tour" hidden>
     <div class="veil"></div>
     <div class="ring" hidden></div>
@@ -2302,7 +2284,7 @@ body.dropping::after {
       <div class="ft"><span class="n"></span><button type="button" class="stop">やめる</button><button type="button" class="next"></button></div>
     </div>
   </div>
-  <!-- 運ぶ確認（依頼 655）。中身は `firstSyncSheet` が入れる。 -->
+  <!-- 同期の対象の確認（依頼 655）。内容は `firstSyncSheet` が入れる。 -->
   <div id="syncfirst" hidden><div class="box">
     <div class="hd"></div>
     <div class="sub"></div>
@@ -2310,16 +2292,16 @@ body.dropping::after {
     <div class="acts"><button type="button" class="later">あとで</button><button type="button" class="go">同期する</button></div>
   </div></div>
   <div id="more" hidden></div>
-  <!-- 絵文字の板（依頼 418）。**探す欄・束の帯・盤**の三段。 -->
+  <!-- 絵文字の一覧（依頼 418）。**検索欄・グループの帯・絵文字の一覧**の3段。 -->
   <div id="emoji" hidden>
     <input id="emojifind" type="text" placeholder="絵文字を探す（おめでとう、など）" autocomplete="off">
     <div id="emojitabs"></div>
     <div id="emojigrid"></div>
     <div id="emojiname"></div>
   </div>
-  <!-- **ノートから使われていない画像**（依頼 449）。小さく見せて、選んで
-       ゴミ箱へ。数えるのは core、消すのは OS のゴミ箱 ── 見誤って消した
-       ときに取り返しがつかないのが、いちばん悪い。 -->
+  <!-- **ノートから使われていない画像**（依頼 449）。小さく表示して、選択して
+       ゴミ箱へ移す。数えるのは core、削除するのは OS のゴミ箱である。誤って削除した
+       ときに元に戻せないことが、いちばん問題であるため。 -->
   <div id="spare" hidden><div id="sparebox">
     <div class="hd">
       <b>使われていない画像</b>
@@ -2350,11 +2332,11 @@ body.dropping::after {
     </div>
   </div></div>
   <div id="tablebar" hidden>
-    <button data-do="row+">行を足す</button>
-    <button data-do="row-">行を消す</button>
+    <button data-do="row+">行を追加</button>
+    <button data-do="row-">行を削除</button>
     <span class="sep"></span>
-    <button data-do="col+">列を足す</button>
-    <button data-do="col-">列を消す</button>
+    <button data-do="col+">列を追加</button>
+    <button data-do="col-">列を削除</button>
     <span class="sep"></span>
     <button data-do="align:left" title="左に寄せる"></button>
     <button data-do="align:center" title="真ん中に寄せる"></button>

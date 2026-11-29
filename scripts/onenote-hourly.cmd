@@ -1,20 +1,20 @@
 @echo off
 rem ---------------------------------------------------------------------------
-rem OneNote → ambər の写しを一回ぶん。1時間ごとに回すのは
-rem タスク スケジューラの仕事（docs\onenote.ja.md）。
+rem OneNote から ambər への変換を 1 回実行する。1 時間ごとの定時実行は
+rem タスク スケジューラで設定する（docs\onenote.ja.md）。
 rem
-rem 手で試すときはこれをダブルクリック。定時で回すときは、
-rem この .cmd ではなく pythonw.exe を直に呼ぶ ── そうしないと
-rem **一時間ごとに黒いデスクトップ版が開く**。
+rem 手動で試す場合は、このファイルをダブルクリックする。定時実行では、
+rem この .cmd ではなく pythonw.exe を直接呼び出す。
+rem この .cmd を呼び出すと、**1 時間ごとにコマンドプロンプトのウィンドウが開く**ため。
 rem ---------------------------------------------------------------------------
 setlocal
 
-rem ここだけ自分に合わせて書き換える。
+rem 次の 2 行は、利用者の環境に合わせて書き換える。
 set "OUT=%USERPROFILE%\Documents\amber\OneNote"
 set "LOGFILE=%LOCALAPPDATA%\onenote2md.log"
 
-rem 記録は保存ディレクトリの外へ。ambər のペインは .md 以外のファイルも
-rem 並べるので、中に置くとノートに混ざる。
+rem ログファイルは保存ディレクトリの外に置く。ambər のノートの一覧は .md 以外のファイルも
+rem 表示するため、保存ディレクトリの中に置くとノートと一緒に表示されるため。
 if not exist "%OUT%" mkdir "%OUT%"
 
 py -3 "%~dp0onenote2md.py" --out "%OUT%" --sync --prune --log "%LOGFILE%"
@@ -22,6 +22,6 @@ set RC=%ERRORLEVEL%
 
 if not "%RC%"=="0" (
     echo.
-    echo 落ちました。わけは "%LOGFILE%" の末尾に残っています。
+    echo 変換に失敗しました。理由は "%LOGFILE%" の末尾に記録されています。
 )
 exit /b %RC%

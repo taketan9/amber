@@ -2,25 +2,25 @@
 name = "amber-onenote"
 version.workspace = true
 edition.workspace = true
-# 借りた読み手（onenote_parser 2.0）が 1.85 を要る ── 束の 1.75 では建たない。
+# 外部クレート（onenote_parser 2.0）が Rust 1.85 を必要とする。ワークスペースの 1.75 ではビルドできないため。
 rust-version = "1.85"
 license.workspace = true
 description = "OneNote が書き出したものを、ambər の読める Markdown に"
 
-# **読むのは外部クレート**（依頼 621・本人「自前で全部実装するより先人の知恵を
-# 拝借したい」）。自前の読み手（`scripts/onestore.py`）は公開仕様しか読めず、
-# 本物のサンプルでは 0 ページだった ── `onenote_parser` は FSSHTTP 包みも
-# `.onepkg`（CAB）も読む。**書くところだけ自前**（Markdown と ambər の決まり）。
+# **OneNote の読み込みは外部クレートで行う**（依頼 621・本人「自前で全部実装するより先人の知恵を
+# 拝借したい」）。自前の読み込み（`scripts/onestore.py`）は公開仕様の形式しか読めず、
+# 実際のサンプルからは 1 ページも読み込めなかったため。`onenote_parser` は FSSHTTP 形式も
+# `.onepkg`（CAB）も読み込める。**Markdown への書き出しだけを自前で実装する**（Markdown と ambər の決まりに合わせるため）。
 #
-# デスクトップでだけ使う（`amber-core` の `desktop` から）── iPhone のバンドルには入らない。
+# このクレートはデスクトップ版でだけ使う（`amber-core` の `desktop` から）。iPhone のバンドルには含めない。
 [dependencies]
-# **写しを見る**（依頼 636）── `crates/vendor/onenote_parser`。本家 2.0.0 に
-# 一つだけ直しを当ててある（`PATCHES.ja.md` に何をなぜ直したかを書いてある）。
+# **コピーした `crates/vendor/onenote_parser` を参照する**（依頼 636）。元のクレートの 2.0.0 に
+# 修正を 1 つ加えてある（何をなぜ修正したかは `PATCHES.ja.md` に書いてある）。
 onenote_parser = { path = "../vendor/onenote_parser", default-features = false, features = ["onepkg"] }
-# `native-fs` は入れない ── Windows でドライブ名のパスを断る（lib.rs の `StdFs`）。
+# `native-fs` は有効にしない。`native-fs` は Windows でドライブ名を含むパスを受け付けないため（lib.rs の `StdFs` を参照）。
 typed-path = "0.12"
 anyhow = { workspace = true }
 
-# 試験で本物の `.onepkg`（CAB）を組む ── パーサーが中で使っているのと同じもの。
+# 試験で実際の形式の `.onepkg`（CAB）を作成する。パーサーが内部で使っているのと同じクレートである。
 [dev-dependencies]
 cab = "0.6"

@@ -1,13 +1,13 @@
 #!/usr/bin/env python3
-"""つながっている実機を、一台一行で出す（依頼 541）。
+"""接続している実機を、1台を1行で表示する（依頼 541）。
 
     名前<TAB>入れるときの識別子<TAB>ビルドに使う識別子<TAB>機種<TAB>困りごと
 
-**名前で突き合わせない。** `devicectl list devices` を文字で読むと、名前の
-「の」が `?` になって `xcodebuild -showdestinations` 側の名前と一致しない
-── それで一台が黙って飛ばされた（2026-09-13）。JSON で訊けば、**入れる
-ときの識別子（identifier）と、ビルドに使う識別子（udid）が両方**そのまま
-取れるので、取り違えようがない。
+**名前で突き合わせない。** `devicectl list devices` の文字の出力では、名前の
+「の」が `?` に変わり、`xcodebuild -showdestinations` 側の名前と一致しない。
+その結果、一致しなかった端末が通知されずに対象から外れるため。
+JSON の出力を読めば、**インストールに使う識別子（identifier）と、ビルドに使う
+識別子（udid）の両方**をそのまま取得できるので、端末を取り違えない。
 """
 
 import json
@@ -35,15 +35,15 @@ def main() -> int:
         hw = x.get("hardwareProperties") or {}
         udid = hw.get("udid") or ""
         model = hw.get("marketingName") or hw.get("productType") or ""
-        # **入れられない理由は、端末が知っている**（依頼 542）。こちらで
-        # 「ロックされているか、つながっていません」と当て推量を並べても、
-        # 相手は何をすればいいか分からない ── 端末が言っていることを渡す。
+        # **入れられない理由は、端末が知っている**（依頼 542）。端末が報告する
+        # 状態をそのまま表示する。スクリプトが推測した理由（「ロックされているか、
+        # 接続されていません」など）を並べても、利用者は何をすればよいか分からないため。
         trouble = ""
         if (props.get("developerModeStatus") or "") == "disabled":
-            trouble = ("デベロッパモードが切れています（設定 → プライバシーとセキュリティ"
+            trouble = ("デベロッパモードがオフです（設定 → プライバシーとセキュリティ"
                        " → デベロッパモード → オン → 再起動）")
         elif (x.get("connectionProperties") or {}).get("pairingState") != "paired":
-            trouble = "まだペアリングが済んでいません（端末で「信頼」を押してください）"
+            trouble = "ペアリングが済んでいません（端末で「信頼」をタップしてください）"
         if ident and udid:
             print("\t".join([name, ident, udid, model, trouble]))
     return 0

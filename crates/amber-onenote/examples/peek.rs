@@ -7,7 +7,7 @@ fn main() -> anyhow::Result<()> {
     for u in &got.units {
         println!("== {:?} / {}", u.groups, u.name);
         for pg in &u.pages {
-            println!("--- {} (level {}, {}) 絵{} 添付{}", pg.title, pg.level, pg.created, pg.pictures.len(), pg.files.len());
+            println!("--- {} (level {}, {}) 画像{} 添付{}", pg.title, pg.level, pg.created, pg.pictures.len(), pg.files.len());
             println!("{}", pg.body);
         }
     }

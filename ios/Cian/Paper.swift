@@ -1,65 +1,67 @@
 import SwiftUI
 import WebKit
 
-/// 「表示」画面（iPhone）── **デスクトップ版と同じものを動かす。**
+/// iPhone 版の「表示」画面である。**デスクトップ版と同じ処理を動かす。**
 ///
-/// デスクトップ版の「表示」は `<div contenteditable>` で、そこに直接打てる。iPhone だけ
-/// 読むだけだと、**同じ名前の画面が二つの amber で別のもの**になる ── 打てる
-/// と思って叩いた人は、何も起きない画面を前に「壊れている」と思う。
+/// デスクトップ版の「表示」画面は `<div contenteditable>` で、利用者が直接入力できる。
+/// iPhone 版だけが参照のみだと、**同じ名前の画面が 2 つの amber で別の動作**になる。
+/// 入力できると思ってタップした利用者は、何も起きない画面を見て「壊れている」と判断するため。
 ///
-/// SwiftUI で書き直さない。組む側は core の `to_html`、書き戻す側は
-/// `gui/renderer.js` から切り出した一組（`paper.js`）── **書き戻しをもう一組
-/// Swift で書けば、同じノートが端末によって別の文字に保存される**。失うのは
-/// たいてい表とセルと図で、気づくのは何回か保存したあと。
+/// この画面は SwiftUI で書き直さない。HTML を作成するのは core の `to_html`、
+/// HTML を Markdown に書き戻すのは `gui/renderer.js` から切り出した処理（`paper.js`）である。
+/// **書き戻しの処理を Swift でもう 1 つ書くと、同じノートが端末によって別のテキストで保存される。**
+/// 失われるのは多くの場合、表とチェックボックスと図で、利用者が気づくのは何回か保存した後になるため。
 ///
-/// 画像と図は `amber://` で配る。`WKWebView` は文字列から作ったページに隣の
-/// ファイルを読ませないので、**Swift が配信する**（バンドルの中のライブラリと、
-/// ノートの隣の画像）。ついでに、ノートの外は配らないことがここで保証できる。
-/// 道具の帯から「表示」画面へ、合図を渡す口。
+/// 画像と図は `amber://` のアドレスで渡す。`WKWebView` は、文字列から作成したページに
+/// 同じフォルダのファイルを読み込ませないため、**Swift の側でファイルを返す**
+/// （バンドルの中のライブラリと、ノートと同じフォルダの画像）。この仕組みにより、
+/// ノートのフォルダの外にあるファイルを返さないことも、ここで保証できる。
 ///
-/// **帯は SwiftUI、画面は WebView。** 間に糸を一本通しておかないと、帯は
-/// 編集画面だけの道具のままになる ── iPhone で「表示」に打てるようにした意味が
-/// 半分になる。
+/// `PaperHand` は、書式のツールバーから「表示」画面へ指示を渡すためのオブジェクトである。
+///
+/// **ツールバーは SwiftUI で、画面は WebView である。** 両者の間で指示を渡す経路が無いと、
+/// ツールバーは編集画面でしか使えない。iPhone の「表示」画面で入力できるようにしても、
+/// 書式を付けられなければ、その効果が半分になるため。
 final class PaperHand: ObservableObject {
     var send: ((String) -> Void)?
     func mark(_ what: String) { send?(what) }
-    /// 目次から、その行の見出しへ。行番号は core の言う**ファイルの行**
-    /// （前書きを含む）── 組む側が `data-line` にそのまま差している。
+    /// 目次で選択された行の見出しへ移動する。行番号は core が返す**ファイルの行番号**
+    /// （front matter を含む）である。HTML を作成する core が、`data-line` にそのまま設定しているため。
     func go(line: Int) { send?("go:\(line)") }
-    /// 吹き出しで選ばれたことを、画面の側でやらせる（依頼 403）。
+    /// ポップアップで選択された操作を、画面の側で実行させる（依頼 403）。
     func did(_ what: String) { send?("did:\(what)") }
-    /// 絵文字を、いま打っているところへ（依頼 418）。
+    /// 絵文字を、入力中の位置に挿入する（依頼 418）。
     func put(_ ch: String) { send?("put:\(ch)") }
 }
 
 struct Paper: UIViewRepresentable {
-    /// いまのノートの Markdown（前書きを除いた本文）。
+    /// 表示中のノートの Markdown（front matter を除いた本文）。
     @Binding var text: String
-    /// このノートのあるフォルダ ── 画像のパスはここから測る。
+    /// このノートがあるフォルダ。画像の相対パスは、このフォルダを起点に解決する。
     let folder: URL
     let dark: Bool
-    /// 「表示」画面の文字の大きさ（px）。**SwiftUI の段はここに届かない**ので、
-    /// 同じ増え方を数で渡す ── 一覧だけ大きくなって本文が小さいままだと、
-    /// 「大きくした」が半分しか効いていない。
+    /// 「表示」画面の文字の大きさ（px）。**SwiftUI の文字の大きさの設定は WebView に反映されない**ため、
+    /// 同じ比率の大きさを数値で渡す。一覧だけが大きくなり本文が小さいままだと、
+    /// 文字を大きくする設定が半分しか効かないため。
     let size: Int
-    /// セルを押したときなど、core を通したいことがある。
+    /// チェックボックスがタップされた際に呼ぶ関数。変更を core を通して保存するため。
     var onCheck: ((Int, Bool) -> Void)?
-    /// いま見ている（打っている）ファイルの行 ── 画面を替えるときに使う。
+    /// 表示中（入力中）のファイルの行番号を受け取る関数。画面を切り替える際に使う。
     var onAt: ((Int) -> Void)?
-    /// 向こうから来た行と、両方残した行（ファイルの行・0 起点）。
-    /// **ノートには何も書いていない** ので、色は外から渡す。
+    /// 同期で相手から反映された行と、競合して両方を残した行（ファイルの行番号・0 起点）。
+    /// **ノートの本文には印を書いていない**ため、色を付ける行は外から渡す。
     var came: [Int] = []
     var both: [Int] = []
-    /// 配色（依頼 499）── 画面の CSS 変数に差す十五。空なら琥珀（明暗は `dark`）。
+    /// 配色（依頼 499）。画面の CSS 変数に設定する 15 個の値である。空の場合は琥珀の配色とする（明暗は `dark` で決める）。
     var palette: [String: String] = [:]
-    /// 図を長押しされた（工房を開く）。
+    /// 図が長押しされた際に呼ぶ関数（図の編集画面を開く）。
     var onFix: ((String) -> Void)?
-    /// 触れないかたまり・リンクを一叩きしたときの、選ばせるダイアログ。
+    /// 直接編集できないブロックやリンクをタップした際に、操作を選択させるダイアログを表示する関数。
     var onMenu: ((String, String, Int) -> Void)?
-    /// 道具の帯からの合図を受け取る糸。
+    /// 書式のツールバーからの指示を受け取るオブジェクト。
     var hand: PaperHand?
-    /// 錠（依頼 629）── 真のあいだは画面そのものを入力欄にしない。
-    /// **見た目で止めない**: 打てる場所を開かないことで止める。
+    /// ロック（依頼 629）。真の間は、画面を入力欄にしない。
+    /// **見た目で入力を止めるのではなく、入力できる状態にしないことで止める。**
     var locked = false
 
     func makeCoordinator() -> Hand { Hand(self) }
@@ -71,8 +73,8 @@ struct Paper: UIViewRepresentable {
         config.userContentController.add(context.coordinator, name: "fix")
         config.userContentController.add(context.coordinator, name: "menu")
         config.userContentController.add(context.coordinator, name: "trouble")
-        // **いまどこを見ているか。** 画面を替えたときに同じ場所へ立つために
-        // 要る ── 替えてから訊くのでは、もう前の画面が無い。
+        // **表示中の位置を受け取る。** 画面を切り替えた際に、同じ位置を表示するために必要である。
+        // 切り替えた後に問い合わせると、前の画面が既に無いため。
         config.userContentController.add(context.coordinator, name: "at")
         config.setURLSchemeHandler(context.coordinator, forURLScheme: Waiter.scheme)
         let web = WKWebView(frame: .zero, configuration: config)
@@ -104,15 +106,15 @@ struct Paper: UIViewRepresentable {
         context.coordinator.folder = folder
         context.coordinator.show(text, dark: dark, size: size)
         context.coordinator.paint(web, palette)
-        // **組み直すたびに敷き直す。** ラベルは組み直しで消えるので、
-        // 一度きり渡すと、次に打った瞬間に色が消える。
+        // **画面を作り直すたびに、色を付け直す。** 行のラベルは作り直しで消えるため、
+        // 一度だけ渡すと、次に入力した時点で色が消えるため。
         let js = "window.paint(\(came),\(both)); true"
         web.evaluateJavaScript(js.replacingOccurrences(of: " ", with: ""))
         web.evaluateJavaScript("window.setLocked(\(locked)); true")
     }
 
-    /// 画面そのもの。**デスクトップ版の見た目に寄せる** ── 同じノートが二つの amber で
-    /// 同じ形に見えないと、「同じ画面」と言えない。
+    /// 画面の HTML。**見た目をデスクトップ版に合わせる。** 同じノートが 2 つの amber で
+    /// 同じ形に見えないと、同じ画面とは言えないため。
     static let page = """
     <!doctype html><html><head><meta charset="utf-8">
     <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1">
@@ -137,7 +139,7 @@ struct Paper: UIViewRepresentable {
       #paper blockquote{margin:.9em 0;padding-left:.9em;
         border-left:3px solid var(--line);color:var(--ink-2)}
       #paper hr{border:0;border-top:1px solid var(--line);margin:1.6em 0}
-      /* 折りたたみ（依頼 619）── **デスクトップ版と同じ姿**。指で押して開け閉めする。 */
+      /* 折りたたみ（依頼 619）。**見た目はデスクトップ版と同じにする。** タップして開閉する。 */
       #paper details{margin:1.1em 0;border:1px solid var(--line-2);border-radius:10px;
         background:var(--rail)}
       #paper details>summary{cursor:pointer;padding:9px 14px;font-weight:600;
@@ -153,9 +155,9 @@ struct Paper: UIViewRepresentable {
       #paper pre{background:var(--rail);padding:11px 13px;border-radius:9px;
         overflow-x:auto}
       #paper pre code{background:none;padding:0}
-      /* 枠の中の琥珀の文字（依頼 437）── デスクトップ版と同じ。 */
-      /* **iPhone では少し小さく。** 絵は 43 列あり、そのままだと右が切れる
-         ── 初めて開いた人が見るのが「ambə」では締まらない（実際に切れた）。 */
+      /* コードブロックの中の琥珀色の文字（依頼 437）。デスクトップ版と同じにする。 */
+      /* **iPhone では文字を少し小さくする。** ロゴの絵は 43 列あり、そのままの大きさでは
+         右端が切れて「ambə」と表示されるため。初めて開いた利用者が最初に見る画面である。 */
       #paper pre > code.language-amber{color:var(--amber);display:block;
         line-height:1;font-size:.72em}
       #paper table{border-collapse:collapse;display:block;overflow-x:auto;
@@ -165,16 +167,15 @@ struct Paper: UIViewRepresentable {
       #paper th{background:var(--rail);font-weight:700}
       #paper img{max-width:100%;height:auto;border-radius:9px;
         border:1px solid var(--line)}
-      /* セルは**枠をこちらで描く**（指で押せる大きさが要る）。中身の文字
-         （core が入れる `☑` / `☐`）は**出さない** ── 出すと、塗った枠の
-         中に小さいチェックがもう一つ見える（本人が「気持ち悪い」と言った
-         のはこれ・2026-09-08）。デスクトップ版は枠を描かず文字だけを出すので、あちらは
-         起きていなかった。 */
+      /* チェックボックスは**枠を CSS で描く**（タップできる大きさが必要なため）。中の文字
+         （core が入れる `☑` / `☐`）は**表示しない**。表示すると、塗った枠の
+         中に小さいチェックがもう 1 つ見えるため（依頼 395）。デスクトップ版は枠を描かず、
+         文字だけを表示するため、この問題は起きない。 */
       #paper .box{appearance:none;width:19px;height:19px;margin:0 7px 0 -1.5em;
         border:1.6px solid var(--ink-3);border-radius:5px;background:none;
         vertical-align:-4px;font-size:0;position:relative;padding:0}
       #paper .box[aria-pressed=true]{background:var(--amber);border-color:var(--amber);}
-      /* 済みのマークは、枠の上に自分で引く。 */
+      /* 完了のチェックの印は、枠の上に CSS で描く。 */
       #paper .box[aria-pressed=true]::after{content:"";position:absolute;
         left:5.5px;top:2px;width:4px;height:9px;border:solid #fff;
         border-width:0 2.2px 2.2px 0;transform:rotate(45deg)}
@@ -182,9 +183,8 @@ struct Paper: UIViewRepresentable {
       #paper .alert{margin:.9em 0;padding:.1em .9em .1em .9em;border-radius:9px;
         border-left:3px solid var(--amber);background:var(--sel)}
       #paper .alert-h{font-weight:700;color:var(--amber-deep);margin:.7em 0 .2em}
-      /* **五つを色で分ける（デスクトップ版と同じ色）。** 名前が違うだけで見た目が
-         同じだと、警告と備忘が並んだときに見分けられない ── デスクトップ版は分けて
-         いてiPhone だけ一色だった（依頼 465）。 */
+      /* **五つを色で分ける（デスクトップ版と同じ色）。** 注記の名前が違っても見た目が
+         同じだと、警告と備忘が並んだ際に見分けられないため（依頼 465）。 */
       #paper .alert.note{border-left-color:#3D7FA8}
       #paper .alert.tip{border-left-color:#5E8C42}
       #paper .alert.important{border-left-color:#9A6FB5}
@@ -197,8 +197,8 @@ struct Paper: UIViewRepresentable {
       #paper .alert.caution .alert-h{color:#C4564E}
       #paper .mermaid{margin:1.2em 0;text-align:center;overflow-x:auto}
       #paper .mermaid svg{max-width:100%;height:auto}
-      /* 入ってきたもの ── **淡く敷く**（デスクトップ版と同じ。濃く敷くと文字が沈む）。
-         同じところを二人が更新して両方残したところだけ、脇に線を足す。 */
+      /* 同期で反映された行は、**背景を淡い色にする**（デスクトップ版と同じ）。濃い色にすると文字が読みにくくなるため。
+         同じ箇所を 2 人が更新し、両方を残した行だけ、左側に線を追加する。 */
       #paper .came{background:rgba(240,165,43,.14)}
       #paper .both{background:rgba(240,165,43,.14);box-shadow:inset 3px 0 0 #C4564E}
     </style></head><body><div id="paper"></div>
@@ -208,19 +208,19 @@ struct Paper: UIViewRepresentable {
     let head = '';
     let quiet = false;
     let hold = null;
-    /// いま変換の途中か。**確定するまで、画面を触らない**（デスクトップ版と同じ規則）。
+    /// IME の変換中かどうか。**確定するまで、画面を変更しない**（デスクトップ版と同じ規則）。
     let composing = false;
-    /// 変換中に来た「組み直して」を、確定まで預かる。
+    /// 変換中に届いた画面の作り直しの指示を、確定するまで保留する。
     let drawAfter = false;
     let drawAfter0 = null;
 
     window.onerror = (m, s, l) =>
       window.webkit.messageHandlers.trouble.postMessage(m + ' @' + l);
 
-    /// 錠（依頼 629）。**画面そのものを入力欄にしない** ── 帯のラベルで隠すだけ
-    /// では、指で触れば打ててしまう。組み直しのたびに掛け直す。
+    /// ロック（依頼 629）。**画面を入力欄にしない。** ツールバーのボタンを隠すだけでは、
+    /// 画面をタップすれば入力できてしまうため。画面を作り直すたびに、ロックをかけ直す。
     let locked = false;
-    /// 最後に組んだ文字 ── 錠を掛け直すときに、もう一度配るのに要る。
+    /// 最後に画面を作成した際のテキスト。ロックをかけ直す際に、行のラベルを再び付けるために使う。
     let lastText = '';
     window.setLocked = (on) => {
       const was = locked;
@@ -228,41 +228,40 @@ struct Paper: UIViewRepresentable {
       if (was !== locked) armPaper(box, lastText, !locked);
     };
 
-    /// 配色（依頼 499）── 根に変数を直に差す。空なら琥珀に戻す。
+    /// 配色（依頼 499）。ルート要素に CSS 変数を直接設定する。空の場合は琥珀の配色に戻す。
     window.setPalette = (vars) => {
       const r = document.documentElement.style;
       for (const k of ['--paper','--ink','--ink-2','--ink-3','--line','--line-2','--amber','--amber-soft','--amber-deep','--rail','--list','--bg','--sel','--hover','--brand-s']) r.removeProperty(k);
       for (const [k, v] of Object.entries(vars || {})) r.setProperty(k, v);
     };
 
-    /// 組み上がった姿を置いて、打てるようにする。
+    /// 作成した HTML を画面に表示し、入力できる状態にする。
     window.show = (html, text, dark) => {
-      // **変換中は組み直さない。** 組み直すと未確定の文字が消える ──
-      // 用事は預かって、確定してから通す（デスクトップ版と同じ・`drawAfter`）。
+      // **変換中は画面を作り直さない。** 作り直すと、未確定の文字が消えるため。
+      // 指示は保留し、確定した後に実行する（デスクトップ版と同じ・`drawAfter`）。
       if (composing) { drawAfter = true; drawAfter0 = { html, text, dark }; return; }
       document.documentElement.toggleAttribute('data-dark', !!dark);
       quiet = true;
       box.innerHTML = html;
-      // 画像はノートの隣にある ── `amber://note/` で取りに行く。
+      // 画像はノートと同じフォルダにあるため、`amber://note/` のアドレスで取得する。
       for (const img of box.querySelectorAll('img')) {
         const src = img.getAttribute('src') || '';
         if (!/^[a-z]+:/i.test(src)) img.src = 'amber://note/' + src;
       }
       lastText = text;
       armPaper(box, text, !locked);
-      // 空の注記・引用に、打てる一行を（デスクトップ版と同じ）。
+      // 空の注記と引用に、入力できる空の行を追加する（デスクトップ版と同じ）。
       fillAlerts(box);
-      // **画像は `<figure>` で包む ── デスクトップ版の `findPictures` と同じ形にする。**
+      // **画像は `<figure>` で囲む。デスクトップ版の `findPictures` と同じ形にする。**
       //
-      // 包まないと `<img>` は段の中のラベルのままで、文字に戻すとき
-      // `inlineToMd` が捨てる（`case 'IMG': out += ''`）── デスクトップ版は包んだ
-      // `<figure>` が元の文字（`data-md`）を持っているので消えないが、iPhone は
-      // 包んでいなかったので、**表示の画面で一度でも打つと画像が消えた**。
-      // 消えるのは保存のあとなので、消したつもりの無い人には理由が見えない。
+      // 囲まないと、`<img>` は段落の中の要素のままになる。テキストに書き戻す際に、
+      // `inlineToMd` はその要素を捨てる（`case 'IMG': out += ''`）。デスクトップ版では、
+      // 囲んだ `<figure>` が元のテキスト（`data-md`）を持つため、画像は消えない。
+      // 囲まない場合は、**「表示」画面で一度でも入力すると画像が消える**（依頼 411）。
+      // 消えるのは保存の後のため、利用者には原因が分からない。
       //
-      // **ラベルを配ったあとに包む**（デスクトップ版と同じ順）── `keepMark` が元の文字を
-      // `<figure>` へ移すので、先に `armPaper` が配っていないと引き継ぐ
-      // ものが無い。
+      // **行のラベルを付けた後に囲む**（デスクトップ版と同じ順番）。`keepMark` が元のテキストを
+      // `<figure>` へ移すため、先に `armPaper` がラベルを付けていないと、移すものが無いため。
       for (const img of box.querySelectorAll('img')) {
         const alt = (img.getAttribute('alt') || '').trim();
         const fig = document.createElement('figure');
@@ -279,35 +278,35 @@ struct Paper: UIViewRepresentable {
       quiet = false;
     };
 
-    /// 打ったら、落ち着いてから文字に戻して渡す。
+    /// 入力があった場合は、入力が止まってから Markdown に書き戻して Swift に渡す。
     ///
-    /// **変換の途中では渡さない。** `input` は変換の一字ごとに来るので、
-    /// 500ms の間合いが**変換の途中で切れうる** ── そこで渡すと、未確定の
-    /// 文字が保存される。同期先に「あいう」が届き、次に「愛」が届く ──
-    /// 履歴が確定前の姿を積み、混ぜる側には「向こうが二度書いた」に見える。
-    /// デスクトップ版と同じ規則（`gui/renderer.js` の `composing`）。
+    /// **IME の変換中は渡さない。** `input` は変換中の 1 文字ごとに発生するため、
+    /// 500ms の待ち時間が**変換の途中で終わる場合がある**。その時点で渡すと、未確定の
+    /// 文字が保存される。同期先には「あいう」が送信され、次に「愛」が送信される。
+    /// つまり、履歴に確定前のテキストが記録され、マージする側には相手が 2 回書いたように見えるため。
+    /// デスクトップ版と同じ規則である（`gui/renderer.js` の `composing`）。
     box.addEventListener('input', () => {
       if (quiet) return;
       clearTimeout(hold);
       const send = () => {
-        // 変換中に切れたら、待つ ── 数え直すだけで、渡しはしない。
+        // 待ち時間が変換中に終わった場合は、待ち時間を計り直すだけで、渡さない。
         if (composing) { hold = setTimeout(send, 500); return; }
         const md = paperToMd(box, head);
-        // **戻せないときは渡さない。** 空を渡すと、そのかたまりが黙って
-        // 消える ── 気づくのは何回か保存したあと。
+        // **書き戻せない場合は渡さない。** 空を渡すと、そのブロックが通知されずに
+        // 消え、利用者が気づくのは何回か保存した後になるため。
         if (md === null) return;
         window.webkit.messageHandlers.wrote.postMessage(md);
       };
       hold = setTimeout(send, 500);
     });
 
-    /// 来た行に、地色を敷く。**できるだけ細かい単位で。**
+    /// 同期で反映された行に、背景色を付ける。**色は、できるだけ細かい単位で付ける。**
     ///
-    /// 箇条書きは `<ul>` ひとつで一かたまりなので、上の段だけを見て塗ると
-    /// 一行来ただけで三行とも光る ── 買い物リストはまさにその形（デスクトップ版で
-    /// 実物を見て気づいた・依頼 356）。行のラベルは `<li>` も持っているので、
-    /// そこまで降りる。最初の `<li>` はラベルを持たない（親が同じ行を指す）
-    /// ので親から継ぐ。降りきれない形は、そのかたまりぜんぶ。
+    /// 箇条書きは `<ul>` 1 つで 1 つのブロックのため、最上位の要素だけを見て色を付けると、
+    /// 1 行が反映されただけで 3 行とも色が付く。買い物リストがこの形である（依頼 356）。
+    /// 行のラベルは `<li>` にも付いているため、`<li>` まで下りて探す。最初の `<li>` は
+    /// ラベルを持たない（親と同じ行を指す）ため、親の行番号を引き継ぐ。
+    /// `<li>` まで下りられない形の場合は、そのブロック全体に色を付ける。
     window.paint = (came, both) => {
       for (const b of box.querySelectorAll('.came,.both')) b.classList.remove('came', 'both');
       if (!came.length && !both.length) return;
@@ -339,9 +338,9 @@ struct Paper: UIViewRepresentable {
 
     /// **いまどこを見ているかを、こまめに伝えておく。**
     ///
-    /// 替えるときに訊きに行く形にすると、答えを待つあいだ画面が止まる ──
-    /// 先に渡しておけば、替える側は待たずに読める。伝えるのは caret の
-    /// あるかたまり、無ければ**いま上に見えているかたまり**の行番号。
+    /// 画面を切り替える際に問い合わせる形にすると、結果を待つ間、画面が止まるため。
+    /// 先に渡しておけば、切り替える側は待たずに参照できる。渡すのは caret の
+    /// あるブロックの行番号で、caret が無い場合は**画面の最上部に見えているブロック**の行番号である。
     let tellAt = () => {
       let n = document.getSelection() && document.getSelection().anchorNode;
       if (n && n.nodeType === 3) n = n.parentElement;
@@ -361,15 +360,16 @@ struct Paper: UIViewRepresentable {
     window.addEventListener('scroll', tellSoon, { passive: true });
     box.addEventListener('scroll', tellSoon, { passive: true });
 
-    /// セルは打つものではなく押すもの ── 行番号で裏返す（何番目かではない）。
+    /// チェックボックスは入力するものではなく、タップするものである。
+    /// 切り替える対象は、何番目かではなく行番号で指定する。
     box.addEventListener('click', (e) => {
       const mark = e.target.closest('.box');
       if (mark) {
         e.preventDefault();
         const done = mark.getAttribute('aria-pressed') !== 'true';
-        // **押した瞬間に裏返す**（デスクトップ版と同じ・依頼 408）── 指で押したものが
-        // 何拍か置いて変わるのは「効いたか分からない」の入口。core の答えは
-        // このあと来るが、セルの状態は DOM が既に持っている。
+        // **タップした時点で、チェックを切り替える**（デスクトップ版と同じ・依頼 408）。
+        // タップしてから少し遅れて変わると、利用者は操作が効いたかどうかが分からないため。
+        // core の結果は後で届くが、チェックボックスの状態は DOM が既に持っている。
         mark.setAttribute('aria-pressed', String(done));
         window.webkit.messageHandlers.tick.postMessage({
           line: Number(mark.dataset.line), done,
@@ -378,22 +378,22 @@ struct Paper: UIViewRepresentable {
       }
     });
 
-    /// **触れないものとリンクは、一叩きで吹き出し**（デスクトップ版と同じ・依頼 403）。
+    /// **直接編集できないブロックとリンクは、1 回のタップでポップアップを表示する**（デスクトップ版と同じ・依頼 403）。
     ///
-    /// 前は長押しでしか工房へ行けず、**一叩きでは何も起きなかった** ──
-    /// 押せるものが押しても何も起きないのは、壊れているのと同じに見える。
-    /// リンクは一叩きで外へ飛んでいて、文字を直したい人にパスが無かった。
+    /// 長押しでしか図の編集画面を開けず、タップしても何も起きない場合、
+    /// 利用者には壊れているように見えるため。また、タップでリンク先へ移動するだけでは、
+    /// リンクの文字を修正する方法が無いため。
     ///
-    /// 選ばせるのは**iOS のダイアログ**（`confirmationDialog`）── 画面の中に自前で
-    /// 描くと、キーボードや選び目とぶつかる。押されたものはここで憶えておき、
-    /// 選ばれたら `window.did` が戻ってくる。
+    /// 操作の選択には**iOS のダイアログ**（`confirmationDialog`）を使う。画面の中に独自に
+    /// 描画すると、キーボードや選択範囲の表示と重なるため。タップされた要素はここで保存し、
+    /// 操作が選択されると `window.did` が呼ばれる。
     let picked = null;
     box.addEventListener('click', (e) => {
-      if (e.target.closest('.box')) return;            // セルはセルの道
+      if (e.target.closest('.box')) return;            // チェックボックスは上の処理で扱う
       const a = e.target.closest('a[href]');
       if (a) {
         const href = a.getAttribute('href') || '';
-        if (href.startsWith('#')) return;              // ノートの中へ飛ぶのは、そのまま
+        if (href.startsWith('#')) return;              // ノートの中への移動は、既定の動作のままにする
         e.preventDefault();
         picked = a;
         window.webkit.messageHandlers.menu.postMessage({ kind: 'link', at: href });
@@ -401,15 +401,15 @@ struct Paper: UIViewRepresentable {
       }
       let art = e.target.closest('.mermaid, pre, figure, img');
       if (!art || !box.contains(art)) return;
-      // **打てるコードブロックは、叩いたら caret を置く**（依頼 645）──
-      // 触れないかたまり（図・画像）だけが吹き出しへ。前はここで枠も
-      // 受けていたので、**枠の中に指で入れなかった**（実機で確かめた）。
-      // 枠の吹き出し（コードで直す・消す）は長押しへ移した。
+      // **入力できるコードブロックは、タップすると caret を置く**（依頼 645）。
+      // ポップアップを表示するのは、直接編集できないブロック（図・画像）だけである。
+      // コードブロックでもポップアップを表示すると、**コードブロックの中をタップで編集できない**ため。
+      // コードブロックのポップアップ（コードで直す・消す）は、長押しで表示する。
       if (art.tagName === 'PRE' && !richBlock(art)) return;
-      // **画像は包みごと持つ。** `closest` はいちばん内側を返すので、画像を
-      // 叩くと `<img>` が来る ── 元の文字（`data-md`）を持っているのは
-      // `keepMark` で受け取った `<figure>` のほうなので、そちらへ上がる。
-      // 持たずに渡すと、大きさを直す先が分からない（依頼 420）。
+      // **画像は、囲んでいる `<figure>` を対象にする。** `closest` は最も内側の要素を返すため、
+      // 画像をタップすると `<img>` が返る。元のテキスト（`data-md`）を持つのは、
+      // `keepMark` で受け取った `<figure>` の側のため、親の要素へ移る。
+      // `<figure>` を渡さないと、大きさを変更する対象が分からないため（依頼 420）。
       if (art.tagName === 'IMG' && art.parentElement?.tagName === 'FIGURE') {
         art = art.parentElement;
       }
@@ -422,14 +422,14 @@ struct Paper: UIViewRepresentable {
       });
     });
 
-    /// **打てるコードブロックの吹き出しは、長押しで**（依頼 645）。
+    /// **入力できるコードブロックのポップアップは、長押しで表示する**（依頼 645）。
     ///
-    /// 叩くのは「そこに打つ」になったので、「コードで直す」「消す」の行き先が
-    /// 無くなる ── デスクトップ版で右押しへ移したのと同じものを、iPhone では
-    /// 長押しに置く（`contextmenu` は `WKWebView` でも長押しで出る）。
+    /// タップは「その位置に入力する」操作にしたため、「コードで直す」「消す」を選ぶ方法が
+    /// 別に必要である。デスクトップ版では右クリックに移した操作を、iPhone 版では
+    /// 長押しに割り当てる（`contextmenu` は `WKWebView` でも長押しで発生する）。
     ///
-    /// **選んでいるときは、何もしない。** 枠の中の文字を選ぼうとした長押しを
-    /// 吹き出しで邪魔すると、写すことも消すこともできなくなる。
+    /// **文字を選択している場合は、何もしない。** コードブロックの中の文字を選択するための長押しで
+    /// ポップアップを表示すると、コピーも削除もできなくなるため。
     box.addEventListener('contextmenu', (e) => {
       const art = e.target.closest('pre');
       if (!art || !box.contains(art) || richBlock(art)) return;
@@ -442,32 +442,32 @@ struct Paper: UIViewRepresentable {
       });
     });
 
-    /// caret が動いたら憶えておく（切り出しの `markCaret`）。**焦点が
-    /// 外れてから入れるものが、どこへ入るかはこれで決まる。**
+    /// caret が動いたら、位置を保存する（切り出した処理の `markCaret`）。**フォーカスが
+    /// 外れた後に挿入するもの（絵文字など）の挿入位置は、この保存した位置で決まる。**
     document.addEventListener('selectionchange', () => markCaret(box));
 
-    /// 絵文字を caret のところへ（依頼 418）。
+    /// 絵文字を caret の位置に挿入する（依頼 418）。
     ///
-    /// **`focus()` だけでは caret は戻らない。** 板を出した時点で画面から
-    /// 手は離れているので、憶えている場所へ戻してから入れる ── デスクトップ版では
-    /// これを忘れていて、ノートの頭に入った（依頼 461）。
+    /// **`focus()` だけでは caret は元の位置に戻らない。** 絵文字の選択画面を表示した時点で
+    /// 画面からフォーカスが外れているため、保存した位置へ caret を戻してから挿入する。
+    /// 戻さないと、絵文字がノートの先頭に挿入されるため（依頼 461）。
     window.putFace = (ch) => {
       if (!caretBack(box)) box.focus();
       document.execCommand('insertText', false, ch);
     };
 
-    /// ダイアログで選ばれたことを、画面の側でやる。
+    /// ダイアログで選択された操作を、画面の側で実行する。
     window.did = (what) => {
       const n = picked;
       picked = null;
       if (!n) return;
       if (what === 'drop') {
-        // 画像を抜いた段が空になったら、段ごと片づける ── 空の段が残ると、
-        // ノートに要らない空行が増えていく。
+        // 画像を削除した段落が空になった場合は、段落ごと削除する。空の段落が残ると、
+        // ノートに不要な空行が増えるため。
         const par = n.parentElement;
         n.remove();
         if (par && par !== box && !par.children.length && !par.textContent.trim()) par.remove();
-        // 何も残らないなら、打てる一行を置く。
+        // 何も残らない場合は、入力できる空の行を追加する。
         if (!box.children.length) {
           const p = document.createElement('p');
           p.append(document.createElement('br'));
@@ -475,7 +475,7 @@ struct Paper: UIViewRepresentable {
         }
         box.dispatchEvent(new Event('input'));
       } else if (what === 'edit') {
-        // リンクの文字を直す ── そこに caret を置くだけ。
+        // リンクの文字を修正する。リンクの末尾に caret を置くだけである。
         const r = document.createRange();
         r.selectNodeContents(n);
         r.collapse(false);
@@ -486,7 +486,7 @@ struct Paper: UIViewRepresentable {
       }
     };
 
-    /// caret のいるかたまり。
+    /// caret があるブロックを返す。
     function here() {
       const sel = getSelection();
       if (!sel || !sel.rangeCount) return null;
@@ -495,19 +495,20 @@ struct Paper: UIViewRepresentable {
       return n && n.parentElement === box ? n : null;
     }
 
-    /// 道具の帯から。デスクトップ版と同じ `execCommand`。
+    /// 書式のツールバーからの指示を実行する。デスクトップ版と同じ `execCommand` を使う。
     window.mark = (what) => {
       box.focus();
-      // **同じボタンで、付けると外す**（デスクトップ版と同じ・依頼 406）── 中で押したら
-      // 外れる。長い引用を一行ずつ外すのは、指では手が疲れる。
+      // **同じボタンで、書式の付与と解除を行う**（デスクトップ版と同じ・依頼 406）。
+      // 書式の中でボタンを押下すると、書式が解除される。長い引用を 1 行ずつ解除するのは、
+      // タップでは手間がかかるため。
       //
-      // **一行は、見出しか項目か、どちらか一つ** ── 点を付ける前に見出しを
-      // 落とす（`- ## 見出し` は `blockToMd` が知らず、保存すると黙って落ちる）。
+      // **1 行は、見出しか箇条書きの項目のどちらか 1 つにする。** 箇条書きにする前に見出しを
+      // 解除する。`- ## 見出し` は `blockToMd` が扱えず、保存すると通知されずに失われるため。
       //
-      // **かたまりの種類は、切り出しの `blockAs` が決める**（デスクトップ版と一組）──
-      // 表のセルでは一覧にしない・項目を見出しにするときは点を外す・
-      // 段落の中に潜った一覧を外へ出す。ここに別の答えを書くと、同じ
-      // ノートが端末によって別の文字になる。
+      // **ブロックの種類は、切り出した処理の `blockAs` が決める**（デスクトップ版と共通）。
+      // 表のセルでは箇条書きにしない、項目を見出しにする際は箇条書きを解除する、
+      // 段落の中に入った箇条書きを外へ出す、といった判断である。ここに別の判断を書くと、
+      // 同じノートが端末によって別のテキストになるため。
       if (what === 'bold') document.execCommand('bold');
       else if (what === 'italic') document.execCommand('italic');
       else if (what === 'strike') document.execCommand('strikeThrough');
@@ -516,28 +517,28 @@ struct Paper: UIViewRepresentable {
       } else if (what === 'quote') {
         blockAs(box, 'blockquote');
       } else if (what === 'fence') {
-        // **コードブロック**（依頼 644）── 選んだところを包む。選んでいな
-        // ければ、下に空の枠を置く。判断は切り出しの `fenceAs`（デスクトップ版と
-        // 一組）── ここに別の答えを書くと、同じノートが端末によって
-        // 別の文字になる。
-        // **包めなければ、何もしないで戻る。** 元の文字を持たない図が
-        // 混じっているときだけ ── 包んだ拍子に図が消えるほうが悪い。
+        // **コードブロック**（依頼 644）。選択した範囲をコードブロックで囲む。選択していない
+        // 場合は、下に空のコードブロックを追加する。判断は切り出した処理の `fenceAs` が行う
+        // （デスクトップ版と共通）。ここに別の判断を書くと、同じノートが端末によって
+        // 別のテキストになるため。
+        // **囲めない場合は、何もせずに戻る。** 囲めないのは、元のテキストを持たない図が
+        // 選択範囲に含まれる場合だけである。囲むと図が消えるため。
         if (!fenceAs(box)) return;
       } else if (what === 'check') check();
       else if (what === 'head') {
-        // 押すたびに深くなる ── デスクトップ版と同じ（`#` → `##` → `###` → 無し）。
+        // 押下するたびに、見出しが 1 段深くなる。デスクトップ版と同じ（`#` → `##` → `###` → 無し）。
         const n = here();
         const now = n && /^H[1-6]$/.test(n.tagName) ? Number(n.tagName[1]) : 0;
         if (!blockAs(box, now >= 3 ? 'p' : 'h' + (now + 1))) return;
       } else if (what === 'para') {
-        // **段落を割る。** iPhone の Return は改行なので、ここが「新しい段落」。
-        // デスクトップ版の Enter と同じ答えを通す（セル・引用・見出し・表 → それ以外は
-        // ブラウザの既定）。
+        // **段落を分ける。** iPhone の Return は改行のため、このボタンで新しい段落を作る。
+        // 処理はデスクトップ版の Enter と同じ関数を通す（チェックボックス・引用・見出し・表。
+        // それ以外はブラウザの既定の動作）。
         const sel = getSelection();
         let n = sel?.anchorNode;
         if (n && n.nodeType === 3) n = n.parentElement;
         const li = n?.closest?.('li');
-        // コードブロックの中では、枠の中の改行（依頼 644・`checkFenceReturn`）。
+        // コードブロックの中では、コードブロックの中で改行する（依頼 644・`checkFenceReturn`）。
         if (!checkFenceReturn(box)
           && !(li ? checkEnter(li) : false) && !quitEnter(n) && !checkReturn(box)) {
           document.execCommand('insertParagraph');
@@ -549,15 +550,14 @@ struct Paper: UIViewRepresentable {
       box.dispatchEvent(new Event('input'));
     };
 
-    /// caret を一つ動かす。
+    /// caret を 1 つ移動する（依頼 398）。
     ///
-    /// **`WKWebView` には、iOS の矢印が付かない。** 「コード」の画面は
-    /// `UITextView` なのでキーボードの上に純正の帯（∧ ∨）が出るが、「表示」画面は
-    /// 出ない ── iPhone で caret を一文字動かすのは、指では難しい（本人の
-    /// 指摘・2026-09-08「死ぬほどやりにくい」）。
+    /// **`WKWebView` には、iOS の矢印のボタンが表示されない。** 「コード」の画面は
+    /// `UITextView` のため、キーボードの上に iOS 標準のボタン（∧ ∨）が表示される。
+    /// 「表示」画面には表示されず、iPhone で caret を 1 文字移動するのは、指では難しいため。
     ///
-    /// **`selection.modify` に任せる。** 自分で節を渡り歩くと、セルや書式の
-    /// 境目で止まる ── あちらは文字の並びを知っている。
+    /// **移動は `selection.modify` で行う。** ノードを独自にたどると、チェックボックスや書式の
+    /// 境目で止まるため。`selection.modify` は文字の並びを把握している。
     const move = (dir) => {
       box.focus();
       const sel = getSelection();
@@ -567,36 +567,37 @@ struct Paper: UIViewRepresentable {
       sel.modify('move', to, by);
     };
 
-    /// いまの行を、押せるセルの付いた一行にする。
+    /// 現在の行を、タップできるチェックボックスの付いた行にする。
     ///
-    /// **`execCommand` にセルは作れない。** 箇条書きにしてから、セルを自分で
-    /// 前に置く ── セルは `<button class="box">` で、`paperToMd` はそれを
-    /// 見て `- [ ]` に戻す。
+    /// **`execCommand` ではチェックボックスを作成できない。** 箇条書きにしてから、
+    /// チェックボックスを先頭に追加する。チェックボックスは `<button class="box">` で、
+    /// `paperToMd` はこれを `- [ ]` に書き戻す。
     function check() {
-      // **判断は切り出しの `checkLine`**（デスクトップ版と一組）── caret の一行だけセルに
-      // し、付いていれば外す。表のセルでは何もしない。
+      // **判断は切り出した処理の `checkLine` が行う**（デスクトップ版と共通）。caret のある 1 行だけを
+      // チェックボックスにし、既に付いている場合は外す。表のセルでは何もしない。
       checkLine(box);
     }
 
-    /// セルの行の Enter は、デスクトップ版と同じ関数（`checkEnter`）に渡す。
+    /// チェックボックスの行の Enter は、デスクトップ版と同じ関数（`checkEnter`）に渡す。
     ///
-    /// **押し心地を端末で分けない。** ここで別の答えを書けば、同じノートを
-    /// デスクトップ版で足すとセル、iPhone で足すと点、になる ── 気づくのは何日か経ってから。
+    /// **操作の結果を端末で分けない。** ここで別の処理を書くと、同じノートに
+    /// デスクトップ版で行を追加するとチェックボックス、iPhone 版で追加すると箇条書きになる。
+    /// 利用者がその違いに気づくのは、何日か経ってからになるため。
     box.addEventListener('keydown', (e) => {
       if (e.key !== 'Enter' || e.isComposing || e.keyCode === 229) return;
       if (e.shiftKey || e.metaKey || e.ctrlKey) return;
-      // `here()` は箱の直下まで登る（ここでは `<ul>`）ので、caret の
-      // 節から直に数える。
+      // `here()` は画面の直下の要素（ここでは `<ul>`）まで上がるため、caret の
+      // ノードから直接たどる。
       let n = getSelection()?.anchorNode;
       if (n && n.nodeType === 3) n = n.parentElement;
       if (!n || !box.contains(n)) return;
-      // **コードブロックの中は、まずここ**（依頼 644）── 既定は枠を二つに
-      // 割る。デスクトップ版と同じ関数（`checkFenceReturn`）に渡す。
+      // **コードブロックの中は、最初にここで扱う**（依頼 644）。既定の動作では、コードブロックが
+      // 2 つに分かれるため。デスクトップ版と同じ関数（`checkFenceReturn`）に渡す。
       if (checkFenceReturn(box)) { e.preventDefault(); box.dispatchEvent(new Event('input')); return; }
       const li = n.closest('li');
-      // **iPhone の Return は改行。** 新しい段落は下の帯から（本人が決めた・
-      // 2026-09-08）── iOS のメモも LINE も Return は改行で、iPhone に
-      // `Shift+Enter` は無い。セル・引用・見出し・表は、デスクトップ版と同じ答えを通す
+      // **iPhone の Return は改行とする。** 新しい段落は、画面下のボタンの列から作る。
+      // iOS のメモも LINE も Return は改行で、iPhone には `Shift+Enter` が無いため。
+      // チェックボックス・引用・見出し・表は、デスクトップ版と同じ関数を通す
       // （`checkEnter` / `quitEnter` / `checkReturn`）。
       if (li ? checkEnter(li) : false) { e.preventDefault(); box.dispatchEvent(new Event('input')); return; }
       if (quitEnter(n)) { e.preventDefault(); box.dispatchEvent(new Event('input')); return; }
@@ -609,23 +610,23 @@ struct Paper: UIViewRepresentable {
 
     /// 行頭の Backspace は、デスクトップ版と同じ関数（`checkBack`）に渡す。
     ///
-    /// **押し心地を端末で分けない。** 既定に任せると、途中の項目は前の
-    /// 項目と繋がる ── セルが一つ黙って消え、二つの「やること」が一行に
-    /// なる。デスクトップ版で直したものが、iPhone で直っていないのはいちばん悪い。
+    /// **操作の結果を端末で分けない。** 既定の動作では、途中の項目が前の項目と
+    /// つながる。つまり、チェックボックスが 1 つ通知されずに消え、2 つの「やること」が 1 行に
+    /// なる。デスクトップ版で修正した動作が iPhone 版で修正されていない状態を避けるため。
     ///
-    /// **`beforeinput` でも受ける。** iPhone のキーボードの delete は `keydown` を
-    /// 出さないことがあり（`keyCode` が 229 のまま来る）、そのときは
-    /// `deleteContentBackward` として `beforeinput` に出る。
+    /// **`beforeinput` でも受け取る。** iPhone のキーボードの delete は `keydown` を
+    /// 発生させないことがある（`keyCode` が 229 のまま届く）。その場合は
+    /// `deleteContentBackward` として `beforeinput` に届くため。
     const back = (e) => {
       if (e.isComposing) return;
-      // 選んで消すときは、表を壊さないほうが先に受ける（デスクトップ版と同じ・`checkCut`）。
+      // 選択範囲を削除する場合は、表を壊さない処理を先に通す（デスクトップ版と同じ・`checkCut`）。
       if (checkCut(box)) { e.preventDefault(); box.dispatchEvent(new Event('input')); return; }
       if (!checkBack(box)) return;
       e.preventDefault();
       box.dispatchEvent(new Event('input'));
     };
-    /// 行末の Delete（外付けのキーボード・fn+delete）── 次が記号付きの行なら何も
-    /// 起きない（デスクトップ版と同じ・`checkDel`・総当たりの決めごと 2）。
+    /// 行末の Delete（外付けのキーボード・fn+delete）。次の行が記号付きの行の場合は、何も
+    /// しない（デスクトップ版と同じ・`checkDel`・総当たりの決まり 2）。
     const fwd = (e) => {
       if (e.isComposing) return;
       if (checkCut(box)) { e.preventDefault(); box.dispatchEvent(new Event('input')); return; }
@@ -642,8 +643,8 @@ struct Paper: UIViewRepresentable {
       else if (e.inputType === 'deleteContentForward') fwd(e);
     });
 
-    /// 外付けのキーボードの Tab。**iPhone に Tab は無い**（下の帯のボタンが本線）が、
-    /// 繋いでおけばキーボードを挿した人の手がそのまま動く。
+    /// 外付けのキーボードの Tab。**iPhone のキーボードには Tab が無い**（通常は画面下のボタンを使う）。
+    /// 外付けのキーボードを接続した利用者が、デスクトップ版と同じ操作で使えるようにするため。
     box.addEventListener('keydown', (e) => {
       if (e.key !== 'Tab' || e.isComposing || e.keyCode === 229) return;
       if (!checkTab(box, e.shiftKey)) return;
@@ -651,20 +652,20 @@ struct Paper: UIViewRepresentable {
       box.dispatchEvent(new Event('input'));
     });
 
-    /// 目次から呼ばれる ── その行のかたまりを画面の上へ。
+    /// 目次から呼ばれ、指定の行のブロックを画面の最上部へスクロールする。
     ///
-    /// **無い行では動かない。** 前書きを含む行番号なので、本文だけの
-    /// 画面には存在しない番号が来ることがある（そのときは何もしない ──
-    /// 一番上へ飛ぶより、動かないほうが「効かなかった」と分かる）。
+    /// **該当する行が無い場合は、何もしない。** 行番号は front matter を含むため、本文だけの
+    /// 画面には存在しない番号が届くことがある。最上部へ移動するより、動かないほうが、
+    /// 利用者は移動できなかったことが分かるため。
     window.go = (n) => {
       const at = box.querySelector('[data-line="' + n + '"]');
       if (at) at.scrollIntoView({ block: 'start', behavior: 'smooth' });
     };
 
-    /// 打った文字を、書式の外へ（デスクトップ版と同じ `outOfDress`）。
+    /// 入力した文字を、書式の外に置く（デスクトップ版と同じ `outOfDress`）。
     ///
-    /// **飾ったのは選んだ文字で、これから打つ文字ではない。** かな漢字は
-    /// 組み始めに出す ── 組んでいる最中に選び目を動かすと変換が壊れる。
+    /// **書式を付けたのは選択した文字で、これから入力する文字ではないため。** かな漢字の入力では、
+    /// 変換の開始時に書式の外へ出す。変換中に選択範囲を動かすと、変換が壊れるため。
     box.addEventListener('beforeinput', (e) => {
       if (e.isComposing || e.inputType !== 'insertText' || e.data == null) return;
       if (!outOfDress()) return;
@@ -675,13 +676,13 @@ struct Paper: UIViewRepresentable {
     box.addEventListener('compositionstart', () => { composing = true; outOfDress(); });
     box.addEventListener('compositionend', () => {
       composing = false;
-      // **確定した瞬間には組み直さない。** caret が飛ぶ ── いつもの
-      // 間合いで渡すだけ。預かっていた組み直しがあれば、そのあとで。
+      // **確定した時点では、画面を作り直さない。** 作り直すと caret の位置が変わるため。
+      // 通常の待ち時間で渡すだけにする。保留していた作り直しがあれば、その後で実行する。
       box.dispatchEvent(new Event('input'));
       if (drawAfter) { drawAfter = false; window.show(drawAfter0.html, drawAfter0.text, drawAfter0.dark); }
     });
 
-    /// 図を描く。**要るときだけ読む** ── 3.4MB を、図の無いノートで払わない。
+    /// 図を描画する。**mermaid は必要な場合だけ読み込む。** 3.4MB のライブラリを、図の無いノートで読み込まないため。
     let lib = null;
     async function draw() {
       const blocks = [...box.querySelectorAll('pre > code.language-mermaid')];
@@ -696,13 +697,13 @@ struct Paper: UIViewRepresentable {
         }).catch(() => {});
         lib = globalThis.mermaid || null;
         if (!lib) return;
-        // 図の色も設定も、デスクトップ版と同じもの（`Drawing` が組み立てて渡す）。
+        // 図の色と設定は、デスクトップ版と同じものを使う（`Drawing` が作成して渡す）。
         lib.initialize(window.__mmd
           || { startOnLoad: false, securityLevel: 'strict', suppressErrorRendering: true });
       }
-      // mermaid が測るために建てた仮の箱を片付ける。**`document.body` の
-      // 直下だけ** ── 返ってくる SVG にも同じ id が付くので、id だけで
-      // 消すと、いま画面に挿した図そのものが消える（デスクトップ版でそうなった）。
+      // mermaid が大きさを測るために作成した仮の要素を削除する。**削除するのは `document.body` の
+      // 直下の要素だけである。** 返される SVG にも同じ id が付くため、id だけで
+      // 削除すると、画面に挿入した図そのものが消えるため。
       const sweep = (id) => {
         for (const at of [id, 'd' + id]) {
           const n = document.getElementById(at);
@@ -717,8 +718,8 @@ struct Paper: UIViewRepresentable {
           const div = document.createElement('div');
           div.className = 'mermaid';
           div.innerHTML = svg;
-          // **元の文字と行番号を引き継ぐ。** 引き継がないと、文字に戻すとき
-          // この図の中身がどこにも無く、保存のたびに図が消える。
+          // **元のテキストと行番号を引き継ぐ。** 引き継がないと、テキストに書き戻す際に
+          // この図の中身がどこにも無く、保存するたびに図が消えるため。
           for (const k of ['line', 'span', 'md']) {
             if (code.parentElement.dataset[k] !== undefined) {
               div.dataset[k] = code.parentElement.dataset[k];
@@ -726,7 +727,7 @@ struct Paper: UIViewRepresentable {
           }
           div.contentEditable = 'false';
           code.parentElement.replaceWith(div);
-        } catch { /* 描けない図は、書いた文字のまま残す */ }
+        } catch { /* 描画できない図は、書いたテキストのまま残す */ }
         finally { sweep(id); }
       }
     }
@@ -743,7 +744,7 @@ struct Paper: UIViewRepresentable {
         private var sizeShown: Int?
         private var paletteShown = ""
 
-        /// 配色を画面に差す（変わったときだけ）。
+        /// 配色を画面に設定する（変更があった場合のみ）。
         func paint(_ web: WKWebView, _ vars: [String: String]) {
             guard ready else { return }
             let data = (try? JSONSerialization.data(withJSONObject: vars)) ?? Data("{}".utf8)
@@ -752,7 +753,7 @@ struct Paper: UIViewRepresentable {
             paletteShown = json
             web.evaluateJavaScript("window.setPalette(\(json)); true")
         }
-        /// セルを押したところ ── 次に来る文字は、画面の上に既に出ている。
+        /// チェックボックスがタップされた直後かどうか。真の場合、次に届くテキストは、既に画面に表示されている。
         private var ticking = false
 
         init(_ parent: Paper) { self.parent = parent }
@@ -765,12 +766,12 @@ struct Paper: UIViewRepresentable {
             show(parent.text, dark: parent.dark, size: parent.size)
         }
 
-        /// 組み上がった姿を渡す。**組むのは core** ── 見出しが何かをiPhone が
-        /// 決めはじめると、`#仕事` というタグの行が見出しになる。
+        /// core が作成した HTML を画面に渡す。**HTML を作成するのは core である。** どの行が見出しかを
+        /// iPhone 版が判断すると、`#仕事` というタグの行が見出しになるため。
         func show(_ text: String, dark: Bool, size: Int) {
             guard ready, let web,
                   text != shown || dark != darkShown || size != sizeShown else { return }
-            // セルを押したぶんの文字なら、**憶えるだけで組み直さない**。
+            // チェックボックスのタップで変わったテキストの場合は、**保存するだけで画面を作り直さない**。
             if ticking {
                 ticking = false
                 shown = text
@@ -779,7 +780,7 @@ struct Paper: UIViewRepresentable {
             shown = text
             darkShown = dark
             sizeShown = size
-            // 文字の大きさは、組み直さずに変えられる ── 根に一つ置くだけ。
+            // 文字の大きさは、画面を作り直さずに変更できる。ルート要素に CSS 変数を 1 つ設定するだけである。
             web.evaluateJavaScript(
                 "document.documentElement.style.setProperty('--size', '\(size)px'); true")
             guard let out = try? Cian.call("html", ["text": text]),
@@ -796,7 +797,7 @@ struct Paper: UIViewRepresentable {
             switch m.name {
             case "wrote":
                 guard let md = m.body as? String else { return }
-                // 自分が渡した姿が返ってきただけなら、書き直さない。
+                // 自分が渡したテキストが返ってきただけの場合は、更新しない。
                 guard md != shown else { return }
                 shown = md
                 parent.text = md
@@ -807,16 +808,16 @@ struct Paper: UIViewRepresentable {
                 guard let d = m.body as? [String: Any],
                       let line = (d["line"] as? NSNumber)?.intValue,
                       let done = d["done"] as? Bool else { return }
-                // **組み直さない。** セルは画面の上で既に裏返っていて、core が
-                // 返すのは同じ姿 ── 組み直せば caret が飛び、長いノートでは
-                // 一瞬止まる（デスクトップ版と同じ直し・依頼 408）。次に来る文字は
-                // 「もう出してある」ものとして受ける。
+                // **画面を作り直さない。** チェックボックスは画面の上で既に切り替わっていて、core が
+                // 返すのは同じ状態である。作り直すと caret の位置が変わり、長いノートでは
+                // 画面が一瞬止まるため（デスクトップ版と同じ対応・依頼 408）。次に届くテキストは、
+                // 既に表示しているものとして扱う。
                 ticking = true
                 parent.onCheck?(line, done)
             case "fix":
                 if let md = m.body as? String { parent.onFix?(md) }
-            // **画面の中で起きた落ちは、ここへ出る。** 出さないと、`window.onerror`
-            // が投げた先が無く、`paper.js` の落ちが誰にも見えない。
+            // **画面の中で発生したエラーは、ここでログに出力する。** 出力しないと、`window.onerror`
+            // の送信先が無く、`paper.js` のエラーを誰も確認できないため。
             case "trouble":
                 NSLog("amber paper: %@", String(describing: m.body))
             case "menu":
@@ -835,11 +836,11 @@ struct Paper: UIViewRepresentable {
             return String(s.dropFirst().dropLast())
         }
 
-        // ── 給仕 ────────────────────────────────────────────
+        // MARK: `amber://` のファイルを返す処理
         //
-        // **ノートの外は配らない。** 画像のパスはノートの隣から測り、`..` で
-        // 外へ出ようとするものは返さない ── 人が書いた文字をページに載せている
-        // ので、そこが外を指していないことは、こちらで確かめる。
+        // **ノートのフォルダの外にあるファイルは返さない。** 画像のパスはノートのフォルダを起点に解決し、
+        // `..` でフォルダの外を指すものは返さない。利用者が書いたテキストをページに表示している
+        // ため、パスがフォルダの外を指していないことを、Swift の側で確認する。
 
         func webView(_ web: WKWebView, start task: WKURLSchemeTask) {
             guard let url = task.request.url else { return task.didFailWithError(Waiter.gone) }
@@ -867,8 +868,8 @@ struct Paper: UIViewRepresentable {
         func webView(_ web: WKWebView, stop task: WKURLSchemeTask) {}
     }
 
-    /// 図の設定 ── **`Drawing` と同じもの**。同じノートの同じ図が、
-    /// 1 つの画面と工房の中で違う色に出る理由が無い。
+    /// 図の設定。**`Drawing` と同じものを使う。** 同じノートの同じ図が、
+    /// 「表示」画面と図の編集画面で異なる色で表示されないようにするため。
     static func mmdOptions(dark: Bool) -> String {
         Canvas.Hand.options(dark: dark)
     }

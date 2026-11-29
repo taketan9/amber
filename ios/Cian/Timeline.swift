@@ -1,30 +1,29 @@
 import SwiftUI
 
-/// **週と日の表を、時間の目盛りに並べる**（依頼 751・本人「8から19時を基本として、
-/// 設定で伸ばせるようにしたい」「目盛りの表に作り直す」）。
+/// **週と日の表で、予定を時間の目盛りに沿って並べる**（依頼 751）。
 ///
-/// 前の iPhone 版の週と日は、日ごとに予定を並べた一覧だった。デスクトップ版は
-/// 目盛りの表で、時間帯の設定もそちらにしか無かった。決まりはデスクトップ版と同じ:
+/// 表示する時間帯は、初期設定では 8 時から 19 時で、設定で広げられる。
+/// 並べ方の規則はデスクトップ版と同じで、次のとおりである。
 ///
 ///   * 終わりの時刻の無い予定は、三十分として描く
 ///   * 重なる予定は、横に分けて並べる
-///   * 時間帯の外の予定は、上か下の端に寄せる（落とすと「空いている」と読める）
+///   * 時間帯の外の予定は、上か下の端に寄せる（表示しないと、その時間が空いていると誤解されるため）
 ///   * 時刻の無い予定（終日）は、目盛りの上の段にまとめる
 ///
-/// **日の表は、予定名を大きいまま描く**（依頼 670・本人「2倍から3倍くらい文字を
-/// 大きく」）。週の表は七列並ぶので小さくし、日の名前を押すとその日の表へ移る。
+/// **日の表では、予定名を大きい文字で表示する**（依頼 670）。週の表は七列を並べるため
+/// 小さい文字で表示し、日の名前をタップするとその日の表へ移動する。
 struct Timeline: View {
     let days: [String]
     let slots: [Calendaring.Slot]
     let from: Int
     let till: Int
-    /// 一日だけ（日の表）か。
+    /// 一日だけを表示する表（日の表）か。
     let one: Bool
     let tint: (Calendaring.Slot) -> Color
     let tap: (Calendaring.Slot) -> Void
-    /// 何も無いところを押した ── その日のその時刻で登録する。
+    /// 予定の無いところをタップしたときに呼び出す。その日のその時刻で予定を登録する。
     let add: (String, String) -> Void
-    /// 週の表で日の名前を押した。
+    /// 週の表で日の名前をタップしたときに呼び出す。
     let pickDay: (String) -> Void
     let today: String
 
@@ -112,7 +111,7 @@ struct Timeline: View {
         let placed = Self.lay(slots.filter { $0.day == d && $0.at != nil }, from: from, till: till)
         return GeometryReader { g in
             ZStack(alignment: .topLeading) {
-                // 一時間ごとの線と、押すと登録できるセル。
+                // 一時間ごとの線と、タップすると予定を登録できるセル。
                 VStack(spacing: 0) {
                     ForEach(hours, id: \.self) { h in
                         Rectangle().fill(Color.clear)
@@ -126,8 +125,8 @@ struct Timeline: View {
                     let w = g.size.width / CGFloat(p.wide)
                     let top = min(max(CGFloat(p.from - from * 60) / 60 * hourH, 0),
                                   CGFloat(hours.count) * hourH - height(p))
-                    // **押せるのは予定のかたまりぜんぶ**（依頼 697・本人「文字以外の箇所を
-                    // タップしてもその予定を編集できるようにしてほしい」）。
+                    // **予定のブロック全体をタップできるようにする**（依頼 697）。
+                    // 文字以外の箇所をタップしても、その予定を修正できるようにするため。
                     Button { tap(p.slot) } label: { block(p).contentShape(Rectangle()) }
                         .buttonStyle(.plain)
                         .frame(width: max(w - 2, 4), height: height(p))
@@ -151,7 +150,7 @@ struct Timeline: View {
             if height(p) >= 34 {
                 Text(s.at ?? "").font(one ? .subheadline : .caption2).monospacedDigit().foregroundStyle(.secondary)
             }
-            // **日の表の予定名は大きいまま**（依頼 671・本人「2 倍から 3 倍に」）。
+            // **日の表の予定名は大きい文字で表示する**（依頼 671）。
             Text(s.title).font(one ? .title2 : .caption2).lineLimit(one ? 2 : 3)
         }
         .padding(.horizontal, 3).padding(.vertical, 1)
@@ -162,7 +161,7 @@ struct Timeline: View {
         .opacity(out ? 0.6 : 1)
     }
 
-    // MARK: 並べ方（判断は画面の置き場所だけ ── どの日に何時かは core が決めている）
+    // MARK: 並べ方（この画面が決めるのは表示位置だけ。どの日の何時かは core が決める）
 
     struct Placed {
         let slot: Calendaring.Slot
@@ -178,8 +177,8 @@ struct Timeline: View {
         return p.count == 2 ? p[0] * 60 + p[1] : nil
     }
 
-    /// 重なる予定を横に分ける（デスクトップ版の週の表と同じ ── 重なる組ごとに、
-    /// 空いている列の左から置く）。
+    /// 重なる予定を横に分けて並べる。デスクトップ版の週の表と同じく、
+    /// 重なる予定の組ごとに、空いている列の左から配置する。
     static func lay(_ list: [Calendaring.Slot], from: Int, till: Int) -> [Placed] {
         var put: [Placed] = list.compactMap { s in
             guard let a = minutes(s.at) else { return nil }

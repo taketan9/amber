@@ -1,72 +1,68 @@
 import SwiftUI
 import UIKit
 
-/// 画面に出ているノート 1 件。表示中でも編集中でも。
+/// 画面に表示しているノート1件。表示中でも編集中でも、この View が表示する。
 ///
 /// **本文はこの View ではなく、親の画面が持っている。** `TabView` はスワイプ
-/// するとページを捨てるので、本文を持つページは未保存の段落ごと持って
-/// いってしまう。スワイプを越えて残るものは binding にあり、ここの
-/// `@State` は「いま画面に出ている状態」だけ。
+/// するとページを破棄するため、本文をページに持たせると、保存していない段落ごと
+/// 失われる。スワイプのあとも残す値は binding で受け取り、この View の
+/// `@State` には「いま画面に表示している状態」だけを持つ。
 ///
-/// ツールバーもシートも保存も、1 つ上の画面（`DeskView`）にある。
-/// 自分でツールバーを組み立てるページは、ページが変わるたびに組み直され、
-/// SwiftUI ではそれが「⋯」の明滅として見える。
-/// out.
+/// ツールバーもシートも保存も、1つ上の画面（`DeskView`）が持つ。
+/// ページが自分でツールバーを組み立てると、ページが変わるたびに作り直され、
+/// SwiftUI では「⋯」のボタンが点滅するように見えるため。
 struct NoteView: View {
     @Binding var tab: Desk.Tab
-    /// 目次からの飛び先を受け取るため ── **画面は二つある**ので、飛ぶ先は
-    /// desk が持ち、飛ぶのはこちら。
+    /// 目次で選択された移動先を受け取るために持つ。**画面は2つ（表示とコード）ある**ため、移動先は
+    /// desk が持ち、移動はこの View が実行する。
     @ObservedObject var desk: Desk
     let store: NotesStore
     @ObservedObject var pen: Pen
     @Binding var writing: Bool
-    /// 表のシートを親の画面に出してもらう。**出すのはあちらで、ここではない** ──
-    /// `TabView` のページに付けたシートは、TabView がいつ組み直してもよい View に
-    /// 付いたシートで、開かない。
+    /// 表のシートを親の画面に表示してもらう。**シートを表示するのは親の画面で、この View ではない。**
+    /// `TabView` のページに付けたシートは、TabView がいつでも作り直せる View に
+    /// 付いたシートのため、開かないことがある。
     let table: () -> Void
-    /// 写真の選択も同じ。
+    /// 写真の選択画面も、同じ理由で親の画面に表示してもらう。
     let photo: () -> Void
-    /// 編集バーの、たまにしか使わない側を開いているか。
+    /// 編集のツールバーの、あまり使わないボタンの側を開いているか。
     @State private var more = false
     @State private var trouble: String?
-    /// 長押しされた図の、元の文字（枠ごと）。
+    /// 長押しされた図の、元の文字列（コードブロックごと）。
     @State private var fixingText: Fixing?
-    /// ぶつかった場所を選ぶダイアログ（依頼 501）。
+    /// 競合した箇所を選択するダイアログ（依頼 501）。
     @State private var choosing = false
-    /// 絵文字の板を出しているか（依頼 418）。
+    /// 絵文字の一覧を表示しているか（依頼 418）。
     @State private var facing = false
-    /// 画像の大きさを訊いているか（依頼 420）。
+    /// 画像の大きさを確認しているか（依頼 420）。
     @State private var sizing = false
-    /// 原寸で見ている画像（依頼 637）。
+    /// 原寸で表示している画像（依頼 637）。
     @State private var peeking: URL?
-    /// 表示の画面で叩かれた、触れないかたまり・リンク（依頼 403）。
-    /// **どのダイアログを出すか**を決めるのはこちら（閉じると空になる）。
+    /// 「表示」画面でタップされた、直接編集できないブロック・リンク（依頼 403）。
+    /// **どのダイアログを表示するか**は、この値で決める（ダイアログを閉じると空になる）。
     @State private var tapped: Tapped?
-    /// **何を叩いたか**はこちらに残す ── ダイアログは「閉じてから」ボタンの用事を
-    /// 走らせるので、`tapped` を読みに行くともう空になっている。
+    /// **何をタップしたか**は、この値に残す。ダイアログは閉じてからボタンの処理を
+    /// 実行するため、その時点では `tapped` はすでに空になっているため。
     @State private var held: Tapped?
-    /// 「表示」画面へ合図を渡す糸。
+    /// 「表示」画面へ操作の指示を渡すオブジェクト。
     @StateObject private var hand = PaperHand()
-    /// 表示の画面でキーボードが出ているか ── 帯を出すかどうかの目安。
+    /// 「表示」画面でキーボードが表示されているか。ツールバーを表示するかどうかの判定に使う。
     @State private var reading = true
 
-    /// 表示の画面の道具。**編集画面より少ない** ── `execCommand` で確かに
-    /// できるものだけを出す。できないものを並べると、押しても何も起きない
-    /// ボタンができ、それはあることより悪い。
+    /// 「表示」画面のツールバー。**編集画面より項目が少ない。** `execCommand` で確実に
+    /// 実行できるものだけを表示する。実行できないものを並べると、タップしても何も起きない
+    /// ボタンになり、ボタンが無いよりも利用者を混乱させるため。
     private var readMarks: some View {
         VStack(spacing: 0) {
             Divider()
-            // **戻す・やり直すは流れない。** 記号は横に流れる帯だが、この
-            // 二つは押し続けるものなので、端に固定して指の下から逃げない
-            // ようにする（デスクトップ版の「ほかの記号」のボタンと同じ考え）。
-            // **caret を動かす矢印。** 「コード」の画面は `UITextView` なので
-            // iOS がキーボードの上に純正の帯（∧ ∨）を出すが、「表示」画面は
-            // `WKWebView` なので出ない ── iPhone で caret を一文字動かすのは
-            // 指では難しい（本人の指摘・2026-09-08）。
+            // **caret を動かす矢印。** 「コード」の画面は `UITextView` のため
+            // iOS がキーボードの上に標準のツールバー（∧ ∨）を表示するが、「表示」画面は
+            // `WKWebView` のため表示されない。iPhone で caret を1文字動かすのは
+            // 指では難しいため、矢印のボタンを置く（利用者の指摘）。
             //
-            // **流れない一列にする。** 打っている間ずっと使うものなので、
-            // 記号の帯に混ぜると流れた先へ行ってしまう（本人が「下の帯が
-            // 二列になってもよい」と言ったのはここ）。
+            // **スクロールしない1行にする。** 入力している間ずっと使うものなので、
+            // 記号のツールバーに混ぜると、スクロールした先に隠れてしまうため
+            // （利用者は、下のツールバーが2行になってもよいと判断した）。
             HStack(spacing: 2) {
                 arrow("chevron.left", "mv:left")
                 arrow("chevron.up", "mv:up")
@@ -84,11 +80,11 @@ struct NoteView: View {
                     mark("箇条書き", "list.bullet") { hand.mark("ul") }
                     mark("チェック", "checklist") { hand.mark("check") }
                     mark("番号リスト", "list.number") { hand.mark("ol") }
-                    // **一覧のボタンの隣に置く。** iPhone に Tab は無いので、段を
-                    // 深く・浅くするのはこの二つが手になる（デスクトップ版の
-                    // Tab / Shift+Tab と同じ。段落ではインデント／インデント外し）。
-                    // 帯は横に流れるので、**使うものの隣に置かないと
-                    // 流れた先に埋もれる** ── 一度に見えるのは六つだけ。
+                    // **リストのボタンの隣に置く。** iPhone には Tab キーが無いため、階層を
+                    // 深く・浅くする手段はこの2つのボタンになる（デスクトップ版の
+                    // Tab / Shift+Tab と同じ。段落ではインデント／インデント解除）。
+                    // ツールバーは横にスクロールするため、**関連するボタンの隣に置かないと
+                    // スクロールした先に隠れる。** 一度に表示されるボタンは六つだけである。
                     mark("一段深く", "increase.indent") { hand.mark("in") }
                     mark("一段浅く", "decrease.indent") { hand.mark("out") }
                     Divider().frame(height: 20)
@@ -96,25 +92,23 @@ struct NoteView: View {
                     mark("斜体", "italic") { hand.mark("italic") }
                     mark("取り消し線", "strikethrough") { hand.mark("strike") }
                     mark("引用", "text.quote") { hand.mark("quote") }
-                    // **コードブロック**（依頼 644 の続き・本人「iPhone にも
-                    // コードブロックの道具を足してくれ」）。引用の隣に置く ──
-                    // どちらも「このかたまりの種類を変える」道具で、選んだ
-                    // ところに効く。デスクトップ版の道具の帯でも並びは同じ。
+                    // **コードブロック**（依頼 644 の続き）。引用の隣に置く。
+                    // どちらも「このブロックの種類を変える」ボタンで、選択した
+                    // 箇所に適用されるため。デスクトップ版のツールバーでも並びは同じ。
                     mark("コードブロック", "chevron.left.forwardslash.chevron.right") { hand.mark("fence") }
-                    // **新しい段落は、ここから。** iPhone の Return は改行に
-                    // した（本人が決めた・2026-09-08「改行二回で段落」は
-                    // 取らない）ので、段落を分ける手をどこかに置く必要がある。
+                    // **新しい段落は、このボタンで作る。** iPhone の Return は改行に
+                    // した（利用者が決めた。「改行二回で段落」の方式は採らない）ため、
+                    // 段落を分ける手段を別に置く必要がある。
                     mark("新しい段落", "text.insert") { hand.mark("para") }
                     Divider().frame(height: 20)
                     mark("画像", "photo", act: photo)
                     mark("表", "tablecells", act: table)
-                    // **絵文字は一列目。** 毎日の返事に使うもので、畳んだ
-                    // ほうに入れるとあることに気づかれない（依頼 418）。
+                    // **絵文字は1行目に置く。** 毎日の返事に使うもので、折りたたんだ
+                    // 側に入れると、利用者が機能に気づかないため（依頼 418）。
                     //
-                    // 絵は SF Symbol の顔にする ── 帯はぜんぶ一色の記号で
-                    // 揃っていて、ここだけ色の付いた 😀 を置くと、記号の帯に
-                    // 絵が一つ落ちているように見える（デスクトップ版の帯は文字なので、
-                    // あちらは 😀 そのものを置いた）。
+                    // アイコンは SF Symbol の顔にする。ツールバーはすべて1色の記号で
+                    // 揃っており、ここだけ色の付いた 😀 を置くと目立ちすぎるため
+                    // （デスクトップ版のツールバーは文字のため、😀 そのものを置いている）。
                     mark("絵文字", "face.smiling") { facing = true }
                 }
                 .padding(.horizontal, 10)
@@ -122,21 +116,14 @@ struct NoteView: View {
             }
             steps
             }
-            // はじめの案内の最後の段が指す先（依頼 656）。
+            // はじめの案内の最後の手順で指し示す場所（依頼 656）。
             .tourAnchor("marks")
         }
         .background(.bar)
     }
 
-    /// 一つ戻す・やり直す。**「表示」でも「コード」でも同じ一本**（desk が
-    /// ノートの姿を積んでいる ── `Desk.stepBack`）。
-    ///
-    /// UIKit の取り消しではない ── あれは「打った文字」の取り消しで、見出しや
-    /// セルのように画面を組み直したところで積み木ごと消えるし、「表示」画面には
-    /// そもそも届かない。同じ名前の道具が二つあって片方だけ効かないのは、
-    /// 見分けの付かない差になる。
-    /// caret を動かす一つ。**絵だけ** ── 四つ並ぶので、名前を付けると
-    /// 一列に収まらない（意味は形で分かる）。
+    /// caret を動かすボタン1つ。**アイコンだけを表示する。** 4つ並ぶため、名前を付けると
+    /// 1行に収まらない（意味は形で分かる）。
     private func arrow(_ icon: String, _ what: String) -> some View {
         Button { hand.mark(what) } label: {
             Image(systemName: icon)
@@ -149,6 +136,17 @@ struct NoteView: View {
                              "mv:down": "下へ", "mv:right": "右へ"][what] ?? "")
     }
 
+    /// 一つ戻す・やり直す。**「表示」でも「コード」でも同じ処理を使う**（desk が
+    /// ノートの内容の履歴を持つ。`Desk.stepBack` を参照）。
+    ///
+    /// UIKit の取り消し機能は使わない。UIKit の取り消しは入力した文字の取り消しで、見出しや
+    /// チェックボックスのように画面を作り直した箇所では履歴ごと消え、「表示」画面には
+    /// そもそも反映されないため。同じ名前のボタンが2つあり、片方だけが効く状態は、
+    /// 利用者には区別できない。
+    ///
+    /// **戻す・やり直すはスクロールさせない。** 記号のツールバーは横にスクロールするが、この
+    /// 2つは続けてタップするものなので、端に固定して指の位置から動かない
+    /// ようにする（デスクトップ版の「ほかの記号」のボタンと同じ考え方）。
     private var steps: some View {
         HStack(spacing: 6) {
             Divider().frame(height: 20)
@@ -163,10 +161,10 @@ struct NoteView: View {
     @Environment(\.colorScheme) private var scheme
     @AppStorage("cian.look") private var look = Look.auto
     @AppStorage("amber.font") private var font = Size.system
-    /// 配色（依頼 499・cian と同じ二十一）。空なら琥珀。
+    /// 配色（依頼 499・cian と同じ二十一種類）。空の場合は琥珀色。
     @AppStorage("amber.palette") private var palette = ""
     private var chosen: Palette? { Palettes.named(palette) }
-    /// 画面の地 ── 配色があればその紙の色、無ければ透ける（iOS の地）。
+    /// 画面の背景色。配色がある場合はその背景色、無い場合は透明（iOS の背景色）。
     private var paperColor: Color { Color(hex: chosen?.vars["--paper"] ?? "") ?? .clear }
 
     struct Fixing: Identifiable {
@@ -174,30 +172,30 @@ struct NoteView: View {
         var id: String { md }
     }
 
-    /// **押されたもの。** デスクトップ版は画面の中に吹き出しを描くが、iPhone は iOS のダイアログで
-    /// 訊く ── 画面の中に自前で描くと、キーボードや選び目の丸とぶつかる。
+    /// **タップされたもの。** デスクトップ版は画面の中に吹き出しを表示するが、iPhone 版は iOS のダイアログで
+    /// 確認する。画面の中に独自に描くと、キーボードや選択範囲のつまみと重なるため。
     struct Tapped: Identifiable {
         /// `fig`（図）・`pre`（枠）・`img`（画像）・`link`。
         let kind: String
-        /// 図と枠は元の文字、リンクは行き先。
+        /// 図とコードブロックは元の文字列、リンクはリンク先。
         let at: String
         /// ファイルの行（前書きを含む）。リンクは -1。
         let line: Int
         var id: String { kind + "\u{1}" + at + "\u{1}" + String(line) }
     }
 
-    /// その種類のダイアログが出ているか ── 閉じたら憶えも空にする。
+    /// その種類のダイアログが表示されているか。閉じたら `tapped` も空にする。
     private func showing(_ kind: String) -> Binding<Bool> {
         Binding(get: { tapped?.kind == kind }, set: { if !$0 { tapped = nil } })
     }
 
     /// 選ばれた大きさを、**ノートの文字に書く**（依頼 420）。
     ///
-    /// 押して選んだ結果が `![猫 w:200px](…)` という**打てる文字**として残る ──
-    /// あとから記法で直せるし、amber の外でも読める（芯の 1）。
+    /// タップして選択した結果が `![猫 w:200px](…)` という**入力できる文字**として残る。
+    /// そのため、あとから記法で修正でき、amber の外でも読める（基本方針 1・`PAPER.ja.md` 六章）。
     ///
-    /// 書き換えるのは**その一行だけ** ── 同じ画像を二度貼っている人の、
-    /// もう一方まで変えない（`held.at` は押された画像の元の文字）。
+    /// 書き換えるのは**その1行だけ**とする。同じ画像を2回貼っている場合に、
+    /// もう一方まで変えないため（`held.at` はタップされた画像の元の文字列）。
     private func size(_ width: String?) {
         guard let was = held?.at, !was.isEmpty else { return }
         do {
@@ -207,33 +205,33 @@ struct NoteView: View {
         } catch { trouble = error.localizedDescription }
     }
 
-    /// 絵文字を、いま打っているところへ（依頼 418）。
+    /// 絵文字を、いま入力している位置に挿入する（依頼 418）。
     ///
-    /// **画面ごとに入れ方が違う。** 表示の画面は `WKWebView` の中の caret、
-    /// コード画面は `UITextView` の選び ── 同じ文字を、それぞれの画面が
-    /// 憶えている場所へ置く。
+    /// **画面ごとに挿入の方法が違う。** 「表示」画面は `WKWebView` の中の caret、
+    /// 「コード」画面は `UITextView` の選択範囲に挿入する。同じ文字を、それぞれの画面が
+    /// 保持している位置に置く。
     private func putFace(_ ch: String) {
-        // **段ではなく、文字として入れる。** `Marks.block` は新しい行に置く
-        // ので、文の途中に絵文字を入れたい人には使えない。
+        // **ブロックではなく、文字として挿入する。** `Marks.block` は新しい行に置く
+        // ため、文の途中に絵文字を入れたい利用者には使えないため。
         if tab.reading { hand.put(ch) } else { put(Marks.insert(tab.text, tab.pick, ch)) }
     }
 
-    /// 枠を「コード」の画面のその行へ。**表示のまま直せないものは、記号を出す。**
+    /// コードブロックを「コード」の画面のその行で開く。**「表示」画面で修正できないものは、記号を表示して修正させる。**
     private func toCode(_ line: Int) {
-        // **ダイアログが閉じ切ってから替える。** 同じ拍で画面を入れ替えると、
-        // SwiftUI はダイアログを畳む処理の途中で下の view を作り直すことになり、
-        // 替えたはずの画面が表示のまま残った（押しても何も起きないように
-        // 見える）。次の拍に回すと、畳んでから替わる。
+        // **ダイアログが完全に閉じてから画面を切り替える。** 同じタイミングで画面を切り替えると、
+        // SwiftUI はダイアログを閉じる処理の途中で下の view を作り直すことになり、
+        // 切り替えたはずの画面が「表示」のまま残るため（タップしても何も起きないように
+        // 見える）。次の実行サイクルに回すと、ダイアログが閉じてから切り替わる。
         DispatchQueue.main.async {
             tab.reading = false
-            // **画面が入れ替わってから飛ぶ。** 同じ拍で行を渡すと、受け取る
-            // コード画面がまだ建っていない ── 頭のまま止まる。
+            // **画面が切り替わってから行へ移動する。** 同じタイミングで行を渡すと、受け取る
+            // 「コード」画面がまだ作成されておらず、先頭のまま止まるため。
             if line >= 0 { DispatchQueue.main.async { desk.jumping = line } }
         }
     }
 
-    /// 行き先を外で開く ── **amber の中では開かない**。題文字を画面の中に
-    /// 描いている以上、持っていかれると戻るパスが無い（デスクトップ版と同じ）。
+    /// リンク先を外部のアプリで開く。**amber の中では開かない。** amber の中で開くと、
+    /// ノートの画面へ戻る手段が無いため（デスクトップ版と同じ）。
     private func open(_ href: String) {
         guard let u = URL(string: href), u.scheme != nil,
               UIApplication.shared.canOpenURL(u) else {
@@ -253,12 +251,12 @@ struct NoteView: View {
         return lines.joined(separator: "\n")
     }
 
-    /// 目次で選ばれた見出しへ。**編集画面ならその行へ、表示ならその見出しへ**
+    /// 目次で選択された見出しへ移動する。**編集画面ならその行へ、「表示」画面ならその見出しへ移動する**
     /// （デスクトップ版の `gotoHead` と同じ）。
     ///
-    /// core の行番号は前書きを含むファイルの行。編集画面が持っているのは
-    /// 本文だけなので、前書きのぶんを引く ── 引き忘れると、前書きのある
-    /// ノートでだけ数行ずれる（セルの行番号で一度やった）。
+    /// core の行番号は、前書きを含むファイルの行である。編集画面が持っているのは
+    /// 本文だけのため、前書きの行数を引く。引き忘れると、前書きのある
+    /// ノートでだけ数行ずれるため。
     private func jump(_ line: Int) {
         guard line >= 0 else { return }
         if tab.reading { hand.go(line: line); return }
@@ -271,7 +269,7 @@ struct NoteView: View {
         tab.pick = NSRange(location: at, length: 0)
     }
 
-    /// セルを押されたとき ── 行番号で裏返す（何番目のセルかではない）。
+    /// チェックボックスがタップされたときの処理。行番号で指定して切り替える（何番目のチェックボックスかではない）。
     private func tickLine(_ line: Int, _ done: Bool) {
         guard line >= 0 else { return }
         do {
@@ -283,23 +281,23 @@ struct NoteView: View {
         } catch { trouble = error.localizedDescription }
     }
 
-    /// 直した図を、本文の中の元の場所へ返す。
+    /// 修正した図を、本文の中の元の場所へ戻す。
     ///
-    /// **枠ごと入れ替える。** 行番号で切ると、前書きのあるノートでずれる
-    /// ── 元の文字そのものを探して置き換えるほうが、数え方を一つ減らせる。
-    /// 同じ図が二つあるノートでは前のほうが変わるが、そこで人が見ている
-    /// のはたいてい前のほう。
+    /// **コードブロックごと置き換える。** 行番号で位置を決めると、前書きのあるノートでずれるため、
+    /// 元の文字列そのものを探して置き換える。
+    /// 同じ図が2つあるノートでは前のほうが置き換わるが、利用者が修正しているのは
+    /// たいてい前のほうである。
     private func swapFence(_ whole: String, was: String, now: String) -> String {
         let from = "```mermaid\n" + was + "\n```"
         let to = "```mermaid\n" + now.trimmingCharacters(in: .whitespacesAndNewlines) + "\n```"
         if whole.contains(from) { return whole.replacingOccurrences(of: from, with: to) }
-        // 枠の言葉が `mermaid` 以外（大文字など）で書かれていることがある。
+        // コードブロックの言語名が `mermaid` 以外（大文字など）で書かれていることがあるため、元の文字列でも探す。
         if whole.contains(was) { return whole.replacingOccurrences(of: was, with: now) }
         return whole
     }
 
-    /// 錠の帯（依頼 629・本人「間違って更新しないように 1 手間」）。**デスクトップ版と
-    /// 同じ二つの道** ── 今だけ編集する／ロックをやめる。
+    /// ロックの状態を表示する行（依頼 629）。誤って更新しないように、編集の前に操作を1つ挟む。
+    /// **デスクトップ版と同じ2つの操作**（今だけ編集する／ロックをやめる）を置く。
     @ViewBuilder private var lockBand: some View {
         if tab.locked {
             HStack(spacing: 9) {
@@ -324,15 +322,15 @@ struct NoteView: View {
         }
     }
 
-    /// 入ってきたものの報せ。**画面の上に置く** ── 「表示」でも「コード」でも
-    /// 同じことが起きているので、片方の画面の中に入れると画面を替えたときに
+    /// 同期で受け取った変更を知らせる行。**画面の上部に置く。** 「表示」でも「コード」でも
+    /// 同じ変更が起きているため、片方の画面の中に置くと、画面を切り替えたときに
     /// 消えたように見える（デスクトップ版と同じ形・依頼 354）。
     ///
-    /// 言葉は「更新」に揃えてある ── 帯とボタンで言葉が割れると、同じことに
-    /// 名前が二つ付く。
+    /// 文言は「更新」に揃えてある。行とボタンで文言が異なると、同じことに
+    /// 2つの名前が付くため。
     @ViewBuilder
     private var band: some View {
-        // ほかの場所のノートを一時的に開いている（依頼 517・デスクトップ版の帯と同じ文字）。
+        // ほかの場所のノートを一時的に開いている場合の表示（依頼 517・デスクトップ版と同じ文言）。
         if store.isOutside(tab.note.path) {
             HStack(spacing: 9) {
                 Circle().fill(Color("AccentColor")).frame(width: 8, height: 8)
@@ -346,10 +344,10 @@ struct NoteView: View {
             Divider()
         }
         if tab.clashing {
-            // **ぶつかった場所がある**（依頼 501・デスクトップ版の帯と同じ言葉）── 数と、選ぶ道。
+            // **競合した箇所がある場合の表示**（依頼 501・デスクトップ版と同じ文言）。箇所の数と、選択のボタンを表示する。
             HStack(spacing: 9) {
                 Circle().fill(Color(red: 0.77, green: 0.34, blue: 0.31)).frame(width: 8, height: 8)
-                Text("\(tab.who.isEmpty ? "向こう" : tab.who)と同じところを直していました ── \(tab.spots.count + tab.fields.count) か所。選ぶまでは両方残っています")
+                Text("\(tab.who.isEmpty ? "ほかの端末" : tab.who)と同じ箇所を編集していました（\(tab.spots.count + tab.fields.count) か所）。選択するまで、両方の内容を残しています")
                     .font(.footnote)
                 Spacer(minLength: 8)
                 Button("選ぶ") { choosing = true }
@@ -382,11 +380,11 @@ struct NoteView: View {
     var body: some View {
         Group {
             if tab.reading {
-                // **デスクトップ版と同じ画面。** 組む側は core の `to_html`、書き戻す側は
-                // `gui/renderer.js` から切り出した一組（`paper.js`）── iPhone
-                // だけ読むだけだと、同じ名前の画面が二つの amber で別のものに
-                // なる。SwiftUI で書き直すと書き戻しがもう一組でき、同じ
-                // ノートが端末によって別の文字に保存される。
+                // **デスクトップ版と同じ画面を使う。** HTML を組み立てるのは core の `to_html`、
+                // Markdown に書き戻すのは `gui/renderer.js` から切り出したコード（`paper.js`）である。
+                // iPhone 版だけ参照のみの画面にすると、同じ名前の画面が2つの amber で別のものに
+                // なるため。SwiftUI で書き直すと書き戻しの処理がもう1つでき、同じ
+                // ノートが端末によって別の文字列として保存される。
                 VStack(spacing: 0) {
                     lockBand
                     band
@@ -404,30 +402,29 @@ struct NoteView: View {
                           },
                           hand: hand,
                           locked: tab.locked && !tab.freed)
-                    // **道具の帯は、表示の画面にも要る。** 打てる画面なのに
-                    // 記号の入れ方が無いと、`#` や `- [ ]` を覚えている人に
-                    // しか使えない ── iPhone のキーボードにその記号は出ていない。
+                    // **道具の帯は、表示の画面にも要る。** 入力できる画面なのに
+                    // 記号を挿入する手段が無いと、`#` や `- [ ]` を覚えている利用者に
+                    // しか使えないため。iPhone のキーボードには、それらの記号が表示されていない。
                     if reading { readMarks }
                 }
                 .background(paperColor)
                 .sheet(isPresented: $choosing) {
                     Choosing(desk: desk, store: store, id: tab.id)
                 }
-                // **工房はここで開く。** 図は表示の画面の中にあり、直した文字を
-                // 戻す先はこのノートの本文なので、間に人を挟まない。
+                // **図の編集画面（`Studio`）はここで開く。** 図は「表示」画面の中にあり、修正した文字列を
+                // 戻す先はこのノートの本文のため、ほかの画面を経由しない。
                 .sheet(item: $fixingText) { f in
                     Studio(source: f.md) { now in
                         tab.text = swapFence(tab.text, was: fence(f.md), now: now)
                     }
                 }
-                // **触れないものとリンクは、叩くと訊く**（デスクトップ版の吹き出しと同じ
-                // 顔ぶれ・依頼 403）。前は一叩きで何も起きず、450 ミリ秒の
-                // 長押しだけが工房へ行っていた ── 押せるものを押して何も
-                // 起きないのは、壊れているのと見分けがつかない。
+                // **直接編集できないブロックとリンクは、タップすると操作を確認する**（デスクトップ版の
+                // 吹き出しと同じ項目・依頼 403）。タップできるものをタップして何も
+                // 起きないと、利用者には壊れているのと区別できないため。
                 //
-                // **押されたものごとに、別のダイアログを書き下す。** 一つのダイアログの
-                // 中でボタンを組み替えるより、どれを押すと何が並ぶかがその場で
-                // 読める ── 顔ぶれは四つしかない。
+                // **タップされたものの種類ごとに、別のダイアログを書く。** 1つのダイアログの
+                // 中でボタンを組み替えるより、どれをタップすると何が並ぶかをコードから
+                // 読み取りやすいため。種類は4つしかない。
                 .confirmationDialog("枠", isPresented: showing("pre"),
                                     titleVisibility: .visible) {
                     Button("コードで直す") { toCode(held?.line ?? -1) }
@@ -442,21 +439,20 @@ struct NoteView: View {
                 }
                 .confirmationDialog("画像", isPresented: showing("img"),
                                     titleVisibility: .visible) {
-                    // **原寸で見る**（依頼 637・本人「実際の画像サイズに拡大して
-                    // ポップアップ表示する、みたいなことはできないかなぁ」）──
-                    // 紙の幅に合わせて描いているので、文字の入った画面写真は縮んで
-                    // 読めない。デスクトップ版と同じ道（押したら原寸）。
+                    // **原寸で見る**（依頼 637）。画像は画面の幅に合わせて表示するため、
+                    // 文字の入ったスクリーンショットは縮小されて読めない。
+                    // デスクトップ版と同じ操作（タップすると原寸で表示する）にする。
                     Button("原寸で見る") { peeking = picURL(held?.at ?? "") }
-                    // **画像の大きさは、押して選べる**（依頼 420）── 記法を
-                    // 覚えていない人が、いちばん変えたがるのがこれ。
+                    // **画像の大きさは、タップして選択できる**（依頼 420）。記法を
+                    // 覚えていない利用者が、最も変更したい項目であるため。
                     Button("大きさを指定") { sizing = true }
                     Button("消す", role: .destructive) { hand.did("drop") }
                     Button("やめる", role: .cancel) {}
                 }
                 .confirmationDialog("画像の大きさ", isPresented: $sizing,
                                     titleVisibility: .visible) {
-                    // 数は訊かない ── 打てる人は記法で書く（`![w:200px]`）。
-                    // ここに来るのは打てない人なので、言葉で選ばせる。
+                    // 数値は入力させない。数値を入力できる利用者は記法で書く（`![w:200px]`）。
+                    // この画面を使うのは記法を使わない利用者のため、文言で選択させる。
                     Button("小さめ（横 200px）") { size("200px") }
                     Button("中くらい（横 400px）") { size("400px") }
                     Button("大きめ（横 640px）") { size("640px") }
@@ -468,7 +464,7 @@ struct NoteView: View {
                                     titleVisibility: .visible) {
                     Button("開く") { open(held?.at ?? "") }
                     Button("文字を直す") { hand.did("edit") }
-                    Button("リンク先を写す") { UIPasteboard.general.string = held?.at }
+                    Button("リンク先をコピー") { UIPasteboard.general.string = held?.at }
                     Button("やめる", role: .cancel) {}
                 }
             } else {
@@ -477,19 +473,19 @@ struct NoteView: View {
                     band
                     Editor(pen: pen, text: $tab.text, pick: $tab.pick, editing: $writing)
                         .disabled(tab.locked && !tab.freed)
-                    // キーボードが出ているあいだだけ ── そのときだけ
-                    // バーは*キーボードの上*にあり、それ以外では誰も打って
-                    // いないページの下端に居座ることになる。
+                    // キーボードが表示されている間だけ、ツールバーを表示する。その間だけ
+                    // ツールバーは*キーボードの上*にあり、それ以外では入力していない
+                    // ページの下端に残り続けるため。
                     if writing { marks }
                 }
             }
         }
-        // **絵文字の板は、どちらの画面からも**（依頼 418）。表示でもコードでも
-        // 同じ板から同じ文字が入る ── 画面によって道具が違うと、画面を替えた人が
-        // 「さっきのはどこへ行った」になる。
+        // **絵文字の一覧は、どちらの画面からも開ける**（依頼 418）。「表示」でも「コード」でも
+        // 同じ一覧から同じ文字を挿入する。画面によってボタンが違うと、画面を切り替えた利用者が
+        // ボタンを見失うため。
         //
-        // 板は選んでも閉じない ── 顔文字は続けて置くもので（「👍✨」）、
-        // 一つ入れるたびに開き直させない。
+        // 一覧は絵文字を選択しても閉じない。絵文字は続けて入力することが多く（「👍✨」）、
+        // 1つ入れるたびに開き直させないため。
         .sheet(isPresented: $facing) {
             Faces(put: putFace)
                 .presentationDetents([.medium, .large])
@@ -502,8 +498,8 @@ struct NoteView: View {
         } message: {
             Text(trouble ?? "")
         }
-        // 目次で選ばれた見出しへ。**受け取ったら空に戻す** ── 残しておくと、
-        // 画面を入れ替えたときにもう一度飛ぶ。
+        // 目次で選択された見出しへ移動する。**受け取ったら空に戻す。** 値を残しておくと、
+        // 画面を切り替えたときにもう一度移動するため。
         .onChange(of: desk.jumping) { _, line in
             guard let line else { return }
             jump(line)
@@ -513,12 +509,12 @@ struct NoteView: View {
 
     // MARK: 編集バー
 
-    /// iPhone のキーボードでは探さないと打てない Markdown の記号と、
-    /// そもそも無い 4 つのキー。
+    /// iPhone のキーボードでは探さないと入力できない Markdown の記号と、
+    /// キーボードに無い4つのキー（矢印）。
     ///
-    /// 2 段で、2 段目は畳んである。1 段目はノートが実際にできているもの、
-    /// 残りは本物の Markdown だが本当にたまにしか使わない。14 個のアイコンが
-    /// 並ぶバーは、毎回使う 5 つを見つけにくくする。
+    /// 2行で構成し、2行目は折りたたんである。1行目はノートでよく使う記号、
+    /// 2行目は Markdown の記号だがあまり使わないものを置く。14 個のアイコンが
+    /// 並ぶツールバーでは、毎回使う5つを見つけにくくなるため。
     private var marks: some View {
         VStack(spacing: 0) {
             if more {
@@ -527,9 +523,9 @@ struct NoteView: View {
                         mark("絵文字", "face.smiling") { facing = true }
                         mark("斜体", "italic") { wrap("*") }
                         mark("取り消し線", "strikethrough") { wrap("~~") }
-                        // **`</>` は画面の切り替えが持っている**（上の帯）ので、
-                        // ここは波括弧にする ── 同じ絵が二つの意味を持つと、
-                        // 押すまでどちらか分からない。
+                        // **`</>` のアイコンは画面の切り替えのボタンが使っている**（上のツールバー）ため、
+                        // ここは波括弧にする。同じアイコンが2つの意味を持つと、
+                        // タップするまでどちらの機能か分からないため。
                         mark("コード", "curlybraces") { wrap("`") }
                         Divider().frame(height: 20)
                         mark("リンク", "link") { block("[](https://)\n", caret: 1) }
@@ -563,9 +559,8 @@ struct NoteView: View {
                 }
                 Divider()
             }
-            // What a note is made of. Pressing 見出し again goes deeper:
-            // # → ## → ### → 無し。ボタンを 3 つにすると、1 つのことに
-            // one idea.
+            // ノートでよく使う記号の行。「見出し」をタップするたびに階層が深くなる
+            // （# → ## → ### → 無し）。ボタンを3つにすると、1つの機能に3つのボタンが必要になるため。
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 6) {
                     mark("見出し", "number", on: heads > 0) { put(Marks.deepen(tab.text, tab.pick)) }
@@ -581,23 +576,22 @@ struct NoteView: View {
                 .padding(.horizontal, 10)
                 .padding(.top, 6)
             }
-            // 移動は独立した段の右寄せ ── 親指のある側で、記号から
-            // 離してある。片方を押したつもりがもう片方に当たることが
-            // 無いように。
+            // 移動のボタンは独立した行の右側に置く。親指のある側で、記号のボタンから
+            // 離してある。片方をタップしたつもりで、もう片方に当たらないようにするため。
             HStack(spacing: 6) {
                 Button("閉じる") { writing = false }.font(.callout)
                 Spacer(minLength: 0)
-                // **ここは UIKit の取り消しだった。** あれは「打った文字」の
-                // 取り消しで、見出しやセルのように画面を組み直したところで積み木
-                // ごと消える ── しかも「表示」画面には届かない。desk が
-                // ノートの姿を積む一本に替えた（デスクトップ版と同じ理由・同じ持ち方）。
+                // **UIKit の取り消し機能は使わない。** UIKit の取り消しは入力した文字の
+                // 取り消しで、見出しやチェックボックスのように画面を作り直した箇所では履歴
+                // ごと消え、「表示」画面には反映されないため。desk が
+                // ノートの内容の履歴を持つ処理を使う（デスクトップ版と同じ理由・同じ持ち方）。
                 mark("一つ戻す", "arrow.uturn.backward") { desk.stepBack(forward: false, store) }
                     .disabled(!desk.canStepBack)
                 mark("やり直す", "arrow.uturn.forward") { desk.stepBack(forward: true, store) }
                     .disabled(!desk.canStepForward)
                 Spacer().frame(width: 18)
-                // **iPhone のキーボードに無い矢印。** vim の並びにしてある ──
-                // 手が覚えているのがその並びだから。
+                // **iPhone のキーボードに無い矢印キー。** vim の並び（左・下・上・右）にしてある。
+                // 利用者が vim の並びに慣れているため。
                 mark("左", "arrow.left") { pen.step(.left) }
                 mark("下", "arrow.down") { pen.step(.down) }
                 mark("上", "arrow.up") { pen.step(.up) }
@@ -632,11 +626,10 @@ struct NoteView: View {
         put(Marks.block(tab.text, tab.pick, body, caret: caret))
     }
 
-    /// 選択範囲を色で包む。
+    /// 選択範囲に色を付ける。
     ///
-    /// 選択が無ければ塗る対象が無いので、
-    /// empty pair and leaves the cursor inside it — the same thing 太字 does,
-    /// 同じ理由で。
+    /// 選択範囲が無い場合は、空の色指定を挿入し、カーソルをその中に置く。
+    /// 太字と同じ動作で、同じ理由（続けて入力した文字に色を付けるため）である。
     private func paint(_ hex: String) {
         let s = tab.text as NSString
         let inner = tab.pick.length > 0 ? s.substring(with: tab.pick) : ""
@@ -647,8 +640,8 @@ struct NoteView: View {
                  then: NSRange(location: at, length: (inner as NSString).length)))
     }
 
-    /// 編集はテキストビュー経由で 1 回だけ行う ── iPhone の取り消しが
-    /// happened.
+    /// 編集はテキストビュー（`pen`）を経由して1回だけ行う。iPhone の取り消しの履歴に、
+    /// 1回の操作として記録されるようにするため。
     private func put(_ e: Edit) {
         var text = tab.text
         var pick = tab.pick
@@ -657,16 +650,15 @@ struct NoteView: View {
         tab.pick = pick
     }
 
-    /// 表示画面で押されたチェックボックス。
+    /// 「表示」画面でタップされたチェックボックスを切り替える。
     ///
-    /// 本文に直接書く。保存は少しあとで親の画面がする ── ほかの入力と
-    /// 同じように。
+    /// 本文に直接書き込む。保存は、ほかの入力と同じように、少しあとで親の画面が行う。
     private func tick(_ b: Block) {
         guard b.line >= 0 else { return }
         do {
             // **ノート全体を渡す。チェックボックスの行番号は、ファイルの中の
-            // 行番号だから。** エディタが持っているのは本文だけで、
-            // front matter はその上で行を使っている。
+            // 行番号であるため。** エディタが持っているのは本文だけで、
+            // front matter はその上の行を使っている。
             let whole = try store.checked(tab.whole, line: b.line, done: !b.done)
             let (head, body) = try store.split(whole)
             tab.head = head
@@ -679,14 +671,14 @@ struct NoteView: View {
         URL(fileURLWithPath: tab.note.path).deletingLastPathComponent()
     }
 
-    /// `![説明](attachments/x.png)` のパスを、開けるファイルに（依頼 637）。
-    /// **外の URL は返さない** ── 原寸で見るデスクトップ版はファイルを見せるところで、
-    /// ネットワークに出るパスではない。
+    /// `![説明](attachments/x.png)` のパスを、開けるファイルの URL に変換する（依頼 637）。
+    /// **外部の URL は返さない。** 原寸で見る機能はファイルを表示するためのもので、
+    /// ネットワークへアクセスする機能ではないため（デスクトップ版と同じ）。
     private func picURL(_ md: String) -> URL? {
         guard let open = md.firstIndex(of: "("), let close = md.lastIndex(of: ")"),
               open < close else { return nil }
         var link = String(md[md.index(after: open)..<close])
-        // `![説明 w:200px](…)` の大きさはパスではない ── 空白より前まで。
+        // `![説明 w:200px](…)` の大きさの指定はパスではないため、空白より前までを使う。
         if let sp = link.firstIndex(of: " ") { link = String(link[..<sp]) }
         link = link.removingPercentEncoding ?? link
         if link.isEmpty || link.contains("://") { return nil }
@@ -694,8 +686,8 @@ struct NoteView: View {
     }
 }
 
-/// 原寸で見るウィンドウ（依頼 637）。**縮めない** ── 縮めるなら開く意味が無い。
-/// はみ出したぶんは指で送って見る。「画面に合わせる」で一度だけ縮む。
+/// 画像を原寸で表示する画面（依頼 637）。**縮小しない。** 縮小するなら、この画面を開く意味が無いため。
+/// 画面からはみ出した部分は、スクロールして表示する。「画面に合わせる」をタップした場合だけ縮小する。
 struct Peeking: View {
     let at: URL
     @Environment(\.dismiss) private var shut
@@ -733,28 +725,25 @@ struct Peeking: View {
     }
 }
 
-/// アイコン。描かずに読み込む。
+/// アプリのアイコン。図形を描かずに画像を読み込む。
 ///
-/// そのままアプリのアイコンを使う。ホーム画面にあるものと一覧の上にある
-/// ものが、ずれようがないように。
+/// アプリのアイコンをそのまま使う。ホーム画面のアイコンと画面の中のアイコンが
+/// ずれないようにするため。
 ///
-/// **いまはiPhone のどこからも呼んでいない**（2026-09-07、帯のマークを名前に
-/// 替えたので ── 絵と文字を並べると「くどい」）。残してあるのは、絵そのもの
-/// （`Mark.imageset`）はまだバンドルに入っていて、デスクトップ版は空の画面で同じ画像を出して
-/// いるから。下の注釈に、描き直すと必ずずれるという教訓が残っている。
+/// **現在は iPhone 版のどこからも呼び出していない**（ツールバーのアイコンをアプリの名前に
+/// 替えたため。アイコンと文字を並べると重複するため）。残してある理由は、画像
+/// （`Mark.imageset`）がまだバンドルに入っており、デスクトップ版は空の画面で同じ画像を表示して
+/// いるためである。
 struct Mark: View {
-    // **アプリのアイコンそのもの**を小さくして出す。案2「琥珀の中の
-    // Markdown」で、`packaging/amber_icon.py` が焼いた 128px の1 つ。
+    // **アプリのアイコンそのもの**を縮小して表示する。案2「琥珀の中の
+    // Markdown」で、`packaging/amber_icon.py` が生成した 128px の画像である。
     //
-    // 前はここに葉（案 S4）を `Path` で描いていた。同じ形が
-    // `packaging/amber.svg`・`packaging/amber.py`・`gui/renderer.js` にもあり、
-    // 四か所が揃っているかを `agree()` が見張っていた ── それでも**アイコンを
-    // 替えた日に、中の印だけが前の絵のまま残った**。見張れていたのは「四つの
-    // 写しが揃っているか」であって、「アイコンと同じか」ではなかった。
-    // 同じ1 つを渡せば、ずれようがない。
+    // 図形を `Path` で描かない。図形のコピーを複数の場所に持つと、`agree()` で
+    // コピー同士が揃っているかを確認できても、アイコンと同じかは確認できないため。
+    // アイコンを替えると、コピーだけが古い図形のまま残る。同じ画像を使えば、ずれは起きない。
     //
-    // 色替えには追従させない（前のマークは `Color.accentColor` を拾っていた）。
-    // **ロゴが端末の気分で色を変えるのは、ロゴではない。**
+    // 配色の変更には追従させない（`Color.accentColor` を使わない）。
+    // **ロゴは、端末の設定によって色を変えないため。**
     var body: some View {
         Image("Mark")
             .resizable()
@@ -764,12 +753,11 @@ struct Mark: View {
     }
 }
 
-/// いまどこにいるかを、名前の連なりとして出す。
+/// 現在の場所を、フォルダの名前を並べたパンくずリストとして表示する。
 ///
-/// **フォルダの名前だけでは「いまどこか」の答えにならない。** 別々の場所に
-/// ある「2026」という 2 つのフォルダは、一覧の上では見分けがつかず、
-/// タイトルバーに書ける唯一のものが、その見分けのつかない側だった。
-/// 名前はそれぞれ、その階層へ戻るための一歩になっている。
+/// **フォルダの名前だけでは、現在の場所を表せない。** 別々の場所に
+/// ある「2026」という2つのフォルダは、一覧の上では区別できないため。
+/// それぞれの名前は、その階層へ戻るボタンになっている。
 struct Crumbs: View {
     /// ルートからのパス。ルート自身は `""`。
     let at: String
@@ -796,9 +784,9 @@ struct Crumbs: View {
         at.split(separator: "/").map(String.init)
     }
 
-    /// いまいる場所は本文の色、戻れる場所はアクセント色。
-    /// 同じ色にすると、最後の名前も押せるものに見えるが、押しても
-    /// 何も起きない。
+    /// 現在の場所は本文の色、戻れる場所はアクセント色で表示する。
+    /// 同じ色にすると、最後の名前もタップできるように見えるが、タップしても
+    /// 何も起きないため。
     private func step(_ name: String, _ path: String) -> some View {
         let here = path == at
         return Button {
@@ -814,16 +802,16 @@ struct Crumbs: View {
     }
 }
 
-/// あるフォルダすべてを、そのままの構造で並べる。
+/// すべてのフォルダを、そのままの構造で並べる。
 ///
-/// 一覧は 1 階層ずつ見せる。フォルダを*使う*にはそれが正しく、
-/// *把握する*には正しくない。ここが答えるのはもう 1 つの問い ──
-/// 中に何があり、どこまで深いのか。
+/// 一覧は1階層ずつ表示する。フォルダを*使う*にはその方式が適しているが、
+/// *全体を把握する*には適していない。この画面は、中に何があり、
+/// どこまで深いのかを確認するために使う。
 struct Tree: View {
     @ObservedObject var store: NotesStore
     let go: (String) -> Void
-    /// ここから新しいフォルダを作る。**選ぶのと作るのは、同じ用事の裏表**
-    /// ── 「フォルダへ行きたい」で開いて、無ければその場で作る。
+    /// この画面から新しいフォルダを作成する。**フォルダの選択と作成は、同じ目的の操作である。**
+    /// 利用者は「フォルダへ移動したい」ときにこの画面を開き、無ければその場で作成するため。
     var make: ((String) -> Void)?
     @Environment(\.dismiss) private var dismiss
     @State private var making: String?
@@ -875,9 +863,9 @@ struct Tree: View {
             dismiss()
         } label: {
             HStack(spacing: 8) {
-                // インデントが構造そのもの ── `allBooks` は既にすべての
-                // フォルダを順に並べているので、パスの深さがそのまま行の
-                // 深さになり、組み立てるものは何も無い。
+                // インデントでフォルダの構造を表す。`allBooks` は既にすべての
+                // フォルダを順に並べているため、パスの深さをそのまま行の
+                // インデントの深さにする。
                 if depth > 0 {
                     Spacer().frame(width: CGFloat(depth - 1) * 18)
                     Image(systemName: "arrow.turn.down.right")

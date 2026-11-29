@@ -2,24 +2,24 @@
 import SwiftUI
 import WebKit
 
-/// **iPhone の網** ── 「表示」画面（`WKWebView`）で、位置 × 操作の総当たり。
+/// **iPhone の総当たり。** 「表示」画面（`WKWebView`）で、位置 × 操作の組み合わせをすべて試す。
 ///
-///     scripts/walk-phone.sh      # 総ざらいの最後に、これも走る
+///     scripts/walk-phone.sh      # 総ざらいの最後に、この試験も実行される
 ///
-/// デスクトップ版の網（`scripts/grid.mjs`）と同じ考え: 同じ操作を、行頭・行中・行末 ×
-/// かたまりの種類ぜんぶで押し、**入れたものが caret のところに入るか・
-/// 文字に戻せるか・行のどこで押しても同じか・決めごと（`PAPER.ja.md` 六章）の
-/// 通りか**を見る。デスクトップ版で通ったことはiPhone で通ったことにならない ──
-/// `WKWebView` の `contenteditable` は Chromium と癖が違う（四章）。
+/// デスクトップ版の総当たり（`scripts/grid.mjs`）と同じ考え方である。同じ操作を、行頭・行中・行末 ×
+/// ブロックの種類のすべてで実行し、**入力した文字が caret の位置に入るか・
+/// Markdown に戻せるか・行のどこで実行しても同じ結果か・決まり（`PAPER.ja.md` 六章）の
+/// とおりか**を確認する。デスクトップ版で合格しても、iPhone 版で合格したことにはならない。
+/// `WKWebView` の `contenteditable` は、Chromium と動作が異なるためである（四章）。
 ///
-/// **本物の画面を建てる。** `Paper.page` を同じ配管（`Paper.Hand`・`amber://`）で
-/// 読み、帯の合図（`window.mark`）・絵文字（`window.putFace`）・キーの受け口
-/// （`keydown`・`beforeinput`）を、iPhone が本当に通すパスで押す。鍵そのものは
-/// 送れないので、既定の動きは `execCommand`（`insertText`・`delete`・
-/// `forwardDelete`・`insertParagraph`）で起こす ── WebKit の既定はこれと同じ。
+/// **実際の画面と同じ構成で作成する。** `Paper.page` を同じ構成（`Paper.Hand`・`amber://`）で
+/// 読み込み、ツールバーの操作（`window.mark`）・絵文字（`window.putFace`）・キーの処理
+/// （`keydown`・`beforeinput`）を、iPhone 版が実際に使う経路で実行する。キーの入力そのものは
+/// 送れないため、標準の動作は `execCommand`（`insertText`・`delete`・
+/// `forwardDelete`・`insertParagraph`）で起こす。WebKit の標準の動作もこれと同じであるため。
 ///
-/// 判断は画面の中の台本（`script`）が返す。**何が正しいかはデスクトップ版の総当たりと同じ表**
-/// （決めごとを写してある）。決めごとの無いところは落第にしない。
+/// 合否の判断は、画面の中のスクリプト（`script`）が返す。**正しい結果の表は、デスクトップ版の総当たりと同じ**
+/// （決まりをコピーしてある）。決まりの無い箇所は不合格にしない。
 @MainActor
 enum Mesh {
     struct Outcome {
@@ -27,14 +27,14 @@ enum Mesh {
         var bad: [(String, String)] = []
     }
 
-    /// 行のどこで押しても同じ結果であるべきもの（デスクトップ版の総当たりの `SAME_ANYWHERE`）。
+    /// 行のどこで実行しても同じ結果になるべき操作（デスクトップ版の総当たりの `SAME_ANYWHERE`）。
     private static let sameAnywhere: Set<String> = [
         "見出し", "箇条書き", "チェック", "番号", "引用", "Tab", "⇧Tab",
     ]
 
     static func run() async -> Outcome {
         var out = Outcome()
-        // ── 画面を建てる（`Paper.makeUIView` と同じ配管） ──
+        // 画面を作成する（`Paper.makeUIView` と同じ構成）。
         let paper = Paper(text: .constant(""), folder: FileManager.default.temporaryDirectory,
                           dark: false, size: 17)
         let hand = Paper.Hand(paper)
@@ -43,8 +43,8 @@ enum Mesh {
             config.userContentController.add(hand, name: name)
         }
         config.setURLSchemeHandler(hand, forURLScheme: Paper.Waiter.scheme)
-        // **見える大きさで置く。** 隠した画面は選び目や `execCommand` が効かない
-        // ことがある ── 薄くして端に置く（走査の画面には他に何も無い）。
+        // **画面は表示される大きさで配置する。** 隠した画面では、選択範囲や `execCommand` が
+        // 動作しないことがあるため。代わりに、ほぼ透明にして端に配置する（試験中の画面には、ほかに何も表示しない）。
         let web = WKWebView(frame: CGRect(x: 0, y: 0, width: 390, height: 640), configuration: config)
         web.navigationDelegate = hand
         web.alpha = 0.02
@@ -65,24 +65,24 @@ enum Mesh {
         }
         out.ran += 1
         guard up else {
-            out.bad.append(("iPhone の総当たり：画面を建てる", "paper.js か window.show が居ません"))
+            out.bad.append(("iPhone の総当たり：画面の作成", "paper.js か window.show が読み込まれていません"))
             return out
         }
         do {
             _ = try await web.evaluateJavaScript(
                 "window.__mmd = \(Paper.mmdOptions(dark: false)); " + script + " true")
         } catch {
-            out.bad.append(("iPhone の総当たり：台本を流し込む", why(error)))
+            out.bad.append(("iPhone の総当たり：スクリプトの読み込み", why(error)))
             return out
         }
 
-        // ── 一つずつ押す ──
+        // 操作を 1 つずつ実行する。
         guard let plan = (try? await web.callAsyncJavaScript(
             "return __mesh.plan()", contentWorld: .page)) as? [[String: Any]] else {
-            out.bad.append(("iPhone の総当たり：段取り", "plan() が返りません"))
+            out.bad.append(("iPhone の総当たり：試験の一覧", "plan() が一覧を返しません"))
             return out
         }
-        var seen: [String: [String: String]] = [:]     // 位置ちがいを見るため
+        var seen: [String: [String: String]] = [:]     // 位置による結果の違いを確認するため
         for c in plan {
             guard let md = c["md"] as? String, let target = c["target"] as? String,
                   let text = c["text"] as? String, let kind = c["kind"] as? String,
@@ -91,7 +91,7 @@ enum Mesh {
             let name = "iPhone の総当たり：\(target) / \(whereAt) / \(op)"
             out.ran += 1
             let html = (try? Cian.call("html", ["text": md]))?["html"] as? String ?? ""
-            if html.isEmpty { out.bad.append((name, "core が組めません")); continue }
+            if html.isEmpty { out.bad.append((name, "core が HTML を作成できません")); continue }
             do {
                 let got = try await web.callAsyncJavaScript(
                     "return await __mesh.run(html, md, text, kind, where, op)",
@@ -106,10 +106,10 @@ enum Mesh {
                     seen["\(target) / \(op)", default: [:]][whereAt] = after
                 }
             } catch {
-                out.bad.append((name, "台本が落ちました: " + why(error)))
+                out.bad.append((name, "スクリプトでエラーが発生しました: " + why(error)))
             }
         }
-        // ── 行のどこで押しても同じか ──
+        // 行のどこで実行しても同じ結果かを確認する。
         for (key, byWhere) in seen where byWhere.count > 1 {
             out.ran += 1
             let values = Array(Set(byWhere.values.map { $0.trimmingCharacters(in: .newlines) }))
@@ -126,9 +126,9 @@ enum Mesh {
             ?? error.localizedDescription
     }
 
-    /// 画面の中で動く台本。**デスクトップ版の総当たりの `grid-page.js` と `grid.mjs` の写し**だが、
-    /// 押し方はiPhone の入口（`window.mark`・`window.putFace`・キーの受け口）に
-    /// 合わせてある。決めごとを足したら、デスクトップ版の `expect` と一緒にここも直す。
+    /// 画面の中で実行するスクリプト。**デスクトップ版の総当たりの `grid-page.js` と `grid.mjs` のコピー**であり、
+    /// 操作の方法だけを iPhone 版の入口（`window.mark`・`window.putFace`・キーの処理）に
+    /// 合わせてある。決まりを追加した場合は、デスクトップ版の `expect` と一緒にここも直す。
     static let script = #"""
     window.__mesh = (() => {
       const NORMAL = [
@@ -250,10 +250,10 @@ enum Mesh {
           case 'あ': document.execCommand('insertText', false, 'あ'); return;
           case '絵文字': window.putFace('😀'); return;
           case '太字→あ': window.mark('bold'); await pause(30); document.execCommand('insertText', false, 'あ'); return;
-          // 外付けのキーボードと同じ順 ── まず keydown（受け口が受ければそこまで）、
-          // 受けなければ既定（`execCommand`）。WebKit は消すものが無いとき
-          // `beforeinput` を出さないので、keydown を先に通さないと文書の頭の
-          // 見出しの `#` が外れない。
+          // 外付けのキーボードと同じ順に処理する。まず keydown を送り、処理されなければ
+          // 標準の動作（`execCommand`）を実行する。WebKit は削除する文字が無い場合に
+          // `beforeinput` を送らないため、keydown を先に送らないと、文書の先頭の
+          // 見出しの `#` が外れないためである。
           case 'Backspace': if (!key('Backspace')) document.execCommand('delete'); return;
           case 'Delete': if (!key('Delete')) document.execCommand('forwardDelete'); return;
           case 'Return': if (!key('Enter')) document.execCommand('insertParagraph'); return;
@@ -269,7 +269,7 @@ enum Mesh {
         }
       }
 
-      /// 決めごとの通りか。true・文字（落第）・undefined（見たまま）。
+      /// 決まりのとおりかを判定する。true は合格、文字列は不合格の理由、undefined は決まりが無いことを表す。
       function expect(c) {
         const { op, kind, where, text, bt, lt, md, was, blocks, block } = c;
         const unchanged = same(md, was);
@@ -349,7 +349,7 @@ enum Mesh {
             if (where === '行末') {
               if (['before', 'last'].includes(kind) || LIST.includes(kind) || CELL.includes(kind)) return stay('行末で Delete');
               if (kind === 'h') return md.includes('# 見出し書式のない') ? true : '次の段落と繋がるはずが: ' + diff(was, md);
-              if (kind === 'q1') return md.includes('引用の一行目引用の二行目') ? true : '同じ箱の次の行と繋がるはずが: ' + diff(was, md);
+              if (kind === 'q1') return md.includes('引用の一行目引用の二行目') ? true : '同じ引用の次の行とつながるはずが: ' + diff(was, md);
               if (['p', 'q2', 'alert', 'after', 'pad'].includes(kind)) {
                 const next = blocks.slice(block + 1).find((b) => b !== null && b !== '');
                 const plain = next !== undefined && !/^(#|-|\d+\.|>|\||`|!\[)/.test(next);
@@ -362,7 +362,7 @@ enum Mesh {
             return lt === want ? true : '一文字消えるはずが: ' + show(bt) + ' → ' + show(lt);
           }
           case 'Return': {
-            // iPhone の Return は改行。セル・見出し・表・箱はデスクトップ版の Enter と同じ答え。
+            // iPhone の Return は改行である。チェックボックス・見出し・表・ブロックでは、デスクトップ版の Enter と同じ結果にする。
             if (kind === 'h') {
               if (where !== '行中') return stay('見出しの端で Return');
               return md.includes('# ' + text.slice(0, k) + '\n\n' + text.slice(k)) ? true : '前は見出し・後ろは段落のはずが: ' + diff(was, md);
@@ -373,7 +373,7 @@ enum Mesh {
               if (where !== '行中') return stay('セルの端で Return');
               return undefined;
             }
-            // 入れ子を持つ項目（ふたつ）の行末は、既定が入れ子を新しい項目へ移す ── 見たまま（デスクトップ版と同じ）。
+            // 入れ子を持つ項目（ふたつ）の行末では、標準の動作が入れ子を新しい項目へ移す。決まりが無いため判定しない（デスクトップ版と同じ）。
             if (kind === 'li' && where === '行末') return undefined;
             if (LIST.includes(kind)) { if (where !== '行中') return stay('項目の端で Return'); return undefined; }
             if (['q1', 'q2', 'alert'].includes(kind)) {

@@ -1,16 +1,18 @@
 #!/usr/bin/env node
-/* 試験用の家（`AMBER_TEST_HOME`）が、本物の場所を一つも返さないか（依頼 717）。
+/* 試験用のホームフォルダ（`AMBER_TEST_HOME`）を指定したとき、利用者の実際のフォルダを
+ * 1つも返さないかを確認する（依頼 717）。
  *
  *     node scripts/home-test.js
  *
- * macOS の Electron は `$HOME` を作り替えても `appData` と `documents` を
- * 移さないので、試験と撮影が**本人の本物の `amber.json` を読み書きしていた**。
- * crmaine の撮影では、撮った画面に本物のノート一覧が写り、カレンダーの見方が
- * 書き換わった（2026-11-20）。
+ * macOS の Electron は、`$HOME` を変更しても `appData` と `documents` の場所を
+ * 変更しない。そのため、この指定が無いと、試験と画面の撮影が**利用者の実際の
+ * `amber.json` を読み書きする**。たとえば crmaine の撮影では、撮影した画面に
+ * 利用者のノート一覧が表示され、カレンダーの表示の設定が書き換わる。
  *
- * ここでは Electron を起こさずに見る。本物のアプリで同じことを見るのは
- * 総ざらいの最初の段（`walk.mjs` の「試験用の家：本物の場所を一つも返さない」）と、
- * `walk.sh` の終わりの「本物の設定は変わっていません」。
+ * この試験は Electron を起動せずに確認する。実際のアプリで同じことを確認するのは、
+ * 総ざらいの最初の項目（`walk.mjs` で、試験用のホームフォルダが実際のフォルダを
+ * 返さないことを確認する項目）と、`walk.sh` の最後に実際の設定が変わっていないことを
+ * 確認する処理である。
  */
 'use strict';
 const fs = require('fs');
@@ -26,16 +28,17 @@ const ok = (yes, what, got) => {
     if (!yes) { bad++; if (got !== undefined) console.log('      ' + JSON.stringify(got)); }
 };
 
-// ── 試験用の家を決めるところを切り出す ──
+// 試験用のホームフォルダを決める処理を切り出す
 //
-// `TEST_HOME` の決め方と `testDirs` を、`main.js` からそのまま取る。写すと、
-// 写した側だけが直る。`process` は差し替えて渡す ── 本物の環境変数を
-// 読ませないためと、`process.exit` を受け止めるため。
+// `TEST_HOME` を決める処理と `testDirs` を、`main.js` からそのまま取得する。
+// コピーを試すと、コピーの側だけが直って本物が直らないため。`process` は
+// 試験用の値に差し替えて渡す。実際の環境変数を読ませないためと、
+// `process.exit` の呼び出しを受け止めるため。
 const from = main.indexOf('const TEST_HOME = (() => {');
 const to = main.indexOf('// **名前を先に決める。**');
 if (from < 0 || to < 0 || to < from) {
-    console.error('gui/main.js から試験用の家の決め方を切り出せません'
-        + '（`const TEST_HOME` から「名前を先に決める」までの並びが変わりました）');
+    console.error('gui/main.js から、試験用のホームフォルダを決める処理を切り出せません。'
+        + '`const TEST_HOME` から「名前を先に決める」までの並びが変わった可能性があります。');
     process.exit(2);
 }
 const body = main.slice(from, to);
@@ -50,88 +53,91 @@ const load = (env) => {
         body + '\nreturn { TEST_HOME, testDirs };')(fake, path, quiet);
 };
 
-console.log('試験用の家を渡したとき、本物の場所を一つも返さないか');
+console.log('試験用のホームフォルダを渡したとき、実際のフォルダを1つも返さないか');
 {
     const home = '/tmp/試験の家';
     const { TEST_HOME, testDirs } = load({ AMBER_TEST_HOME: home });
-    ok(TEST_HOME === home, '渡した家をそのまま使う', TEST_HOME);
+    ok(TEST_HOME === home, '渡したホームフォルダをそのまま使う', TEST_HOME);
     const dirs = testDirs(TEST_HOME);
     ok(['appData', 'documents', 'downloads', 'desktop'].every((k) => k in dirs),
-        '憶えごと・ドキュメント・ダウンロード・デスクトップの四つを返す', Object.keys(dirs));
+        '設定の保存先・ドキュメント・ダウンロード・デスクトップの4つを返す', Object.keys(dirs));
     const outside = Object.values(dirs).filter((d) => !d.startsWith(home + path.sep));
-    ok(outside.length === 0, 'どれも試験用の家の下にある', outside);
-    // **本物の場所を一つも返さない。** 本人の家と、その下の決まった場所。
+    ok(outside.length === 0, 'すべて試験用のホームフォルダの下にある', outside);
+    // **実際のフォルダを1つも返さないことを確認する。** 対象は利用者のホームフォルダの下の決まったフォルダ。
     const real = require('os').homedir();
     const places = ['Library/Application Support', 'Documents', 'Downloads', 'Desktop']
         .map((d) => path.join(real, d));
     const leaked = Object.values(dirs).filter((d) => places.some((p) => d === p || d.startsWith(p + path.sep)));
-    ok(leaked.length === 0, '本物の場所を一つも返さない', leaked);
-    // **crmaine と同じ並び**（`CRMAINE_RECORD_HOME`）── 同じ家を渡せば、
-    // crmaine の中の amber と単体の amber が同じ試験用の amber.json を見る。
+    ok(leaked.length === 0, '実際のフォルダを1つも返さない', leaked);
+    // **フォルダの構成は crmaine（`CRMAINE_RECORD_HOME`）と同じにする。** 同じ
+    // ホームフォルダを渡すと、crmaine の中の amber と単体の amber が同じ試験用の
+    // amber.json を参照するため。
     ok(dirs.appData === path.join(home, 'appData') && dirs.documents === path.join(home, 'Documents')
         && dirs.downloads === path.join(home, 'Downloads') && dirs.desktop === path.join(home, 'Desktop'),
-        '並びは crmaine と同じ（appData・Documents・Downloads・Desktop）', dirs);
+        '構成は crmaine と同じ（appData・Documents・Downloads・Desktop）', dirs);
 
-    // 前後の空白は落とす。末尾の区切りも畳む（`//` が混ざると、道を文字で
-    // 見比べるところで自分の書いたものと分からなくなる ── `walk.sh` の註）。
+    // 前後の空白は除く。末尾の区切りもまとめる。パスに `//` が混ざると、パスを
+    // 文字列で比較する処理で、同じパスだと判定できなくなるため（`walk.sh` のコメント）。
     const t = load({ AMBER_TEST_HOME: '  /tmp/試験の家/  ' }).TEST_HOME;
-    ok(t === '/tmp/試験の家/' || t === '/tmp/試験の家', '前後の空白を落とす', t);
+    ok(t === '/tmp/試験の家/' || t === '/tmp/試験の家', '前後の空白を除く', t);
 }
 
-console.log('渡さないときは、今までどおり');
+console.log('渡さないときは、これまでと同じ動作になるか');
 {
-    ok(load({}).TEST_HOME === '', '何も渡さなければ空（OS に訊く）');
-    ok(load({ AMBER_TEST_HOME: '   ' }).TEST_HOME === '', '空白だけでも空');
+    ok(load({}).TEST_HOME === '', '何も渡さなければ空（OS に問い合わせる）');
+    ok(load({ AMBER_TEST_HOME: '   ' }).TEST_HOME === '', '空白だけの場合も空');
 }
 
-console.log('書き間違えたまま、本物の家で走らない');
+console.log('指定を誤ったとき、実際のホームフォルダで実行しないか');
 {
-    // **相対のパスは起動しない。** 黙って本物の家に戻って走るのが、いちばん
-    // 起きてほしくないこと。
+    // **相対パスが指定された場合は起動しない。** 通知せずに実際のホームフォルダで
+    // 実行すると、利用者の設定を書き換えるため。
     let stopped = '';
     try { load({ AMBER_TEST_HOME: 'tmp/試験の家' }); } catch (e) { stopped = e.message; }
-    ok(stopped.startsWith('起動しない'), '相対のパスなら起動しない', stopped);
+    ok(stopped.startsWith('起動しない'), '相対パスなら起動しない', stopped);
 }
 
-console.log('四か所とも、試験用の家を見ているか');
+console.log('4か所とも、試験用のホームフォルダを参照しているか');
 {
     ok(/app\.setPath\('userData', path\.join\(TEST_HOME \? testDirs\(TEST_HOME\)\.appData : app\.getPath\('appData'\), 'amber'\)\)/.test(main),
-        '憶えごと（userData）');
+        '設定の保存先（userData）');
     const kd = main.slice(main.indexOf("ipcMain.handle('amber:knownDirs'"));
     const kdBody = kd.slice(0, kd.indexOf('});'));
     ok(/const get = TEST_HOME\s*\?\s*\(k\) => testDirs\(TEST_HOME\)\[k\]/.test(kdBody),
         'ドキュメント・ダウンロード・デスクトップ（knownDirs）', kdBody.slice(0, 200));
     const fr = main.slice(main.indexOf('function firstRoot()'));
     ok(/const docs = TEST_HOME \? testDirs\(TEST_HOME\)\.documents : /.test(fr.slice(0, fr.indexOf('\n}'))),
-        '初めて開いたときの置き場所（firstRoot）── 見落とすと本物の ~/Documents/cian が開く');
+        '初めて開いたときの保存ディレクトリ（firstRoot）。これが無いと実際の ~/Documents/cian が開く');
     const cl = main.slice(main.indexOf('function clouds()'));
     const clBody = cl.slice(0, cl.indexOf('\n}'));
     ok(/const home = TEST_HOME \|\| os\.homedir\(\);/.test(clBody), 'クラウドのフォルダ（clouds）');
-    // Windows の、家の外を指す三つ（環境変数・ドライブ名）は、試験用の家では見ない。
+    // Windows でホームフォルダの外を指す3つ（環境変数・ドライブ名）は、試験用のホームフォルダでは参照しない。
     const guarded = clBody.slice(clBody.indexOf('if (!TEST_HOME) {'));
     ok(/if \(!TEST_HOME\) \{[\s\S]*process\.env\.OneDrive[\s\S]*OneDriveCommercial[\s\S]*G:/.test(guarded),
-        'Windows の OneDrive・ドライブ名は、試験用の家では見ない');
+        'Windows の OneDrive・ドライブ名は、試験用のホームフォルダでは参照しない');
 }
 
-console.log('試験の道具が、本物の amber.json を写したり消したりしないか');
+console.log('試験のスクリプトが、実際の amber.json をコピーしたり削除したりしないか');
 for (const f of ['scripts/walk.sh', 'scripts/first-run.sh']) {
     const src = read(f);
-    // **起こす行の上で見る。** 註にも同じ名前が書いてあるので、ファイル全体で
-    // 探すと、起こす行から外しても註に当たって通る（実際に黙った）。
-    ok(/HOME="\$home" AMBER_TEST_HOME="\$home"/.test(src), f + ' は試験用の家を渡す');
-    // **まっさらな引き出しは鍵束に問い合わせる。** 渡さないと本人の画面に
-    // 「キーチェーンが見つかりません」が出て止まる（2026-09-20）。
-    // 出す Electron は選べる（`walk.sh` の `${=AMBER_ELECTRON:-npx electron}`・依頼 760）。
-    // どちらで出しても、同じ一行に旗が付いていること。
-    ok(/(npx electron|\$\{=AMBER_ELECTRON:-npx electron\}) [^\n]*--use-mock-keychain/.test(src), f + ' は鍵束の代わりを使う（--use-mock-keychain）');
-    // 前は写して、終わったら書き戻していた（first-run.sh は消してもいた）。
-    ok(!/amber\.json\.mine/.test(src), f + ' は本物を写さない');
-    ok(!/rm -f "\$mine"/.test(src), f + ' は本物を消さない');
-    ok(!/cp [^\n]*"\$mine"\s*$/m.test(src), f + ' は本物に書き戻さない');
-    // **終わりに、本物が変わっていないかを見る。**
+    // **Electron を起動する行の上で確認する。** コメントにも同じ名前が書いてあるため、
+    // ファイル全体で探すと、起動する行から外してもコメントに一致して成功してしまう。
+    ok(/HOME="\$home" AMBER_TEST_HOME="\$home"/.test(src), f + ' は試験用のホームフォルダを渡す');
+    // **試験用のホームフォルダで起動する Electron には、起動オプション
+    // `--use-mock-keychain` を付ける。** 空のホームフォルダで起動した Electron は
+    // キーチェーンへ問い合わせ、利用者の画面に「キーチェーンが見つかりません」と
+    // 表示して止まるため。
+    // 起動する Electron は選択できる（`walk.sh` の `${=AMBER_ELECTRON:-npx electron}`・依頼 760）。
+    // どちらで起動する場合も、同じ行にこの起動オプションが付いていることを確認する。
+    ok(/(npx electron|\$\{=AMBER_ELECTRON:-npx electron\}) [^\n]*--use-mock-keychain/.test(src), f + ' はキーチェーンの代わりを使う（--use-mock-keychain）');
+    // 実際の amber.json をコピーし、終了後に書き戻す方法は使わない（first-run.sh は削除もしていた）。
+    ok(!/amber\.json\.mine/.test(src), f + ' は実際の amber.json をコピーしない');
+    ok(!/rm -f "\$mine"/.test(src), f + ' は実際の amber.json を削除しない');
+    ok(!/cp [^\n]*"\$mine"\s*$/m.test(src), f + ' は実際の amber.json に書き戻さない');
+    // **終了時に、実際の設定が変わっていないかを確認する。**
     ok(/print_mine\)" = "\$before"/.test(src) && /exit 3/.test(src),
-        f + ' は終わりに本物の設定を見比べ、変わっていたら失敗で終える');
+        f + ' は終了時に実際の設定を比較し、変わっていたら失敗で終了する');
 }
 
-console.log(bad ? '\n' + bad + ' 件ちがいます' : '\nぜんぶ通りました');
+console.log(bad ? '\n' + bad + ' 件が失敗しました' : '\nすべて成功しました');
 process.exit(bad ? 1 : 0);

@@ -1,20 +1,20 @@
 #!/usr/bin/env node
-/* 会社向けのビルドから、外のネットワークに触るものが本当に消えているか（依頼 602）。
+/* 会社向けのビルドから、外部のネットワークに接続する機能が消えているかを確認する試験（依頼 602）。
  *
  *     node scripts/office-test.js
  *
- * 本人の言葉（2026-09-15）──「会社でビルドする際には、『同期』に関する
+ * 本人の言葉:「会社でビルドする際には、『同期』に関する
  * 機能や表示はすべてクローズにしたい」「Google カレンダーなども同様
  * 会社の環境では見えなくて良い」「Asset にアップしてもらう資材には
  * 見えないまたは機能を削ぎ落としたものにしてほしい」。
  *
- * **「メニューから消えた」では足りない。** amber には ⌘⇧P があり、そこは
- * 名前で探す道 ── メニューにだけ蓋をすると、打てば出てくる。だから消える
- * ところは一か所（`canRun`）にして、**両方のパスがそこを通る**ことを見る。
+ * **メニューから消えたことの確認だけでは足りない。** amber には ⌘⇧P のコマンドパレットがあり、
+ * 利用者は命令を名前で検索できる。メニューだけから外すと、コマンドパレットで入力すれば表示されるため、
+ * 命令を外す判定は1か所（`canRun`）にまとめ、**メニューとコマンドパレットの両方がその判定を通る**ことを確認する。
  *
- * **残すものも見る。** カレンダーの画面そのものと、チームの CSV は会社の
- * ための道具（会社の Outlook が書き出したファイルを読むだけで、外へは
- * 何も出さない）── 一緒に消すと、いちばん要るものが消える。
+ * **残す機能も確認する。** カレンダーの画面とチームの CSV は、会社で使うための機能のため。
+ * チームの CSV は会社の Outlook が書き出したファイルを読むだけで、外部へは何も送信しない。
+ * 一緒に消すと、会社でいちばん必要な機能が消えるため。
  */
 'use strict';
 const fs = require('fs');
@@ -28,8 +28,8 @@ const ok = (yes, what, got) => {
     if (!yes) { bad++; if (got !== undefined) console.log('      ' + JSON.stringify(got)); }
 };
 
-/** 名前が何であれ `undefined` を返す箱 ── `run: cmdSync` のような、
- *  ここでは呼ばない参照を通すため。 */
+/** どの名前を参照しても `undefined` を返すオブジェクト。`run: cmdSync` のような、
+ *  この試験では呼び出さない参照でエラーにしないため。 */
 const anything = new Proxy({}, { has: () => true, get: () => undefined });
 
 function cutOut(head, tail) {
@@ -45,14 +45,14 @@ function cutOut(head, tail) {
 const cmdsSrc = cutOut('const CMDS = [', '\n];');
 const canRunSrc = cutOut('const canRun = (c) =>', ';');
 
-/** `OFFICE` を差し替えて、その版で走る命令の一覧を取る。 */
+/** `OFFICE` を差し替えて、その版で実行できる命令の一覧を取得する。 */
 function commands(office) {
     // eslint-disable-next-line no-eval
     return (0, eval)('(function (box) { with (box) {\n'
         + 'const OFFICE = ' + (office ? 'true' : 'false') + ';\n'
-        // **ぜんぶ出る状態から始める。** ノートを開いていない・グループを
-        // 持っていない机では、閉じる前から出ていない命令がある ── それを
-        // 「閉じられた」と数えると、検査が報告しない。
+        // **すべての命令が表示される状態から始める。** ノートを開いていない・グループに
+        // 入っていない状態では、会社向けでなくても表示されない命令がある。
+        // その命令を「会社向けで外した」と数えると、検査が誤りを検出しないため。
         + 'const state = { open: { path: \'x\' } };\n'
         + 'const groupCal = { id: \'g\' };\n'
         + cmdsSrc + '\n' + canRunSrc + '\n'
@@ -60,108 +60,107 @@ function commands(office) {
         + '} })')(anything);
 }
 
-console.log('会社向けのビルドでは、外へ運ぶものが出ない');
+console.log('会社向けのビルドでは、外部へ送信する命令が表示されない');
 {
     const full = commands(false);
     const office = commands(true);
-    // **外へ運ぶもの** ── Google Drive の同期、iCal の購読（＝カレンダーの
-    // 同期）、グループでの共有。
+    // **外部へ送信する命令**は、Google Drive の同期・iCal の購読（つまりカレンダーの
+    // 同期）・グループでの共有の3種類。
     for (const id of ['sync', 'sub', 'unsub', 'toshare', 'groupdrop']) {
         ok(full.includes(id), '通常のビルドには「' + id + '」がある', full);
         ok(!office.includes(id), '会社向けのビルドに「' + id + '」は無い', office);
     }
-    // **残すもの** ── カレンダーの画面と、チームの CSV（会社の Outlook のため
-    // の道具で、読むだけ・外へは何も出さない）と、ふだんの道具。
+    // **残す命令**は、カレンダーの画面・チームの CSV（会社の Outlook のための機能で、
+    // ファイルを読むだけで外部へは何も送信しない）・通常の操作の命令。
     for (const id of ['cal', 'calset', 'team', 'teamoff', 'places', 'new', 'refresh']) {
         ok(office.includes(id), '会社向けのビルドにも「' + id + '」は残る', office);
     }
-    // 閉じるのは、閉じると決めたものだけ。
+    // 外すのは、外すと決めた命令だけ。
     const gone = full.filter((id) => !office.includes(id));
-    ok(gone.length === 5, '閉じたのは五つだけ', gone);
+    ok(gone.length === 5, '外した命令は5つだけ', gone);
 }
 
 console.log('会社向けのビルドの、ようこそ画面（依頼 654）');
 {
-    // **本物の関所を通す。** 「OFFICE と書いてある」だけ見る検査は、
-    // 説明の中の文字を数えて通ったことがある（下の註の七度目）。
+    // **renderer.js の実際の分岐を確認する。** 「OFFICE と書いてある」ことだけを確認する検査は、
+    // コメントの中の文字に一致して、分岐が無くても成功するため。
     //
-    // 会社向けには**ようこそ画面ごと出さない**（本人が決めた・2026-09-28）──
-    // 三つの売りのうち二つが共有の話で、依頼 602 で共有を閉じたそこでは嘘になる。
+    // 会社向けのビルドでは、**ようこそ画面を表示しない**（本人が決めた）。
+    // ようこそ画面の3つの特長のうち2つが共有の説明で、依頼 602 で共有を外した会社向けのビルドでは事実と異なるため。
     const m = /if \(OFFICE\) \{\s*\n\s*window\.amber\.remember\(\{ greeted: true \}\);\s*\n\s*await officeFirstPlace\(\);\s*\n\s*return 'place';/.exec(src);
-    ok(!!m, '会社向けのビルドでは、ようこそ画面を出さずに保存場所を訊く');
-    // **訊くなら、答えられる形で**（2026-09-29 に会社で踏んだ）── 前は
-    // 「保存ディレクトリ」（増やす・名前を変える・外すの画面）を出していて、
-    // 「これでよい」が無かった。
+    ok(!!m, '会社向けのビルドでは、ようこそ画面を表示せずに保存場所を確認する');
+    // **保存場所を確認する画面には、「このまま使う」を用意する。**
+    // 「保存ディレクトリ」の画面（追加・名前の変更・削除の画面）には「これでよい」に当たる
+    // ボタンが無く、利用者が先へ進めないため。
     const ask = cutOut('async function officeFirstPlace()', '\n}');
     ok(/このまま使う/.test(ask), '「このまま使う」がある');
-    ok(/placeMove\(p\)/.test(ask), '別のフォルダは、足すのではなく付け替える');
-    ok(!/cmdPlaces/.test(ask), '増やす画面は出さない');
-    // **ようこそ画面の側には、もう会社向けの枝を持たせない** ── 二か所で
-    // 決めると、片方だけ直した日に食い違う。
+    ok(/placeMove\(p\)/.test(ask), '別のフォルダを選択した場合は、追加ではなく置き換える');
+    ok(!/cmdPlaces/.test(ask), '保存ディレクトリを追加する画面は表示しない');
+    // **ようこそ画面の関数には、会社向けの分岐を書かない。** 2か所で判定すると、
+    // 片方だけを直したときに動作が食い違うため。
     const cut = cutOut('function showHello()', '\n}');
-    ok(!/OFFICE/.test(cut), 'ようこそ画面そのものは、版を見ない');
+    ok(!/OFFICE/.test(cut), 'ようこそ画面の関数は、版を確認しない');
 }
 
 console.log('会社向けのビルドの、はじめの案内（依頼 656）');
 {
-    // ここも**本物の枝を通す** ── 「三つ目が落ちる」を検査の側で書き写すと、
-    // 画面の側だけ直した日に黙る。
+    // ここも **renderer.js の実際の分岐を実行する。** 「3つ目が外れる」という判定を検査の側にも書くと、
+    // 画面の側だけを直したときに、検査が誤りを検出しないため。
     const tourSrc = cutOut('const TOUR = [', '\n];');
     const m = /TOUR\.filter\(\(r\) => [^)]*\)\)/.exec(src);
-    if (!m) { console.error('gui/renderer.js から案内の選り分けを切り出せません'); process.exit(2); }
+    if (!m) { console.error('gui/renderer.js から案内を絞り込む処理を切り出せません'); process.exit(2); }
     const run = (office) => (0, eval)('(function () {\n'
         + 'const OFFICE = ' + (office ? 'true' : 'false') + ';\n'
         + tourSrc + '\nreturn ' + m[0] + ';\n})')();
 
     const full = run(false).map((r) => r.say);
     const office = run(true).map((r) => r.say);
-    ok(full.length === 5, '通常のビルドは五段', full.length);
-    ok(office.length === 4, '会社向けのビルドは四段', office.length);
-    // **共有の段だけが落ちる。** 予定表は会社のための道具なので残す
-    // （上の「残すもの」と同じ考え）。
+    ok(full.length === 5, '通常のビルドは案内が5つ', full.length);
+    ok(office.length === 4, '会社向けのビルドは案内が4つ', office.length);
+    // **共有の案内だけを外す。** 予定表は会社で使う機能のため残す
+    // （上の「残す命令」と同じ考え方）。
     ok(full.some((t) => t.includes('共有に便利です')), '通常のビルドは共有を案内する', full);
     ok(!office.some((t) => t.includes('共有に便利です')), '会社向けのビルドは共有を案内しない', office);
     ok(office.some((t) => t.includes('予定表はここから')), '会社向けのビルドにも予定表は残る', office);
-    ok(office.some((t) => t.includes('ここから押すだけ')), '会社向けのビルドにも書く道具は残る', office);
+    ok(office.some((t) => t.includes('ここから押すだけ')), '会社向けのビルドにも書く機能の案内は残る', office);
 }
 
-console.log('会社向けのビルドの、運ぶ確認（依頼 655）');
+console.log('会社向けのビルドの、保存場所を移す確認（依頼 655）');
 {
-    // **本物の関所を通す。** 「OFFICE と書いてある」だけ見る検査は、
-    // 説明の中の文字を数えて通ったことがある（下の註の七度目）。
+    // **renderer.js の実際の判定を実行する。** 「OFFICE と書いてある」ことだけを確認する検査は、
+    // コメントの中の文字に一致して、判定が無くても成功するため。
     const m = /if \(!place[^\n]*OFFICE\) return false;/.exec(src);
-    if (!m) { console.error('gui/renderer.js から運ぶ確認の関所を切り出せません'); process.exit(2); }
+    if (!m) { console.error('gui/renderer.js から保存場所を移す確認の判定を切り出せません'); process.exit(2); }
     const run = (office, places) => (0, eval)(
         '(function (place, state, OFFICE) {\n' + m[0] + '\nreturn "出す";\n})'
     )(places[0], { places }, office);
     const one = [{ dir: '/x' }];
-    ok(run(false, one) === '出す', '通常のビルドでは、保存ディレクトリ一つで出す');
-    // 会社向けには Drive も共有も無いので、サインインさせる先が無い。
-    ok(run(true, one) === false, '会社向けのビルドでは出さない');
-    // 初回のための画面 ── 二つ目を足した人は、もう自分で決めている。
-    ok(run(false, [{ dir: '/x' }, { dir: '/y' }]) === false, '保存ディレクトリが二つ以上なら出さない');
-    ok(run(false, []) === false, '保存ディレクトリが無ければ出さない');
+    ok(run(false, one) === '出す', '通常のビルドでは、保存ディレクトリが1つなら表示する');
+    // 会社向けのビルドには Drive も共有も無いため、サインインする先が無い。
+    ok(run(true, one) === false, '会社向けのビルドでは表示しない');
+    // 初回のための画面のため、2つ目の保存ディレクトリを追加した利用者には表示しない。
+    ok(run(false, [{ dir: '/x' }, { dir: '/y' }]) === false, '保存ディレクトリが2つ以上なら表示しない');
+    ok(run(false, []) === false, '保存ディレクトリが無ければ表示しない');
 }
 
-console.log('会社向けのビルドは、絵を GPU に任せない（2026-10-01）');
+console.log('会社向けのビルドは、描画に GPU を使わない');
 {
     const main = fs.readFileSync(path.join(__dirname, '..', 'gui', 'main.js'), 'utf8');
     const at = main.indexOf("if (edition() === 'office') app.disableHardwareAcceleration();");
-    ok(at >= 0, '会社向けのときだけ、GPU に任せないと言っている');
-    // **呼ぶ場所が肝。** `whenReady` のあとでは効かない ── 文字が在るだけの
-    // 検査だと、置き場所を動かした日に黙って効かなくなる。
+    ok(at >= 0, '会社向けのときだけ、GPU を使わない設定をする');
+    // **呼び出す位置を確認する。** `whenReady` のあとで呼び出すと効かないため。
+    // 文字があることだけを確認する検査では、呼び出す位置を動かしたときに、効かなくなったことを検出できない。
     const ready = main.indexOf('app.whenReady().then(() => {');
-    ok(at >= 0 && ready >= 0 && at < ready, 'それを頼むのは、立ち上がりより前');
+    ok(at >= 0 && ready >= 0 && at < ready, 'GPU を使わない設定は、起動の完了より前に行う');
 }
 
 console.log('版のラベルの読み方');
 {
-    // `main.js` は `edition.json` を隣から読む。**環境変数が勝つ**
-    // （手元で見比べるため）。ここは、その二行が居ることだけ見る ──
-    // Electron を立ち上げずに `edition()` は呼べない。
+    // `main.js` は、同じフォルダの `edition.json` を読む。**環境変数を優先する**
+    // （開発の端末で両方の版を見比べるため）。
     const main = fs.readFileSync(path.join(__dirname, '..', 'gui', 'main.js'), 'utf8');
-    // **本物の `edition()` を通す。** 文字が在ることだけ見ていた版は、
-    // 説明の中の `AMBER_EDITION` を数えて通っていた（報告しない検査、七度目）。
+    // **`main.js` の実際の `edition()` を実行する。** 文字があることだけを確認する検査は、
+    // コメントの中の `AMBER_EDITION` に一致して、処理が無くても成功するため。
     const cut = main.indexOf('function edition()');
     const end = main.indexOf('\n}', cut) + 2;
     if (cut < 0 || end < 2) { console.error('gui/main.js から edition を切り出せません'); process.exit(2); }
@@ -170,19 +169,19 @@ console.log('版のラベルの読み方');
     )({ env }, { readFileSync: () => { if (札 === null) throw new Error('ありません'); return 札; } },
       { join: (...a) => a.join('/') }, '/どこか')();
 
-    ok(editionWith({}, null) === 'full', 'ラベルが無ければ、通常のビルド');
+    ok(editionWith({}, null) === 'full', 'edition.json が無ければ、通常のビルド');
     ok(editionWith({}, '{"edition":"office"}') === 'office', '隣の edition.json を読む');
     ok(editionWith({ AMBER_EDITION: 'office' }, null) === 'office', '環境変数で上書きできる');
-    // **環境変数が勝つ。** 手元で会社向けの見え方を確かめるための道。
+    // **環境変数を edition.json より優先する。** 開発の端末で、会社向けの表示を確認するため。
     ok(editionWith({ AMBER_EDITION: 'full' }, '{"edition":"office"}') === 'full',
-        '札より環境変数が勝つ');
-    ok(editionWith({}, 'こわれている') === 'full', 'ラベルが壊れていても落ちない');
-    ok(/ipcMain\.handle\('amber:edition'/.test(main), '描く側から訊ける');
+        'edition.json より環境変数を優先する');
+    ok(editionWith({}, 'こわれている') === 'full', 'edition.json が壊れていても例外にならない');
+    ok(/ipcMain\.handle\('amber:edition'/.test(main), '画面の側（renderer）から版を問い合わせられる');
     const pre = fs.readFileSync(path.join(__dirname, '..', 'gui', 'preload.js'), 'utf8');
-    ok(/amber:edition/.test(pre), '細い一本にも通してある');
-    // **ビルドする側が書く。** 書かなければ、配布物はふつうの版のまま。
+    ok(/amber:edition/.test(pre), 'preload.js からも問い合わせられる');
+    // **ビルドするスクリプトが edition.json を書く。** 書かない場合、配布物は通常の版になるため。
     const pack = fs.readFileSync(path.join(__dirname, '..', 'scripts', 'pack.js'), 'utf8');
-    ok(/edition\.json/.test(pack), 'ビルドする側が版のラベルを置く');
+    ok(/edition\.json/.test(pack), 'ビルドするスクリプトが edition.json を置く');
     ok(/'amber-win-x64' \+ \(edition === 'full' \? '' : '-' \+ edition\)/.test(pack),
         '会社向けのビルドは、名前で見分けられる');
 }

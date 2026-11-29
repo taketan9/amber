@@ -1,13 +1,15 @@
 import UIKit
 
-/// **エクスポート**（依頼 516・デスクトップ版の `cmdExport` と同じ3 つ）── Markdown はファイルそのもの、
-/// HTML は1 つで完結する読める形、PDF はそれを刷ったもの。
+/// **ノートをエクスポートする**（依頼 516・デスクトップ版の `cmdExport` と同じ 3 種類）。
+/// Markdown はノートのファイルそのもの、HTML は 1 ファイルで完結する表示用の形式、
+/// PDF はその HTML を印刷したものである。
 ///
-/// 読める形にするのは core（`html`）で、**デスクトップ版と同じ一組**。画像は1 つの中に入れる
-/// （`data:`）── 人に送った先で画像が出ないのは、「1 つで完結」と言っていることに反する。
+/// HTML への変換は core（`html`）が行い、**デスクトップ版と同じ処理**を使う。
+/// 画像は `data:` の形式で HTML の中に埋め込む。HTML を人に送った際に、
+/// 送り先で画像が表示されないと「1 ファイルで完結」にならないためである。
 @MainActor
 enum Exporting {
-    /// デスクトップ版の `onePage` と同じ姿（同じ CSS）。
+    /// デスクトップ版の `onePage` と同じ見た目にする（同じ CSS を使う）。
     private static func page(_ title: String, _ body: String) -> String {
         let t = title.replacingOccurrences(of: "&", with: "&amp;").replacingOccurrences(of: "<", with: "&lt;")
         return """
@@ -26,7 +28,8 @@ enum Exporting {
         """
     }
 
-    /// 画像を1 つの中へ（`attachments/…` のような隣を指す道だけ。`http` などはそのまま）。
+    /// 画像を HTML の中に埋め込む。対象は `attachments/…` のような相対パスの画像だけで、
+    /// `http` などの URL はそのまま残す。
     private static func inlinePictures(_ html: String, near dir: URL) -> String {
         guard let re = try? NSRegularExpression(pattern: "src=\"([^\"]+)\"") else { return html }
         var out = html
@@ -59,15 +62,16 @@ enum Exporting {
         return dir.appendingPathComponent(stem + "." + ext)
     }
 
-    /// HTML 1 つ。
+    /// 1 ファイルで完結する HTML を作成する。
     static func html(_ note: Note, text: String) throws -> URL {
         let at = out(note, "html")
         try standalone(note, text: text).write(to: at, atomically: true, encoding: .utf8)
         return at
     }
 
-    /// PDF（A4・余白 40pt・ページに分ける）。刷るのは iOS の印刷の仕組み ── デスクトップ版が
-    /// 見えないデスクトップ版で `printToPDF` するのと同じで、読める形だけを刷る。
+    /// PDF を作成する（A4・余白 40pt・ページに分ける）。
+    /// 印刷には iOS の印刷の仕組みを使い、HTML の表示用の形式だけを印刷する。
+    /// デスクトップ版が、画面に表示しないウィンドウで `printToPDF` を実行するのと同じ考え方である。
     static func pdf(_ note: Note, text: String) throws -> URL {
         let html = try standalone(note, text: text)
         let fmt = UIMarkupTextPrintFormatter(markupText: html)

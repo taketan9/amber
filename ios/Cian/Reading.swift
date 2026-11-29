@@ -1,10 +1,10 @@
 import SwiftUI
 
-/// ノートの構成要素 1 つを、描画できる形にしたもの。
+/// ノートの構成要素 1 つを、描画できる形にしたものである。
 ///
-/// 何が見出し*である*かは `amber_core::note` が決め、どう見えるかはここで決める。
-/// 逆の分け方をすると、テストの届かない iPhone 側に Markdown パーサーを
-/// 置くことになる。
+/// どの行が見出し*である*かは `amber_core::note` が判断し、どう表示するかはここで決める。
+/// 逆の分け方にすると、試験で確認できない iPhone 側に Markdown パーサーを
+/// 置くことになるため。
 struct Block: Identifiable {
     let id = UUID()
     let kind: String
@@ -17,14 +17,14 @@ struct Block: Identifiable {
     /// チェックボックスと、それが書かれているノートの行番号。
     let done: Bool
     let line: Int
-    /// 行を色付きと色無しの部分に切ったもの ── 計算するのは
-    /// `amber_core::note::spans` なので、デスクトップ版も同じ切り方で描く。
+    /// 行を、色付きの部分と色無しの部分に分けたもの。分けるのは
+    /// `amber_core::note::spans` のため、デスクトップ版も同じ分け方で描画する。
     let runs: [(String, String?)]
-    /// 表 ── ヘッダー、列ごとの寄せ方、そして本体の行。
+    /// 表のヘッダー、列ごとの寄せ方、本体の行。
     let head: [String]
     let align: [String]
     let rows: [[String]]
-    /// `> [!NOTE]` ── GitHub の 5 種類のどれかと、その下の段落。
+    /// `> [!NOTE]` の注記。GitHub の 5 種類のうちのどれかと、その下の段落。
     let alert: String
     let body: [String]
 
@@ -41,8 +41,8 @@ struct Block: Identifiable {
         runs = (o["runs"] as? [[String: Any]] ?? []).map {
             ($0["text"] as? String ?? "", $0["color"] as? String)
         }
-        // セルの中の書式は `text` のまま持ってきて、描くときに読む ──
-        // ここで剥がすと、Markdown の読み手がiPhone にもう一つ生える。
+        // セルの中の書式は `text` のまま受け取り、描画する際に解釈する。
+        // ここで書式を取り除くと、iPhone 側に Markdown の解釈処理がもう 1 つ追加されるため。
         let cell = { (c: [String: Any]) in c["text"] as? String ?? "" }
         head = (o["head"] as? [[String: Any]] ?? []).map(cell)
         align = o["align"] as? [String] ?? []
@@ -52,15 +52,15 @@ struct Block: Identifiable {
     }
 }
 
-// **`Reading` はここに在った**（2026-09-16 に外した・本人「いらない」）。
+// **このファイルには `Reading` の画面を置かない**（依頼 609）。
 //
-// 「表示」画面は `Paper.swift` に一本化してある ── `core` の `to_html` を
-// WKWebView で出し、書き戻しはデスクトップ版と共有した一組（`paper.js`）を通る。
-// `Reading` は SwiftUI で組み直した二つ目の読み手で、**どこからも呼ばれて
-// いなかった。** 残しておくと「Markdown の読み手がiPhone にもう一つある」
-// ように見えるうえ、こちらは `AttributedString(markdown:)` を使うので
-// **逃がしの読み方がデスクトップ版と違った** ── 使われていない食い違いは、いつか
-// 誰かが繋いだ日に本物の食い違いになる。
+// 「表示」画面は `Paper.swift` の 1 つだけにする。`Paper.swift` は `core` の `to_html` を
+// WKWebView で表示し、書き戻しはデスクトップ版と共有する処理（`paper.js`）で行う。
+// `Reading` は SwiftUI で作った 2 つ目の表示処理で、**どこからも呼ばれて
+// いなかった。** 残すと、iPhone に Markdown の表示処理がもう 1 つあるように見える。
+// さらに `Reading` は `AttributedString(markdown:)` を使うため、
+// **バックスラッシュの解釈がデスクトップ版と異なる。** 使われていない処理でも、
+// 後で画面に接続すると、端末によって表示が異なる不具合になるため、取り除いた。
 //
-// この1 つに残したのは `Block` だけ ── `NotesStore.blocks(of:)` が
-// core の答えを組み立てる型で、デスクトップ版の画面にもiPhone の画面にも要る。
+// このファイルに残すのは `Block` だけである。`Block` は `NotesStore.blocks(of:)` が
+// core の結果から作成する型で、iPhone の画面で使う。

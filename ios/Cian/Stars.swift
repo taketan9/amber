@@ -1,16 +1,15 @@
 import SwiftUI
 
-/// お気に入りと、その中のフォルダ。
+/// お気に入り（ブックマーク）と、その中のフォルダ（ブックマークグループ）の画面である。
 ///
-/// **お気に入りはノートの 2 つ目の居場所であって、移動ではない。** ノートは
-/// 書かれたフォルダに残り、ここは同じファイルへの別の入口。
-/// だからここのフォルダはディレクトリではないし、ノートが入れるのは 1 つだけ ──
-/// 「これはどこにあるか」の答えが 2 つになるのは、この仕組みが避けるべき
-/// avoid.
+/// **お気に入りはノートの 2 つ目の置き場所であり、ノートの移動ではない。** ノートは
+/// 作成したフォルダに残り、お気に入りは同じファイルを開く別の入口である。
+/// このため、お気に入りのフォルダはディレクトリではなく、1 件のノートを入れられるのは
+/// 1 つのフォルダだけとする。「このノートはどこにあるか」の答えが 2 つにならないようにするため。
 struct Stars: View {
     @ObservedObject var store: NotesStore
     let open: (Note) -> Void
-    /// どのフォルダを開いているか。`""` は最上位。
+    /// 開いているお気に入りのフォルダ。`""` は最上位を表す。
     @State private var at = ""
     @State private var making = false
     @State private var name = ""
@@ -32,9 +31,9 @@ struct Stars: View {
                         Label {
                             Text(s.name)
                         } icon: {
-                            // フォルダではなく星印にする。これらはディレクトリでは
-                            // なく、ディレクトリとして描くと「動かせばファイルも
-                            // 動く」と約束することになる。
+                            // フォルダのアイコンではなく星印にする。お気に入りのフォルダはディレクトリではなく、
+                            // ディレクトリとして表示すると、利用者が「移動すればファイルも移動する」と
+                            // 誤解するためである。
                             Image(systemName: "star.square.fill").foregroundStyle(.orange)
                         }
                         Spacer()
@@ -46,9 +45,8 @@ struct Stars: View {
                 .buttonStyle(.plain)
                 .swipeActions {
                     Button("ブックマークグループを消す", role: .destructive) {
-                        // ノートには触っていない ── 変わるのは入っていた
-                        // お気に入りのフォルダだけ。ノートは元のフォルダに
-                        // あり、それはずっと変わっていない。
+                        // ノートは変更しない。削除するのはお気に入りのフォルダだけで、
+                        // ノートは元のフォルダに残ったままである。
                         do { try store.shelf(s.path, drop: true) }
                         catch { store.trouble = error.localizedDescription }
                     }
@@ -58,8 +56,8 @@ struct Stars: View {
                 Button { open(note) } label: {
                     VStack(alignment: .leading, spacing: 2) {
                         Text(note.shown).font(.body.weight(.semibold)).lineLimit(1)
-                        // 実際にどこにあるか ── お気に入りがあると
-                        // 訊きたくなる問い。
+                        // ノートが実際に保存されているフォルダを表示する。
+                        // お気に入りから開く利用者は、ノートの保存場所を確認したくなるため。
                         Label(store.bookLabel(note), systemImage: "folder")
                             .font(.caption2).foregroundStyle(.secondary)
                     }
@@ -114,7 +112,7 @@ struct Stars: View {
     }
 }
 
-/// お気に入りをどのフォルダに入れるか選ぶ。
+/// お気に入りに追加するノートを、どのフォルダに入れるかを選択するシートである。
 struct Shelving: View {
     @ObservedObject var store: NotesStore
     let note: Note
@@ -129,11 +127,9 @@ struct Shelving: View {
                     row("（トップページ）", "")
                     ForEach(store.stars, id: \.self) { s in row(s, s) }
                 }
-                // **必要になった場所でフォルダを作れるようにした。** 以前は
-                // お気に入りの画面からしか作れず、そこへは何かが既に
-                // お気に入りになっていないと辿り着けなかった ── つまり
-                // 最初の 1 つは欲しい瞬間に作れず、一覧はフォルダが
-                // 1 つも無いように見えていた。
+                // **フォルダを選択するこのシートで、新しいフォルダを作成できるようにする。**
+                // お気に入りの画面は、お気に入りが 1 件以上ないと開けない。このため、
+                // そこでしかフォルダを作成できないと、最初のフォルダを必要なときに作成できないためである。
                 Section {
                     Button {
                         name = ""
@@ -184,21 +180,19 @@ struct Shelving: View {
     }
 }
 
-/// フォルダの色。
+/// フォルダの色を選択するシートである。
 ///
-/// **シアン系だけのパレットではなく、自由に選べるようにする。** フォルダに
-/// 色を付けるのは一目で見分けるためで、全部同じ色相のパレットでは
-/// その目的を潰す。
+/// **シアン系の色だけでなく、色相の異なる色から選択できるようにする。** フォルダに
+/// 色を付けるのは一目で見分けるためであり、同じ色相の色だけでは見分けられないためである。
 struct Colouring: View {
     @ObservedObject var store: NotesStore
     let folder: String
     @Environment(\.dismiss) private var dismiss
 
-    /// フォルダに付けられる色。**core に訊く。**
+    /// フォルダに付けられる色の一覧。**一覧は core から取得する。**
     ///
-    /// 前はこことデスクトップ版の `PALETTE` に同じ表を書いていて、両方のコメントに
-    /// 「同じ並び」と書いてあった ── それでも**十一色のうち六色がずれて
-    /// いた**。iPhone で付けた青が、Mac では少し違う青で出ていた。
+    /// iPhone 版とデスクトップ版の両方に同じ表を書くと、片方だけが変更されて色がずれ、
+    /// iPhone で付けた色が Mac では違う色で表示されるためである。
     static let palette: [(String, String)] = {
         guard let out = try? Cian.call("palette", [:]),
               let rows = out["colors"] as? [[String: Any]]
@@ -252,12 +246,11 @@ struct Colouring: View {
 }
 
 extension Colouring {
-    /// メニューに出す、色の丸 1 つ。
+    /// メニューに表示する、色の丸 1 つの画像を作成する。
     ///
-    /// **`.alwaysOriginal` を付けないとシアンになる。** メニューはほかの記号と
-    /// 同じようにアクセント色で画像を染めるので、`systemImage:` で描いた
-    /// パレットは同じシアンの丸が 11 個並ぶ ── 誰かが見るまで、実際に
-    /// そうなっていた。
+    /// **`.alwaysOriginal` を付ける。** 付けないと、メニューはほかのアイコンと同じように
+    /// 画像をアクセント色で塗るため、`systemImage:` で作成した色の丸が
+    /// すべて同じシアンで表示されるためである。
     static func dot(_ hex: String) -> UIImage {
         let side = 16.0
         let r = UIGraphicsImageRenderer(size: CGSize(width: side, height: side))
@@ -270,8 +263,8 @@ extension Colouring {
 }
 
 extension Color {
-    /// 設定ファイルに書かれたままの `#RRGGBB`。それ以外は `nil` ── 人が手で
-    /// ファイルに書いた色が、一覧ごと落とすことがないように。
+    /// 設定ファイルに書かれた `#RRGGBB` の形式の色から作成する。形式が異なる場合は `nil` を返す。
+    /// 利用者が設定ファイルに直接書いた色が誤っていても、一覧全体の読み込みに失敗しないようにするため。
     ///
     init?(hex: String) {
         var s = hex.trimmingCharacters(in: .whitespaces)

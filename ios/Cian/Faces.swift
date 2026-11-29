@@ -1,30 +1,30 @@
 import SwiftUI
 
-/// 絵文字の板（依頼 418）。**押して入れるだけ。**
+/// 絵文字の選択画面である（依頼 418）。**利用者は絵文字をタップして入力するだけである。**
 ///
-/// `:tada:` のような書き方は入れない（本人：「僕でも :tada とか打たない」・
-/// 2026-09-09）── 覚える記法が増えるだけで、ノートに残るのは同じ一文字。
+/// `:tada:` のような記法には対応しない。記法を覚える手間が増えるだけで、
+/// ノートに保存されるのはどちらも同じ 1 文字のためである。
 ///
-/// 表は core が持っている ── デスクトップ版と iPhone で並びも名前も違う、を作らない。
-/// 外の何かを取りに行かないので、電波の無いところでも同じものが出る。
+/// 絵文字の表は core が持つ。デスクトップ版と iPhone 版で、並びと名前が異なる状態を作らないため。
+/// 表をネットワークから取得しないため、電波が無い場所でも同じ表が表示される。
 struct Faces: View {
-    /// 選ばれた絵文字。ここで閉じるかどうかは呼んだ側が決める。
+    /// 選択された絵文字を渡す関数。画面を閉じるかどうかは、呼び出し側が決める。
     let put: (String) -> Void
     @Environment(\.dismiss) private var dismiss
-    /// 最近つかったもの。**憶えるのは文字だけ** ── 名前は表から引ける。
+    /// 最近使った絵文字。**保存するのは文字だけである。** 名前は表から取得できるため。
     @AppStorage("amber.faces") private var usedRaw = ""
     @State private var table: FaceTable?
     @State private var trouble: String?
     @State private var find = ""
-    /// いま見ている束（`0` は「最近つかったもの」）。
+    /// 表示中のグループの番号（`0` は「最近使ったもの」）。
     @State private var tab = 0
 
     private var used: [String] {
         usedRaw.isEmpty ? (table?.first ?? []) : usedRaw.map(String.init)
     }
 
-    /// 一行に八つ ── デスクトップ版の板と同じ数（同じノートを二つの端末で見る人が、
-    /// 同じ場所に同じ絵を見つけられる）。
+    /// 1 行に 8 つ並べる。デスクトップ版と同じ数にする。両方の端末を使う利用者が、
+    /// 同じ位置に同じ絵文字を見つけられるようにするため。
     private let cols = Array(repeating: GridItem(.flexible(), spacing: 2), count: 8)
 
     var body: some View {
@@ -77,11 +77,12 @@ struct Faces: View {
         .task {
             guard table == nil else { return }
             do { table = try FaceTable.load() }
-            catch { trouble = "絵文字が出せません: " + error.localizedDescription }
+            catch { trouble = "絵文字を表示できません: " + error.localizedDescription }
         }
     }
 
-    /// 束の帯。先頭は「最近つかったもの」── 二度目からはここだけで済む。
+    /// グループを切り替えるタブの列。先頭は「最近使ったもの」とする。
+    /// 2 回目以降は、多くの場合この先頭のグループだけで目的の絵文字が見つかるため。
     private func tabs(_ t: FaceTable) -> some View {
         HStack(spacing: 2) {
             ForEach(Array((["🕘"] + t.groups.map(\.icon)).enumerated()), id: \.offset) { n, icon in
@@ -102,8 +103,8 @@ struct Faces: View {
         .padding(.vertical, 5)
     }
 
-    /// いま出す顔ぶれ。**探しているときは束を無視する** ── 探している人が
-    /// 知りたいのは文字であって、どの束に居るかではない。
+    /// 表示する絵文字の一覧を返す。**検索中は、グループを無視して全体から探す。**
+    /// 検索する利用者が知りたいのは絵文字そのもので、どのグループに属するかではないため。
     private func shown(_ t: FaceTable) -> [Face] {
         let all = t.groups.flatMap(\.faces)
         let q = find.trimmingCharacters(in: .whitespaces).lowercased()
@@ -120,7 +121,7 @@ struct Faces: View {
 
     private func tapped(_ ch: String) {
         put(ch)
-        // 同じものは前へ出す（二つに増やさない）。24 まで。
+        // 既に一覧にある絵文字は先頭へ移動する（2 つに増やさない）。保存するのは 24 個までとする。
         var now = used.filter { $0 != ch }
         now.insert(ch, at: 0)
         usedRaw = now.prefix(24).joined()
@@ -143,7 +144,7 @@ struct FaceTable {
     let first: [String]
     let groups: [FaceGroup]
 
-    /// **一度だけ取りに行く。** 表は変わらないので、開くたびに訊かない。
+    /// **表は一度だけ core から取得する。** 表の内容は変わらないため、画面を開くたびに取得しない。
     static var kept: FaceTable?
 
     static func load() throws -> FaceTable {

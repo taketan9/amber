@@ -1,11 +1,12 @@
-// **cian の配色の写し**（依頼 499）。手で直さない ──
+// **cian の配色のコピー**（依頼 499）。このファイルは手で編集しない。
+// 次のコマンドで、隣のフォルダの cian から生成し直す。
 //
 //     node scripts/themes-test.js --write
 //
-// で隣の cian から作り直す（デスクトップ版の `gui/palettes.js` と同じ元・同じ算数）。
-// デスクトップ版の十五の変数に組み替えたあとの色を持つ。並びは cian と同じ。
+// デスクトップ版の `gui/palettes.js` と同じ元のデータから、同じ計算で生成するため。
+// 色は、デスクトップ版の 15 の変数に変換したあとの値を持つ。並び順は cian と同じ。
 
-/// 一つの配色。`vars` は画面（WKWebView）の CSS 変数にそのまま差す。
+/// 1つの配色。`vars` は画面（WKWebView）の CSS 変数にそのまま設定する。
 struct Palette {
     let name: String
     let label: String

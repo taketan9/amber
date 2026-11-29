@@ -1,32 +1,32 @@
-//! **ファイル名は題に合わせる**（依頼 492・本人が決めた・2026-09-11）。
+//! **ファイル名をタイトルに合わせる**（依頼 492・本人が決めた）。
 //!
-//! ファイル名は、amber の外から見える唯一の名札 ── Finder、iPhone の
-//! 「ファイル」、Drive の画面、家族が開いたとき、将来の雲。amber の中だけで
-//! 題を持っていると、外から見るたびに `2026-09-06 19-18-30.md` に戻る。
+//! ファイル名は、amber の外から見える唯一の名前である。Finder、iPhone の
+//! 「ファイル」、Drive の画面、家族が開いたとき、将来対応するクラウドのすべてで、ファイル名が表示される。
+//! タイトルを amber の中だけで持っていると、外から見るたびに `2026-09-06 19-18-30.md` のような名前になるため。
 //!
-//! 決めごと（本人の答え）:
+//! 決まり（本人の回答）:
 //!
-//! 1. 改名は**題の欄から出たとき**（一字ごとにはしない）。
-//! 2. 名前の元は**一覧に出ている題**（`title:` → 見出し → 一行目）。見出しや
-//!    一行目で決まるノートは、打つたびには改名せず、**そのノートから離れた
-//!    とき**に。題が空なら作った時刻の名前のまま。
-//! 3. 使えない文字は**全角に置き換える**。先頭の `.` は外す。長いタイトルは 80 文字で切る。
-//! 4. 同じ題は `買い物.2.md` `買い物.3.md`。番号は**加算**（空き番を埋めない）。
-//! 5. 改名に付いてくるもの: 画像（`attachments/<名前>-…`）と本文のリンク・履歴のディレクトリ・
-//!    共有から戻る場所の憶え・同期の憶え。
-//! 6. 同期では「削除＋新規」ではなく**名前が変わった**として運ぶ（`sync::moved`）。
-//! 7. すでにある時刻名のノートは、一度だけ題の名前に揃える（`tidy_names`）。
+//! 1. 改名は**タイトルの欄からフォーカスが外れたとき**に行う（1 文字ごとには行わない）。
+//! 2. 名前の元は**一覧に表示されているタイトル**（`title:` → 見出し → 1 行目）とする。見出しや
+//!    1 行目でタイトルが決まるノートは、入力のたびには改名せず、**そのノートから移動した
+//!    とき**に改名する。タイトルが空の場合は、作成した時刻の名前のままにする。
+//! 3. ファイル名に使えない文字は**全角に置き換える**。先頭の `.` は取り除く。長いタイトルは 80 文字で切る。
+//! 4. 同じタイトルには `買い物.2.md` `買い物.3.md` のように番号を付ける。番号は**増やすだけ**とする（空いた番号を使わない）。
+//! 5. 改名と一緒に移すもの: 画像（`attachments/<名前>-…`）と本文のリンク・履歴のディレクトリ・
+//!    共有から戻る場所の記録・同期の記録。
+//! 6. 同期では「削除＋新規作成」ではなく**名前の変更**として転送する（`sync::moved`）。
+//! 7. 既にある時刻の名前のノートは、1 回だけタイトルの名前にそろえる（`tidy_names`）。
 //!
-//! ここは**いつ**改名するかを決めない ── それはデスクトップ版と iPhone の仕事（入力欄から出た・
-//! ノートから離れた）。ここが決めるのは**何という名前にするか**と、改名に
-//! 付いてくるものを一つ残らず連れて行くこと。
+//! このモジュールは、**いつ**改名するかを決めない。それはデスクトップ版と iPhone 版が決める
+//! （入力欄からフォーカスが外れたとき・ノートから移動したとき）。このモジュールが決めるのは、**どういう名前にするか**と、
+//! 改名と一緒に移すものをすべて移すことである。
 
 use std::path::{Path, PathBuf};
 
-/// タイトルからファイル名の本体（拡張子なし）。**使えない文字は全角に。**
+/// タイトルからファイル名の本体（拡張子なし）を作る。**使えない文字は全角に置き換える。**
 ///
-/// `file_stem`（画像の名前に使う）は使えない文字を `-` に潰すが、ここは読める
-/// ように全角へ置き換える ── 「A/B」の題のノートは `A／B.md`。
+/// `file_stem`（画像の名前に使う）は使えない文字を `-` に置き換えるが、この関数は読める
+/// ように全角へ置き換える。たとえば「A/B」というタイトルのノートは `A／B.md` になる。
 pub fn title_name(title: &str) -> Option<String> {
     let mut out = String::new();
     for c in title.chars() {
@@ -45,20 +45,20 @@ pub fn title_name(title: &str) -> Option<String> {
         };
         out.push(c);
     }
-    // 連続する空白は 1 つに（改行やタブは空白に）。全角の空白は文字として残す。
+    // 連続する空白は 1 つにまとめる（改行やタブは空白にする）。全角の空白は文字として残す。
     let out = out
         .split([' ', '\t', '\n', '\r'])
         .filter(|s| !s.is_empty())
         .collect::<Vec<_>>()
         .join(" ");
-    // 長い題は切る ── 段落をそのまま題にしたノートで、名前が路を埋め尽くさない。
+    // 長いタイトルは切る。段落をそのままタイトルにしたノートで、ファイル名が長くなりすぎないようにするため。
     let out: String = out.chars().take(80).collect();
-    // 先頭の `.` は隠しファイルになる。末尾の `.` と空白は Windows が落とす。
+    // 先頭の `.` は隠しファイルになるため取り除く。末尾の `.` と空白は Windows が取り除くため、先に取り除く。
     let out = out.trim_start_matches('.').trim_matches([' ', '.', '\u{3000}']).to_string();
     if out.is_empty() {
         return None;
     }
-    // `CON.md` は Windows では CON のまま。
+    // `CON.md` は Windows では CON という予約名として扱われるため、先頭に `_` を付ける。
     let head = out.split('.').next().unwrap_or(&out).to_ascii_uppercase();
     if crate::note::RESERVED.contains(&head.as_str()) {
         return Some(format!("_{out}"));
@@ -66,26 +66,26 @@ pub fn title_name(title: &str) -> Option<String> {
     Some(out)
 }
 
-/// このノートの、題から見たあるべき幹。題が空なら `None`（時刻の名前のまま）。
+/// このノートの、タイトルから求めたファイル名の本体を返す。タイトルが空の場合は `None`（時刻の名前のまま）。
 pub fn wanted_stem(note: &Path) -> Option<String> {
     let n = crate::note::read(note, 60)?;
     title_name(&n.title)
 }
 
-/// 名前が同じか（大文字小文字は見ない ── Mac と Windows は区別しない）。
+/// 名前が同じかを判定する（大文字小文字は区別しない。Mac と Windows のファイルシステムが区別しないため）。
 fn same(a: &str, b: &str) -> bool {
     a.to_lowercase() == b.to_lowercase()
 }
 
-/// `買い物.2` の形なら、その幹と番号。
+/// `買い物.2` の形の場合は、その本体と番号を返す。
 fn numbered(stem: &str) -> Option<(&str, u32)> {
     let (head, n) = stem.rsplit_once('.')?;
     let n: u32 = n.parse().ok()?;
     (n >= 2 && !head.is_empty()).then_some((head, n))
 }
 
-/// このフォルダで `wanted` に付ける名前。空いていれば `wanted.md`、
-/// 取られていれば**いちばん大きい番号＋1**（空き番は埋めない ── 本人）。
+/// このフォルダで `wanted` に付ける名前を返す。空いていれば `wanted.md`、
+/// 使われていれば**いちばん大きい番号＋1** とする（空いた番号は使わない。本人の決定）。
 fn free_name(dir: &Path, wanted: &str, me: &Path) -> String {
     let mut taken = false;
     let mut top = 1u32;
@@ -113,10 +113,10 @@ fn free_name(dir: &Path, wanted: &str, me: &Path) -> String {
     }
 }
 
-/// **タイトルに合わせて改名する。** 改名したら新しいパス、しなくてよければ `None`。
+/// **タイトルに合わせて改名する。** 改名した場合は新しいパスを返し、改名が不要な場合は `None` を返す。
 ///
-/// 改名しないもの: 題が空・もう合っている（`買い物.2` のように番号付きで
-/// 合っているものも）・クラウドが置いていった控え（名前に目印がある）。
+/// 改名しないもの: タイトルが空・既に一致している（`買い物.2` のように番号付きで
+/// 一致しているものも含む）・同期サービスが作成した競合コピー（名前に印がある）。
 pub fn settle(root: &Path, note: &Path) -> anyhow::Result<Option<(PathBuf, bool)>> {
     let name = note.file_name().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
     if crate::cloud::shape(&name).is_some() {
@@ -138,11 +138,11 @@ pub fn settle(root: &Path, note: &Path) -> anyhow::Result<Option<(PathBuf, bool)
     Ok(Some((to, rewrote)))
 }
 
-/// 一本を `to` へ。**付いてくるものを一つ残らず連れて行く。**
+/// ノート 1 つを `to` へ移動する。**一緒に移すものをすべて移す。**
 ///
-/// 画像・本文のリンク・履歴のディレクトリ・共有から戻る場所・同期の記録。`record_move`
-/// なら同期の憶えに「まだ向こうに伝えていない改名」を残す（向こうの改名を
-/// こちらに写すときは残さない ── 向こうはもう知っている）。
+/// 一緒に移すのは、画像・本文のリンク・履歴のディレクトリ・共有から戻る場所・同期の記録である。`record_move`
+/// が真の場合は、同期の記録に「まだ同期先に反映していない改名」を残す（同期先の改名を
+/// この端末に反映するときは残さない。同期先は既にその改名を持っているため）。
 pub fn relocate(root: &Path, from: &Path, to: &Path, record_move: bool) -> anyhow::Result<bool> {
     if to.exists() {
         anyhow::bail!("{} はもうあります", to.display());
@@ -158,8 +158,8 @@ pub fn relocate(root: &Path, from: &Path, to: &Path, record_move: bool) -> anyho
 
     // ── ノートそのもの ──
     std::fs::rename(from, to)?;
-    // **書き戻すのは動いたあと、新しい場所へ。** 先に書くと、移動が転んだ
-    // ときに「元の場所にあるノートが、向こうの画像を指している」状態が残る。
+    // **本文の書き戻しは、移動したあとに新しい場所で行う。** 先に書き戻すと、移動に失敗した
+    // ときに「元の場所にあるノートが、移動先の画像を参照している」状態が残るため。
     let rewrote = match fresh {
         Some(t) => {
             std::fs::write(to, t)?;
@@ -171,28 +171,28 @@ pub fn relocate(root: &Path, from: &Path, to: &Path, record_move: bool) -> anyho
     Ok(rewrote)
 }
 
-/// ノートが連れて行く画像を、引っ越し先の隣へ。返すのは書き直した本文
-/// （直すところが無ければ `None`）。**ノートそのものは動かさない** ──
-/// 呼ぶ側が最後に動かす（画像が置けないなら、ノートも動かさないため）。
+/// ノートと一緒に移す画像を、移動先の `attachments/` へ移す。返すのは書き直した本文
+/// （書き直す箇所が無い場合は `None`）。**ノートそのものは移動しない。**
+/// 呼び出し側が最後に移動する（画像を移せない場合は、ノートも移動しないため）。
 ///
-/// **名前では見分けない ── 本文が指しているものを運ぶ。**（依頼 576）
-/// 前は `attachments/<幹>-<時計>` の付け方で見分けていたので、改名で幹が
-/// 変われば見失い（だから改名のたびに画像まで改名していた）、その付け方でない
-/// 画像 ── OneNote から写した `<ページ名>_001.png` など ── は拾えなかった。
+/// **名前の付け方では判定せず、本文が参照している画像を移す**（依頼 576）。
+/// `attachments/<本体>-<時刻>` の付け方で判定すると、改名で本体が変わったときに
+/// 画像を見失い、その付け方でない画像（OneNote から取り込んだ `<ページ名>_001.png` など）は
+/// 移せないため。
 ///
-/// ほかのノートも指している画像は、動かさずに写す。動かすと、残ったほうは
-/// 一文字も触られていないのに画像を失う。写せば両方が自分の隣の
-/// `attachments/` を見たままで、`..` の付いたパスが 1 つも生まれない ──
-/// ノートはいつでも自分と隣の `attachments/` だけで持ち運べる。
+/// ほかのノートも参照している画像は、移動せずにコピーする。移動すると、残ったほうのノートは
+/// 1 文字も編集されていないのに画像を失うため。コピーすれば、両方のノートが自分と同じフォルダの
+/// `attachments/` を参照したままで、`..` の付いたパスが 1 つも作られない。
+/// そのため、ノートはいつでも自分と同じフォルダの `attachments/` だけで移動できる。
 ///
 /// 探すのは移動元のフォルダの中だけでよい。`..` が無い以上、その画像を
-/// 指しうるノートは同じフォルダにしか居ない。
+/// 参照しうるノートは同じフォルダにしか無いため。
 pub(crate) fn bring_pictures(from: &Path, to: &Path) -> anyhow::Result<Option<String>> {
     let (Some(from_dir), Some(to_dir)) = (from.parent(), to.parent()) else {
         return Ok(None);
     };
-    // **同じフォルダでの改名では、画像に触らない。** 画像は動かず、本文の
-    // `attachments/…` も変わらないので、ノートからは今までどおり見える。
+    // **同じフォルダでの改名では、画像を変更しない。** 画像は移動せず、本文の
+    // `attachments/…` も変わらないため、ノートからは従来どおり表示される。
     if from_dir == to_dir {
         return Ok(None);
     }
@@ -216,15 +216,15 @@ pub(crate) fn bring_pictures(from: &Path, to: &Path) -> anyhow::Result<Option<St
     for p in &mine {
         let name = p.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
         let at = att_to.join(&name);
-        // 先客が**同じ中身**なら、それを使う（写しも改名も要らない）。
+        // 移動先に既にある画像が**同じ内容**なら、それを使う（コピーも改名も不要）。
         if !taken.contains(&name) && same_file(p, &at) {
             continue;
         }
         let free = free_picture_name(&att_to, &name, &taken);
         taken.push(free.clone());
         if free != name {
-            // 符号が読めないノートは書き戻せない ── リンクを直せないまま
-            // 画像の名前だけ変えると、黙って見失う。
+            // 文字コードが UTF-8 でないノートは書き戻せない。リンクを修正できないまま
+            // 画像の名前だけを変えると、通知せずに画像を見失うため、エラーにする。
             if !utf8 {
                 anyhow::bail!("{} に同じ名前の画像があります: {}", att_to.display(), name);
             }
@@ -246,9 +246,9 @@ pub(crate) fn bring_pictures(from: &Path, to: &Path) -> anyhow::Result<Option<St
     if renamed.is_empty() {
         return Ok(None);
     }
-    // `%E6%AC%A1` と書かれたリンクは直せない（ここは文字列のまま探す）。名前が
-    // ぶつかるのは同じ名前で中身の違う画像が先に居たときだけなので、追って
-    // いない ── 直せなかったぶんは、前の版と同じ姿で残る。
+    // `%E6%AC%A1` と書かれたリンクは修正できない（ここでは文字列のまま探すため）。名前が
+    // 重複するのは、同じ名前で内容の異なる画像が移動先に既にある場合だけなので、対応して
+    // いない。修正できなかったリンクは、移動前と同じ内容で残る。
     let mut out = text.clone();
     for (a, b) in &renamed {
         out = out.replace(&format!("attachments/{a}"), &format!("attachments/{b}"));
@@ -256,7 +256,7 @@ pub(crate) fn bring_pictures(from: &Path, to: &Path) -> anyhow::Result<Option<St
     Ok(if out != text { Some(out) } else { None })
 }
 
-/// 同じフォルダの**ほかの**ノートが指している行き先。
+/// 同じフォルダの**ほかの**ノートが参照している画像のパスを返す。
 fn pointed_at_by_others(dir: &Path, me: &Path) -> Vec<PathBuf> {
     let mut out: Vec<PathBuf> = Vec::new();
     let Ok(rd) = std::fs::read_dir(dir) else { return out };
@@ -265,8 +265,8 @@ fn pointed_at_by_others(dir: &Path, me: &Path) -> Vec<PathBuf> {
         if at == me || !is_note(&at) {
             continue;
         }
-        // Shift_JIS のノートも読む。飛ばすと、その一本が指していた画像を
-        // 「誰も指していない」と見て運び去る。
+        // Shift_JIS のノートも読み込む。読み込まずに飛ばすと、そのノートが参照していた画像を
+        // 「どのノートも参照していない」と判断して移動してしまうため。
         if let Some((text, _)) = note_text(&at) {
             out.extend(crate::spare::points_at(&text, dir));
         }
@@ -285,8 +285,8 @@ fn is_note(at: &Path) -> bool {
             .unwrap_or(false)
 }
 
-/// ノートのテキストと、**それが UTF-8 だったか**。偽なら書き戻さない ──
-/// 書き戻すと符号が変わり、頼まれてもいないのにファイルが作り替わる。
+/// ノートのテキストと、**そのノートが UTF-8 だったか**を返す。偽の場合は書き戻さない。
+/// 書き戻すと文字コードが変わり、依頼されていないのにファイルの内容が変わるため。
 fn note_text(at: &Path) -> Option<(String, bool)> {
     match std::fs::read_to_string(at) {
         Ok(t) => Some((t, true)),
@@ -301,7 +301,7 @@ fn same_file(a: &Path, b: &Path) -> bool {
     }
 }
 
-/// `名前.png` が取られていたら `名前-2.png`。
+/// `名前.png` が使われていたら、`名前-2.png` のように番号を付けた名前を返す。
 fn free_picture_name(dir: &Path, name: &str, taken: &[String]) -> String {
     let (stem, ext) = match name.rsplit_once('.') {
         Some((s, e)) => (s.to_string(), format!(".{e}")),
@@ -316,9 +316,9 @@ fn free_picture_name(dir: &Path, name: &str, taken: &[String]) -> String {
     try_name
 }
 
-/// パスで記録しているものを、新しいパスへ移す ── 履歴のディレクトリ・共有から戻る場所・
-/// 同期の憶え。**改名でもフォルダ移動でも同じ一本**（`move` op もここを通る・
-/// 依頼 496）。ノートそのものはもう動いたあとに呼ぶ。
+/// パスで記録しているもの（履歴のディレクトリ・共有から戻る場所・同期の記録）を、新しいパスへ移す。
+/// **改名でもフォルダの移動でも、この関数を使う**（`move` の操作もここを通る・
+/// 依頼 496）。ノートそのものを移動したあとに呼び出す。
 pub fn carry(root: &Path, from: &Path, to: &Path, record_move: bool) {
     // ── 履歴のディレクトリ（`.amber/history/<パス>/`）──
     if let (Some(a), Some(b)) = (crate::history::shelf(root, from), crate::history::shelf(root, to)) {
@@ -345,15 +345,15 @@ fn rel_of(root: &Path, p: &Path) -> Option<String> {
     Some(r.to_string_lossy().replace('\\', "/"))
 }
 
-/// 一度きり: **時刻の名前のまま残っているノートを、題の名前に揃える**（決めごと 7）。
+/// 1 回だけ実行する: **時刻の名前のまま残っているノートを、タイトルの名前にそろえる**（決まり 7）。
 ///
-/// 触るのは amber が付けた時刻の名前（`2026-09-06 19-18-30.md`）だけ。人が
-/// 名づけたファイルは、題と違っていてもここでは触らない ── 開いて離れたときに
-/// 揃う。返すのは改名した (前, 後) のパス。
+/// 対象は amber が付けた時刻の名前（`2026-09-06 19-18-30.md`）だけである。人が
+/// 名前を付けたファイルは、タイトルと違っていても、ここでは変更しない。開いて移動したときに
+/// そろう。返すのは改名した (前, 後) のパスである。
 pub fn tidy_names(root: &Path) -> Vec<(PathBuf, PathBuf)> {
     let stop = std::sync::atomic::AtomicBool::new(false);
-    // **名前は歩いた行だけで分かる** ── 頭を読むのは、時刻の名前のものだけ
-    // （起動のたびに全部のノートの頭を読んでいた・212ms → 30ms）
+    // **時刻の名前かどうかは、走査した結果の名前だけで判定できる。** 先頭の行を読み込むのは、時刻の名前のノートだけにする
+    // （起動のたびにすべてのノートの先頭を読み込むと 212ms かかり、この方法では 30ms になるため）。
     let walk = crate::survey::survey(
         root,
         crate::survey::Limits { depth: 6, rows: crate::survey::ALL, hidden: false, size_budget: 0 },
@@ -372,7 +372,7 @@ pub fn tidy_names(root: &Path) -> Vec<(PathBuf, PathBuf)> {
         if !crate::note::made_up_name(&stem_of(&r.path)) {
             continue;
         }
-        // `list` が落としていた「読めない一本」は、ここでも落とす。
+        // `list` が除外する「読み込めないノート」は、ここでも除外する。
         if crate::note::read(&r.path, 60).is_none() {
             continue;
         }
@@ -397,7 +397,7 @@ mod tests {
 
     #[test]
     fn 使えない文字は_全角に置き換わる() {
-        // 本人が決めた（決めごと 3）── 潰すのではなく、読めるように置き換える。
+        // 本人が決めた（決まり 3）。置き換えて消すのではなく、読めるように全角に置き換える。
         assert_eq!(title_name("A/B:C*D?E\"F<G>H|I\\J"), Some("A／B：C＊D？E＂F＜G＞H｜I＼J".into()));
         assert_eq!(title_name(".隠れる"), Some("隠れる".into()));
         assert_eq!(title_name("末尾の点."), Some("末尾の点".into()));
@@ -418,7 +418,7 @@ mod tests {
         let (to, _) = settle(d.path(), &at).unwrap().unwrap();
         assert_eq!(to, d.path().join("買い物.md"));
         assert!(!at.exists() && to.exists());
-        // もう合っているなら、何もしない。
+        // 既に一致している場合は、何もしない。
         assert_eq!(settle(d.path(), &to).unwrap(), None);
     }
 
@@ -429,7 +429,7 @@ mod tests {
         std::fs::write(&at, "---\ncreated: 2026-09-06\n---\n\nめそぽたみあ\n").unwrap();
         let (to, _) = settle(d.path(), &at).unwrap().unwrap();
         assert_eq!(to, d.path().join("めそぽたみあ.md"));
-        // 題が空なら、時刻の名前のまま。
+        // タイトルが空の場合は、時刻の名前のままにする。
         let empty = d.path().join("2026-09-10 14-27-58.md");
         std::fs::write(&empty, "---\ncreated: 2026-09-10\n---\n\n").unwrap();
         assert_eq!(settle(d.path(), &empty).unwrap(), None);
@@ -445,14 +445,14 @@ mod tests {
         let three = d.path().join("b.md");
         std::fs::write(&three, "# 買い物\n").unwrap();
         assert_eq!(settle(d.path(), &three).unwrap().unwrap().0, d.path().join("買い物.3.md"));
-        // **空き番は埋めない**（本人）── 2 を消しても、次は 4。
+        // **空いた番号は使わない**（本人の決定）。2 を削除しても、次は 4 になる。
         std::fs::remove_file(d.path().join("買い物.2.md")).unwrap();
         let four = d.path().join("c.md");
         std::fs::write(&four, "# 買い物\n").unwrap();
         assert_eq!(settle(d.path(), &four).unwrap().unwrap().0, d.path().join("買い物.4.md"));
-        // 番号付きで合っているものは、番号を付け直さない。
+        // 番号付きで一致しているものは、番号を付け直さない。
         assert_eq!(settle(d.path(), &d.path().join("買い物.3.md")).unwrap(), None);
-        // 大文字小文字だけ違うものも、同じ名前（Mac と Windows は区別しない）。
+        // 大文字小文字だけが違うものも、同じ名前として扱う（Mac と Windows は区別しないため）。
         std::fs::write(d.path().join("Memo.md"), "# memo\n").unwrap();
         assert_eq!(settle(d.path(), &d.path().join("Memo.md")).unwrap(), None);
         let m = d.path().join("x.md");
@@ -468,11 +468,11 @@ mod tests {
         assert_eq!(settle(d.path(), &at).unwrap(), None);
     }
 
-    /// ノート二本が同じ画像を指しているところから、片方を動かす。
+    /// 2 つのノートが同じ画像を参照している状態から、片方を移動する。
     ///
-    /// **前の版は、ここで残ったほうを壊していた。** 画像を「幹が一致するもの」
-    /// で見分けて連れ去るので、`会議.md` は一文字も触られていないのに
-    /// 画像を失う ── 気づくのは次に開いた日で、原因からは遠い。
+    /// **画像を名前の本体で判定して移動すると、残ったほうのノートが壊れる。** `会議.md` は
+    /// 1 文字も編集されていないのに画像を失い、利用者が気づくのは次に開いたときで、
+    /// 原因を特定しにくいため、確認する。
     #[test]
     fn 二本が指している画像は_動かさずに写す() {
         let d = root();
@@ -492,17 +492,17 @@ mod tests {
             vec![7u8],
             "残ったノートの画像まで連れ去っている",
         );
-        // どちらのノートも、**自分の隣**を見たまま。`..` は一本も生えない。
+        // どちらのノートも、**自分と同じフォルダの `attachments/`** を参照したままであることを確認する。`..` は 1 つも追加されない。
         for at in [&to, &other] {
             let text = std::fs::read_to_string(at).unwrap();
-            assert!(!text.contains(".."), "`..` のパスが生えた: {text}");
+            assert!(!text.contains(".."), "`..` を含むパスが書き込まれた: {text}");
             let here = at.parent().unwrap();
             let seen = crate::spare::points_at(&text, here);
             assert!(seen.iter().any(|p| p.is_file()), "{at:?} から画像が見えない: {seen:?}");
         }
     }
 
-    /// 誰も指していない画像は、連れて行かない ── それは「使われていない画像」。
+    /// どのノートも参照していない画像は、一緒に移さないことを確認する。それは「使われていない画像」である。
     #[test]
     fn 一本しか指していない画像は_連れて行く() {
         let d = root();
@@ -520,15 +520,15 @@ mod tests {
         assert!(r.join("attachments/誰も指さない.png").is_file(), "指されていない画像まで連れ去った");
     }
 
-    /// 名前の付け方では見分けない ── OneNote から写した `<ページ名>_001.png`
-    /// のような画像も、本文が指していれば付いてくる。
+    /// 名前の付け方では判定しないことを確認する。OneNote から取り込んだ `<ページ名>_001.png`
+    /// のような画像も、本文が参照していれば一緒に移る。
     #[test]
     fn 名前の形が違う画像でも_本文が指していれば付いてくる() {
         let d = root();
         let r = d.path();
         std::fs::create_dir_all(r.join("attachments")).unwrap();
         std::fs::write(r.join("attachments/9月の定例_001.png"), [3u8]).unwrap();
-        // **空白入りの名前も。** amber 自身の既定の名前がこの形。
+        // **空白を含む名前も確認する。** amber 自身の初期設定の名前がこの形である。
         std::fs::write(r.join("attachments/2026-09-06 19-18-30-1.png"), [4u8]).unwrap();
         let mine = r.join("9月の定例.md");
         std::fs::write(
@@ -558,11 +558,11 @@ mod tests {
 
         let (to, rewrote) = settle(r, &at).unwrap().unwrap();
         assert_eq!(to, r.join("旅.md"));
-        // **改名では、画像に触らない**（依頼 576）。画像の名前がノートの名前を
-        // 追いかける必要は無い ── 同じフォルダに居るのだから、本文の
-        // `attachments/…` はそのままで、ノートからは今までどおり見える。
-        // 追いかけさせていた版は、**同じ画像を指しているもう一本のノートを
-        // 黙って壊していた**（そのノートは一文字も触られていないのに）。
+        // **改名では、画像を変更しない**（依頼 576）。画像の名前をノートの名前に
+        // 合わせる必要は無い。同じフォルダにあるため、本文の
+        // `attachments/…` はそのままで、ノートからは従来どおり表示される。
+        // 画像の名前をノートの名前に合わせると、**同じ画像を参照しているもう 1 つのノートを
+        // 通知せずに壊す**ため（そのノートは 1 文字も編集されていないのに）。
         assert!(!rewrote, "改名で本文を書き直している");
         assert!(!r.join("attachments/旅-1.png").exists(), "画像まで改名している");
         assert!(r.join("attachments/2026-09-06 19-18-30-1.png").is_file(), "画像が消えた");
@@ -570,7 +570,7 @@ mod tests {
             std::fs::read_to_string(&to).unwrap(),
             "# 旅\n![](attachments/2026-09-06 19-18-30-1.png)\n",
         );
-        // 依頼 492 の「画像も付いてくる」── **ノートから画像が見え続ける**こと。
+        // 依頼 492 の「画像も一緒に移す」。**ノートから画像が表示され続ける**ことを確認する。
         let link = crate::spare::points_at(&std::fs::read_to_string(&to).unwrap(), r);
         assert!(link.iter().any(|p| p.is_file()), "ノートから画像が見えない: {link:?}");
         assert!(crate::history::shelf(r, &to).unwrap().is_dir(), "履歴のフォルダが付いてこない");
@@ -607,7 +607,7 @@ mod tests {
         let r = d.path();
         std::fs::write(r.join("2026-09-06 19-18-30.md"), "めそぽたみあ\n").unwrap();
         std::fs::write(r.join("2026-09-10 14-27-58.md"), "---\ncreated: 2026-09-10\n---\n\n").unwrap();
-        // 人が名づけたものは、題と違っていても触らない。
+        // 人が名前を付けたファイルは、タイトルと違っていても変更しない。
         std::fs::write(r.join("memo.md"), "# 別の題\n").unwrap();
         let done = tidy_names(r);
         assert_eq!(done.len(), 1);

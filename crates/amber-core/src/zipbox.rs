@@ -1,19 +1,19 @@
-//! amber が自分で書いた zip を、書いて・数えて・戻す。
+//! amber が書いたバックアップの zip を作成し、中のファイルを数え、復元する。
 //!
-//! cian-core の `archive` は 7z も tar も rar も iso も見る 1,521 行で、
-//! 文字コードの推定も暗号化 zip も持っている。**amber が要るのは、
-//! 自分が書いたバックアップを読み書きすることだけ**なので、引きずらずに
-//! ここに置いた ── ノートのアプリがアーカイバを積む理由は無い。
+//! cian-core の `archive` は 7z・tar・rar・iso も扱う 1,521 行のモジュールで、
+//! 文字コードの推定や暗号化 zip の機能も持っている。**amber が必要とするのは、
+//! amber 自身が書いたバックアップの読み書きだけ**なので、`archive` を使わずにこのモジュールに実装した。
+//! ノートのアプリがアーカイバの機能を含める理由は無いため。
 //!
-//! 名前は必ず `/` 区切りの相対パスで書く。zip の仕様がそう決めているうえ、
-//! Windows で書いた `\` 混じりの名前は Mac で「一つの長いファイル名」になる。
+//! zip の中の名前は必ず `/` 区切りの相対パスで書く。zip の仕様がそう定めており、
+//! Windows で書いた `\` を含む名前は、Mac では 1 つの長いファイル名として扱われるため。
 
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
 
 use anyhow::Result;
 
-/// 中に入っている名前ぜんぶ（ディレクトリの項目は除く）。
+/// zip に入っているファイルの名前をすべて返す（ディレクトリの項目は除く）。
 pub fn list(zip: &Path) -> Result<Vec<String>> {
     let mut z = zip::ZipArchive::new(std::fs::File::open(zip)?)?;
     let mut out = Vec::new();
@@ -26,11 +26,11 @@ pub fn list(zip: &Path) -> Result<Vec<String>> {
     Ok(out)
 }
 
-/// `into` の下へ広げる。`strip` が空でなければ、その先頭のひと山を落とす。
+/// zip を `into` の下へ展開する。`strip` が空でなければ、名前の先頭にあるそのフォルダを取り除く。
 ///
-/// **中身は `into` の外へ出さない。** zip の名前は `../` を含められるので、
-/// 素直に繋ぐと外のファイルを書き換えられる（zip slip）。実際に踏んだことは
-/// 無いが、戻す先は人のノートの置き場所で、踏んだら気づけない類の事故。
+/// **`into` の外にはファイルを書き込まない。** zip の名前には `../` を含められるため、
+/// そのままパスをつなぐと `into` の外のファイルを書き換えられてしまう（zip slip）。
+/// 復元先は利用者のノートの保存場所であり、書き換えられても利用者が気づけないため。
 pub fn extract(zip: &Path, into: &Path, strip: &str) -> Result<usize> {
     let mut z = zip::ZipArchive::new(std::fs::File::open(zip)?)?;
     let mut put = 0usize;
@@ -59,7 +59,7 @@ pub fn extract(zip: &Path, into: &Path, strip: &str) -> Result<usize> {
     Ok(put)
 }
 
-/// `root` の下の行き先。`..` で外へ出ようとする名前は `None`。
+/// `root` の下の書き込み先のパスを返す。`..` で `root` の外へ出ようとする名前の場合は `None` を返す。
 fn under(root: &Path, rest: &str) -> Option<PathBuf> {
     let mut at = root.to_path_buf();
     for part in rest.split('/') {
@@ -73,21 +73,20 @@ fn under(root: &Path, rest: &str) -> Option<PathBuf> {
     (at != root).then_some(at)
 }
 
-/// `sources` をぜんぶ、それぞれの名前を頭に付けて zip にする。
+/// zip の中に入れる「これは何の zip か」を表すラベルのファイル名。
 ///
-/// 頭を付けるのは、戻すときに「何の zip か」が名前から分かるため
-/// （`extract` の `strip` が、全部が一つの山の下にあるときだけ外す）。
-/// 付けないと、展開した人の作業ディレクトリにノートが散らばる。
-/// 中に入れる「これは何の zip か」のラベル。
-///
-/// **戻すときに、頭を外すかどうかがこれで決まる。** ノート帳ぜんぶの zip は
-/// `ノート/…` という一つの山の下にあるので頭を外す（外さないと、ノートの中に
-/// `ノート` というフォルダがもう一つできる）。**フォルダ 1 つの zip も見た目は同じ
-/// 形**なので、同じ規則で外すと `仕事/週報.md` が `週報.md` になって根に散る
-/// ── 戻したのに元の場所に戻っていない。形からは見分けられないので、
-/// 作るときに書いておく。
+/// **復元するときに、先頭のフォルダを取り除くかどうかをこのラベルで決める。** ノートの保存場所全体の zip は
+/// `ノート/…` という 1 つのフォルダの下にあるため、先頭のフォルダを取り除く（取り除かないと、ノートの中に
+/// `ノート` というフォルダがもう 1 つ作成される）。**フォルダ 1 つの zip も同じ形になる**ため、
+/// 同じ決まりで取り除くと `仕事/週報.md` が `週報.md` になり、ルートに展開されてしまう。
+/// つまり、復元したのに元の場所に戻らない。zip の形からは区別できないため、作成するときにラベルを書いておく。
 pub const LABEL: &str = ".amber-backup.json";
 
+/// `sources` をすべて、それぞれのフォルダの名前を先頭に付けて zip にする。
+///
+/// 先頭に名前を付けるのは、復元するときに何の zip かを名前から判断できるようにするため
+/// （`extract` の `strip` は、すべてが 1 つのフォルダの下にあるときだけ取り除く）。
+/// 付けないと、展開した人の作業フォルダにノートが散らばるため。
 pub fn create(sources: &[PathBuf], dest: &Path, ctl: &mut crate::Ctl) -> Result<usize> {
     create_labelled(sources, dest, None, ctl)
 }
@@ -136,7 +135,7 @@ pub fn create_labelled(
     Ok(done)
 }
 
-/// `root` の下の通常ファイルすべてと、`root` から見た相対パス。
+/// `root` の下の通常ファイルすべてについて、パスと `root` から見た相対パスの組を返す。
 fn walk(root: &Path) -> Vec<(PathBuf, PathBuf)> {
     let mut out = Vec::new();
     let mut stack = vec![root.to_path_buf()];
@@ -159,7 +158,7 @@ fn walk(root: &Path) -> Vec<(PathBuf, PathBuf)> {
     out
 }
 
-// zip の名前が外へ出ようとしたら断ることと、頭のひと山が落ちること。
+// zip の名前が `root` の外へ出ようとした場合に拒否することと、先頭のフォルダが取り除かれることを確認する。
 #[cfg(test)]
 mod tests {
     use super::*;

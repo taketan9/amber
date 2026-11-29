@@ -1,31 +1,31 @@
 #!/usr/bin/env node
-/* **偽の Google Drive**。手元に立てて、同期の上げ下ろしを Google 無しで回す。
+/* **試験用の偽の Google Drive**。手元でサーバーを起動し、同期のアップロードとダウンロードを Google に接続せずに試験する。
  *
- *     node scripts/fake-drive.js 8790      # 立てて待つ
+ *     node scripts/fake-drive.js 8790      # サーバーを起動して待つ
  *     const { start } = require('./fake-drive'); const { url, close } = await start();
  *
- * 喋るのは amber が使うぶんだけ（`gui/drive.js` が叩く形そのまま）:
+ * 応答するのは amber が使う API だけである（`gui/drive.js` が送るリクエストの形のまま）:
  *
- *   POST  /token                                   キーの交換（サインインの試験）
- *   GET   /about                                   誰か
- *   GET   /drive/v3/files?q=…                      一覧（appProperties で絞る）
- *   POST  /drive/v3/files                          フォルダを作る（JSON）
- *   POST  /upload/drive/v3/files?uploadType=multipart      新しく上げる
+ *   POST  /token                                   トークンの交換（サインインの試験）
+ *   GET   /about                                   利用者の情報
+ *   GET   /drive/v3/files?q=…                      一覧（appProperties で絞り込む）
+ *   POST  /drive/v3/files                          フォルダの作成（JSON）
+ *   POST  /upload/drive/v3/files?uploadType=multipart      新規のアップロード
  *   PATCH /upload/drive/v3/files/:id?uploadType=multipart  上書き
- *   GET   /drive/v3/files/:id?alt=media            下ろす
- *   PATCH /drive/v3/files/:id                      ゴミ箱へ（trashed: true）
+ *   GET   /drive/v3/files/:id?alt=media            ダウンロード
+ *   PATCH /drive/v3/files/:id                      ゴミ箱へ移動（trashed: true）
  *
- * それと、**向こうの端末を演じる口**（Google には無い）:
+ * ほかに、**別の端末の操作を再現する API**（Google には無い）がある:
  *
- *   POST /_put   { rel, text, by }   向こうが一本置いた（あれば上書き）
- *   GET  /_get?rel=…                 いま向こうにある文字
- *   GET  /_list                      ぜんぶ
- *   POST /_trash { rel }             向こうで消した
- *   POST /_move  { rel, to }         向こうで名前を変えた（ID はそのまま）
- *   POST /_reset                     まっさらに
- *   POST /_break { on }              繋がらない体（Drive の口だけ、返事をせずに切る）
+ *   POST /_put   { rel, text, by }   別の端末がファイルを 1 つ置いた（既にあれば上書き）
+ *   GET  /_get?rel=…                 今 Drive にあるファイルの中身
+ *   GET  /_list                      すべてのファイル
+ *   POST /_trash { rel }             別の端末で削除した
+ *   POST /_move  { rel, to }         別の端末で名前を変えた（ID はそのまま）
+ *   POST /_reset                     空の状態に戻す
+ *   POST /_break { on }              接続できない状態にする（Drive の API だけ、応答せずに切断する）
  *
- * **判断はしない。** 置かれたものを置かれたまま持つだけ。
+ * **このサーバーは判断をしない。** 置かれたファイルを、置かれたとおりに保持するだけである。
  */
 'use strict';
 const http = require('node:http');
@@ -33,7 +33,7 @@ const http = require('node:http');
 function start(port = 0) {
     let files = new Map();     // id → { id, name, mimeType, parents, appProperties, text, trashed, md5 }
     let seq = 0;
-    let broken = false;        // 繋がらない体（`/_break`）
+    let broken = false;        // 接続できない状態か（`/_break`）
     const md5 = (t) => require('node:crypto').createHash('md5').update(t).digest('hex');
     const id = () => 'f' + (++seq).toString(36).padStart(6, '0');
 
@@ -41,7 +41,7 @@ function start(port = 0) {
     const meta = (f) => ({ id: f.id, name: f.name, mimeType: f.mimeType, parents: f.parents,
         appProperties: f.appProperties, md5Checksum: f.md5, trashed: f.trashed, version: String(f.version || 1) });
 
-    /// multipart/related を、metadata（JSON）と中身に割る。**bytes のまま**（画像が通る）。
+    /// multipart/related を、metadata（JSON）と中身に分ける。**中身はバイト列のまま扱う**（画像を壊さないため）。
     function parts(body, type) {
         const m = /boundary="?([^";]+)"?/.exec(type || '');
         if (!m) return null;
@@ -71,14 +71,14 @@ function start(port = 0) {
         const u = new URL(req.url, 'http://127.0.0.1');
         const json = (code, obj) => { res.writeHead(code, { 'content-type': 'application/json' }); res.end(JSON.stringify(obj)); };
         try {
-            // ── サインインの試験のための口 ──
+            // ── サインインの試験のための API ──
             if (u.pathname === '/token') {
                 const form = Object.fromEntries(new URLSearchParams(body));
                 return json(200, { access_token: 'fake-' + (form.grant_type || ''), refresh_token: 'fake-refresh', expires_in: 3600, scope: 'drive.file' });
             }
             if (u.pathname === '/about') return json(200, { user: { displayName: '試し 太郎', emailAddress: 'taro@example.com' } });
 
-            // ── 向こうの端末を演じる口 ──
+            // ── 別の端末の操作を再現する API ──
             if (u.pathname === '/_reset') { files = new Map(); broken = false; return json(200, { ok: true }); }
             if (u.pathname === '/_break') { broken = !!JSON.parse(body || '{}').on; return json(200, { broken }); }
             if (u.pathname === '/_list') return json(200, [...files.values()].filter((f) => !f.trashed).map(meta));
@@ -88,7 +88,7 @@ function start(port = 0) {
                          : json(404, { error: 'ありません' });
             }
             if (u.pathname === '/_put') {
-                // `text`（文字）か `b64`（画像）。
+                // 中身は `text`（文字）か `b64`（画像）で受け取る。
                 const { rel, text, b64, by } = JSON.parse(body || '{}');
                 const bytes = b64 ? Buffer.from(b64, 'base64') : null;
                 const content = bytes || Buffer.from(String(text || ''), 'utf8');
@@ -118,8 +118,8 @@ function start(port = 0) {
                 return json(200, { ok: !!f });
             }
 
-            // ── Drive の API（使うぶんだけ） ──
-            // 繋がらない体 ── 返事をせずに切る（デスクトップ版には fetch failed に見える）。
+            // ── Drive の API（amber が使うものだけ） ──
+            // 接続できない状態では、応答せずに切断する（デスクトップ版には fetch failed として見える）。
             if (broken) { req.socket.destroy(); return; }
             if (req.method === 'GET' && u.pathname === '/drive/v3/files') {
                 const q = u.searchParams.get('q') || '';
@@ -184,7 +184,7 @@ function start(port = 0) {
                 }
                 if (req.method === 'DELETE') { files.delete(f.id); res.writeHead(204); return res.end(); }
             }
-            return json(404, { error: { message: '知らない道: ' + req.method + ' ' + u.pathname } });
+            return json(404, { error: { message: '対応していない API のパスです: ' + req.method + ' ' + u.pathname } });
         } catch (e) {
             return json(500, { error: { message: e.message } });
         }

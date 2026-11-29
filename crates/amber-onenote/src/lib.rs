@@ -1,19 +1,19 @@
-//! OneNote が書き出したものを、ambər の読める Markdown に（依頼 621）。
+//! OneNote が書き出したファイルを、ambər が読める Markdown に変換する（依頼 621）。
 //!
-//! 読み込みは外部クレート、出力は自前。
+//! 読み込みは外部クレートで行い、Markdown への出力は自前で実装する。
 //!
 //! 読み込みは [`onenote_parser`]（MPL-2.0）が担う。`.onepkg`（CAB）も、公開仕様の
-//! `.one` も、SharePoint／OneDrive から落とした FSSHTTP 形式の `.one` も読める。
-//! 自前のパーサー（`scripts/onestore.py`）は公開仕様しか読めず、実データでは
-//! 0 ページだった。
+//! `.one` も、SharePoint／OneDrive からダウンロードした FSSHTTP 形式の `.one` も読み込める。
+//! 自前のパーサー（`scripts/onestore.py`）は公開仕様の形式しか読み込めず、実際のデータからは
+//! 1 ページも読み込めなかったため、外部クレートを使う。
 //!
 //! テキストランの区切り方とリンクの取り出し方は [one2html](https://github.com/msiemens/one2html)
 //! （同じ作者の HTML 変換）に倣った。ランの境界は UTF-16 のオフセットで、リンクは
 //! 「隠しランに URL、次の可視ランがその表示文字列」という形で入っている。
 //!
-//! ここでやるのは構造を Markdown に移すところまで。どこにどういう名前で書くか
-//! （ファイル名の長さ、画像の名前、タイトル重複時のずらし方）は `amber-core` が
-//! 決める。ルールが 2 か所にあると、デスクトップ版と iPhone で別の名前が付く。
+//! このクレートが行うのは、ページの構造を Markdown に変換するところまでである。
+//! どこにどういう名前で書くか（ファイル名の長さ、画像の名前、タイトルが重複したときの名前の付け方）は
+//! `amber-core` が決める。決まりが 2 か所にあると、デスクトップ版と iPhone 版で別の名前が付くため。
 
 use anyhow::{Context, Result};
 use onenote_parser::contents::{Content, EmbeddedFile, Image, OutlineElement, OutlineItem, RichText, Table};
@@ -27,29 +27,30 @@ use typed_path::{PathType, TypedPath};
 /// 画像の位置を示すマーカー。本文の中に `PIC_OPEN` 番号 `PIC_CLOSE` と書いておき、
 /// 名前が決まってから [`fill`] で差し替える（名前は `amber-core` が決める）。
 ///
-/// 私用領域の文字を使う。OneNote の本文に `{1}` のような文字は普通に出てくるが、
-/// U+E000 は出てこない。
+/// マーカーには私用領域の文字を使う。OneNote の本文には `{1}` のような文字列が普通に現れるが、
+/// U+E000 は現れないため。
 pub const PIC_OPEN: char = '\u{E000}';
 pub const PIC_CLOSE: char = '\u{E001}';
 /// 添付ファイルの位置を示すマーカー（画像と同じ仕組みで、番号の系列だけ別）。
 pub const FILE_OPEN: char = '\u{E002}';
 pub const FILE_CLOSE: char = '\u{E003}';
 
-/// 読み込んだノートブック。中身はすべて自前の型（外部クレートの型を公開しない）。
+/// 読み込んだノートブック。中身はすべて自前の型で持つ（外部クレートの型を公開しない）。
 #[derive(Debug, Clone)]
 pub struct Opened {
-    /// ノートブックの名前（`.onepkg` ならファイル名、`.one` 一本なら空）。
+    /// ノートブックの名前（`.onepkg` の場合はファイル名、`.one` を 1 つだけ開いた場合は空）。
     pub book: String,
     pub units: Vec<Unit>,
     /// 読めなかったファイル（フォルダを開いたときだけ入る・依頼 715）。
     pub skipped: Vec<Skipped>,
 }
 
-/// 読めなかった一本。**何が駄目だったかを連れて帰る** ── 読めなかったことを
-/// 黙って落とすと、画面には「取り込みました」と出て中身が足りない。
+/// 読み込めなかったファイル 1 つ。**読み込めなかった理由も一緒に返す。**
+/// 読み込めなかったファイルを通知せずに除外すると、画面には「取り込みました」と表示されるのに、
+/// 取り込んだ内容が足りなくなるため。
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Skipped {
-    /// ファイルの名前（道ではなく名前 ── 画面に出すので）。
+    /// ファイルの名前。画面に表示するため、パスではなく名前だけを持つ。
     pub name: String,
     pub bytes: u64,
     pub why: String,
@@ -74,8 +75,8 @@ pub struct PageOut {
     /// 本文。画像の場所には `PIC_OPEN` 番号 `PIC_CLOSE` が入っている。
     pub body: String,
     pub pictures: Vec<Picture>,
-    /// 添付ファイル（名前と中身）。中身も保持する。名前だけ残すと、取り込んだ
-    /// あとで元の OneNote が無くなったときに失われる。
+    /// 添付ファイル（名前と中身）。中身も保持する。名前だけを残すと、取り込んだ
+    /// あとで元の OneNote が無くなったときに添付ファイルが失われるため。
     pub files: Vec<Attached>,
 }
 
@@ -92,7 +93,7 @@ pub struct Attached {
     pub bytes: Vec<u8>,
 }
 
-/// 読み込む。パスの形から読み方を選ぶ（`.onepkg` / `.one` / `.onetoc2` /
+/// OneNote のファイルを読み込む。パスの拡張子から読み込み方を選ぶ（`.onepkg` / `.one` / `.onetoc2` /
 /// それらが入ったフォルダ）。
 pub fn open(path: &Path) -> Result<Opened> {
     let p = Parser::new_with_fs(StdFs);
@@ -135,23 +136,21 @@ pub fn open(path: &Path) -> Result<Opened> {
     }
 }
 
-/// パスを、実行中の OS の形式としてパーサーに渡す（`derive` は `C:\\…` を Unix の
-/// パスと見なしてしまう）。
+/// パスを、実行中の OS の形式としてパーサーに渡す。`derive` を使うと、`C:\\…` を Unix の
+/// パスと見なしてしまうため。
 fn native(s: &str) -> TypedPath<'_> {
     TypedPath::new(s, if cfg!(windows) { PathType::Windows } else { PathType::Unix })
 }
 
 /// パーサーにファイルを読ませるための実装。パーサー付属の `NativeFs` は使わない。
 ///
-/// `NativeFs` はパスを 1 要素ずつ `push_checked` で組み直し、そこでドライブ名
-/// （`C:`）を不正な前置きとして拒否する。そのため Windows ではどの `.onepkg` も
-/// 開けなかった（3.1.3 のリリーステストで発覚。macOS では起きない）。ここでは
-/// 標準の `std::fs` にそのまま渡す。
+/// `NativeFs` はパスを 1 要素ずつ `push_checked` で組み直し、その際にドライブ名
+/// （`C:`）を不正な接頭辞として拒否する。そのため、`NativeFs` を使うと Windows ではどの `.onepkg` も
+/// 開けない（macOS では発生しない）。この実装では、パスを標準の `std::fs` にそのまま渡す。
 ///
-/// 目次（`.onetoc2`）に書かれた名前はパーサー側が先にサニタイズする（`..` や
-/// 絶対パスを拒否する）ので、ここに来るのはノートブックのフォルダ内のパスだけ。
-/// `COM1` のようなデバイス名は、Windows では `\\?\` を付けて通常のファイルとして
-/// 開く。
+/// 目次（`.onetoc2`）に書かれた名前は、パーサーが先にサニタイズする（`..` や
+/// 絶対パスを拒否する）。そのため、この実装が受け取るのはノートブックのフォルダ内のパスだけである。
+/// `COM1` のようなデバイス名は、Windows では `\\?\` を付けて通常のファイルとして開く。
 #[derive(Clone, Copy)]
 struct StdFs;
 
@@ -187,7 +186,7 @@ impl onenote_parser::FileSystem for StdFs {
     fn read_file(&self, path: TypedPath) -> std::io::Result<Vec<u8>> {
         std::fs::read(host(path))
     }
-    // 書き込みはしない。読み込み専用なので、取り込みには不要。
+    // 書き込みは行わない。取り込みは読み込みだけで完了するため。
     fn write_file(&self, _: TypedPath, _: &[u8]) -> std::io::Result<()> {
         Err(std::io::Error::other("書き込みはしません"))
     }
@@ -205,8 +204,8 @@ impl onenote_parser::FileSystem for StdFs {
     }
 }
 
-/// フォルダを読む。目次（`.onetoc2`）があればそれを使う。セクショングループの
-/// 並び順と名前は目次が持っているため。なければ `.one` を 1 つずつ読む。
+/// フォルダを読み込む。目次（`.onetoc2`）がある場合は目次を使う。セクショングループの
+/// 並び順と名前は目次が持っているため。目次が無い場合は `.one` を 1 つずつ読み込む。
 fn open_dir(dir: &Path) -> Result<Opened> {
     let book = dir
         .file_name()
@@ -232,17 +231,16 @@ fn open_dir(dir: &Path) -> Result<Opened> {
         }
         // **一本読めなくても、残りは読む**（依頼 715）。
         //
-        // 前は `open(&p)?` で、**読めない一本があるとフォルダまるごと
-        // 落ちていた** ── 読めた `.one` も捨てられ、画面には
-        // 「取り込めませんでした」しか出ないので、どの一本が駄目なのかも
-        // 分からなかった。会社の `.one`（五十メガを超えるもの）で起きた。
+        // 読み込めないファイルがあっても、残りのファイルは読み込む。
+        // `open(&p)?` で中断すると、読み込めた `.one` も捨てられ、画面には
+        // 「取り込めませんでした」しか表示されず、どのファイルが原因かも分からないため。
         //
-        // 読み手の panic もここで止める ── 壊れた `.one` でパーサーが
-        // panic すると、エンジンごと落ちてアプリ全体が止まる。
-        // `amber_core::onenote::open` も止めているが、あちらは呼び出し
-        // 一回ぶんで、**ここは一本ぶん**。
+        // パーサーの panic もここで捕捉する。壊れた `.one` でパーサーが
+        // panic すると、エンジンが異常終了してアプリ全体が止まるため。
+        // `amber_core::onenote::open` も panic を捕捉しているが、そちらは呼び出し
+        // 1 回分の捕捉であり、**ここではファイル 1 つ分を捕捉する**。
         let got = std::panic::catch_unwind(|| open(&p))
-            .unwrap_or_else(|_| Err(anyhow::anyhow!("読めない形でした（壊れているかもしれません）")));
+            .unwrap_or_else(|_| Err(anyhow::anyhow!("ファイルの形式を読み込めませんでした（ファイルが壊れている可能性があります）。")));
         match got {
             Ok(o) => units.extend(o.units),
             Err(e) => skipped.push(Skipped {
@@ -269,8 +267,8 @@ fn walk(entries: &[SectionEntry], groups: &mut Vec<String>, out: &mut Vec<Unit>)
         match e {
             SectionEntry::Section(s) => out.push(unit(s, groups.clone())),
             SectionEntry::SectionGroup(g) => {
-                // ゴミ箱は変換しない。OneNote が自動で作る隠しグループで、
-                // 削除済みのページが入っている。
+                // ゴミ箱は変換しない。ゴミ箱は OneNote が自動で作る隠しグループで、
+                // 削除済みのページが入っているため。
                 if g.display_name() == "OneNote_RecycleBin" {
                     continue;
                 }
@@ -354,7 +352,7 @@ fn fill_one(body: &str, open: char, close: char, names: &[String]) -> String {
     out
 }
 
-/// 空行を 2 行までに詰め、先頭と末尾の空白を落とす。
+/// 連続する空行を 1 行に詰め、先頭と末尾の空行と行末の空白を取り除く。
 fn tidy(s: &str) -> String {
     let mut out = String::new();
     let mut blanks = 0;
@@ -379,14 +377,14 @@ struct Writer {
     out: String,
     pictures: Vec<Picture>,
     files: Vec<Attached>,
-    /// いま箇条書きの中か。
+    /// 現在、箇条書きの中にいるか。
     listing: bool,
 }
 
 impl Writer {
-    /// `pad` はリストの中にいるときだけ伸びる。インデントした段落をそのまま
-    /// 空白で出力すると、4 つ目の空白から Markdown はコードブロックと解釈する
-    /// （実データで踏んだ。OneNote のインデントは見た目だけで入れ子ではない）。
+    /// `pad` はリストの中にいるときだけ長くなる。インデントした段落をそのまま
+    /// 空白で出力すると、Markdown は 4 つ目の空白からコードブロックと解釈するため。
+    /// OneNote のインデントは見た目だけで、入れ子の構造ではない。
     fn item(&mut self, item: &OutlineItem, pad: &str) {
         match item {
             OutlineItem::Group(g) => {
@@ -413,7 +411,7 @@ impl Writer {
                     // チェックボックスは Markdown のチェックボックスに変換する
                     // （依頼 635・本人「OneNote でチェックボックスにしていたものが、
                     // ただの文字列になっていた」）。OneNote ではチェックボックスも
-                    // 「ノートタグ」の一種。
+                    // 「ノートタグ」の一種である。
                     if let Some(done) = ticked(t) {
                         self.out.push_str(&format!(
                             "{pad}- [{}] {}\n", if done { "x" } else { " " }, line.trim()));
@@ -448,7 +446,7 @@ impl Writer {
                 _ => {}
             }
         }
-        // 子のインデント幅は、親のマーカーの幅ぶん（`- ` なら 2、`1. ` なら 3）。
+        // 子のインデント幅は、親のマーカーの幅と同じにする（`- ` なら 2、`1. ` なら 3）。
         let kid_pad = match mark {
             Some(m) => format!("{pad}{}", " ".repeat(m.len())),
             None => pad.to_string(),
@@ -458,8 +456,8 @@ impl Writer {
         }
     }
 
-    /// リストを抜けるときは 1 行あける。詰めたままだと、次の段落が最後の項目の
-    /// 続きとして扱われる。
+    /// リストを抜けるときは空行を 1 行入れる。空行が無いと、次の段落が最後の項目の
+    /// 続きとして扱われるため。
     fn leave_list(&mut self) {
         if self.listing {
             self.out.push('\n');
@@ -480,7 +478,7 @@ impl Writer {
             .or_else(|| kind_of(&bytes).map(str::to_string))
             .unwrap_or_else(|| "png".to_string());
         self.pictures.push(Picture { ext, bytes });
-        // 代替テキストは空にする（ambər 自身が貼り付けるときと同じ形・依頼 593）。
+        // 代替テキストは空にする（ambər が画像を貼り付けるときと同じ形・依頼 593）。
         self.out.push_str(&format!("![]({PIC_OPEN}{}{PIC_CLOSE})", self.pictures.len()));
     }
 
@@ -523,7 +521,7 @@ impl Writer {
                     );
                     self.files.push(f);
                 }
-                // セル内の改行は空白でつなぐ（`<br>` は ambər の画面に文字として出る）。
+                // セル内の改行は空白でつなぐ。`<br>` は ambər の画面に文字列のまま表示されるため。
                 let joined = text.split_whitespace().collect::<Vec<_>>().join(" ");
                 cells.push(joined.replace('|', "\\|"));
             }
@@ -533,8 +531,8 @@ impl Writer {
         if width == 0 {
             return;
         }
-        // ヘッダー行は空にする（依頼 578・600）。1 行目をヘッダーにすると、それが
-        // ヘッダーかどうか分からないままデータが 1 行消える。
+        // ヘッダー行は空にする（依頼 578・600）。1 行目をヘッダーにすると、1 行目が
+        // 本当にヘッダーかどうかを判断できないまま、データが 1 行減るため。
         self.out.push_str(&format!("|{}\n", "  |".repeat(width)));
         self.out.push_str(&format!("|{}\n", " --- |".repeat(width)));
         for mut r in rows {
@@ -549,8 +547,8 @@ impl Writer {
 ///
 /// OneNote のチェックボックスは「ノートタグ」の一種で、種別名に `CheckBox` が
 /// 入っている（`GreenCheckBox` / `YellowStarCheckBox` など、80 種ほどある）。
-/// 種別名で判定する。80 個の分岐を書き写すと、パーサーが種別を 1 つ追加した
-/// ときに、そこだけチェックボックスにならない。
+/// 種別名の文字列で判定する。80 個の種別を分岐として書き出すと、パーサーが種別を 1 つ追加した
+/// ときに、その種別だけがチェックボックスに変換されなくなるため。
 fn ticked(t: &RichText) -> Option<bool> {
     t.note_tags().iter().find_map(|tag| {
         let shape = tag.definition()?.shape();
@@ -592,7 +590,7 @@ fn kind_of(b: &[u8]) -> Option<&'static str> {
 ///
 /// リンクの解釈はパーサーに任せる（`RichText::hyperlinks`）。OneNote は隠しランに
 /// `\u{FDDF}HYPERLINK "URL"` を置き、次の可視ランをその表示文字列にする。
-/// one2html と同じ解釈が、パーサーの 2.0 に入った。
+/// パーサーの 2.0 には、one2html と同じ解釈が含まれている。
 fn runs(t: &RichText) -> String {
     let text = t.text().replace('\r', "");
     let styles = t.text_run_formatting();
@@ -643,10 +641,10 @@ fn runs(t: &RichText) -> String {
     }
 }
 
-/// 1 つのランに書式を適用する。内側から順に、取り消し線 → 太字・斜体 → 色
-/// （依頼 608 と同じ順。逆にすると Markdown の記号とタグが噛み合わない）。
+/// 1 つのランに書式を適用する。内側から順に、取り消し線 → 太字・斜体 → 色の順とする（依頼 608 と同じ順）。
+/// 逆の順にすると、Markdown の記号と HTML のタグが正しく対応しないため。
 fn dress(text: &str, s: &onenote_parser::contents::ParagraphStyling) -> String {
-    // 前後の空白は記号の外に出す。`** 文字**` は太字にならない。
+    // 前後の空白は記号の外に出す。`** 文字**` のように記号の内側に空白があると太字にならないため。
     let lead = text.len() - text.trim_start().len();
     let tail = text.len() - text.trim_end().len();
     let core = text.trim();
@@ -658,10 +656,10 @@ fn dress(text: &str, s: &onenote_parser::contents::ParagraphStyling) -> String {
 }
 
 /// 書式を適用する順序（依頼 633）。色がいちばん外側で、Markdown の記号はその内側。
-/// 本人が実データで踏んだ。表のヘッダー行（濃い背景に白い太字）が `**hoge**` と
-/// アスタリスクごと表示され、しかも白くて読めなかった。ambər は色の内側にある
-/// 記号を解釈する（`Inline::Colored`）ので、この順なら太字も色も効く。白に近い色は
-/// そもそも引き継がない（[`pale`]）。
+/// 順序が逆の場合、表のヘッダー行（濃い背景に白い太字）が `**hoge**` と
+/// アスタリスクごと表示され、しかも白い文字で読めなくなる。ambər は色の内側にある
+/// 記号を解釈する（`Inline::Colored`）ため、この順であれば太字も色も反映される。白に近い色は
+/// 引き継がない（[`pale`]）。
 fn wrap(core: &str, bold: bool, italic: bool, strike: bool, hex: Option<&str>) -> String {
     let mut body = core.to_string();
     if strike {
@@ -673,22 +671,22 @@ fn wrap(core: &str, bold: bool, italic: bool, strike: bool, hex: Option<&str>) -
         (false, true) => format!("*{body}*"),
         _ => body,
     };
-    // 色がいちばん外側。内側の `**` は ambər が解釈する（`markdown.rs` の
-    // `Inline::Colored`）。逆にすると `<span>` が太字の内側に入り、生の HTML は
-    // 記号として解釈されないので `<span …>` がそのまま表示される。
+    // 色をいちばん外側にする。内側の `**` は ambər が解釈する（`markdown.rs` の
+    // `Inline::Colored`）。逆にすると `<span>` が太字の内側に入り、太字の中の HTML は
+    // タグとして解釈されないため、`<span …>` がそのまま表示される。
     match hex {
         Some(hex) => format!("<span style=\"color:{hex}\">{body}</span>"),
         None => body,
     }
 }
 
-/// 文字色。自動と黒は色として出力しない。出すとノート全体が span で埋まる
-/// （貼り付け時と同じルール・依頼 616）。
+/// 文字色を求める。自動と黒は色として出力しない。出力すると、ノート全体が span で埋まるため
+/// （貼り付け時と同じ決まり・依頼 616）。
 ///
 /// 白に近い色も出力しない（依頼 633・本人「文字色が白色なのでめっちゃ読みにく
 /// かった」）。OneNote の表のヘッダー行は「濃い背景に白い文字」だが、背景色は
-/// こちらへ引き継げない（Markdown の表にセルの背景色がない）。白だけ引き継ぐと、
-/// ambər の明るい背景の上で見えない文字になる。色を落とせば太字は残る。
+/// 引き継げない（Markdown の表にはセルの背景色が無い）。白だけを引き継ぐと、
+/// ambər の明るい背景の上で文字が見えなくなるため。色を引き継がなくても、太字は残る。
 fn color(c: Option<onenote_parser::property::common::ColorRef>) -> Option<String> {
     use onenote_parser::property::common::ColorRef;
     match c? {
@@ -699,7 +697,7 @@ fn color(c: Option<onenote_parser::property::common::ColorRef>) -> Option<String
     }
 }
 
-/// 明るすぎて白い背景の上で読めない色か（明るさは人間の視感度で重み付けして測る）。
+/// 明るすぎて白い背景の上で読めない色かを判定する（明るさは人間の視感度で重み付けして計算する）。
 fn pale(r: u8, g: u8, b: u8) -> bool {
     let bright = 0.299 * f32::from(r) + 0.587 * f32::from(g) + 0.114 * f32::from(b);
     bright >= 236.0
@@ -728,7 +726,7 @@ mod tests {
         assert_eq!(fill(&body, &[], &[]), "![]()");
     }
 
-    /// 依頼 633。実データ（OneNote の表のヘッダー行）で踏んだ 2 件。
+    /// 依頼 633。OneNote の表のヘッダー行で問題になる 2 件を確認する。
     #[test]
     fn 色は太字の内側に置き_白は落とす() {
         // 色が外側、記号が内側。`<span>` を記号の内側に入れると文字のまま表示される。
@@ -754,7 +752,7 @@ mod tests {
         assert_eq!(tidy("a\n\n\n\nb\n"), "a\n\nb\n");
     }
 
-    /// 実データ（FSSHTTP 形式）。自前のパーサーでは 0 ページだった。
+    /// 実際のデータ（FSSHTTP 形式）を読み込む。自前のパーサーでは 1 ページも読み込めなかった形式である。
     #[test]
     fn fsshttp_のサンプルから_題_見出し_表_画像_数式が出る() {
         let got = open(&sample("fsshttp/New Section 1.one")).expect("開けない");
@@ -789,7 +787,7 @@ mod tests {
         let after = &p.body[at + 1..];
         let end = after.find('\n').unwrap();
         assert!(after[end..].starts_with("\n\n"), "箇条書きのすぐ後に段落: {after:.200}");
-        // リンクの制御文字をテキストとして出さない（試作では `﷟HYPERLINK "…"` と出た）。
+        // リンクの制御文字をテキストとして出力しないことを確認する（出力すると `﷟HYPERLINK "…"` と表示される）。
         assert!(!p.body.contains('\u{FDDF}'), "{}", p.body);
         assert!(!p.body.contains("HYPERLINK"), "{}", p.body);
         assert!(p.body.contains("](https://example.com)"), "リンクにならない: {}", p.body);
@@ -807,7 +805,7 @@ mod tests {
         assert!(body.contains("- [x] "), "チェック済みのチェックボックスが出ない: {body:.400}");
     }
 
-    /// 会社の環境からエクスポートしたものと同じ形式（公開仕様・MS-ONESTORE 2.3）。
+    /// 会社の環境からエクスポートしたファイルと同じ形式（公開仕様・MS-ONESTORE 2.3）を読み込む。
     #[test]
     fn 公開仕様のサンプルも読める() {
         let got = open(&sample("desktop/OneWithFileData.one")).expect("開けない");
@@ -821,8 +819,8 @@ mod tests {
     }
 
     /// 目次つきのノートブックを CAB にまとめる。OneNote の「エクスポート」と同じ形式。
-    /// 実物の `.onepkg` はリポジトリに置けない（会社のノート）ので、中身は実データの
-    /// ノートブックを使い、CAB 化だけこちらで行う。
+    /// 実際の `.onepkg` は会社のノートのためリポジトリに置けない。そのため、中身はサンプルの
+    /// ノートブックを使い、CAB への変換だけを試験の中で行う。
     fn pack(dir: &Path, to: &Path) {
         let mut names: Vec<String> = std::fs::read_dir(dir)
             .unwrap()
@@ -884,25 +882,24 @@ mod tests {
 
     /// 依頼 715。**フォルダの中に読めない `.one` があっても、残りは取り込む。**
     ///
-    /// 前は `open(&p)?` で、一本読めないとフォルダまるごと落ちていた ──
-    /// 読めた `.one` も捨てられ、画面には「取り込めませんでした」しか
-    /// 出ないので、どの一本が駄目なのかも分からなかった。
+    /// `open(&p)?` で中断すると、読み込めた `.one` も捨てられ、画面には「取り込めませんでした」しか
+    /// 表示されず、どのファイルが原因かも分からなくなる。
     #[test]
     fn フォルダの中に読めない一本があっても_残りは取り込む() {
         let tmp = std::env::temp_dir().join(format!("amber-onenote-skip-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&tmp);
         std::fs::create_dir_all(&tmp).unwrap();
-        // 読める一本（サンプルの写し）。
+        // 読み込めるファイル（サンプルのコピー）。
         std::fs::copy(sample("notebook/New Section 1.one"), tmp.join("あ 読める.one")).unwrap();
-        // 読めない一本。**名前順で読める一本より後ろ**に置く ── 前に置くと、
-        // 「落ちる前に読めたぶんだけ返っていた」のと見分けがつかない。
+        // 読み込めないファイル。**名前順で読み込めるファイルより後ろ**に置く。前に置くと、
+        // 「失敗する前に読み込めた分だけを返した」場合と区別できないため。
         std::fs::write(tmp.join("ん 壊れている.one"), b"MSCF not really a one file").unwrap();
 
         let got = open(&tmp);
         let _ = std::fs::remove_dir_all(&tmp);
         let got = got.expect("フォルダが落ちた");
 
-        // セクションの名前はファイル名から取る（目次が無いので）。
+        // 目次が無いため、セクションの名前はファイル名から取る。
         assert_eq!(names(&got), ["あ 読める"], "読めた一本が入っていない");
         assert_eq!(got.skipped.len(), 1, "読めなかった一本が報されていない");
         let sk = &got.skipped[0];
@@ -910,13 +907,13 @@ mod tests {
         assert_eq!(sk.bytes, 26, "大きさを連れて帰っていない");
         assert!(!sk.why.is_empty(), "なぜ駄目だったかが空");
 
-        // 読めるものだけのフォルダでは、報せは空のまま。
-        let clean = open(&sample("notebook")).expect("見本のフォルダ");
+        // 読み込めるファイルだけのフォルダでは、`skipped` が空のままであることを確認する。
+        let clean = open(&sample("notebook")).expect("サンプルのフォルダを開けない");
         assert!(clean.skipped.is_empty(), "{:?}", clean.skipped);
     }
 
-    /// 読める一本が一つも無いときも、落ちずに理由を連れて帰る ──
-    /// 画面がどれがなぜ駄目だったかを並べられるように。
+    /// 読み込めるファイルが 1 つも無い場合も、エラーにせず理由を返すことを確認する。
+    /// 画面が、どのファイルがなぜ読み込めなかったかを一覧で表示できるようにするため。
     #[test]
     fn 一本も読めないフォルダでも_理由を連れて帰る() {
         let tmp = std::env::temp_dir().join(format!("amber-onenote-none-{}", std::process::id()));

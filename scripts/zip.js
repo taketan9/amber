@@ -1,29 +1,29 @@
 /*
- * **zip を自分でビルドする**（依頼 550）。
+ * **zip ファイルを自前の処理で作成する**（依頼 550）。
  *
  *     const { zipDir } = require('./zip');
  *     zipDir('/path/to/amber-win-x64', '/path/to/out.zip');
  *
- * 外の道具を呼ばない ── Node に入っている `zlib` だけでビルドする。
+ * 外部のツールを呼び出さず、Node に含まれる `zlib` だけで作成する。
  *
- * **なぜ自前なのか。** 配る zip をビルドする場所は、会社のネットに出られない
- * Windows でもある（依頼 550）。そこに何が入っているかを当てにできない:
+ * **自前で作る理由。** 配布する zip を作成する場所には、社内ネットワークの外に接続できない
+ * Windows も含まれる（依頼 550）。その環境に何がインストールされているかは当てにできないため。
  *
- * - `python3` は**まず無い**（Windows の Python は `python` で、しかも
- *   入っていないことのほうが多い）。前はこれで組んでいた
- * - PowerShell の `Compress-Archive` は有るが、**日本語の名前が化ける** ──
- *   Windows PowerShell 5.1 のあれは UTF-8 の印（汎用ビット 11）を立てない
- *   ので、`はじめにお読みください.txt` が別の文字で出てくる端末がある
+ * - `python3` は**ほぼ無い**（Windows の Python のコマンド名は `python` で、
+ *   インストールされていないことのほうが多い）
+ * - PowerShell の `Compress-Archive` はあるが、**日本語のファイル名が文字化けする。**
+ *   Windows PowerShell 5.1 の `Compress-Archive` は UTF-8 のフラグ（汎用ビット 11）を
+ *   設定しないので、`はじめにお読みください.txt` が別の文字で表示される端末がある
  *
- * なので**マークを必ず立てる**。ここが zip をビルドする唯一の場所で、Mac も Windows も
- * これを通る（Mac の `.app` だけは `ditto` ── あちらは記号リンクと資源
- * フォークを持っていくので、置き換えると壊れる）。
+ * このため**UTF-8 のフラグを必ず設定する。** zip を作成するのはこのファイルだけで、Mac も
+ * Windows もこの処理を使う。ただし Mac の `.app` だけは `ditto` で作成する。`ditto` は
+ * シンボリックリンクとリソースフォークを保持するので、この処理に置き換えると壊れるため。
  */
 const fs = require('node:fs');
 const path = require('node:path');
 const zlib = require('node:zlib');
 
-/** CRC-32（zip が要る形）。表は初回に一度だけビルドする。 */
+/** CRC-32（zip が必要とする形式）を計算する。計算用の表は初回に一度だけ作成する。 */
 let TABLE = null;
 function crc32(buf) {
     if (!TABLE) {
@@ -39,7 +39,7 @@ function crc32(buf) {
     return (c ^ -1) >>> 0;
 }
 
-/** MS-DOS の日時（zip の形）。1980 より前は 1980-01-01 に寄せる。 */
+/** 日時を MS-DOS の形式（zip の形式）に変換する。1980 年より前は 1980-01-01 にする。 */
 function dosTime(when) {
     const y = when.getFullYear();
     if (y < 1980) return { time: 0, date: 33 };
@@ -49,7 +49,7 @@ function dosTime(when) {
     };
 }
 
-/** 中を順に歩く（記号リンクは飛ばす ── Windows に持っていけない）。 */
+/** フォルダの中のファイルを順に列挙する。シンボリックリンクは Windows で扱えないため、除外する。 */
 function walk(dir, base, out) {
     for (const name of fs.readdirSync(dir).sort()) {
         const at = path.join(dir, name);
@@ -62,9 +62,9 @@ function walk(dir, base, out) {
 }
 
 /**
- * フォルダを 1 つの zip にする。**いちばん上のフォルダごと**入れる
- * （`ditto --keepParent` と同じ ── 展開するとフォルダが一つできる。
- * そうしないと、展開した人のデスクトップに二百個のファイルが散る）。
+ * フォルダを 1 つの zip にする。**いちばん上のフォルダも含めて**入れる
+ * （`ditto --keepParent` と同じ）。展開するとフォルダが 1 つ作成される。
+ * フォルダを含めないと、展開した利用者のデスクトップに約 200 個のファイルが散らばるため。
  */
 function zipDir(dir, out) {
     const base = path.dirname(dir);
@@ -72,17 +72,17 @@ function zipDir(dir, out) {
 }
 
 /**
- * 決めたものだけを 1 つにする（依頼 639）。`rows` は `{ at, rel }` ──
- * `at` は実物の道、`rel` は zip の中での道。
+ * 指定したファイルだけを 1 つの zip にする（依頼 639）。`rows` の各要素は `{ at, rel }` で、
+ * `at` は実際のファイルのパス、`rel` は zip の中でのパスである。
  *
- * **フォルダを丸ごと入れられない 1 つのために。** 同梱する側へ渡す
- * `amber-gui.zip` は `gui/**` と `packaging` の一部だけで、間にあるものを
- * 入れない ── 選ぶのは呼ぶ側の仕事で、ここは詰めるだけ。
+ * **フォルダをまとめて入れられない zip のための関数。** 同梱する側へ渡す
+ * `amber-gui.zip` には `gui/**` と `packaging` の一部だけを入れ、それ以外は
+ * 入れない。入れるファイルは呼び出す側が選び、この関数は zip にまとめるだけである。
  */
 function zipFiles(rows, out) {
-    // **フォルダの項目も書ける**（`{ rel, dir: true }`）── 素の中身だけだと、
-    // Unix で展開したときに入れないフォルダができることがある
-    // （`packaging/gui_zip.py` の註 ── 同梱する側の CI がそれで止まった）。
+    // **フォルダの項目も書き込める**（`{ rel, dir: true }`）。ファイルの項目だけだと、
+    // Unix で展開したときに中に入れない（権限の無い）フォルダが作成されることがあるため
+    // （`packaging/gui_zip.py` のコメントを参照。同梱する側の CI がこれで止まった）。
     const files = rows.map((r) => (r.dir
         ? { rel: r.rel.endsWith('/') ? r.rel : r.rel + '/', dir: true, st: { mtime: new Date(), mode: 0o40755 } }
         : { at: r.at, rel: r.rel, st: fs.statSync(r.at) }));
@@ -95,8 +95,8 @@ function zipFiles(rows, out) {
         const raw = f.dir ? Buffer.alloc(0) : fs.readFileSync(f.at);
         const sum = crc32(raw);
         const packed = zlib.deflateRawSync(raw, { level: 9 });
-        // **縮まないものは、そのまま入れる。** 既に縮んでいるもの（png・
-        // exe の中の資源）は deflate をかけると増えることがある。
+        // **圧縮しても小さくならないファイルは、圧縮せずに入れる。** 既に圧縮されているもの
+        // （png・exe の中のリソース）は、deflate で圧縮するとサイズが増えることがあるため。
         const shrank = packed.length < raw.length;
         const body = shrank ? packed : raw;
         const how = shrank ? 8 : 0;
@@ -104,7 +104,7 @@ function zipFiles(rows, out) {
 
         const head = Buffer.alloc(30);
         head.writeUInt32LE(0x04034b50, 0);
-        head.writeUInt16LE(20, 4);          // 要る版
+        head.writeUInt16LE(20, 4);          // 展開に必要な版
         head.writeUInt16LE(0x0800, 6);      // **名前は UTF-8**（ビット 11）
         head.writeUInt16LE(how, 8);
         head.writeUInt16LE(time, 10);
@@ -118,7 +118,7 @@ function zipFiles(rows, out) {
 
         const dir1 = Buffer.alloc(46);
         dir1.writeUInt32LE(0x02014b50, 0);
-        dir1.writeUInt16LE(0x031e, 4);      // 組んだ側（Unix・版 3.0）
+        dir1.writeUInt16LE(0x031e, 4);      // 作成した環境（Unix・版 3.0）
         dir1.writeUInt16LE(20, 6);
         dir1.writeUInt16LE(0x0800, 8);
         dir1.writeUInt16LE(how, 10);
@@ -129,11 +129,11 @@ function zipFiles(rows, out) {
         dir1.writeUInt32LE(raw.length, 24);
         dir1.writeUInt16LE(name.length, 28);
         dir1.writeUInt32LE(0, 30);          // extra + comment
-        dir1.writeUInt16LE(0, 34);          // 何枚目の媒体か
-        dir1.writeUInt16LE(0, 36);          // 中身の性質
-        // **実行のマークを残す。** Windows では意味を持たないが、mac や Linux で
-        // 展開したときに `amber-server` が実行できないと、そこで止まる。
-        // フォルダは MS-DOS の属性も立てる（Windows の道具が見る）。
+        dir1.writeUInt16LE(0, 34);          // ディスク番号
+        dir1.writeUInt16LE(0, 36);          // 内部ファイル属性
+        // **実行権限を残す。** Windows では意味を持たないが、Mac や Linux で
+        // 展開したときに `amber-server` を実行できないと、起動が止まるため。
+        // フォルダには MS-DOS のディレクトリ属性も設定する（Windows のツールが参照するため）。
         dir1.writeUInt32LE(f.dir
             ? ((0o40755 << 16) | 0x10) >>> 0
             : ((f.st.mode & 0o7777) || 0o644) << 16, 38);

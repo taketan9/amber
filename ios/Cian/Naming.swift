@@ -1,13 +1,14 @@
 import SwiftUI
 
-/// 名乗り（iPhone）。
+/// iPhone 版で、利用者の名前を入力するシートである。
 ///
-/// **設定画面に置かない。** 一度しか使わないものを、毎日見る画面に置く
-/// 値打ちは無い ── 要る瞬間（初めて共有する瞬間）に一度だけ訊いて憶える。
+/// **この入力欄は設定画面に置かない。** 名前は一度しか入力しないため、
+/// 毎日開く画面に置く必要が無い。iPhone 版は、初めてフォルダを共有する
+/// 際に一度だけ名前を尋ね、保存する。
 ///
-/// 名前は**履歴に付いて回る**（ノートには書かない）ので、相手の amber が
-/// 「Taketan が足しました」と言える。**書かなくてもいい** ── そのときは
-/// 「だれか」になるだけで、共有そのものは動く。
+/// 名前は**変更の履歴に記録する**（ノートの本文には書かない）。このため、
+/// 相手の amber が「Taketan が足しました」と表示できる。**名前は空でもよい。**
+/// 空の場合は名前が「だれか」と表示されるだけで、共有は動作する。
 struct Naming: View {
     let folder: String
     @Binding var me: String
@@ -38,7 +39,7 @@ struct Naming: View {
                 Section {
                     Text("「\(folder)」を、グループと分けるフォルダにします。")
                         .font(.footnote).foregroundStyle(.secondary)
-                    Text("このあと、フォルダそのものをクラウド側でグループの人に分けてください ── ambər がマークを置いただけでは、まだ誰にも届きません。")
+                    Text("続けて、クラウドのサービスで、このフォルダをグループの人と共有してください。ambər がフォルダにマークを置いただけでは、まだ誰にも共有されません。")
                         .font(.footnote).foregroundStyle(.secondary)
                 }
             }
@@ -49,7 +50,7 @@ struct Naming: View {
                 ToolbarItem(placement: .topBarTrailing) { Button("共有する") { go() }.bold() }
             }
             .task {
-                // **この環境が既に知っていることを、もう一度打たせない。**
+                // **端末の名前を初期値にする。** 端末が既に持っている名前を、利用者に入力させないため。
                 if name.isEmpty { name = me.isEmpty ? UIDevice.current.name : me }
                 typing = true
             }

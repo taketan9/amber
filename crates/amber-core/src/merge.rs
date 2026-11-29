@@ -1,76 +1,76 @@
-//! 同じノートを、二人（二台）が別々に書いたとき。**別々の場所は混ぜる。同じ
-//! 場所は混ぜない ── 両方残して、人に選ばせる。**
+//! 同じノートを、2 人（2 台の端末）が別々に書いたときにマージする。**別々の場所の変更はマージする。
+//! 同じ場所の変更はマージせず、両方を残して利用者に選択させる。**
 //!
-//! 使う場所は二つ ── クラウド越しに合わせたときの `sync::Step::Clash` と、
-//! 家族と共有しているフォルダで両方が同じノートを書いたとき。どちらも「どちらかを
-//! 捨てる」という問いにしない。
+//! 使う場面は 2 つある。クラウド経由で同期したときの `sync::Step::Clash` と、
+//! 家族と共有しているフォルダで両方が同じノートを書いたときである。どちらの場面でも、
+//! 「どちらかを捨てる」という選択にしない。
 //!
-//! # Git の混ぜ方を、そのまま
+//! # Git のマージの方法をそのまま使う
 //!
 //! 手順は Git の `git merge-file`（libxdiff の `xdl_merge`）と同じにしてある
-//! （2026-09-11・本人の希望「Git のマージの仕組みを可能な限りそのまま」）:
+//! （本人の希望「Git のマージの仕組みを可能な限りそのまま」）:
 //!
-//! 1. 前 → こちら、前 → 向こう の**二つの差分**を Myers の算法で取る
-//!    （繋ぎ目探しではなく、差分の重なりで「同じ場所か」を決める）
-//! 2. **前の行の範囲が重なるか隣接する**変更を 1 つのグループにする。グループの中で、
-//!    片方だけが変更していればそちらを採り、両方が同じ内容なら 1 つにし、
-//!    両方が別々に触っていれば**ぶつかった場所**
-//! 3. ぶつかった場所は、こちらと向こうをもう一度比べて、**同じ行を外に出す**
-//!    （Git の zealous）── 段落まるごとではなく、違う行だけがぶつかる
+//! 1. 元 → 自分、元 → 相手 の**2 つの差分**を Myers のアルゴリズムで求める
+//!    （つなぎ目を探すのではなく、差分の重なりで「同じ場所か」を判定する）
+//! 2. **元の行の範囲が重なるか隣接する**変更を 1 つのグループにする。グループの中で、
+//!    片方だけが変更していればその変更を採用し、両方が同じ内容なら 1 つにし、
+//!    両方が別々に変更していれば**競合した場所**とする
+//! 3. 競合した場所は、自分と相手をもう一度比較して、**同じ行を競合の外に出す**
+//!    （Git の zealous）。これにより、段落全体ではなく、異なる行だけが競合になる
 //!
-//! 同じ入力を `git merge-file` に渡したときと、結果が一致することをテストで
-//! 見張っている（`agrees_with_git_merge_file`）。
+//! 同じ入力を `git merge-file` に渡したときと結果が一致することを、試験で
+//! 確認している（`agrees_with_git_merge_file`）。
 //!
-//! # Git と違えているところ（amber の側で決めたこと）
+//! # Git と異なる点（amber の側で決めたこと）
 //!
-//! **ノートには何も書き足さない。** `<<<<<<<` を本文に入れない ── ノートは
-//! ただの Markdown で、GitHub でも VS Code でも開く。マーカーを入れると、マージした時点から
-//! **そのノートは amber でしか読めない形**になる。代わりに「どの行が向こうから
-//! 来たか」「どこがぶつかったか」を**返り値で**言う（`Merged::came` /
-//! `Merged::spots`）── 画面はそれを見て色を差し、三択を出す。
+//! **ノートには何も書き足さない。** `<<<<<<<` を本文に入れない。ノートは
+//! 通常の Markdown で、GitHub でも VS Code でも開けるため。マーカーを入れると、マージした時点から
+//! **そのノートは amber でしか正しく読めない形**になる。代わりに「どの行が相手から
+//! 来たか」「どこが競合したか」を**返り値で**返す（`Merged::came` /
+//! `Merged::spots`）。画面はそれを使って色を付け、3 つの選択肢を表示する。
 //!
-//! **ぶつかった場所は両方残す。** こちらを上、向こうを下。選ぶまで何も失わない。
+//! **競合した場所は両方を残す。** 自分の内容を上、相手の内容を下に置く。利用者が選択するまで何も失わない。
 //!
-//! **前書きは鍵ごと。** 本文と同じに扱うと同じ鍵が二行並んで YAML が壊れる。
-//! ぶつかった鍵は `Merged::fields` で返し、本文にはこちらの値を置く。
+//! **front matter はキーごとにマージする。** 本文と同じように扱うと、同じキーが 2 行並んで YAML が壊れるため。
+//! 競合したキーは `Merged::fields` で返し、本文には自分の値を置く。
 //!
-//! # 時刻を見ない
+//! # 時刻を使わない
 //!
-//! どちらが新しいかは決めない。**3 つの姿を比べるだけ** ── 分かれる前
-//! （`was`）・こちら（`ours`）・向こう（`theirs`）。時計のずれた端末が
-//! 毎回勝つ、という負け方をしない。
+//! どちらが新しいかは判定しない。**3 つの内容を比較するだけである。** 分かれる前の内容
+//! （`was`）・自分（`ours`）・相手（`theirs`）である。時計のずれた端末が
+//! 毎回優先される、という不具合を起こさないため。
 //!
-//! # 一致は、空白を含めた完全一致
+//! # 行の一致は、空白を含めた完全一致とする
 //!
-//! 行末の空白も改行の有無も、行の一部（本人が決めた・2026-09-11）。丸めると
-//! 人が書いた内容を書き換えることになる。
+//! 行末の空白も改行の有無も、行の一部として扱う（本人が決めた）。正規化すると、
+//! 人が書いた内容を書き換えることになるため。
 
-/// 混ぜた結果。
+/// マージした結果。
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct Merged {
-    /// 混ざった本文。
+    /// マージした本文。
     pub text: String,
-    /// **向こうから来た行**（`text` の中の行番号・0 起点）。
-    /// 画面はここに目印を付けられる ── 本文には何も書いていない。
+    /// **相手から来た行**（`text` の中の行番号・0 起点）。
+    /// 画面はこの行に印を付けられる。本文には何も書き足していない。
     pub came: Vec<usize>,
-    /// ぶつかった場所の、**向こう側の行**（`came` にも入る）。
+    /// 競合した場所の、**相手側の行**（`came` にも含まれる）。
     pub both: Vec<usize>,
-    /// **ぶつかった場所**。人が三択（こちら／向こう／両方）で選ぶ。
+    /// **競合した場所**。利用者が 3 つの選択肢（自分／相手／両方）から選択する。
     pub spots: Vec<Spot>,
-    /// **前書きでぶつかった鍵**。本文にはこちらの値が置いてある。
+    /// **front matter で競合したキー**。本文には自分の値が置いてある。
     pub fields: Vec<Field>,
 }
 
-/// ぶつかった場所。`text` の中の行の範囲（0 起点・`(始まり, 行数)`）。
-/// こちらが先、向こうがその直後に並んでいる。片方が消していたなら、その側の
-/// 行数は 0。
+/// 競合した場所。`text` の中の行の範囲（0 起点・`(始まり, 行数)`）。
+/// 自分の行が先、相手の行がその直後に並んでいる。片方が削除していた場合、その側の
+/// 行数は 0 になる。
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Spot {
     pub ours: (usize, usize),
     pub theirs: (usize, usize),
 }
 
-/// 前書きでぶつかった鍵。
+/// front matter で競合したキー。
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Field {
     pub key: String,
@@ -79,7 +79,7 @@ pub struct Field {
 }
 
 impl Merged {
-    /// 人の目が要るか ── ぶつかった場所があるかどうか。
+    /// 利用者の確認が必要か。つまり、競合した場所があるかどうか。
     pub fn needs_eyes(&self) -> bool {
         !self.spots.is_empty() || !self.fields.is_empty()
     }
@@ -87,13 +87,13 @@ impl Merged {
 
 /* ── 入口 ── */
 
-/// 分かれる前・こちら・向こう を混ぜる。
+/// 分かれる前・自分・相手 の 3 つをマージする。
 ///
-/// 行単位で見る。**行の中までは踏み込まない** ── 1 行の中で 2 人が別の語を
-/// 直したとき、文字単位でマージすると「どちらの文でもない一文」ができる。行ごと
-/// 両方残せば、読んだ人が選べる。
+/// 行単位で比較する。**行の中までは比較しない。** 1 行の中で 2 人が別の語を
+/// 修正したとき、文字単位でマージすると「どちらの文でもない文」ができるため。行ごと
+/// 両方を残せば、読んだ人が選択できる。
 pub fn merge(was: &str, ours: &str, theirs: &str) -> Merged {
-    // 前書きは鍵ごと ── 3 つとも前書きを持っているときだけ。
+    // front matter はキーごとにマージする。3 つとも front matter を持っている場合だけとする。
     if let (Some(a), Some(b), Some(c)) = (head_of(was), head_of(ours), head_of(theirs)) {
         if let Some(out) = merge_with_head(was, ours, theirs, a, b, c) {
             return out;
@@ -102,7 +102,7 @@ pub fn merge(was: &str, ours: &str, theirs: &str) -> Merged {
     merge_lines(was, ours, theirs)
 }
 
-/// 本文だけを行で混ぜる。
+/// 本文だけを行単位でマージする。
 fn merge_lines(was: &str, ours: &str, theirs: &str) -> Merged {
     let a = records(was);
     let b = records(ours);
@@ -117,15 +117,15 @@ fn merge_lines(was: &str, ours: &str, theirs: &str) -> Merged {
     }
 }
 
-/// 行に割る。**改行は行の一部** ── `"あ"` と `"あ\n"` は別の行（Git と同じ）。
-/// 混ぜたあとに繋ぐだけで元の形に戻るので、終わりの改行の有無も守られる。
+/// 行に分ける。**改行は行の一部とする。** `"あ"` と `"あ\n"` は別の行である（Git と同じ）。
+/// マージしたあとに連結するだけで元の形に戻るため、末尾の改行の有無も保たれる。
 fn records(s: &str) -> Vec<&str> {
     s.split_inclusive('\n').collect()
 }
 
-/* ── 前書き ── */
+/* ── front matter ── */
 
-/// 前書きの範囲（`---` の行から閉じの `---` の行まで・バイト）。無ければ None。
+/// front matter の範囲（`---` の行から閉じの `---` の行まで・バイト単位）を返す。無ければ None。
 fn head_of(s: &str) -> Option<(usize, usize)> {
     if !s.starts_with("---\n") {
         return None;
@@ -136,7 +136,7 @@ fn head_of(s: &str) -> Option<(usize, usize)> {
     Some((0, close))
 }
 
-/// 前書きの行を `鍵: 値` に読む。読めない行が一つでもあれば None（行で混ぜる）。
+/// front matter の行を `キー: 値` として読み取る。読めない行が 1 つでもあれば None を返す（その場合は行単位でマージする）。
 fn fields_of(head: &str) -> Option<Vec<(String, String)>> {
     let mut out = Vec::new();
     for line in head.lines() {
@@ -161,7 +161,7 @@ fn merge_with_head(
     let fc = fields_of(&theirs[c.0..c.1])?;
     let get = |f: &[(String, String)], k: &str| f.iter().find(|(x, _)| x == k).map(|(_, v)| v.clone());
 
-    // 鍵の並び ── 前の順、そのあとこちらが足したもの、向こうが足したもの。
+    // キーの並び順。元の順、そのあとに自分が追加したキー、相手が追加したキーの順とする。
     let mut keys: Vec<String> = Vec::new();
     for (k, _) in fa.iter().chain(fb.iter()).chain(fc.iter()) {
         if !keys.contains(k) {
@@ -179,13 +179,13 @@ fn merge_with_head(
         } else if vc == va {
             vb
         } else {
-            // 両方が別々に変えた ── こちらの値を置き、ぶつかった鍵として返す。
+            // 両方が別々に変更した場合は、自分の値を置き、競合したキーとして返す。
             fields.push(Field {
                 key: k.clone(),
                 ours: vb.clone().unwrap_or_default(),
                 theirs: vc.clone().unwrap_or_default(),
             });
-            // こちらが消していたら、向こうの値を置く（消したものは他に無い）。
+            // 自分が削除していた場合は、相手の値を置く（削除した値はほかに無いため）。
             vb.clone().or(vc)
         };
         if let Some(v) = pick {
@@ -195,7 +195,7 @@ fn merge_with_head(
     let head_text = format!("---\n{}---\n", lines.concat());
     let head_rows = head_text.matches('\n').count();
 
-    // 本文は行で。
+    // 本文は行単位でマージする。
     let body = merge_lines(&was[a.1..], &ours[b.1..], &theirs[c.1..]);
     Some(Merged {
         text: head_text + &body.text,
@@ -209,12 +209,12 @@ fn merge_with_head(
     })
 }
 
-/* ── 三方向（Git の xmerge.c の写し） ──
+/* ── 三方向マージ（Git の xmerge.c を Rust に移植したもの） ──
  *
  * 手順も規則も `xdiff/xmerge.c`（`xdl_do_merge`・`xdl_append_merge`・
  * `xdl_refine_conflicts`・`xdl_simplify_non_conflicts`・`xdl_fill_merge_buffer`）
- * をそのまま Rust に写してある。`git merge-file` の既定（`XDL_MERGE_ZEALOUS_ALNUM`・
- * マーカーの長さ以外のオプションは無し）に合わせた。読み比べられるように、名前も
+ * をそのまま Rust に移植している。`git merge-file` の初期設定（`XDL_MERGE_ZEALOUS_ALNUM`・
+ * マーカーの長さ以外のオプションは無し）に合わせた。元のコードと比較できるように、名前も
  * 近いままにしてある。
  */
 
@@ -225,8 +225,8 @@ struct Woven<'a> {
     spots: Vec<Spot>,
 }
 
-/// 前に対する一つの変更（Git の `xdchange_t`）。前の `[i1, i1+chg1)` が、
-/// その側の `[i2, i2+chg2)` になった。
+/// 元の内容に対する 1 つの変更（Git の `xdchange_t`）。元の `[i1, i1+chg1)` が、
+/// その側の `[i2, i2+chg2)` になったことを表す。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 struct Change {
     i1: isize,
@@ -235,8 +235,8 @@ struct Change {
     chg2: isize,
 }
 
-/// 混ぜた一区画（Git の `xdmerge_t`）。`mode` は 0=ぶつかった・1=こちらだけ・
-/// 2=向こうだけ・4=同じ直し。`i1`/`chg1` はこちらの行、`i2`/`chg2` は向こうの行。
+/// マージした 1 区画（Git の `xdmerge_t`）。`mode` は 0=競合・1=自分だけ・
+/// 2=相手だけ・4=同じ変更。`i1`/`chg1` は自分の行、`i2`/`chg2` は相手の行。
 #[derive(Debug, Clone, Copy)]
 struct Region {
     mode: u8,
@@ -248,8 +248,8 @@ struct Region {
     chg2: isize,
 }
 
-/// `xdl_append_merge` ── **どちらかの側で触れ合っていれば、前の区画に繋ぐ。**
-/// 種類が違えば、ぶつかった区画になる。
+/// `xdl_append_merge`。**どちらかの側で接していれば、前の区画につなぐ。**
+/// 種類が異なれば、競合した区画になる。
 #[allow(clippy::too_many_arguments)]
 fn append(list: &mut Vec<Region>, mode: u8, i0: isize, chg0: isize, i1: isize, chg1: isize, i2: isize, chg2: isize) {
     if let Some(m) = list.last_mut() {
@@ -271,9 +271,9 @@ fn merge3<'a>(base: &[&'a str], ours: &[&'a str], theirs: &[&'a str]) -> Woven<'
     let s2 = script(base, theirs);
     let mut w = Woven { rows: Vec::new(), came: Vec::new(), both: Vec::new(), spots: Vec::new() };
 
-    // `xdl_merge` ── 片方が手つかずなら、もう片方をそのまま。
+    // `xdl_merge`。片方が変更していなければ、もう片方をそのまま使う。
     if s1.is_empty() {
-        // こちらは未変更 ── 向こうをそのまま。**追加された行にだけ目印**（変更の記録から）。
+        // 自分は未変更のため、相手をそのまま使う。**追加された行にだけ印を付ける**（変更の記録から）。
         w.rows.extend_from_slice(theirs);
         for c in &s2 {
             for k in c.i2..c.i2 + c.chg2 {
@@ -350,8 +350,8 @@ fn merge3<'a>(base: &[&'a str], ours: &[&'a str], theirs: &[&'a str]) -> Woven<'
     refine(&mut list, ours, theirs);
     simplify(&mut list, ours);
 
-    // `xdl_fill_merge_buffer` ── こちらを土台に、向こうだけの区画とぶつかった
-    // 区間を差し込む。目印は付けない。
+    // `xdl_fill_merge_buffer`。自分の内容を基に、相手だけの区画と競合した
+    // 区間を差し込む。印は付けない。
     let mut i: isize = 0;
     for m in &list {
         if m.mode == 0 {
@@ -397,8 +397,8 @@ fn merge3<'a>(base: &[&'a str], ours: &[&'a str], theirs: &[&'a str]) -> Woven<'
     w
 }
 
-/// `xdl_refine_conflicts` ── ぶつかった区画の中で、こちらと向こうをもう一度
-/// 比べ、**同じ行は外に出す**。違いが一つも無ければ「同じ直し」。
+/// `xdl_refine_conflicts`。競合した区画の中で、自分と相手をもう一度
+/// 比較し、**同じ行は競合の外に出す**。違いが 1 つも無ければ「同じ変更」とする。
 fn refine(list: &mut Vec<Region>, ours: &[&str], theirs: &[&str]) {
     let mut out: Vec<Region> = Vec::with_capacity(list.len());
     for m in list.iter() {
@@ -423,9 +423,9 @@ fn refine(list: &mut Vec<Region>, ours: &[&str], theirs: &[&str]) {
     *list = out;
 }
 
-/// `xdl_simplify_non_conflicts` ── ぶつかった区画どうしのあいだが**三行以下**、
-/// または英数字を一つも含まなければ、あいだの行ごとひとつにまとめる
-/// （`XDL_MERGE_ZEALOUS_ALNUM`・`git merge-file` の既定）。
+/// `xdl_simplify_non_conflicts`。競合した区画どうしのあいだが **3 行以下**、
+/// または英数字を 1 つも含まなければ、あいだの行ごと 1 つにまとめる
+/// （`XDL_MERGE_ZEALOUS_ALNUM`・`git merge-file` の初期設定）。
 fn simplify(list: &mut Vec<Region>, ours: &[&str]) {
     let mut n = 0usize;
     while n + 1 < list.len() {
@@ -443,11 +443,11 @@ fn simplify(list: &mut Vec<Region>, ours: &[&str]) {
     }
 }
 
-/* ── 差分の台本（`xdl_do_diff` + `xdl_change_compact` + `xdl_build_script`） ── */
+/* ── 差分の手順（`xdl_do_diff` + `xdl_change_compact` + `xdl_build_script`） ── */
 
-/// `a` → `b` の変更の並び。Myers で揃えたあと、Git と同じに**塊をずらして
-/// 整える**（`xdl_change_compact`）── 同じ内容の行（空行など）が並ぶところで、
-/// どの行を消したことにするかが Git と揃う。
+/// `a` → `b` の変更の一覧を返す。Myers で比較したあと、Git と同じように**変更のまとまりを移動して
+/// 整える**（`xdl_change_compact`）。同じ内容の行（空行など）が並ぶ箇所で、
+/// どの行を削除したことにするかを Git とそろえるため。
 fn script(a: &[&str], b: &[&str]) -> Vec<Change> {
     let pairs = myers(a, b);
     let mut ca = vec![true; a.len()];
@@ -478,7 +478,7 @@ fn script(a: &[&str], b: &[&str]) -> Vec<Change> {
     out
 }
 
-/// 変わった行のひと続き（Git の `xdlgroup`）。
+/// 変更された行の連続した範囲（Git の `xdlgroup`）。
 #[derive(Clone, Copy)]
 struct Group {
     start: usize,
@@ -547,10 +547,10 @@ fn slide_up(recs: &[&str], ch: &mut [bool], g: &mut Group) -> bool {
     }
 }
 
-/// `xdl_change_compact`（インデントによる評価は使わない ── `git merge-file` の既定と同じ）。
+/// `xdl_change_compact`（インデントによる評価は使わない。`git merge-file` の初期設定と同じ）。
 ///
-/// 塊を上へ寄せ、下へ寄せ、ぶつかった塊は繋ぐ。動かせる幅があるなら、
-/// **もう片方の側にも変更がある位置**に揃え、無ければいちばん下に置く。
+/// 変更のまとまりを上へ寄せ、下へ寄せ、接したまとまりはつなぐ。移動できる範囲がある場合は、
+/// **もう片方の側にも変更がある位置**にそろえ、無ければいちばん下に置く。
 fn compact(recs: &[&str], ch: &mut [bool], other: &mut [bool]) {
     let mut g = group_init(ch);
     let mut go = group_init(other);
@@ -563,7 +563,7 @@ fn compact(recs: &[&str], ch: &mut [bool], other: &mut [bool]) {
                 end_matching_other = None;
                 while slide_up(recs, ch, &mut g) {
                     if !group_previous(other, &mut go) {
-                        return;    // 揃いが壊れた ── Git は BUG にする。ここは整えずに返す
+                        return;    // 一致の対応が壊れている。Git はこの状態を BUG として扱うが、ここでは整えずに返す
                     }
                 }
                 earliest_end = g.end;
@@ -602,12 +602,12 @@ fn compact(recs: &[&str], ch: &mut [bool], other: &mut [bool]) {
     }
 }
 
-/* ── Myers の差分（線形の記憶で） ── */
+/* ── Myers の差分（メモリ使用量は線形） ── */
 
-/// `a` の行が `b` のどこに残っているか（揃った行の組・両方とも昇順）。
+/// `a` の行が `b` のどこに残っているかを返す（一致した行の組・両方とも昇順）。
 ///
-/// Myers の O(ND) の算法を、まん中の蛇で二つに割る形で（記憶は線形）。
-/// Git（libxdiff）と同じ算法なので、揃え方の癖もおおむね同じになる。
+/// Myers の O(ND) のアルゴリズムを、中央のスネークで 2 つに分割する形で実装する（メモリ使用量は線形）。
+/// Git（libxdiff）と同じアルゴリズムのため、一致させ方の傾向もおおむね同じになる。
 fn myers<'a>(a: &[&'a str], b: &[&'a str]) -> Vec<(usize, usize)> {
     let mut out = Vec::new();
     let cap = a.len() + b.len() + 3;
@@ -617,7 +617,7 @@ fn myers<'a>(a: &[&'a str], b: &[&'a str]) -> Vec<(usize, usize)> {
     out
 }
 
-/// 負のインデックスを持つ配列（対角線の番号 `k` で引く）。
+/// 負のインデックスを持つ配列（対角線の番号 `k` で参照する）。
 struct V {
     off: isize,
     v: Vec<isize>,
@@ -643,7 +643,7 @@ fn conquer<'a>(
     b: &[&'a str], mut b0: usize, mut b1: usize,
     out: &mut Vec<(usize, usize)>, vf: &mut V, vb: &mut V,
 ) {
-    // 前後の揃っているところを先に取る。
+    // 前後の一致している部分を先に取り除く。
     while a0 < a1 && b0 < b1 && a[a0] == b[b0] {
         out.push((a0, b0));
         a0 += 1;
@@ -660,7 +660,7 @@ fn conquer<'a>(
             conquer(a, a0, x, b, b0, y, out, vf, vb);
             conquer(a, x, a1, b, y, b1, out, vf, vb);
         }
-        // 蛇が見つからない ＝ 揃う行が一つも無い（消して足しただけ）。
+        // スネークが見つからない場合は、一致する行が 1 つも無い（削除と追加だけ）。
     }
     tail.reverse();
     out.extend(tail);
@@ -681,7 +681,7 @@ fn middle(
     vb[1] = 0;
     let d_max = (n + m + 1) / 2 + 1;
     for d in 0..d_max {
-        // 前から。
+        // 前方から伸ばす。
         let mut k = d;
         while k >= -d {
             let mut x = if k == -d || (k != d && vf[k - 1] < vf[k + 1]) { vf[k + 1] } else { vf[k - 1] + 1 };
@@ -697,7 +697,7 @@ fn middle(
             }
             k -= 2;
         }
-        // 後ろから。
+        // 後方から伸ばす。
         let mut k = d;
         while k >= -d {
             let mut x = if k == -d || (k != d && vb[k - 1] < vb[k + 1]) { vb[k + 1] } else { vb[k - 1] + 1 };
@@ -724,12 +724,12 @@ mod tests {
         s.join("\n") + "\n"
     }
 
-    /* ── 以前からある決めごと ── */
+    /* ── 以前からの決まり ── */
 
     #[test]
     fn 離れた場所の変更は_両方入る() {
-        // 二人が別の場所を書いた ── どちらも残る。これが**ふだんの姿**で、
-        // 家族と買い物リストを分けていれば、たいていこうなる。
+        // 2 人が別の場所を書いた場合は、どちらも残ることを確認する。これが**通常の状態**で、
+        // 家族と買い物リストを分担していれば、たいていこの形になる。
         let was = t(&["# 買い物", "", "- 牛乳", "- パン"]);
         let ours = t(&["# 買い物", "", "- 牛乳", "- パン", "- 卵"]);
         let theirs = t(&["# 買い物", "", "- 牛乳 2本", "- パン"]);
@@ -742,8 +742,8 @@ mod tests {
 
     #[test]
     fn 同じ行を両方が変えたら_両方残す() {
-        // **同じ行を、二人が別々に書き換えた。** どちらかを捨てない ──
-        // 両方置いて、人が選ぶ（`spots`）。
+        // **同じ行を、2 人が別々に書き換えた場合。** どちらかを捨てず、
+        // 両方を置いて、利用者が選択する（`spots`）ことを確認する。
         let was = t(&["集合は 10 時"]);
         let ours = t(&["集合は 11 時"]);
         let theirs = t(&["集合は 12 時"]);
@@ -758,8 +758,8 @@ mod tests {
 
     #[test]
     fn こちらが消し_向こうが書いた行は残る() {
-        // **迷ったら残す。** こちらで消し、向こうで書き足した行は残る ──
-        // そして、それは**ぶつかった場所**（消した側は行数 0）。
+        // **迷ったら残す。** 自分が削除し、相手が書き足した行は残ることを確認する。
+        // また、それは**競合した場所**になる（削除した側の行数は 0）。
         let was = t(&["- 牛乳", "- パン"]);
         let ours = t(&["- パン"]);
         let theirs = t(&["- 牛乳 2本", "- パン"]);
@@ -778,7 +778,7 @@ mod tests {
 
         let m = merge(&was, &ours, &theirs);
         assert_eq!(m.text, theirs);
-        // **追加された行にだけ目印が付く。** 変更していない 2 行には付かない。
+        // **追加された行にだけ印が付く**ことを確認する。変更していない 2 行には付かない。
         assert_eq!(m.came, vec![2]);
 
         let m = merge(&was, &theirs, &was);
@@ -802,11 +802,11 @@ mod tests {
         let m = merge(was, "あ\nい\nう\n", "あ\nい\n");
         assert!(m.text.ends_with('\n'));
 
-        // 元から無いなら、足さない。
+        // 元から無い場合は、追加しないことを確認する。
         let m = merge("あ", "あ\nい", "あ");
         assert!(!m.text.ends_with('\n'), "{:?}", m.text);
 
-        // **改行は行の一部**（Git と同じ）── こちらが末尾の改行を消したら、消える。
+        // **改行は行の一部とする**（Git と同じ）。自分が末尾の改行を削除したら、改行は無くなる。
         let m = merge("a\nb\n", "a\nb", "a\nb\n");
         assert_eq!(m.text, "a\nb");
         assert!(!m.needs_eyes());
@@ -818,9 +818,9 @@ mod tests {
         assert_eq!(merge("", "あ\n", "").text, "あ\n");
         assert_eq!(merge("あ\n", "", "").text, "");
         let m = merge("あ\n", "", "い\n");
-        assert!(m.text.contains('い'), "消しと書き足しなら、書いたほうを残す");
+        assert!(m.text.contains('い'), "削除と追記が競合した場合は、追記した側を残す");
         assert!(m.needs_eyes());
-        // 空の状態から、両方が別の内容を書いた ── 競合する（Git と同じ）。
+        // 空の状態から、両方が別の内容を書いた場合は競合する（Git と同じ）。
         let m = merge("", "a\n", "b\n");
         assert_eq!(m.text, "a\nb\n");
         assert_eq!(m.spots, vec![Spot { ours: (0, 1), theirs: (1, 1) }]);
@@ -864,22 +864,22 @@ mod tests {
         assert!(!m.needs_eyes());
     }
 
-    /* ── Git の `merge-file` と同じ答え（2026-09-11 に実物で確かめた形） ── */
+    /* ── Git の `merge-file` と同じ結果（実際の Git で確認した形） ── */
 
     #[test]
     fn 隣接する変更は_git_と同じように競合する() {
-        // 隣り合う行を別々に直した ── あいだに変わっていない行が無いので、
-        // Git はぶつかったと見る。同じにする。
+        // 隣り合う行を別々に修正した場合。あいだに変更されていない行が無いため、
+        // Git は競合と判定する。amber も同じにする。
         let m = merge("a\nb\nc\n", "a\nB\nc\n", "a\nb\nC\n");
         assert_eq!(m.text, "a\nB\nc\nb\nC\n");
         assert_eq!(m.spots, vec![Spot { ours: (1, 2), theirs: (3, 2) }]);
 
-        // 一行あいだが空いていれば、両方入る。
+        // あいだに 1 行あれば、両方の変更が入る。
         let m = merge("a\nb\nc\nd\n", "a\nB\nc\nd\n", "a\nb\nc\nD\n");
         assert_eq!(m.text, "a\nB\nc\nD\n");
         assert!(!m.needs_eyes());
 
-        // 離れた二か所でも、あいだの一行を片方が触っていれば触れ合う。
+        // 離れた 2 か所でも、あいだの 1 行を片方が変更していれば接していると判定する。
         let m = merge("a\nb\nc\nd\ne\n", "a\nb\nX\nd\ne\n", "a\nY\nc\nd\ne\n");
         assert_eq!(m.text, "a\nb\nX\nY\nc\nd\ne\n");
         assert_eq!(m.spots, vec![Spot { ours: (1, 2), theirs: (3, 2) }]);
@@ -887,8 +887,8 @@ mod tests {
 
     #[test]
     fn 整形すると_同じ内容の行が競合から外れる() {
-        // 同じ置き換えの中の一行だけ違う ── 揃っている行は外に出て、
-        // 違う一行だけがぶつかる（Git の zealous）。
+        // 同じ置き換えの中の 1 行だけが異なる場合、一致している行は競合の外に出て、
+        // 異なる 1 行だけが競合する（Git の zealous）。
         let m = merge("x\n", "a\nb\nc\n", "a\nB\nc\n");
         assert_eq!(m.text, "a\nb\nB\nc\n");
         assert_eq!(m.spots, vec![Spot { ours: (1, 1), theirs: (2, 1) }]);
@@ -897,7 +897,7 @@ mod tests {
 
     #[test]
     fn 末尾への追加() {
-        // 両方が同じ行を足した → 一つ。別の行を足した → ぶつかる。片方だけ → 入る。
+        // 両方が同じ行を追加した場合は 1 つになる。別の行を追加した場合は競合する。片方だけが追加した場合は、その行が入る。
         assert!(!merge("a\nb\nc\n", "a\nb\nc\nd\n", "a\nb\nc\nd\n").needs_eyes());
         let m = merge("a\nb\nc\n", "a\nb\nc\nd\n", "a\nb\nc\ne\n");
         assert_eq!(m.text, "a\nb\nc\nd\ne\n");
@@ -914,7 +914,7 @@ mod tests {
         assert_eq!(m.spots, vec![Spot { ours: (1, 0), theirs: (1, 1) }]);
     }
 
-    /* ── 前書き ── */
+    /* ── front matter ── */
 
     #[test]
     fn front_matter_はキー単位でマージする() {
@@ -922,7 +922,7 @@ mod tests {
         let ours = "---\ntitle: 買い物\ntags: [家, 急ぎ]\n---\n\n- 牛乳\n";
         let theirs = "---\ntitle: 週末の買い物\ntags: [家]\n---\n\n- 牛乳\n";
         let m = merge(was, ours, theirs);
-        // 別々の鍵を触った ── どちらも入り、同じ鍵は二行にならない。
+        // 別々のキーを変更した場合は、どちらも入り、同じキーが 2 行にならないことを確認する。
         assert_eq!(m.text, "---\ntitle: 週末の買い物\ntags: [家, 急ぎ]\n---\n\n- 牛乳\n");
         assert!(!m.needs_eyes());
     }
@@ -933,7 +933,7 @@ mod tests {
         let ours = "---\ntags: [家, 仕事]\n---\n\n本文\n";
         let theirs = "---\ntags: [家, 急ぎ]\n---\n\n本文\n";
         let m = merge(was, ours, theirs);
-        assert_eq!(m.text, ours, "本文にはこちらの値。同じキーを二行並べない");
+        assert_eq!(m.text, ours, "本文にはこの端末の値を使い、同じキーを2行並べない");
         assert_eq!(m.fields, vec![Field {
             key: "tags".into(), ours: "[家, 仕事]".into(), theirs: "[家, 急ぎ]".into(),
         }]);
@@ -950,12 +950,12 @@ mod tests {
         assert_eq!(m.came.iter().map(|&n| rows[n]).collect::<Vec<_>>(), vec!["B"]);
     }
 
-    /* ── Git を正解として、自動で突き合わせる ── */
+    /* ── Git の結果を正として、自動で比較する ── */
 
-    /// 環境に Git があれば、`git merge-file -p` と同じ結果になるかを見る。
+    /// 環境に Git がある場合は、`git merge-file -p` と同じ結果になるかを確認する。
     /// **マーカー行（`<<<<<<<` `=======` `>>>>>>>`）を除いた Git の出力が、
-    /// こちらの本文と一字一句同じ**であること ── ぶつかったところも、
-    /// こちら→向こうの順で両方置くので、マーカーを除けば同じになるはず。
+    /// amber の本文と完全に同じ**であることを確認する。競合した場所も、
+    /// 自分→相手の順で両方を置くため、マーカーを除けば同じになる。
     fn git_says(was: &str, ours: &str, theirs: &str) -> Option<(String, bool)> {
         use std::io::Write;
         let dir = std::env::temp_dir().join(format!("amber-merge-{}-{}", std::process::id(), rand_seed()));
@@ -988,8 +988,8 @@ mod tests {
         N.fetch_add(1, Ordering::Relaxed)
     }
 
-    /// 依存を増やさない乱数（xorshift）。**同じ種なら同じ列** ── 落ちたときに
-    /// 同じ形をもう一度作れる。
+    /// 依存を増やさない乱数（xorshift）。**同じシードなら同じ乱数の列になる。** 試験が失敗したときに、
+    /// 同じ入力をもう一度作れるようにするため。
     struct Dice(u64);
     impl Dice {
         fn next(&mut self) -> u64 {
@@ -1003,7 +1003,7 @@ mod tests {
         fn below(&mut self, n: usize) -> usize { (self.next() % n.max(1) as u64) as usize }
     }
 
-    /// ノートらしい元の内容（空行の多い Markdown）。
+    /// ノートに近い元の内容（空行の多い Markdown）を作る。
     fn some_note(d: &mut Dice) -> Vec<String> {
         let words = ["牛乳", "パン", "卵", "掃除", "洗濯", "散歩", "会議", "電話", "買い出し", "休み"];
         let n = 3 + d.below(12);
@@ -1020,7 +1020,7 @@ mod tests {
         out
     }
 
-    /// でたらめに一〜三か所直す（書き換え・消す・足す）。
+    /// ランダムに 1〜3 か所を変更する（書き換え・削除・追加）。
     fn edited(d: &mut Dice, rows: &[String]) -> Vec<String> {
         let mut out = rows.to_vec();
         for _ in 0..(1 + d.below(3)) {
@@ -1040,7 +1040,7 @@ mod tests {
 
     #[test]
     fn git_merge_file_と結果が一致する() {
-        // Git が無い環境ではスキップする（CI の Windows など）。
+        // Git が無い環境ではスキップする（Windows の CI など）。
         if git_says("a\n", "a\n", "a\n").is_none() {
             eprintln!("git が無いので飛ばします");
             return;
@@ -1057,18 +1057,18 @@ mod tests {
             let (git, clashed) = git_says(&was, &ours, &theirs).unwrap();
             if m.text != git || m.needs_eyes() != clashed {
                 differ.push(format!(
-                    "#{n}\n前:\n{was}\nこちら:\n{ours}\n向こう:\n{theirs}\nGit（印を落として）:\n{git}\namber:\n{}\nぶつかった: git={clashed} amber={}\n",
+                    "#{n}\n前:\n{was}\nこの端末:\n{ours}\n同期先:\n{theirs}\nGit（競合の印を除いた結果）:\n{git}\namber:\n{}\n競合: git={clashed} amber={}\n",
                     m.text, m.needs_eyes()
                 ));
             }
         }
-        // **ぜんぶ同じであること。** 揃え方の癖は Myers を同じにしてあるので
-        // 揃うはず ── 違いが出たら、それは癖ではなく作りの違い。
+        // **すべて同じであることを確認する。** 一致させ方の傾向は Myers を同じにしてあるため
+        // そろうはずである。違いが出た場合は、傾向の違いではなく実装の違いである。
         assert!(differ.is_empty(), "{} / {} 件が Git と違います。最初の3 つ:\n{}",
             differ.len(), total, differ.iter().take(3).cloned().collect::<Vec<_>>().join("\n----\n"));
     }
 
-    /* ── 性質 ── でたらめな直しを量産して、失わないことを見る ── */
+    /* ── 性質の試験：ランダムな変更を大量に作り、内容が失われないことを確認する ── */
 
     #[test]
     fn 片方だけが書いた内容は失われない() {
@@ -1079,30 +1079,30 @@ mod tests {
             let theirs = edited(&mut d, &was);
             let m = merge(&was.concat(), &ours.concat(), &theirs.concat());
             let out: Vec<&str> = m.text.split_inclusive('\n').collect();
-            // こちらが足した行（前に無い行）は、必ず結果にある。向こうも同じ。
+            // 自分が追加した行（元に無い行）は、必ず結果にある。相手も同じである。
             for r in ours.iter().chain(theirs.iter()) {
                 if !was.contains(r) {
-                    assert!(out.contains(&r.as_str()), "足した行が消えました: {r:?}\n前:{:?}\nこちら:{:?}\n向こう:{:?}\n結果:{:?}",
+                    assert!(out.contains(&r.as_str()), "追加した行が消えました: {r:?}\n前:{:?}\nこの端末:{:?}\n同期先:{:?}\n結果:{:?}",
                         was, ours, theirs, m.text);
                 }
             }
-            // 同じ入力なら同じ出力。
+            // 同じ入力なら同じ出力になることを確認する。
             assert_eq!(merge(&was.concat(), &ours.concat(), &theirs.concat()), m);
-            // マーカーは本文の中を指す。
+            // 競合の範囲が本文の中を指していることを確認する。
             let n = out.len();
             for &k in m.came.iter().chain(m.both.iter()) {
                 assert!(k < n, "マークが本文の外: {k} / {n}");
             }
             for s in &m.spots {
                 assert!(s.ours.0 + s.ours.1 <= n && s.theirs.0 + s.theirs.1 <= n);
-                assert_eq!(s.ours.0 + s.ours.1, s.theirs.0, "こちらの直後に向こう");
+                assert_eq!(s.ours.0 + s.ours.1, s.theirs.0, "この端末の行の直後に、同期先の行が並ぶ");
             }
         }
     }
 
     #[test]
     fn 左右を入れ替えても同じ行になる() {
-        // こちらと向こうを入れ替えても、**残る行の顔ぶれは同じ**（順が違うだけ）。
+        // 自分と相手を入れ替えても、**残る行の内容は同じ**であることを確認する（順番が異なるだけ）。
         let mut d = Dice(7);
         for _ in 0..1000 {
             let was = some_note(&mut d);
@@ -1114,7 +1114,7 @@ mod tests {
             let mut y: Vec<&str> = b.text.split_inclusive('\n').collect();
             x.sort();
             y.sort();
-            assert_eq!(x, y, "入れ替えると顔ぶれが変わりました\n前:{:?}\nこちら:{:?}\n向こう:{:?}", was, ours, theirs);
+            assert_eq!(x, y, "この端末と同期先を入れ替えると、結果に含まれる行が変わりました\n前:{:?}\nこの端末:{:?}\n同期先:{:?}", was, ours, theirs);
             assert_eq!(a.needs_eyes(), b.needs_eyes());
         }
     }

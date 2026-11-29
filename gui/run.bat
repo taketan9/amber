@@ -1,17 +1,17 @@
 @echo off
-rem amber のデスクトップ版を、ソースから走らせる（Windows）。
+rem amber のデスクトップ版を、ソースから起動する（Windows）。
 rem
 rem     gui\run.bat
 rem
-rem `run.sh` と同じことをする。片方だけ直すと、片方の環境でだけ動かなく
-rem なるので、**足すときは両方に足す**。
+rem `run.sh` と同じ処理を行う。**処理を追加する際は、両方に追加する。**
+rem 片方だけを直すと、片方の環境でだけ動作しなくなるため。
 rem
-rem エンジンを先に建てるのは、`cargo test` が bin を更新しないから ──
-rem 「直したのに効かない」の半分はこれ。
+rem 起動の前にエンジン（amber-server）をビルドする。`cargo test` は実行ファイルを
+rem 更新しないため、ビルドしないとソースの修正が反映されないため。
 rem
-rem `vendor\` も見る。Monaco も vim も図もそこに置いてあり、git には
-rem 入れていない。無いまま起動するとデスクトップ版は開くが中身が真っ白で、原因が
-rem 「落としていない」だと画面のどこにも書いていない。
+rem `vendor\` の有無も確認する。Monaco・vim・図のライブラリはそこに置き、git には
+rem 入れていない。`vendor\` が無いまま起動すると、デスクトップ版の中身が真っ白になり、
+rem 原因が画面のどこにも表示されないため。
 setlocal
 cd /d "%~dp0.."
 
@@ -35,7 +35,7 @@ exit /b 0
 
 :fail
 echo.
-echo 立ち上げに失敗しました。要るもの: rustup / cargo と Node.js。
+echo 起動に失敗しました。必要なもの: rustup / cargo と Node.js。
 echo   cargo  : https://rustup.rs
 echo   node   : https://nodejs.org
 endlocal

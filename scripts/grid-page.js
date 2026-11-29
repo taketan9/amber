@@ -1,29 +1,29 @@
-/* 総当たり（位置×操作の総当たり）の、**アプリの中で動く側**。
+/* 総当たり（位置×操作の総当たり）のうち、**アプリの中で動く部分**。
  *
- *     scripts/grid.mjs が CDP でデスクトップ版に流し込み、`__g.…` として呼ぶ。
+ *     scripts/grid.mjs が CDP でデスクトップ版に読み込ませ、`__g.…` として呼び出す。
  *
- * ここにあるのは「caret をどこに置くか」「どう押すか」「いま何が見えて
- * いるか」だけ ── **何が正しいかは知らない**。判断は `grid.mjs` の側。
+ * このファイルが持つのは「caret をどこに置くか」「どう操作するか」「現在何が表示されているか」だけである。
+ * **何が正しいかは判断しない。** 判断は `grid.mjs` が行う。
  *
- * **切り出しと同じ約束で書く。** 画面のどこにも直に触らず、`el('read')` と
- * デスクトップ版の関数（`openNote`・`setView`・`save`・`MARKS`・`putFace`…）だけを
- * 呼ぶ。iPhone の `WKWebView` に持っていく日に、そのまま流し込めるように。
+ * **切り出した表示画面のコードと同じ決まりで書く。** 画面の要素を直接操作せず、`el('read')` と
+ * デスクトップ版の関数（`openNote`・`setView`・`save`・`MARKS`・`putFace`…）だけを呼び出す。
+ * iPhone 版の `WKWebView` で使う場合に、そのまま読み込めるようにするためである。
  *
- * **ここは素の JS のファイル。** `walk.mjs` の頭の注意書き（逆引用符と
- * 円記号をテンプレートの中に書けない）は、ここには当たらない ── 別の
- * ファイルとして読んで、そのまま `Runtime.evaluate` に渡す。
+ * **このファイルは通常の JS のファイルである。** `walk.mjs` の先頭の注意（逆引用符と
+ * 円記号をテンプレートの中に書けない）は、このファイルには当てはまらない。
+ * `grid.mjs` がこのファイルを読み込み、そのまま `Runtime.evaluate` に渡すためである。
  */
 window.__g = {
-    /// いま狙っている一行（節）と、その中の caret の位置。
+    /// 現在操作の対象にしている1行（ノード）と、その中の caret の位置。
     line: null,
     pos: 0,
 
     pause(ms) { return new Promise((g) => setTimeout(g, ms)); },
 
-    /// 本文を丸ごと置き換えて、表示画面をビルドし直す。**前書きは残す。**
+    /// 本文をすべて置き換えて、表示画面を作り直す。**front matter は残す。**
     ///
-    /// `readSourceEdit` と同じ書き方（前書きの後ろに一行空ける）── ここを
-    /// 詰めると、置いただけで往復に差分が出る。
+    /// `readSourceEdit` と同じ書き方（front matter の後ろに1行空ける）にする。
+    /// 空けないと、本文を置いただけで往復の試験に差分が出るため。
     async body(md, note) {
         if (!state.open || state.open.path !== note) {
             await openNote(note);
@@ -42,14 +42,14 @@ window.__g = {
         return whole();
     },
 
-    /// 表示画面を、人が打ったときと同じ合図で一度書き戻させる（正規化）。
+    /// 利用者が入力したときと同じイベントを送り、表示画面の内容を一度 Markdown に書き戻させる（正規化）。
     async settle() {
         el('read').dispatchEvent(new Event('input'));
         await this.pause(950);
         return whole();
     },
 
-    /// 表示画面の中で、`text` を含む最初の文字の節を探す。
+    /// 表示画面の中で、`text` を含む最初のテキストノードを探す。
     seek(text) {
         const box = el('read');
         const walk = document.createTreeWalker(box, NodeFilter.SHOW_TEXT);
@@ -61,13 +61,13 @@ window.__g = {
         return null;
     },
 
-    /// 一行として扱う節（項目・段落・見出し・セル）。
+    /// 1行として扱う要素（項目・段落・見出し・セル）を返す。
     lineOf(node) {
         const n = node.nodeType === 3 ? node.parentElement : node;
         return n ? n.closest('li, p, h1, h2, h3, h4, h5, h6, td, th') : null;
     },
 
-    /// 表示画面の直下で、その節を含むかたまりの番号。
+    /// 表示画面の直下で、そのノードを含むブロックの番号を返す。
     blockIndex(node) {
         const box = el('read');
         let n = node && node.nodeType === 3 ? node.parentElement : node;
@@ -75,17 +75,17 @@ window.__g = {
         return n ? [...box.children].indexOf(n) : -1;
     },
 
-    /// `text` の**頭・まん中・末尾**に caret を置く。
+    /// `text` の**先頭・中央・末尾**に caret を置く。
     ///
-    /// **人が押したときと同じ形にする** ── 画面に焦点を渡し、選び目を置き、
-    /// `selectionchange` を出す（デスクトップ版はそれで caret を憶える・依頼 461）。
-    /// 返すのは、置いた節とかたまりの番号と、節の文字の中で何文字目か。
+    /// **利用者が押下したときと同じ手順にする。** 画面にフォーカスを渡し、選択範囲を置き、
+    /// `selectionchange` を発生させる。デスクトップ版はこのイベントで caret の位置を記録するため（依頼 461）。
+    /// 戻り値は、caret を置いたノードとブロックの番号、およびノードの文字列の中で何文字目か。
     spot(text, where) {
         const box = el('read');
         let node;
         let off;
         if (text === '') {
-            // 空のノート ── 最初の段落の頭。
+            // 空のノートの場合は、最初の段落の先頭に置く。
             const first = box.firstElementChild;
             if (!first) return { bad: '画面に何もありません' };
             const r = document.createRange();
@@ -124,7 +124,7 @@ window.__g = {
         };
     },
 
-    /// `a` の頭から `b` の末尾までを選ぶ（`b` が無ければ `a` だけ）。
+    /// `a` の先頭から `b` の末尾までを選択する（`b` が無い場合は `a` だけを選択する）。
     select(a, b) {
         const box = el('read');
         const from = this.seek(a);
@@ -144,7 +144,7 @@ window.__g = {
         return { block: this.blockIndex(from.node), to: this.blockIndex(to.node), picked: sel.toString() };
     },
 
-    /// 画面の文字をぜんぶ選ぶ（⌘A の既定と同じ ── 編集の箱の中だけ）。
+    /// 表示画面の文字列をすべて選択する。⌘A の標準の動作と同じく、編集できる要素の中だけを選択する。
     selectAll() {
         const box = el('read');
         box.focus();
@@ -159,7 +159,7 @@ window.__g = {
         return { picked: sel.toString().length };
     },
 
-    /// 表示画面のかたまりを、それぞれ文字にしたもの（`paperToMd` と同じ割り方）。
+    /// 表示画面のブロックを、それぞれ Markdown に変換した一覧を返す（`paperToMd` と同じ分け方）。
     blocks() {
         const box = el('read');
         return [...box.children].map((n) => (richBlock(n)
@@ -167,7 +167,7 @@ window.__g = {
             : blockToMd(n)));
     },
 
-    /// いまの姿。**判断はしない**、見えているものを返すだけ。
+    /// 現在の状態を返す。**判断はせず**、表示されているものを返すだけとする。
     state() {
         const box = el('read');
         const sel = getSelection();
@@ -178,7 +178,7 @@ window.__g = {
         try { again = paperToMd(box, state.head); } catch (e) { again = 'throw: ' + e.message; }
         return {
             md: whole(),
-            // **前書きを付けて返す** ── `whole()` と同じ形で比べられるように。
+            // **front matter を付けて返す。** `whole()` と同じ形で比較できるようにするため。
             again: typeof again === 'string' && !again.startsWith('throw:') ? state.head + again : again,
             caretRead,
             focusRead: document.activeElement === box || box.contains(document.activeElement),
@@ -190,20 +190,20 @@ window.__g = {
             said: el('say').classList.contains('on') ? el('say').textContent : '',
             state: el('state').textContent,
             view,
-            // 落第を読み解くための DOM（報せには落第のぶんだけ残す）。
+            // 失敗の原因を調べるための DOM（結果の表示には、失敗した項目の分だけを残す）。
             html: box.innerHTML,
         };
     },
 
-    /// 帯の記号を押す（名前で）。
+    /// 書式のツールバーのボタンを、名前で指定して押下する。
     mark(name) {
         const found = MARKS.flat().find((m) => m[0] === name);
-        if (!found || !found[2]) return { bad: '帯に「' + name + '」がありません' };
+        if (!found || !found[2]) return { bad: 'ツールバーに「' + name + '」がありません' };
         const r = found[2]();
         return r && typeof r.then === 'function' ? r : undefined;
     },
 
-    /// 訊いてくる記号（注記）── 小デスクトップ版が出たら一つめを押す。
+    /// 入力を求めるボタン（注記など）を押下する。ダイアログが表示された場合は、1つ目の候補を選択する。
     async markAnswering(name) {
         this.mark(name);
         for (let i = 0; i < 6; i += 1) {
@@ -217,8 +217,8 @@ window.__g = {
         return true;
     },
 
-    /// 絵文字 ── **板を開いてから**入れる（板を開くと焦点が板へ移る。
-    /// それが依頼 461 の穴の入口なので、開かずに入れると試しにならない）。
+    /// 絵文字を、**絵文字の一覧を開いてから**入力する。
+    /// 一覧を開くとフォーカスが一覧へ移り、それが依頼 461 の不具合の原因だったため、開かずに入力すると試験にならない。
     async face(ch) {
         await openEmoji();
         await this.pause(200);
@@ -228,7 +228,7 @@ window.__g = {
         return true;
     },
 
-    /// 貼り付け（表示画面の受け口へ、人が貼ったときと同じ形で）。
+    /// 表示画面の貼り付けのハンドラへ、利用者が貼り付けたときと同じ形でイベントを送る。
     paste(plain, html) {
         const box = el('read');
         const dt = new DataTransfer();
@@ -238,19 +238,19 @@ window.__g = {
         return true;
     },
 
-    /// いま狙っている行のセルを押す。
+    /// 現在操作の対象にしている行のチェックボックスを押下する。
     tick() {
         const li = this.line && this.line.closest ? this.line.closest('li') : null;
         const b = li ? li.querySelector(':scope > .box') : null;
-        if (!b) return { bad: 'その行にセルがありません' };
+        if (!b) return { bad: 'その行にチェックボックスがありません' };
         b.click();
         return true;
     },
 
-    /// 表の道具。
+    /// 表の操作を実行する。
     table(what) { tableDo(what); return true; },
 
-    /// 画面の上のダイアログ・板・メニューを、ぜんぶ閉じる。
+    /// 画面に表示されているダイアログ・絵文字の一覧・メニューを、すべて閉じる。
     tidy() {
         if (!el('emoji').hidden) closeEmoji();
         if (!el('more').hidden) closeMenu();
@@ -260,9 +260,9 @@ window.__g = {
         return true;
     },
 
-    /* ── コード画面 ── */
+    /* コード画面 */
 
-    /// コード画面で、`text` を含む最初の行の頭・まん中・末尾に caret を置く。
+    /// コード画面で、`text` を含む最初の行の先頭・中央・末尾に caret を置く。
     codeSpot(text, where) {
         const model = editor.getModel();
         for (let ln = 1; ln <= model.getLineCount(); ln += 1) {
@@ -277,7 +277,7 @@ window.__g = {
         return { bad: 'コード画面に「' + text + '」がありません' };
     },
 
-    /// コード画面で、`a` の頭から `b` の末尾までを選ぶ。
+    /// コード画面で、`a` の先頭から `b` の末尾までを選択する。
     codeSelect(a, b) {
         const model = editor.getModel();
         let from = null;
@@ -290,7 +290,7 @@ window.__g = {
                 if (b === undefined || s.includes(b)) break;
             }
         }
-        if (!from || !to) return { bad: 'コード画面に見つかりません' };
+        if (!from || !to) return { bad: 'コード画面に対象の文字列が見つかりません' };
         editor.setSelection(new monaco.Selection(from.ln, from.col, to.ln, to.col));
         editor.focus();
         return { from, to };

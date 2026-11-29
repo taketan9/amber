@@ -1,19 +1,19 @@
 #!/usr/bin/env python3
-"""押して選ぶだけの小さいウィンドウ（依頼 610）。
+"""取り込むファイルと出力先を選択するだけの、小さいウィンドウ（依頼 610）。
 
-    py -3 scripts\\onenote2md.py            ← 何も渡さなければ、これが出る
-    onenote2md.bat をダブルクリック          ← 同じ
+    py -3 scripts\\onenote2md.py            ← 引数を渡さずに実行すると、このウィンドウが表示される
+    onenote2md.bat をダブルクリック          ← 同じウィンドウが表示される
 
-**バッチをダブルクリックした人は、引数を渡せない。** そこで使い方を出して
-終わるのは道具ではない ── 押す場所を出す。
+**バッチファイルをダブルクリックした利用者は、引数を渡せない。** 使い方を表示して終了しても
+利用者は先へ進めないため、操作できるウィンドウを表示する。
 
-**`tkinter` だけで組む。** Python に最初から入っていて、ネットワークに出られない
-会社の端末でも何も足さずに動く（本人の端末はネットワークの外・依頼 586）。
-見た目より、**入っていることのほうが値打ちがある。**
+**ウィンドウは `tkinter` だけで作る。** `tkinter` は Python に最初から入っているため、
+ネットワークに接続できない会社の端末でも、何も追加せずに動く（依頼 586）。
+見た目よりも、追加のインストールが不要であることを優先する。
 
-**変換は別の糸で走らせる。** 同じ糸でやると、デスクトップ版が固まって「落ちた」ように
-見える ── `.onepkg` 一本で数分かかることがある（本人の端末で実測）。
-ウィンドウへ書き戻すのは主の糸だけ（Tk の決まり）なので、経過は箱に入れて渡す。
+**変換は別のスレッドで実行する。** `.onepkg` 1 つの変換に数分かかることがあり、
+画面と同じスレッドで実行すると、ウィンドウが応答しなくなり、異常終了したように見えるため。
+Tk の決まりで、ウィンドウを更新できるのはメインスレッドだけである。このため、経過はキューに入れて渡す。
 """
 
 from __future__ import annotations
@@ -29,7 +29,7 @@ HERE = Path(__file__).resolve().parent
 
 
 def _docs() -> Path:
-    """この人の「ドキュメント」。**無ければ home。**"""
+    """利用者の「ドキュメント」フォルダを返す。**無い場合はホームフォルダを返す。**"""
     for d in (Path.home() / "Documents", Path.home() / "ドキュメント"):
         if d.is_dir():
             return d
@@ -37,16 +37,16 @@ def _docs() -> Path:
 
 
 def _guess_out() -> Path:
-    """出力先の下見。
+    """出力先の初期値を返す。
 
-    **ambər の既定の保存ディレクトリの中には掘らない**（本人・依頼 596 の前)。
-    隣に `OneNote` を作って、ambər 側で保存ディレクトリを一つ足してもらう。
+    **ambər の初期設定の保存ディレクトリの中には作らない**（利用者の決定）。
+    「ドキュメント」の下に `OneNote` を作り、利用者が ambər で保存ディレクトリとして追加する仕組みである。
     """
     return _docs() / "OneNote"
 
 
 def _guess_in() -> str:
-    """取り込むものの下見。**書き出し先に置いてあることが多い。**"""
+    """取り込むファイルの初期値を返す。**OneNote のエクスポート先によく使われるフォルダから探す。**"""
     for d in (_docs(), Path.home() / "Downloads", Path.home() / "デスクトップ",
               Path.home() / "Desktop"):
         if not d.is_dir():
@@ -58,25 +58,26 @@ def _guess_in() -> str:
 
 
 def command(where: str, out: str) -> list:
-    """走らせる一行。**デスクトップ版の外に出しておく** ── Tk の要る環境でしか
-    確かめられない形にすると、押したときに何が走るのかを誰も試せない。
+    """実行するコマンドを組み立てる。**この関数はウィンドウの処理の外に置く。**
+    Tk の中で組み立てると、Tk がある環境でしか確認できず、ボタンを押下したときに
+    実行される内容を試験できないため。
 
-    `sys.executable` を使う ── `py` や `python` を探し直すと、デスクトップ版を出した
-    Python と**別の Python** で走りかねない（会社の端末には何本か入っている）。
+    Python には `sys.executable` を使う。`py` や `python` を探し直すと、ウィンドウを表示した
+    Python と**別の Python** で実行されることがあるため（会社の端末には複数の Python が入っている）。
     """
     return [sys.executable, str(HERE / "onenote2md.py"), "--out", out, where]
 
 
 def ask_and_run(args) -> int:
-    """デスクトップ版を出して、押されたら走らせる。**閉じられたら 0**（やめただけ）。"""
+    """ウィンドウを表示し、「取り込む」が押下されたら変換を実行する。**ウィンドウを閉じた場合は 0 を返す**（利用者が中止しただけのため）。"""
     try:
         import tkinter as tk
         from tkinter import filedialog, ttk
     except Exception as e:                                   # noqa: BLE001
-        # tkinter の入っていない Python はある（Linux の一部）。
-        # **黙って何もしないのではなく、代わりの打ち方を出す。**
-        print("デスクトップ版を出せません:", e)
-        print("コマンドで:  py -3 scripts\\onenote2md.py --out <出力先> <.onepkg>")
+        # tkinter の入っていない Python がある（一部の Linux など）。
+        # **何もせずに終了するのではなく、代わりに実行するコマンドを表示する。**
+        print("ウィンドウを表示できません:", e)
+        print("コマンドで実行する場合:  py -3 scripts\\onenote2md.py --out <出力先> <.onepkg>")
         return 1
 
     win = tk.Tk()
@@ -86,7 +87,7 @@ def ask_and_run(args) -> int:
 
     src = tk.StringVar(value=(args.files or _guess_in()))
     dst = tk.StringVar(value=(args.out or str(_guess_out())))
-    say = tk.StringVar(value="取り込むものと出力先を決めて、「取り込む」を押してください。")
+    say = tk.StringVar(value="取り込むものと出力先を選択して、「取り込む」を押下してください。")
 
     frm = ttk.Frame(win)
     frm.pack(fill="both", expand=True)
@@ -97,8 +98,8 @@ def ask_and_run(args) -> int:
 
     def pick_file():
         got = filedialog.askopenfilename(
-            title="OneNote が書き出したもの",
-            filetypes=[("OneNote が書き出したもの", "*.onepkg *.one"), ("ぜんぶ", "*.*")])
+            title="OneNote がエクスポートしたファイル",
+            filetypes=[("OneNote がエクスポートしたファイル", "*.onepkg *.one"), ("すべてのファイル", "*.*")])
         if got:
             src.set(got)
 
@@ -116,7 +117,7 @@ def ask_and_run(args) -> int:
     ttk.Entry(frm, textvariable=dst).grid(row=1, column=1, sticky="ew", **pad)
 
     def pick_out():
-        got = filedialog.askdirectory(title="どこに書き出すか")
+        got = filedialog.askdirectory(title="出力先のフォルダ")
         if got:
             dst.set(got)
 
@@ -130,9 +131,8 @@ def ask_and_run(args) -> int:
     frm.rowconfigure(3, weight=1)
     seen.configure(state="disabled")
 
-    # **回っているだけの棒は置かない**（依頼 617）。本人の端末では一度も
-    # 動かず、「止まっている」ようにしか見えなかった ── 測っていないものを
-    # 測っている顔で見せるくらいなら、**何本目を写しているかを文字で出す。**
+    # **動き続けるだけのプログレスバーは置かない**（依頼 617）。実際の進み具合を表さず、
+    # 処理が止まっているように見えるため。代わりに、**何番目のセクションを変換しているかを文字で表示する。**
     foot = ttk.Frame(frm)
     foot.grid(row=4, column=0, columnspan=3, sticky="e", **pad)
     go = ttk.Button(foot, text="取り込む")
@@ -150,10 +150,10 @@ def ask_and_run(args) -> int:
         seen.configure(state="disabled")
 
     def work(where: str, out: str) -> None:
-        """別の糸で走らせる ── **子process で。**
+        """別のスレッドから、**子プロセスで**変換を実行する。
 
-        同じ process の中で呼ぶと、`logging` の出しどころを横取りすることに
-        なるうえ、途中で落ちたときにウィンドウごと道連れになる。
+        同じプロセスの中で呼び出すと、`logging` の出力先を変えてしまい、
+        さらに変換が異常終了したときにウィンドウも一緒に終了するため。
         """
         cmd = command(where, out)
         try:
@@ -164,7 +164,7 @@ def ask_and_run(args) -> int:
                 box.put(("行", line.rstrip()))
             box.put(("終", str(pr.wait())))
         except Exception as e:                                # noqa: BLE001
-            box.put(("行", "落ちました: " + str(e)))
+            box.put(("行", "実行に失敗しました: " + str(e)))
             box.put(("終", "1"))
 
     def drain() -> None:
@@ -173,18 +173,18 @@ def ask_and_run(args) -> int:
                 kind, what = box.get_nowait()
                 if kind == "行":
                     put(what)
-                    # **いま何本目かは、本体が `[3/12]` と言う。** そこだけ
-                    # 取り出して上の一行に出す ── 箱の文字は流れて消える。
+                    # **進み具合は、onenote2md.py が `[3/12]` の形で出力する。** その部分だけを
+                    # 取り出して、上の 1 行に表示する。下の欄の文字はスクロールして見えなくなるため。
                     got = re.search(r"\[(\d+)/(\d+)\]\s*(.*)", what)
                     if got:
-                        say.set(f"写しています（{got.group(1)}/{got.group(2)}）… "
+                        say.set(f"変換しています（{got.group(1)}/{got.group(2)}）… "
                                 f"{got.group(3)[:60]}")
                 else:
                     go.configure(state="normal")
                     ok = what == "0"
                     say.set("取り込みました。ambər の ⚙ →「保存ディレクトリの追加・変更・削除」で"
-                            "出力先を足すと読めます。" if ok else
-                            "うまくいきませんでした。上の行に理由が出ています。")
+                            "出力先を追加すると、ノートを参照できます。" if ok else
+                            "取り込みに失敗しました。下の欄に理由が表示されています。")
                     if ok:
                         opener.configure(state="normal")
                     return
@@ -205,7 +205,7 @@ def ask_and_run(args) -> int:
             return
         go.configure(state="disabled")
         opener.configure(state="disabled")
-        say.set("取り込んでいます… 本数が多いと数分かかります。")
+        say.set("取り込んでいます… セクションが多い場合は数分かかります。")
         threading.Thread(target=work, args=(where, out), daemon=True).start()
         win.after(120, drain)
 

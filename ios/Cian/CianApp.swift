@@ -2,44 +2,44 @@ import SwiftUI
 
 @main
 struct CianApp: App {
-    // View ができる前に設定する ── ロック画面から押された通知は、アプリが
-    // まだ起動している途中に届くので、あとから設定した delegate には
-    // 一度も届かない。
+    // 通知を受け取る処理は、View を作成する前に設定する。
+    // ロック画面で通知をタップすると、その通知はアプリの起動の途中で渡されるため、
+    // あとから設定した delegate には一度も渡らないためである。
     init() { Ring.listen() }
 
-    /// ライト、ダーク、または端末の設定に従う。**2 つではなく 3 つ** ──
-    /// ライトとダークだけのスイッチは、二度と元に戻せないスイッチになる。
+    /// 外観の設定。ライト、ダーク、または端末の設定に従う、の **3 つから選択する。**
+    /// ライトとダークの 2 つだけにすると、一度選択したあとに「端末の設定に従う」へ戻せなくなるため。
     @AppStorage("cian.look") private var look = Look.auto
-    /// 文字の大きさ。**デスクトップ版と同じものをiPhone にも**（デスクトップ版は ⌘+ / ⌘−）── 本人が
-    /// 「文字が全般的に小さくない？」（2026-09-08）。
+    /// 文字の大きさの設定。**デスクトップ版と同じ設定を iPhone 版にも置く**（デスクトップ版は ⌘+ / ⌘−）。
     @AppStorage("amber.font") private var font = Size.system
-    /// 配色（依頼 499）── cian と同じ二十一。空なら琥珀（明暗は `look`）。
+    /// 配色の設定（依頼 499）。cian と同じ 21 種類から選択する。
+    /// 空の場合は琥珀色の配色を使い、明暗は `look` に従う。
     @AppStorage("amber.palette") private var palette = ""
     private var chosen: Palette? { Palettes.named(palette) }
 
     var body: some Scene {
         WindowGroup {
-            // **総ざらいのときは、画面を出さない**（依頼 448）── 出すと
-            // 一覧が勝手に読み直して、走査の見ている姿が動く。
+            // **総ざらいの実行中は、通常の画面を表示しない**（依頼 448）。
+            // 表示すると、一覧が自動で再読み込みし、試験が確認している状態が変わるため。
             content
-                // **はじめの案内の幕は、いちばん外側にかける**（依頼 656）──
-                // 最後の段は押し出した先（ノートの画面）の帯を指すので、
-                // 一覧の上に掛けたのでは届かない。
+                // **はじめの案内の重ね表示は、いちばん外側の View に付ける**（依頼 656）。
+                // 案内の最後の手順は、移動した先（ノートの画面）のツールバーを指すため、
+                // 一覧の View に付けると、その位置まで表示できないためである。
                 .overlay(TourVeil())
-                // **外から渡された一本を受け取る**（依頼 659）── 「ファイル」の
-                // 「ほかのアプリで開く」や、共有シートから来る。
+                // **ほかのアプリから渡されたファイルを受け取る**（依頼 659）。
+                // 「ファイル」アプリの「ほかのアプリで開く」や、共有シートから渡される。
                 //
-                // 受け取るだけ。開くのは一覧の画面（`Guest` を見ている）。
+                // ここではファイルを受け取るだけである。ファイルを開くのは一覧の画面で、
+                // 一覧の画面が `Guest` の状態を監視している。
                 .onOpenURL { Guest.shared.take($0) }
-                // **選んでいないなら、iPhone の設定に従う。** 大きい文字に
-                // している人の設定を、こちらが上書きしない ── 上書きすると
-                // 「iPhone を大きくしたのに amber だけ小さい」になる。
+                // **文字の大きさを選択していない場合は、iPhone の設定に従う。**
+                // iPhone で文字を大きくしている利用者の設定を、amber が上書きしないためである。
+                // 上書きすると、amber だけ文字が小さいままになる。
                 .modifier(Sized(size: font))
-                // シアン。アプリの名前もアイコンもそれだから。画面ごとに
-                // 色を変えず、アプリ全体で 1 色にする ── 色は「触れるもの」を
-                // 見分ける手がかりで、画面ごとに答えが違えば
-                // 手がかりにならない。
-                // 配色を選んでも tint はシアンのまま（依頼 75・色は一つ、置き場所も一つ）。
+                // 操作できる部品の色（tint）は、アプリ全体で `AccentColor` の 1 色にする。
+                // 色は、利用者が操作できる部品を見分ける手がかりであり、
+                // 画面ごとに色が異なると手がかりにならないためである。
+                // 配色を選択しても tint は変えない（依頼 75・色は 1 つ、設定する場所も 1 か所）。
                 .tint(Color("AccentColor"))
                 .preferredColorScheme(chosen.map { $0.light ? ColorScheme.light : .dark } ?? look.scheme)
         }
@@ -58,8 +58,8 @@ struct CianApp: App {
     }
 }
 
-/// 文字の大きさ。**「iPhone に合わせる」を既定にする** ── 大きい文字にして
-/// いる人の設定を、こちらが黙って上書きしない。
+/// 文字の大きさ。**初期設定は「OS に合わせる」とする。**
+/// iPhone で文字を大きくしている利用者の設定を、amber が通知せずに上書きしないためである。
 enum Size: String, CaseIterable, Identifiable {
     case small, system, big, bigger, biggest
     var id: String { rawValue }
@@ -72,7 +72,7 @@ enum Size: String, CaseIterable, Identifiable {
         case .biggest: return "いちばん大きく"
         }
     }
-    /// SwiftUI の文字の段。`nil` は「触らない」（iPhone の設定のまま）。
+    /// SwiftUI の文字の大きさの段階。`nil` は変更しないことを表す（iPhone の設定のまま）。
     var step: DynamicTypeSize? {
         switch self {
         case .small: return .small
@@ -82,9 +82,9 @@ enum Size: String, CaseIterable, Identifiable {
         case .biggest: return .xxxLarge
         }
     }
-    /// 「表示」画面（`WKWebView`）の文字。**あちらは SwiftUI の段を知らない**
-    /// ので、同じ増え方を px で渡す ── 一覧だけ大きくなって本文が小さい
-    /// ままだと、「大きくした」が半分しか効いていない。
+    /// 「表示」画面（`WKWebView`）の文字の大きさ。**`WKWebView` は SwiftUI の段階を参照しない**
+    /// ため、同じ割合の大きさを px で渡す。一覧だけが大きくなり本文が小さいままだと、
+    /// 設定の変更が一部にしか反映されないためである。
     var px: Int {
         switch self {
         case .small: return 15
@@ -96,7 +96,7 @@ enum Size: String, CaseIterable, Identifiable {
     }
 }
 
-/// 選んだ段があるときだけ、文字の大きさを差し替える薄い包み。
+/// 文字の大きさの段階を選択している場合だけ、文字の大きさを差し替える ViewModifier。
 struct Sized: ViewModifier {
     let size: Size
     func body(content: Content) -> some View {
@@ -104,7 +104,7 @@ struct Sized: ViewModifier {
     }
 }
 
-/// アプリの見た目と、それをどこに記録しているか。
+/// アプリの外観（ライト・ダーク・端末の設定に従う）。
 enum Look: String, CaseIterable, Identifiable {
     case auto, light, dark
     var id: String { rawValue }

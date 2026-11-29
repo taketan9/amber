@@ -1,18 +1,18 @@
-//! amber のデスクトップ版が呼び出す相手。
+//! amber のデスクトップ版が呼び出すサーバー。
 //!
-//! 入口であって、判断ではない。リクエストには `amber_core::api::call` が答える。
-//! iPhone 側の C ABI（`amber-ffi`）が呼ぶのと同じコード。ここでやるのは、行を
-//! JSON に直し、答えを行に戻すことだけ。
+//! このサーバーは入口であり、判断を持たない。リクエストには `amber_core::api::call` が応答する。
+//! iPhone 版の C ABI（`amber-ffi`）が呼び出すのと同じコードである。
+//! このサーバーが行うのは、受け取った行を JSON に変換し、応答を行に戻すことだけである。
 //!
-//! 取り決め（cian のデスクトップ版とエンジンが使っているものと同じ形）:
+//! やり取りの形式（cian のデスクトップ版とエンジンが使っている形式と同じ）:
 //!
-//! * 1 行に JSON オブジェクト 1 つ。行きは `{"id":1,"method":"notes","params":{…}}`
-//! * 返りは `{"id":1,"ok":{…}}` か `{"id":1,"error":"…"}`
-//! * `id` は必ず返す。返さないと呼び出し側の Promise が解決しない。複数の
-//!   リクエストが同時に飛ぶので、返る順は当てにできない
+//! * 1 行に JSON オブジェクトを 1 つ書く。リクエストは `{"id":1,"method":"notes","params":{…}}` の形とする
+//! * 応答は `{"id":1,"ok":{…}}` か `{"id":1,"error":"…"}` の形とする
+//! * 応答には必ず `id` を含める。`id` が無いと、呼び出し側の Promise が解決しないため。
+//!   複数のリクエストが同時に送られるので、応答の順番はリクエストの順番と一致しない
 //!
-//! 標準出力はこのやり取り専用で、`println!` は使わない。混ざった時点で、
-//! 呼び出し側は「エンジンが壊れた」としか言えなくなる。ログは標準エラーへ。
+//! 標準出力はこのやり取り専用とし、`println!` は使わない。ほかの出力が混ざると、
+//! 呼び出し側は「エンジンが壊れた」としか判断できなくなるため。ログは標準エラーに出力する。
 use std::io::{BufRead, Write};
 
 fn main() {
@@ -24,20 +24,20 @@ fn main() {
             continue;
         }
         let answer = answer(&line);
-        // 書き込めないなら相手がいない。黙って終了する。デスクトップ版が
-        // 閉じただけで、異常ではない。
+        // 標準出力に書き込めない場合は、何も出力せずに終了する。
+        // 書き込めないのはデスクトップ版が終了したためで、異常ではないため。
         if writeln!(out, "{answer}").is_err() || out.flush().is_err() {
             break;
         }
     }
 }
 
-/// 1 行につき 1 行で答える。ここから先へ panic を出さない。
+/// 1 行のリクエストに 1 行で応答する。この関数から外へ panic を出さない。
 fn answer(line: &str) -> serde_json::Value {
     let msg: serde_json::Value = match serde_json::from_str(line) {
         Ok(v) => v,
-        // id が読めていないのでどのリクエストの答えにもならないが、黙って
-        // 捨てるより返したほうがいい。呼び出し側は id のない行をログに回す。
+        // JSON として読めない行にも、エラーを返す。`id` が読めないため、どのリクエストへの応答にもならないが、
+        // 通知せずに捨てると原因を調べられないため。呼び出し側は `id` の無い応答をログに出力する。
         Err(e) => return serde_json::json!({ "error": format!("行が JSON ではありません: {e}") }),
     };
     let id = msg["id"].clone();
@@ -47,13 +47,13 @@ fn answer(line: &str) -> serde_json::Value {
     } else {
         serde_json::json!({})
     };
-    // 1 つの呼び出しが落ちても、やり取りは続ける。エンジンが終了すると、
-    // 開いていたノートごと消える（未保存の文字も含めて）。
+    // 1 つの呼び出しで panic が発生しても、やり取りを続ける。エンジンが終了すると、
+    // デスクトップ版で開いていたノートが、未保存の文字も含めて失われるため。
     let got = std::panic::catch_unwind(|| amber_core::api::call(&method, &params));
     match got {
         Ok(Ok(v)) => serde_json::json!({ "id": id, "ok": v }),
         Ok(Err(e)) => serde_json::json!({ "id": id, "error": format!("{e:#}") }),
-        Err(_) => serde_json::json!({ "id": id, "error": "amber が内部で落ちました" }),
+        Err(_) => serde_json::json!({ "id": id, "error": "amber の内部で処理が異常終了しました。" }),
     }
 }
 
@@ -85,7 +85,7 @@ mod tests {
 
     #[test]
     fn params_が無くても_空の_object_として扱う() {
-        // デスクトップ版が `params` を省くことは実際にある（引数のない操作）。
+        // デスクトップ版は、引数の無い操作では `params` を省略する。
         let a = answer(r#"{"id":1,"method":"version"}"#);
         assert_eq!(a["id"], 1);
         assert!(a["error"].is_null());

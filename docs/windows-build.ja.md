@@ -1,58 +1,58 @@
-# ネットに出られない Windows で使う
+# インターネットに接続できない Windows で使う
 
 ## Release に置いてあるもの（依頼 641）
 
-**その環境で作れないものだけ**置いてある。4 つ:
+GitHub の Release には、会社の環境で作成できないものだけを置いています。置いてあるのは次の 4 つです。
 
 | 資材 | | |
 |---|---|---|
-| `amber-src.zip` | 10MB | **会社へ持ち込む一式。** ビルドに必要なものが全部入っている |
-| `amber-dev.zip` | 40MB | 判断の側（Rust）まで直したいとき |
+| `amber-src.zip` | 10MB | **会社へ持ち込む一式。** ビルドに必要なものがすべて入っている |
+| `amber-dev.zip` | 40MB | 判断の処理（Rust）まで修正する場合に使う |
 | `amber-gui.zip` | 4.5MB | 同梱する側（crmaine）が `vendor-amber\` に置く画面一式 |
 | `amber-server-win-x64.exe.zip` | 1.7MB | 同上。エンジンの実行ファイル |
 
-**出来合いの `amber-win-x64-<版>.zip` は、もう置いていない**（2026-09-20 に
-本人が決めた）。会社の端末には Node と Electron があり、下の一行で**同じもの
-が作れる**ので、120MB を版ごとに置く意味が無くなった。
+ビルド済みの `amber-win-x64-<版>.zip` は置いていません。
+会社の端末には Node と Electron があり、下のコマンド1行で同じものを作成できるためです。
+120MB のファイルを版ごとに置く必要はありません。
 
-そのとき一緒に決まったこと ── **Windows の ambər に、同期と Google
-カレンダーは要らない。** 下のコマンドは既定で**会社向け（office）だけ**をビルドするので、
-そのまま叩けばそうなる（同期・iCal 購読・グループ共有は、メニューにも ⌘⇧P にも
-出ないし、訊きにも行かない）。
+**Windows の ambər には、同期と Google カレンダーを入れません。**
+下のコマンドは、初期設定では**会社向け（office）のみ**をビルドします。
+会社向けでは、同期・iCal 購読・グループ共有がメニューにも ⌘⇧P にも表示されず、外部への接続も行いません。
 
-**カレンダー画面と、チームの CSV は残っている** ── あれは会社の Outlook が
-書き出したファイルを読むだけで、外へは何も出さない（[team-csv.ja.md](team-csv.ja.md)）。
+**カレンダー画面とチームの CSV は、会社向けにも残っています。**
+どちらも会社の Outlook が書き出したファイルを読み込むだけで、外部へは何も送信しないためです（[team-csv.ja.md](team-csv.ja.md)）。
 
-中身の違いは `gui\edition.json` が 1 つあるかどうかだけ。手元で見え方を比べるなら、
-環境変数のほうが早い:
+会社向けと通常の版の違いは、`gui\edition.json` があるかどうかだけです。
+手元で表示を比べる場合は、環境変数で切り替えるほうが早く確認できます。
 
 ```bash
 AMBER_EDITION=office ./gui/run.sh
 ```
 
-mac と Linux のエンジン・`amber-cal-mac` も置いていない ── 手元の Mac に
-Rust と Xcode が揃っているので、そこで組めば出る。**CI は今までどおり全部
-ビルドしている**ので、必要なときは `gh run download` で取れる。
+mac と Linux のエンジンと `amber-cal-mac` も置いていません。
+手元の Mac には Rust と Xcode があり、その Mac でビルドすれば作成できるためです。
+CI はこれまでどおりすべてをビルドしているため、必要な場合は `gh run download` で取得できます。
 
 ---
 
-下は、**自分で組みたいとき**の話。
+ここから下は、**自分でビルドする場合**の手順です。
 
 ---
 
-## いちばん軽い方法 ── `amber-src.zip` を持ち込む（依頼 639）
+## いちばん手軽な方法：`amber-src.zip` を持ち込む（依頼 639）
 
-cian や crmaine と同じ形。**持ち込むのは 1 ファイルだけ、会社ではビルドするだけ。**
+cian や crmaine と同じ方法です。
+持ち込むのは 1 ファイルのみで、会社ではビルドを実行するだけです。
 
-1. Release から **`amber-src.zip`**（10MB ほど）を落として、USB で運ぶ
-2. 会社の端末で展開する（`amber-src\` が一つできる）
-3. その中でコマンドプロンプトを開いて、一行:
+1. Release から **`amber-src.zip`**（10MB 程度）をダウンロードし、USB メモリで運びます。
+2. 会社の端末で展開します（`amber-src\` が1つ作成されます）。
+3. `amber-src\` の中でコマンドプロンプトを開き、次の1行を実行します。
 
 ```
 node scripts\build-win.js --electron C:\electron-v33.4.11-win32-x64
 ```
 
-`dist\` に**3 つ**できる:
+`dist\` に、次の**3 つ**が作成されます。
 
 | | |
 |---|---|
@@ -60,14 +60,14 @@ node scripts\build-win.js --electron C:\electron-v33.4.11-win32-x64
 | `amber-server-win-x64.exe.zip` | エンジンの実行ファイル |
 | `amber-win-x64-office-<版>.zip` | 会社向けの ambər 本体 |
 
-- **要るのは Node と Electron の一式だけ。** Rust も npm も python も要らない
-  （エンジンと `gui/vendor/` は、一式の中に入っている）
-- **Electron は入っていない**（百メガあり、会社には cian のぶんが既にある）
-- 名前とアイコンを exe に埋め込むなら `--rcedit C:\tools\rcedit-x64.exe` を足す
-- ふつうの版（同期入り）も要るなら `--full` を足す
-- **ネットワークには一度も出ない**
+- **必要なものは Node と Electron の一式のみです。** Rust も npm も python も必要ありません
+  （エンジンと `gui/vendor/` は一式に含まれています）。
+- **一式に Electron は含まれていません。** Electron は 100MB 程度あり、会社には cian 用の Electron が既にあるためです。
+- 名前とアイコンを exe に埋め込む場合は、`--rcedit C:\tools\rcedit-x64.exe` を追加します。
+- 通常の版（同期あり）も必要な場合は、`--full` を追加します。
+- **このビルドは、ネットワークに一度も接続しません。**
 
-手元で `amber-src.zip` を組み直すなら:
+手元で `amber-src.zip` を作成し直す場合は、次のように実行します。
 
 ```bash
 cd gui && npm ci && node vendor.js && cd ..
@@ -75,64 +75,65 @@ gh release download --pattern amber-server-win-x64.exe --dir dist
 node scripts/src-zip.js --engine dist/amber-server-win-x64.exe --out out/amber-src.zip
 ```
 
-**CI は、この一式から会社と同じコマンドでビルドして、3 つできたかを数えている**
-（`release.yml` の「一式から、会社と同じ手順でビルドしてみる」）── 配ってから
-「あちらでビルドしたら落ちた」がいちばん高くつく。
+**CI は、この一式から会社と同じコマンドでビルドし、3 つのファイルが作成されたかを数えて確認します**
+（`release.yml` の「一式から、会社と同じ手順でビルドしてみる」）。
+配布したあとで「会社でビルドしたら失敗した」と分かる場合が、いちばん手間がかかるためです。
 
 ---
 
-## 修正までやる方法 ── `amber-dev.zip`（依頼 640）
+## 修正までする方法：`amber-dev.zip`（依頼 640）
 
-**判断の側（Rust）まで会社で直したいとき。** Release の `amber-dev.zip`
-（**40MB**）と、**Rust 本体**を持ち込む。
+判断の処理（Rust）まで会社で修正する場合は、Release の `amber-dev.zip`（**40MB**）と **Rust 本体**を持ち込みます。
 
 ```
 amber-dev\
-  はじめに読んでください.txt                  ← Rust の落とし先が書いてある
-  amber\                                     ← ソース一式（試験も台帳も）
-    .cargo\config.toml                       ← 依存は隣の vendor から
+  はじめに読んでください.txt                  ← Rust のダウンロード先が書いてある
+  amber\                                     ← ソース一式（試験と依頼の記録ファイルを含む）
+    .cargo\config.toml                       ← 依存ライブラリは隣の vendor から読み込む
     vendor\                                  ← 依存の実体（cargo vendor）
-    amber-server-win-x64.exe                  ← 出来合いのエンジン
+    amber-server-win-x64.exe                  ← ビルド済みのエンジン
 ```
 
-**Rust 本体（375MB）は、この一式に入っていない**（依頼 641）。amber の版が
-変わっても 1 バイトも変わらないので、バージョンごとに置き直すと同じ 375MB がタグの数だけ
-積み上がる（v3.1.2〜v3.1.7 で実際に 1.66GB 積んで、消した）。ネットに出られないのは
-**会社の端末**で、落とす人の手元は外に出られる ── **一度だけ**落として、
-`amber-dev.zip` と一緒に USB へ入れる。次からは同じものを使い回せる。
+**Rust 本体（375MB）は、この一式に含まれていません**（依頼 641）。
+Rust 本体は amber の版が変わっても 1 バイトも変わりません。
+そのため、版ごとに置くと、同じ 375MB がタグの数だけ増えます。
+インターネットに接続できないのは**会社の端末**のみで、ダウンロードする人の手元の端末は接続できます。
+Rust 本体は**一度だけ**ダウンロードし、`amber-dev.zip` と一緒に USB メモリへ入れてください。
+次回からは同じ Rust 本体を使い回せます。
 
 ```
 https://static.rust-lang.org/dist/rust-<版>-x86_64-pc-windows-gnu.msi
 ```
 
-版は `はじめに読んでください.txt` に焼き込んである ── **CI がそれで「組めた」
-を見た版**なので、会社で入る Rust と、ここで確かめた Rust が同じものになる。
+Rust の版は、`はじめに読んでください.txt` に書き込んであります。
+この版は、CI がビルドに成功したことを確認した版です。
+そのため、会社でインストールする Rust と、CI で確認した Rust が同じものになります。
 
-1. 落とした `rust-<版>-x86_64-pc-windows-gnu.msi` をダブルクリックして入れる
-   （**Visual Studio は要らない** ── このインストーラに、ビルドに必要なものが全部入っている）
-2. `cd amber`
-3. ビルド: `cargo build --release -p amber-server --target x86_64-pc-windows-gnu`
-4. 試す: `cargo test --workspace` ／ `python scripts\requests.py`
+1. ダウンロードした `rust-<版>-x86_64-pc-windows-gnu.msi` をダブルクリックしてインストールします
+   （**Visual Studio は必要ありません。** このインストーラに、ビルドに必要なものがすべて入っています）。
+2. `cd amber` を実行します。
+3. ビルドします：`cargo build --release -p amber-server --target x86_64-pc-windows-gnu`
+4. 試験を実行します：`cargo test --workspace` ／ `python scripts\requests.py`
 
-**回らないもの**:
+**会社の端末で実行できない試験**は、次のとおりです。
 
-- jsdom を使う試験（`paper-test` ほか）── npm が要る
-- iPhone 側 ── Mac と Xcode が要る
+- jsdom を使う試験（`paper-test` など）：npm が必要なため
+- iPhone 版の試験：Mac と Xcode が必要なため
 
-**なぜ MSVC 版ではないか。** あちらは Visual Studio の Build Tools が別に
-要る（数 GB）。自己完結版（gnu）ならインストーラ 1 つで足りる ── **CI が毎回その方法で
-エンジンを組み、動かしてから包んでいる**（`release.yml` の「自己完結版（gnu）で、
-エンジンをビルドしてみる」）。
+**MSVC 版ではなく gnu 版を使う理由**は、インストーラ 1 つでビルドできるためです。
+MSVC 版は、Visual Studio の Build Tools（数 GB）が別に必要です。
+CI は毎回 gnu 版でエンジンをビルドし、起動を確認してから zip にまとめています
+（`release.yml` の「自己完結版（gnu）で、エンジンをビルドしてみる」）。
 
-**端末のディスク**は、Rust 本体で 1.2GB ほど、`target\` が 2〜3GB 育つ。
+**必要なディスク容量**は、Rust 本体で 1.2GB 程度、`target\` で 2〜3GB です。
 
 ---
 
 ## Electron ごと持ち込む方法（`offline-kit`）
 
-会社に Electron が無いときは、こちら（300MB ほど）。
+会社に Electron が無い場合は、この方法（300MB 程度）を使います。
 
-### 家でやること（一度）
+### 自宅で行うこと（一度だけ）
 
 ```bash
 cd gui && npm install && node vendor.js   # エディタと図の実体（16MB・git には入らない）
@@ -140,32 +141,31 @@ cd .. && gh release download --pattern amber-server-win-x64.exe --dir dist
 node scripts/offline-kit.js --out dist --zip
 ```
 
-Electron の一式（`electron-v33.4.11-win32-x64`）は、リポジトリの隣にあれば
-勝手に拾う。無ければ
-[electron/releases](https://github.com/electron/electron/releases) から
-`electron-v33.4.11-win32-x64.zip` を落として展開し、`--electron` で指す。
+Electron の一式（`electron-v33.4.11-win32-x64`）がリポジトリと同じ階層にある場合、`offline-kit.js` が自動で使用します。
+無い場合は、[electron/releases](https://github.com/electron/electron/releases) から
+`electron-v33.4.11-win32-x64.zip` をダウンロードして展開し、`--electron` でそのフォルダを指定します。
 
-`dist/amber-kit-<版>.zip`（300MB ほど）ができる。**これを USB で運ぶ。**
+`dist/amber-kit-<版>.zip`（300MB 程度）が作成されます。**このファイルを USB メモリで運びます。**
 
-中身:
+中身は次のとおりです。
 
 | | |
 |---|---|
-| `amber/` | いまの **HEAD** の中身（`git archive`）＋ `gui/vendor/` |
+| `amber/` | 現在の **HEAD** の中身（`git archive`）＋ `gui/vendor/` |
 | `electron-v33.4.11-win32-x64/` | Electron の一式 |
-| `amber-server-win-x64.exe` | エンジン。**CRT ごと静的**なので、置くだけで動く（Visual C++ の再頒布可能パッケージが要らない） |
-| `rcedit-x64.exe` | exe のアイコンと名前を埋め込むツール（`--rcedit` で入れたときだけ） |
-| `組み方.txt` | 下と同じことが、実際のパスつきで書いてある |
+| `amber-server-win-x64.exe` | エンジン。**C ランタイム（CRT）を静的にリンク**しているため、置くだけで動作する（Visual C++ の再頒布可能パッケージが不要） |
+| `rcedit-x64.exe` | exe のアイコンと名前を埋め込むツール（`--rcedit` を指定した場合のみ含まれる） |
+| `組み方.txt` | 下と同じ手順が、実際のパスつきで書いてある |
 
-**コミットしていない変更は入らない。** `git archive` が見るのは HEAD なので、
-直したばかりのものを持っていきたいなら先にコミットする ── まとめるときに
-「入るのは HEAD の中身です」と言うので、そこで気づける。
+**コミットしていない変更は含まれません。** `git archive` は HEAD の内容のみを使うためです。
+修正したばかりの内容を持ち込む場合は、先にコミットしてください。
+`offline-kit.js` はまとめる際に「入るのは HEAD の中身です」と表示するため、その時点で気づけます。
 
 ---
 
-### 会社でやること（`offline-kit` を持ち込んだとき）
+### 会社で行うこと（`offline-kit` を持ち込んだ場合）
 
-要るのは **Node.js だけ**（`node --version` が通ること）。ネットワークには一度も出ない。
+必要なものは **Node.js のみ**です（`node --version` が実行できること）。このビルドは、ネットワークに一度も接続しません。
 
 ```
 cd C:\amber-kit\amber
@@ -177,37 +177,32 @@ node scripts\pack.js --out dist --platform win32 ^
   --zip
 ```
 
-`dist\amber-win-x64\amber.exe` ができる。`--zip` を付けると配布用の zip も出る。
+`dist\amber-win-x64\amber.exe` が作成されます。`--zip` を付けると、配布用の zip も作成されます。
 
-**会社向けをビルドするなら** `--edition office` を足す ── 出力先が
-`dist\amber-win-x64-office\` に変わる（名前を分けないと、どちらを配って
-いるのか手元で見分けられない）。
+**会社向けをビルドする場合**は、`--edition office` を追加します。
+その場合、出力先は `dist\amber-win-x64-office\` に変わります。
+出力先の名前を分けないと、どちらの版を配布しているのかを手元で区別できないためです。
 
-**cian と同じ綴りで打てる。** `--platform win32` は `--win` と、`--engine` は
-`--server` と同じものを指す ── 手が憶えているほうが正しい。
-
----
-
-## 踏みやすいところ
-
-- **`gui/vendor/` がありません** ── 持ち込んだ一式の `amber\gui\vendor` が
-  欠けている。あれは `npm install` が置いたものを写したもので、**git には
-  入っていない**ので、ネットに出られない環境では作れない。持ち込み直す。
-  写す前に言うようにしてある（Electron を二百メガ写したあとで落ちない）
-- **exe の絵が Electron のまま** ── `--rcedit` を渡していないか、Windows
-  以外でビルドしている。アイコンと名前は PE のリソースなので、**Windows の上でしか
-  埋め込めない**
-- **zip の日本語の名前が化ける** ── `Compress-Archive` で組み直していないか。
-  `scripts/zip.js` は UTF-8 フラグ（汎用ビット 11）を必ず立てる。あちらは
-  立てない
-- **エンジンだけ古い** ── `amber-server-win-x64.exe` は Release の資材なので、
-  リポジトリを新しくしても勝手には変わらない。版を上げたら落とし直す
+**cian と同じオプション名でも指定できます。** `--platform win32` は `--win` と、`--engine` は `--server` と同じ意味です。
+利用者が使い慣れているほうの名前で指定できるようにするためです。
 
 ---
 
-## なぜ electron-builder を使わないか
+## 失敗しやすいところ
 
-あれはビルド中に取りに行く。**ネットに出られない環境では動かないし、出られても途中で
-落ちると半端な生成物が残り、それが正常に見える**（crmaine が whl と vsce で
-二度やった）。`scripts/pack.js` は写すだけで作り、**出口で必ず数えて**、
-欠けていれば失敗させる。
+| 表示される内容・起きること | どうする |
+|---|---|
+| **`gui/vendor/` がありません** | 持ち込んだ一式の `amber\gui\vendor` が欠けていることが原因です。`gui/vendor/` は `npm install` が作成したものをコピーしたもので、git には含まれていないため、インターネットに接続できない環境では作成できません。一式を持ち込み直してください。`pack.js` は、Electron（200MB 程度）をコピーする前にこのエラーを表示する仕組みです |
+| **exe のアイコンが Electron のまま** | `--rcedit` を指定していないか、Windows 以外でビルドしていることが原因です。アイコンと名前は PE のリソースのため、**Windows でしか埋め込めません**。Windows で `--rcedit` を指定してビルドしてください |
+| **zip の日本語のファイル名が文字化けする** | `Compress-Archive` で zip を作成し直したことが原因です。`scripts/zip.js` は UTF-8 フラグ（汎用ビット 11）を必ず設定しますが、`Compress-Archive` は設定しません。`scripts/zip.js` で作成した zip をそのまま使ってください |
+| **エンジンだけが古い** | `amber-server-win-x64.exe` は Release の資材のため、リポジトリを更新しても自動では更新されないことが原因です。版を上げた場合は、エンジンをダウンロードし直してください |
+
+---
+
+## electron-builder を使わない理由
+
+electron-builder は、ビルド中にインターネットからファイルを取得します。
+そのため、インターネットに接続できない環境では動作しません。
+接続できる環境でも、途中で失敗すると不完全な生成物が残り、その生成物は正常なものと区別できません
+（crmaine が whl と vsce で二度発生させています）。
+`scripts/pack.js` はファイルをコピーするだけで生成物を作成し、**最後に必ずファイルの数を確認して**、欠けている場合は失敗にします。

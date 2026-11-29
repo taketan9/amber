@@ -1,33 +1,32 @@
 import SwiftUI
 
-/// **ようこそ画面**（依頼 654）── 初めて開いた人に、まず三つだけ見せる。
+/// **ようこそ画面**（依頼 654）。初めて amber を開いた利用者に、3 つの説明だけを表示する。
 ///
-/// デスクトップ版の `#hello` と同じ三行・同じ押しかた。**文は本人が書いた**
-/// （2026-09-27）。Markdown は三行目に一度だけ出す ── 前の案は二行目で
-/// 「Markdown で書きます」と言い、三行目で「Markdown を知らなくても」と
-/// 打ち消していて、身構えさせてから慰める形だった。
+/// デスクトップ版の `#hello` と同じ 3 行の説明と、同じ操作にする。**文は本人が書いたものである。**
+/// Markdown という語は 3 行目に一度だけ表示する。
 ///
-/// **押すものは二つだけ。** 大きな「Google で始める」と、小さな文字リンク。
-/// 三つ目を足すと「どれでもよい」に見えて、同期まで進めさせる狙いが消える。
+/// **タップできるものは 2 つだけにする。** 大きな「Google アカウント連携して始める」のボタンと、
+/// 小さな文字のリンクである。3 つ目を追加すると「どれを選んでもよい」ように見え、
+/// 同期の設定まで進んでもらう目的が果たせなくなるためである。
 ///
-/// **逃げ道は必ず置く。** Apple の 5.1.1(v) は「主な機能に要らないサインインを
-/// 強いてはいけない」と書いている ── ここを塞ぐと審査で止まる。
+/// **サインインしない選択肢を必ず置く。** App Store の審査ガイドライン 5.1.1(v) は、
+/// 主な機能に不要なサインインを強制することを禁じており、選択肢を置かないと審査に通らないためである。
 struct Hello: View {
-    /// 憶える鍵。**新しい鍵は `amber.` で始める**（`cian.` は消えると困るので
-    /// 残しているだけ）。
+    /// ようこそ画面を表示したかを保存する UserDefaults のキー。**新しいキーは `amber.` で始める**
+    /// （`cian.` で始まるキーは、変えると利用者の設定が消えるため残しているだけである）。
     static let greetedKey = "amber.greeted"
 
-    /// 見たことがあるか。
+    /// ようこそ画面を表示したことがあるか。
     static var seen: Bool { UserDefaults.standard.bool(forKey: greetedKey) }
 
     @ObservedObject var sync: Syncing
-    /// 片したあとに呼ぶ。サインインまで行けたかどうかを渡す。
+    /// ようこそ画面を閉じたあとに呼び出す処理。サインインが完了したかどうかを渡す。
     var done: (Bool) -> Void
 
     @State private var busy = false
     @State private var said: String?
 
-    /// デスクトップ版の `HELLO_SELL` と同じ三行。**二つの amber で同じ字**。
+    /// デスクトップ版の `HELLO_SELL` と同じ 3 行。**デスクトップ版と iPhone 版で同じ文にする。**
     private static let sell: [(String, String)] = [
         ("家族やグループと、同じカレンダーを。", "予定表を共有できます。"),
         ("家族やグループと、同じノートを。", "買い物リストや旅行表など共有できます。"),
@@ -45,8 +44,8 @@ struct Hello: View {
                 .accessibilityLabel("ambər へようこそ")
             VStack(alignment: .leading, spacing: 15) {
                 ForEach(Self.sell, id: \.0) { head, rest in
-                    // **説明は、見出しの下の行に。** 見出しの尻に続けると
-                    // 折り返しが途中で切れて読みにくい（実際にそうなった）。
+                    // **説明は、見出しの下の行に表示する。** 見出しの末尾に続けると、
+                    // 折り返しの位置が文の途中になり、読みにくいためである。
                     VStack(alignment: .leading, spacing: 3) {
                         Text(head).font(.callout.weight(.semibold))
                         Text(rest).font(.callout).foregroundStyle(.secondary)
@@ -63,7 +62,7 @@ struct Hello: View {
                 Button {
                     start()
                 } label: {
-                    // **何が起きるかを、ボタンに書く**（本人・2026-09-28）。
+                    // **タップすると何が起きるかを、ボタンの文言に書く**（本人の決定）。
                     Text(busy ? "ブラウザで許可してください" : "Google アカウント連携して始める")
                         .font(.headline)
                         .frame(maxWidth: .infinity)
@@ -71,8 +70,8 @@ struct Hello: View {
                 }
                 .buttonStyle(.borderedProminent)
                 .disabled(busy)
-                // **逃げ道は文字リンク**（本人が決めた）── ボタンにすると
-                // 二択に見えて、どちらでもよいことになる。
+                // **サインインしない選択肢は、文字のリンクにする**（本人の決定）。
+                // ボタンにすると、どちらを選んでもよい二択に見えるためである。
                 Button("いまはアカウント連携しない") { shut(false) }
                     .font(.footnote)
                     .foregroundStyle(.secondary)
@@ -93,9 +92,9 @@ struct Hello: View {
                 _ = try await sync.signIn()
                 shut(true)
             } catch {
-                // **消えない形で言う**（デスクトップ版と同じ）── 帯の一言は
-                // 数秒で消え、見逃すと「押したのに何も起きない」にしか見えない。
-                // **もう一度は勧めない**（本人が決めた）── 二度目の誘いは嫌われる。
+                // **エラーは、消えない形で表示する**（デスクトップ版と同じ）。数秒で消える通知では、
+                // 見逃した利用者には「タップしたのに何も起きない」ようにしか見えないためである。
+                // **サインインの再試行は勧めない**（本人の決定）。同じ誘いを 2 回表示すると、利用者に嫌われるためである。
                 said = "サインインできませんでした: " + error.localizedDescription
                 busy = false
             }
@@ -103,8 +102,8 @@ struct Hello: View {
     }
 
     private func shut(_ signedIn: Bool) {
-        // **憶えるのは片したとき。** 開いた時点で憶えると、途中で落ちた回に
-        // 二度と出ない（初めての人が、初めての画面を一度も見られない）。
+        // **表示したことは、画面を閉じた時点で保存する。** 開いた時点で保存すると、
+        // 途中でアプリが終了した場合に、ようこそ画面が二度と表示されないためである。
         UserDefaults.standard.set(true, forKey: Self.greetedKey)
         done(signedIn)
     }

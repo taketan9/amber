@@ -1,104 +1,103 @@
 # ambər
 
 **Advanced Markdown Browser & Editor for Readability**
-── 読みやすさのためのマークダウン閲覧・編集。
+（読みやすさのための Markdown の閲覧・編集アプリ）
 
-`ə` はシュワー（曖昧母音）── あいまいに置かれた、ただの e の音。
+名前の `ə` はシュワー（曖昧母音）と呼ばれる記号で、弱く発音する e の音を表します。
 
-ノートはただの Markdown ファイル。フォルダがそのまま索引で、front matter が
-題とタグ。**独自の形式も、隠しデータベースも無い** ── 別のアプリで開いても、
-十年後に開いても、それはただのテキストファイル。
+amber のノートは普通の Markdown ファイルです。フォルダの構成がそのまま索引になり、題とタグは front matter に書きます。
+**amber は独自の形式や隠れたデータベースを持ちません。**
+そのため、別のアプリで開いても、10 年後に開いても、ノートは普通のテキストファイルとして読めます。
 
-## 何を選び、何を捨てるか
+## 作るものと作らないものの決め方
 
-**ビギナーが軽く使って、思ったよりすごいことができる。** スマートフォンで
-言えば iPhone の位置を狙う（Taketan・2026-09-08）。
+**初めて使う人が気軽に使い始めて、思ったより多くのことができるアプリを目指します。**
+スマートフォンで言えば、iPhone の位置です（本人が 2026-09-08 に決めた方針です）。
 
-- **一生に一度使うかどうかの機能は、作らない。** メニューに一行増えるたび、
-  毎日押すものが一行ぶん下がる。「あると便利」は、たいてい「無くても困らない」
-- そのぶん **見た目と動かし方に振り切る。** 押し心地・caret の行き先・
-  記号の見せ方・言葉づかい ── ここに時間を使う
-- **言葉にしなくていいところは、言葉にしない**（手ぶりと絵）── いつか
-  端末の言葉に合わせて配るときのためでもあるし、絵のほうが速いからでもある
-- **できることを増やすより、できることを気持ちよくする。**
+- **一生に一度使うかどうかの機能は作りません。** メニューに1行増えるたびに、毎日使う項目が1行ずつ下がるためです。
+  「あると便利」な機能の多くは、「無くても困らない」機能です。
+- その代わりに、**見た目と操作の感触に時間を使います。** 押下したときの反応・caret（文字の入力位置）の移動先・
+  記号の表示のしかた・画面の文言が対象です。
+- **言葉が無くても分かるところは、言葉を使わずに操作とアイコンで示します。**
+  将来、端末の言語に合わせて配布する際の作業を減らすためです。また、アイコンのほうが速く読み取れるためです。
+- **できることを増やすより、できることを快適にします。**
 
-だから、この台帳（`REQUESTS.ja.md`）に「やらないと決めた」が並ぶ。
-[PLANS.ja.md](PLANS.ja.md) の「やらないと決めたこと」も同じ。**捨てた理由が
-残っていないと、同じものを三度作りかける。**
+そのため、依頼の記録ファイル（`REQUESTS.ja.md`）には「やらないと決めた」項目が並んでいます。
+[PLANS.ja.md](PLANS.ja.md) の「やらないと決めたこと」も同じ考え方です。
+**作らない理由を記録しておかないと、同じ機能を何度も作りかけるためです。**
 
-## 走らせる
+## 起動する
 
 ```
 ./gui/run.sh        # Mac / Linux
 gui\run.bat         # Windows
 ```
 
-どちらも同じことをする ── エンジン（`amber-server`）を建て、初回だけ
-`npm install` と `node vendor.js` を通し、アプリを起動する。要るのは **rustup と
-Node.js** の二つだけ。
+どちらのスクリプトも同じ処理を行います。エンジン（`amber-server`）をビルドし、初回だけ `npm install` と
+`node vendor.js` を実行してから、アプリを起動します。必要なものは **rustup と Node.js** の2つだけです。
 
-**`gui/vendor/` は git に入れていない。** Monaco も vim も図もそこに置く
-ものだが、数メガの決して変わらないものを複製のたびに永久に配る理由は無い
-── `run.sh` / `run.bat` が無いときだけ `node vendor.js` を通す。
+**`gui/vendor/` は git に登録していません。** このフォルダには Monaco・vim・図の描画に使うライブラリを置きます。
+数 MB あり、内容が変わらないファイルを、リポジトリを複製するたびに配布する理由が無いためです。
+`run.sh` と `run.bat` は、`gui/vendor/` が無い場合のみ `node vendor.js` を実行します。
 
-## いまあるもの
+## 今ある機能
 
-- **デスクトップ版**（Electron）── 3 列（行き先・ノート・中身）、表示画面のまま直接書ける、
-  Markdown の道具、vim、目次、図（mermaid）、テーマ、書き出し
-- **iPhone アプリ**（SwiftUI）── 一覧・編集・タグ・お気に入り・フォルダの色・
-  画像の貼り付け・通知つきの繰り返し・バックアップと復元
-- **`amber-core`**（Rust）── 判断ぜんぶ。**I/O と UI に依存しない。**
-  題をどう決めるか、チェックをどう切り替えるか、AND/OR をどう解くか
-- **`amber-ffi`** ── 入口は 1 つ。JSON を渡して JSON が返る（`amber_call` /
-  `amber_free`）
+- **デスクトップ版**（Electron）: フォルダ・ノート一覧・本文の3列の画面、表示画面のままでの直接の編集、
+  Markdown の編集機能、vim、目次、図（mermaid）、テーマ、書き出し
+- **iPhone 版**（SwiftUI）: 一覧・編集・タグ・お気に入り・フォルダの色・画像の貼り付け・
+  通知つきの繰り返し・バックアップと復元
+- **`amber-core`**（Rust）: すべての判断を行う部分です。**入出力と画面に依存しません。**
+  題の決め方、チェックの切り替え方、AND/OR の検索条件の解釈などを行います。
+- **`amber-ffi`**: iPhone 版から core を呼び出す入口です。入口は1つで、JSON を渡すと JSON が返ります
+  （`amber_call` / `amber_free`）。
 
-## いま詰めているところ
+## 今、重点的に作り込んでいるところ
 
-**「表示」画面のまま書ける**、が ambər の芯（Inkdrop は編集画面と preview 画面が
-別で、書くのは記号の側だけ）。だからここは違和感なく・バグなく・美しく
-なければいけない ── そして**いちばん壊れやすい**。やることは
-[PAPER.ja.md](PAPER.ja.md) に置いてある。
+**「表示」画面のまま書けることが、ambər の基本方針です。**
+Inkdrop は編集画面とプレビュー画面が別で、利用者は記号の側でしか書けません。
+そのため、この画面は違和感なく・不具合なく・美しく動く必要があります。
+同時に、**この画面は最も壊れやすいところです。** 作業の内容は [PAPER.ja.md](PAPER.ja.md) に書いています。
 
-## まだ無いもの
+## まだ無い機能
 
-同期、家族での共有、カレンダーの読み書き。この3 つは大玉なので、決めごとを
-[PLANS.ja.md](PLANS.ja.md) にまとめてある ── **決まったこと・まだ決まって
-いないこと・やらないと決めたこと**を分けて置く（「まだ作っていない」と
-「作らないことにした」は、画面の上でも同じ顔をするので）。
+現在、同期先は Google Drive のみです。iCloud と OneDrive への同期には、まだ対応していません
+（画面にも「iCloud と OneDrive には今後対応します」と表示しています）。
+これから作る機能と、その決まったことは [PLANS.ja.md](PLANS.ja.md) にまとめています。
+PLANS.ja.md には、**決まったこと・まだ決まっていないこと・やらないと決めたこと**を分けて書きます。
+「まだ作っていない」機能と「作らないことにした」機能は、画面の上では区別できないためです。
 
-## 建て方
+## ビルドと試験
 
 ```
-cargo test --workspace          # 判断のテスト
-node scripts/diagram-test.js    # 図が、直しても失われないか
-node scripts/paper-test.js      # 「表示」画面が、入力しても文字を失わないか
-node scripts/round-test.js      # テキスト → 画面 → テキスト が、元に戻るか（総当たり）
-node scripts/key-test.js        # 「表示」画面でキーを押したら、テキストがどうなるか
-node scripts/win-test.js        # Windows のパスとキーボード（mac では一生出ない不具合）
-node scripts/plain-test.js      # コメントが普通の日本語のままか（依頼 642）
-node scripts/contract.js        # 同梱する側（crmaine）との約束が生きているか
-node gui/vendor.js              # Monaco・vim・mermaid を落とす（git に入れていない）
-./scripts/ios-build.sh          # iPhone 向け（3ターゲット、記号まで見る）
+cargo test --workspace          # core の判断の試験
+node scripts/diagram-test.js    # 図を編集しても、図の元の文字が失われないか
+node scripts/paper-test.js      # 「表示」画面で入力しても、文字が失われないか
+node scripts/round-test.js      # テキスト → 画面 → テキスト の順に変換して、元に戻るか（総当たり）
+node scripts/key-test.js        # 「表示」画面でキーを押下したときに、テキストがどう変わるか
+node scripts/win-test.js        # Windows のパスとキーボード（Mac では発生しない不具合）
+node scripts/plain-test.js      # コメントと文書が普通の日本語で書かれているか（依頼 642）
+node scripts/contract.js        # amber を同梱する crmaine との取り決めが守られているか
+node gui/vendor.js              # Monaco・vim・mermaid をダウンロードする（git に登録していない）
+./scripts/ios-build.sh          # iPhone 版のエンジン（3つのターゲットをビルドし、関数の名前まで確認する）
 python3 packaging/amber_icon.py # アイコンを生成する
-python3 scripts/requests.py     # 頼まれたことが守られているか
-python3 scripts/shipped.py      # デスクトップ版に配られていないものが溜まっていないか
+python3 scripts/requests.py     # 依頼されたことが守られているか
+python3 scripts/shipped.py      # デスクトップ版に配布していない変更が溜まっていないか
 ```
 
-**iPhone も `gui/vendor/` を見る。** 図は iPhone でも mermaid が描くので、
-`node gui/vendor.js` を通していない木から建てると**図の出ないアプリ**が
-できる（落ちるのではなく、ノートはテキストのまま出る）。Xcode の「図のツール」
-フェーズがそこを警告で言う。
+**iPhone 版のビルドも `gui/vendor/` を参照します。** iPhone 版でも図は mermaid が描画するためです。
+`node gui/vendor.js` を実行していない作業ツリーからビルドすると、**図が表示されないアプリ**ができます。
+この場合、アプリは異常終了せず、図の部分はテキストのまま表示されます。
+Xcode の「図のツール」のビルド段階が、この状態を警告として表示します。
 
-**rustup は keg-only で PATH に居ない**（`/usr/local/opt/rustup/bin`）。
-ツールチェーン側の cargo を使わないと Homebrew の rustc を拾い、
-「can't find crate for `core`」で止まる ── `ios-build.sh` はそこを見ている。
+**rustup は keg-only のため、PATH に含まれていません**（`/usr/local/opt/rustup/bin`）。
+ツールチェーン側の cargo を使わないと、Homebrew の rustc が使われ、「can't find crate for `core`」で止まります。
+`ios-build.sh` は、この点を確認してから処理を行います。
 
-## cian から分かれた
+## cian からの分離
 
-2026-09-05 まで、これは 2画面ファイラ [cian](https://github.com/taketan9/cian)
-の中の一つのモードだった。分けた理由は数えて出た ── **iPhone は 18,128 行の
-cian-core を丸ごと積んでいた**。git も svn も SharePoint も差分もアーカイバも、
-ノートを書くのに要らないものが全部。
+2026-09-05 まで、amber は2画面ファイラ [cian](https://github.com/taketan9/cian) の中の1つのモードでした。
+分離した理由は、規模を数えた結果です。**iPhone 版は 18,128 行の cian-core をすべて組み込んでいました。**
+cian-core には、git・svn・SharePoint・差分・アーカイバなど、ノートを書くのに必要の無い機能がすべて含まれていました。
 
-履歴はそのまま持ってきてある。`git log --follow crates/amber-core/src/note.rs`
-は、これがファイラの一部だった頃まで遡る。
+履歴はそのまま引き継いでいます。`git log --follow crates/amber-core/src/note.rs` を実行すると、
+amber がファイラの一部だったころまで履歴をさかのぼれます。

@@ -4,21 +4,20 @@ version.workspace = true
 edition.workspace = true
 license.workspace = true
 
-# amber の判断ぜんぶ。**cian を知らない。**
+# amber の判断をすべて持つクレート。**このクレートは cian に依存しない。**
 #
-# 依存の向きは `amber ← cian` の一方向。cian-core がこのクレートに依存し、
-# 昔からの `crate::note::…` が動き続けるように再輸出している。逆向きにすると、
-# ノートのアプリがファイラの git や svn や SharePoint を積むことになる ──
-# 実際、分ける前の iPhone は 18,128 行の cian-core を丸ごと積んでいた。
+# 依存の向きは `amber ← cian` の一方向とする。cian-core がこのクレートに依存し、
+# 既存の `crate::note::…` が動き続けるように再輸出している。
+# 逆向きにすると、ノートのアプリがファイラの git・svn・SharePoint の機能まで含むことになるため。
 #
-# ここに置いてよいのは「ノートについての判断」だけ。I/O と UI に依存しない、
-# という cian-core の規則はそのまま引き継ぐ。
+# このクレートには「ノートについての判断」だけを置く。
+# I/O と UI に依存しないという cian-core の規則は、そのまま引き継ぐ。
 [features]
-# 既定は off ── **amber の生まれ故郷はiPhone**で、机があるほうが特別。
-# cian-core は逆（既定 on）で、そこが二つのクレートの立ち位置の違い。
+# 初期設定では `desktop` を無効にする。amber は iPhone 版を基本とし、デスクトップ版を追加の構成とするため。
+# cian-core は逆に初期設定で有効にしている。これが二つのクレートの位置づけの違いである。
 default = []
-# OneNote の取り込み（依頼 621）も机の上だけ ── 書き出した `.onepkg` は
-# パソコンにあるもので、iPhone のバンドルに CAB と OneNote のパーサーを積む理由は無い。
+# OneNote の取り込み（依頼 621）もデスクトップ版だけで有効にする。
+# 書き出した `.onepkg` はパソコンにあるファイルで、iPhone のバンドルに CAB と OneNote のパーサーを含める理由が無いため。
 desktop = ["dep:amber-onenote"]
 
 [dependencies]
@@ -26,11 +25,11 @@ amber-onenote = { path = "../amber-onenote", optional = true }
 anyhow = { workspace = true }
 serde_json = { workspace = true }
 chrono = { version = "0.4.45", default-features = false, features = ["clock", "std"] }
-# バックアップの zip を書く・読む。cian-core の `archive` は 7z も tar も rar も
-# 見る 1,521 行で、amber が要るのは**自分が書いた zip を読み書きすること**だけ。
-# 引きずると、ノートのアプリがアーカイバを積むことになる。
-# 文字コードの推定（Shift_JIS のノートを、Shift_JIS のまま返す）。純 Rust。
+# 文字コードを推定する（Shift_JIS のノートを Shift_JIS のまま返す）。Rust だけで書かれたクレートである。
 encoding_rs = "0.8"
+# バックアップの zip を書き込み・読み込みする。
+# cian-core の `archive` は 7z・tar・rar も扱う 1,521 行のモジュールで、amber が必要とするのは
+# **amber 自身が書いた zip の読み書き**だけである。`archive` を使うと、ノートのアプリがアーカイバの機能まで含むため。
 zip = { version = "8", default-features = false, features = ["deflate"] }
 
 [dev-dependencies]

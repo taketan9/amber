@@ -3,34 +3,35 @@
 #
 #     scripts/dock.sh          # ~/Applications/ambər.app を作る（作り直す）
 #
-# 押すたびに**そのときの最新**が起きる ── 中身を写すのではなく、この
-# repo の `gui/` をそのまま指しているから。エンジンも起動のたびに
-# `cargo build` を通すので、午前に直した op が午後のデスクトップ版に無い、が起きない
-# （`gui/engine.js` は**新しいほうを採る**ので、debug で足りる）。
+# Dock のアイコンを押下するたびに、その時点の最新のデスクトップ版が起動する。
+# 中身をコピーせず、このリポジトリの `gui/` をそのまま参照しているため。
+# 起動のたびにエンジンも `cargo build` するので、直した操作がデスクトップ版に
+# 反映されないことは起きない（`gui/engine.js` は新しいほうのビルドを使うので、
+# debug のビルドで足りる）。
 #
-# 作り方は electron-packager と同じ ── Electron の一式を写して、名前と
-# 絵と中身だけ差し替える。**署名し直すのを忘れない** ── Apple Silicon は
-# 中身をいじったまとめを黙って起動しない。
+# 作り方は electron-packager と同じで、Electron の一式をコピーし、名前とアイコンと
+# 中身だけを差し替える。**最後に必ず署名し直す。** Apple Silicon の Mac は、中身を
+# 変更したアプリを、何も表示せずに起動しないため。
 set -e
 here="${0:A:h}"
 root="${here:h}"
 app="$HOME/Applications/ambər.app"
 el="$root/gui/node_modules/electron/dist/Electron.app"
 
-[ -d "$el" ] || { echo "Electron がありません ── cd gui && npm install"; exit 2 }
-[ -f "$root/packaging/amber.icns" ] || { echo "絵がありません: packaging/amber.icns"; exit 2 }
+[ -d "$el" ] || { echo "Electron がありません。cd gui && npm install を実行してください。"; exit 2 }
+[ -f "$root/packaging/amber.icns" ] || { echo "アイコンのファイルがありません: packaging/amber.icns"; exit 2 }
 
 mkdir -p "$HOME/Applications"
 rm -rf "$app"
 cp -R "$el" "$app"
 
 res="$app/Contents/Resources"
-# **中身は写さない。** 写すと、その日の姿で固まる。
+# **中身はコピーせず、リンクにする。** コピーすると、コピーした時点の版から更新されなくなるため。
 rm -rf "$res/app" "$res/default_app.asar"
 ln -s "$root/gui" "$res/app"
 cp "$root/packaging/amber.icns" "$res/amber.icns"
 
-# 起きる前に、エンジンを揃える。
+# 起動する前に、エンジンを最新の状態にビルドする。
 cat > "$app/Contents/MacOS/ambər" <<RUN
 #!/bin/zsh
 cd "$root" && cargo build -q -p amber-server 2>/dev/null || true
@@ -46,18 +47,18 @@ set_it CFBundleName "ambər"
 set_it CFBundleDisplayName "ambər"
 set_it CFBundleIdentifier "com.taketan.amber"
 set_it CFBundleIconFile "amber.icns"
-# **なぜ予定表が要るのかを、その場で言う**（依頼 462）── mac はこの文字を
-# そのまま小デスクトップ版に出す。無いと「アクセスします」だけの小デスクトップ版になる。
+# **予定表を使う理由の文を設定する**（依頼 462）。macOS は許可を確認する画面に
+# この文をそのまま表示する。設定しない場合は「アクセスします」だけの画面になるため。
 /usr/libexec/PlistBuddy -c 'Delete :NSCalendarsFullAccessUsageDescription' "$plist" >/dev/null 2>&1 || true
 /usr/libexec/PlistBuddy -c 'Add :NSCalendarsFullAccessUsageDescription string この Mac の予定表を、ambər のカレンダーに並べます。予定を足すときにも使います。' "$plist"
 set_it CFBundleShortVersionString "$(node -p "require('$root/gui/package.json').version" 2>/dev/null || echo 0)"
 
-# **署名し直す。** 中身をいじったので、元の署名はもう合わない。
+# **署名し直す。** 中身を変更したので、元の署名とは一致しなくなったため。
 codesign --force --deep --sign - "$app" >/dev/null 2>&1 || true
 
-# Finder に「絵が変わった」と気づかせる ── これをしないと白い紙のまま。
+# Finder にアイコンの変更を通知する。通知しない場合、アイコンが白い紙のままになるため。
 touch "$app"
 
 echo "できました: $app"
-echo "Dock へ: open ~/Applications で出して、ambər を Dock へ引く"
-echo "（Dock に入れたら、この repo を動かさないこと ── 中身を指しています）"
+echo "Dock に置くには、open ~/Applications でフォルダを表示し、ambər を Dock へドラッグしてください。"
+echo "（Dock に置いたあとは、このリポジトリを移動しないでください。アプリがリポジトリの中身を参照しています）"

@@ -1,18 +1,18 @@
 import SwiftUI
 import JavaScriptCore
 
-/// 図を、見ながら直す。
+/// 図のソースの読み込みと書き出しを行う。図の編集画面で、図を表示しながら編集するために使う。
 ///
-/// **デスクトップ版と同じ解析器を使う。** 八種類の形をもう一組 Swift で書けば、答えが
-/// もう一組できて、食い違うのはマインドマップの深さや予定表の日付という、
-/// いちばん確かめにくいところになる。`gui/renderer.js` の読み書きを切り出して
-/// `JavaScriptCore` で走らせる ── `scripts/diagram-test.js` が同じ切り出し方で
-/// 往復を見ているので、iPhone が使うのは**試験の通ったものそのもの**。
+/// **デスクトップ版と同じ解析の処理を使う。** 8 種類の図の処理を Swift で別に書くと、結果が
+/// 2 通りになり、特に確認しにくい箇所（マインドマップの深さや予定表の日付）で結果が異なるためである。
+/// `gui/renderer.js` の読み書きの処理を切り出して、`JavaScriptCore` で実行する。
+/// `scripts/diagram-test.js` が同じ切り出し方で、読み込んで書き出すと元に戻ることを確認しているため、
+/// iPhone 版が使うのは**試験に合格した処理そのもの**である。
 ///
-/// WebView ではなく `JSContext` なのは、これがただの関数だから ── 画面も
-/// DOM も要らない。図を描くほうは、いままでどおり `Drawing`。
+/// WebView ではなく `JSContext` を使う。この処理は単純な関数であり、画面も
+/// DOM も不要なためである。図の描画は、これまでどおり `Drawing` が行う。
 enum Mmd {
-    /// 図の文字 → 表。読めなければ `nil`（そのときは文字で直す画面になる）。
+    /// 図のソースを表に変換する。解釈できなければ `nil` を返す（その場合は、ソースを直接編集する画面になる）。
     static func parse(_ src: String) -> [String: Any]? {
         guard let ctx = shared else { return nil }
         let out = ctx.objectForKeyedSubscript("mmdParse")?.call(withArguments: [src])
@@ -20,14 +20,14 @@ enum Mmd {
         return v.toDictionary() as? [String: Any]
     }
 
-    /// 表 → 図の文字。
+    /// 表を図のソースに変換する。
     static func build(_ model: [String: Any]) -> String? {
         guard let ctx = shared else { return nil }
         let out = ctx.objectForKeyedSubscript("mmdBuild")?.call(withArguments: [model])
         return out?.toString()
     }
 
-    /// 種類ごとの、表の形（`DIAGRAM_FORM`）。デスクトップ版と同じ欄・同じ名前。
+    /// 図の種類ごとの表の形（`DIAGRAM_FORM`）。デスクトップ版と同じ欄・同じ名前である。
     static func shape(_ kind: String) -> [String: Any]? {
         guard let ctx = shared else { return nil }
         return ctx.objectForKeyedSubscript("amberForm")?
@@ -39,25 +39,24 @@ enum Mmd {
               let src = try? String(contentsOf: at, encoding: .utf8),
               let ctx = JSContext()
         else { return nil }
-        // 切り出したところは `say()` を呼ばない（呼ぶのは工房の側）が、
-        // 万一足したときに黙って落ちないよう受け皿だけ置いておく。
+        // 切り出した処理は `say()` を呼ばない（呼び出すのは図の編集画面の側）。ただし、
+        // 将来追加された場合に、通知なく例外で止まらないよう、例外の処理だけを設定しておく。
         ctx.exceptionHandler = { _, e in print("[図] \(e?.toString() ?? "?")") }
         ctx.evaluateScript(src)
-        // **`const` はグローバルの持ちものにならない。** `function` の宣言は
-        // グローバルに載るので `mmdParse` は引けるが、`const DIAGRAM_FORM` は
-        // 別の棚（グローバル語彙環境）に居て `objectForKeyedSubscript` から
-        // 見えない ── 表の形が空になり、「形は選べるのに名前を書く欄が無い」
-        // 画面ができた。あとから走らせる一行なら同じフォルダを見られるので、
-        // そこで載せ替える。
+        // **`const` で宣言した値は、グローバルオブジェクトのプロパティにならない。** `function` の宣言は
+        // グローバルオブジェクトに追加されるため `mmdParse` は参照できるが、`const DIAGRAM_FORM` は
+        // グローバルのレキシカル環境にあり、`objectForKeyedSubscript` から参照できない。
+        // そのままでは表の形が空になり、「種類は選べるのに名前を入力する欄が無い」画面になる。
+        // あとから実行する 1 行のスクリプトからは参照できるため、そこでグローバルオブジェクトに代入する。
         ctx.evaluateScript("globalThis.amberForm = DIAGRAM_FORM;")
         return ctx
     }()
 }
 
-/// 図の工房（iPhone）。
+/// iPhone 版の、図の編集画面である。
 ///
-/// デスクトップ版は左に表・右に図の二段組みだが、402pt にそれは入らない ── **上に図、
-/// 下に表**。直すと上が描き直るので、「見ながら直す」は変わらない。
+/// デスクトップ版は左に表・右に図の 2 列だが、402pt の幅には入らない。このため、**上に図、
+/// 下に表**を表示する。表を編集すると上の図が描き直されるため、「図を見ながら編集する」ことは変わらない。
 struct Studio: View {
     let source: String
     let onDone: (String) -> Void
@@ -75,8 +74,8 @@ struct Studio: View {
     var body: some View {
         NavigationStack {
             VStack(spacing: 0) {
-                // **図が先。** 直した結果が目に入らないところに置くと、
-                // 「見ながら直す」でなくなる。
+                // **図を上に置く。** 編集の結果が見えない位置に図を置くと、
+                // 「図を見ながら編集する」ことができなくなるためである。
                 Drawing(source: live.isEmpty ? source : live)
                     .padding(.horizontal, 12)
                     .padding(.top, 6)
@@ -134,7 +133,7 @@ struct Studio: View {
                         .onChange(of: dir) { _, _ in redraw() }
                     }
                 }
-                Section(kind == "flow" ? "箱" : "中身") {
+                Section(kind == "flow" ? "図形" : "中身") {
                     ForEach(rows.indices, id: \.self) { n in row(n) }
                         .onDelete { at in rows.remove(atOffsets: at); settle(); redraw() }
                         .onMove { from, to in rows.move(fromOffsets: from, toOffset: to); settle(); redraw() }
@@ -142,7 +141,7 @@ struct Studio: View {
                         rows.append(blank())
                         redraw()
                     } label: {
-                        Label(shape()?["add"] as? String ?? "足す", systemImage: "plus.circle")
+                        Label(shape()?["add"] as? String ?? "追加", systemImage: "plus.circle")
                     }
                 }
                 if kind == "flow" {
@@ -154,7 +153,7 @@ struct Studio: View {
                             edges.append(["from": rows[0]["id"] ?? "A",
                                           "to": rows[1]["id"] ?? "B", "b": ""])
                             redraw()
-                        } label: { Label("線を足す", systemImage: "plus.circle") }
+                        } label: { Label("線を追加", systemImage: "plus.circle") }
                     }
                 }
                 if deep {
@@ -169,15 +168,15 @@ struct Studio: View {
         }
     }
 
-    // ── 一行 ──────────────────────────────────────────────
+    // MARK: 表の 1 行
 
     @ViewBuilder
     private func row(_ n: Int) -> some View {
         let cols = (shape()?["cols"] as? [[String: Any]]) ?? []
         HStack(spacing: 8) {
             if deep {
-                // 深さはインデントそのもので見せる ── 「2」と書くより、
-                // ずれている形のほうが枝に見える。
+                // 深さはインデントで表す。「2」のように数字で書くよりも、
+                // インデントした形のほうが、枝の構造として読み取りやすいためである。
                 let at = (rows[n]["at"] as? Int) ?? 0
                 if at > 0 {
                     Text(String(repeating: "  ", count: at) + "└")
@@ -190,16 +189,16 @@ struct Studio: View {
                     Text("四角").tag("box"); Text("丸み").tag("round"); Text("ひし形").tag("diamond")
                 }
                 .labelsHidden().pickerStyle(.menu)
-                // **箱の色も、iPhone から。** デスクトップ版は右押しと工房の両方から
-                // 変えられる ── 色を付けられるのが片方だけだと、iPhone で
-                // 直したノートから色が消えたように見える（消えはしないが、
-                // 「iPhone では変えられない」に気づけない）。
+                // **図の四角形の色を、iPhone 版でも変更できるようにする。**
+                // デスクトップ版は右クリックのメニューと図の編集画面の両方から色を変更できる。
+                // 片方の端末でしか変更できないと、利用者は iPhone 版では色を変更できないことに
+                // 気づけず、色の機能が無いように見えるためである。
                 Menu {
                     Button("色なし") { paint(n, nil) }
                     ForEach(Colouring.palette, id: \.0) { hex, name in
                         Button { paint(n, hex) } label: {
-                            // **`systemImage:` では十一個とも同じ色になる** ──
-                            // メニューは記号を accent で塗る（`Colouring.dot` の註）。
+                            // **`systemImage:` を使うと、11 個とも同じ色になる。**
+                            // メニューはアイコンをアクセント色で塗るためである（`Colouring.dot` のコメントを参照）。
                             Label { Text(name) } icon: { Image(uiImage: Colouring.dot(hex)) }
                         }
                     }
@@ -208,7 +207,7 @@ struct Studio: View {
                           ? "paintpalette" : "paintpalette.fill")
                         .foregroundStyle(colorOf(n).map { AnyShapeStyle($0) } ?? AnyShapeStyle(.tint))
                 }
-                .accessibilityLabel("箱の色")
+                .accessibilityLabel("図形の色")
             }
             if deep {
                 Button { shift(n, -1) } label: { Image(systemName: "arrow.left") }
@@ -243,8 +242,8 @@ struct Studio: View {
         }
     }
 
-    /// 線は**二段**にする。402pt に「ここから・言葉・ここへ」を横に3 つ
-    /// 並べると、箱の名前が二文字ずつに折れて読めない（そうなった）。
+    /// 線の行は**2 段**にする。402pt の幅に「ここから・言葉・ここへ」を横に 3 つ
+    /// 並べると、四角形の名前が 2 文字ずつで折り返され、読めなくなるためである。
     @ViewBuilder
     private func edge(_ n: Int) -> some View {
         VStack(alignment: .leading, spacing: 4) {
@@ -263,8 +262,8 @@ struct Studio: View {
         }
     }
 
-    /// 線の行き先は、箱の名前から選ぶ ── `A`、`B` のような合言葉を人に
-    /// 打たせない（打たせると、消した箱を指したままの線が残る）。
+    /// 線の行き先は、四角形の名前の一覧から選択する。`A`、`B` のような識別子を利用者に
+    /// 入力させないためである（入力させると、削除した四角形を指したままの線が残る）。
     private var nodes: some View {
         ForEach(rows.indices, id: \.self) { i in
             let id = String(describing: rows[i]["id"] ?? "")
@@ -273,7 +272,7 @@ struct Studio: View {
         }
     }
 
-    // ── 中身 ──────────────────────────────────────────────
+    // MARK: 表の内容の変更
 
     private var kind: String { (model?["kind"] as? String) ?? "" }
     private var deep: Bool { shape()?["deep"] as? Bool == true }
@@ -283,8 +282,8 @@ struct Studio: View {
         Binding(get: { String(describing: edges[n][k] ?? "") },
                 set: { edges[n][k] = $0; redraw() })
     }
-    /// 箱の色を決める。`nil` で外す ── **キーごと外す**（空の文字を入れると、
-    /// 書き戻しで `style` の行が色なしで出る）。
+    /// 四角形の色を設定する。`nil` の場合は色を外す。**色を外す際は、キーごと削除する。**
+    /// 空の文字列を入れると、図のソースに書き戻す際に、色の無い `style` の行が出力されるためである。
     private func paint(_ n: Int, _ hex: String?) {
         if let hex { rows[n]["color"] = hex } else { rows[n].removeValue(forKey: "color") }
         redraw()
@@ -311,8 +310,8 @@ struct Studio: View {
                 edges.append(["from": prev, "to": out["id"] ?? "", "b": ""])
             }
         }
-        // 足した枝は、直前の枝と同じ深さに ── 一段目に戻すと、枝の下に
-        // 続きを書いている途中で毎回まん中まで戻される。
+        // 追加した枝は、直前の枝と同じ深さにする。1 段目に戻すと、枝の下に
+        // 続きを入力している途中で、毎回中央の枝まで戻されるためである。
         if deep { out["at"] = (rows.last?["at"] as? Int) ?? 0 }
         return out
     }
@@ -327,9 +326,9 @@ struct Studio: View {
         return "N\(n)"
     }
 
-    /// **親のいない孫を作らせない。** 一段目の次にいきなり三段目を置くと
-    /// mermaid はその枝を捨て、「足したのに図に出ない」という分かりにくい
-    /// 壊れ方になる。
+    /// **親の無い 3 段目の枝を作らせない。** 1 段目の次にいきなり 3 段目を置くと、
+    /// mermaid はその枝を表示しない。その結果、「追加したのに図に表示されない」という
+    /// 原因の分かりにくい不具合になるためである。
     private func roof(_ n: Int) -> Int { n == 0 ? 0 : ((rows[n - 1]["at"] as? Int) ?? 0) + 1 }
 
     private func shift(_ n: Int, _ by: Int) {
@@ -377,7 +376,7 @@ struct Studio: View {
 
     private func redraw() { live = text() }
 
-    /// いまの表（か文字）から、図の文字を。
+    /// 現在の表（またはソース）から、図のソースを作成する。
     private func text() -> String {
         if byText || model == nil { return raw }
         var m = model ?? [:]

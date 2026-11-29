@@ -1,9 +1,9 @@
 'use strict';
-// amber のウィンドウ。
+// amber のデスクトップ版のメインプロセス。
 //
-// **持っているのは3 つだけ**: ウィンドウ、エンジンの子、憶えごとの 1 つ。
-// ファイラの土台（ペイン・シェル・アーカイブ）は持ってこない ── amber は
-// 2画面ファイラではないので、要らないものを継ぐと、そこから太る。
+// **このファイルが管理するのは3 つだけである**: ウィンドウ、エンジンの子プロセス、設定ファイル（`amber.json`）。
+// ファイラの機能（ペイン・シェル・アーカイブ）は取り込まない。
+// amber は 2画面ファイラではなく、不要な機能を取り込むとコードが増えて保守しにくくなるため。
 
 const { app, BrowserWindow, ipcMain, dialog, clipboard, nativeTheme,
         nativeImage, shell, Notification, safeStorage, powerSaveBlocker } = require('electron');
@@ -16,52 +16,47 @@ const { Engine } = require('./engine');
 const { createDrive, SCOPE, CAL_SCOPE } = require('./drive');
 const { createCal, shareUrl } = require('./gcal');
 
-/// OS の仕組み（ごみ箱・エクスプローラ）へ渡す前に、パスの区切りを揃える。
+/// OS の機能（ごみ箱・エクスプローラ）へ渡す前に、パスの区切り文字を揃える（依頼 714）。
 ///
-/// **Windows のごみ箱は、区切りが混ざったパスを受け付けない。** 画面の側は
-/// 保存ディレクトリと中のパスを `/` で繋いでいるので、Windows では
-/// `C:\Users\tP41927\Documents\OneNote/次期情報` という形になる。ファイルを
-/// 読み書きするぶんにはこれで通る（Node も Rust も受ける）ので、**取り込みも
-/// 表示も保存も動いていた**。通らないのはここだけ ── 現場で、中の 186 件ごと
-/// フォルダをごみ箱へ入れようとして「はい」を押しても何も起きなかった
-/// （2026-11-12・依頼 714）。
+/// **Windows のごみ箱は、区切り文字が混ざったパスを受け付けない。** 画面の側は
+/// 保存ディレクトリと中のパスを `/` で連結するため、Windows では
+/// `C:\Users\tP41927\Documents\OneNote/次期情報` という形になる。
+/// ファイルの読み書きはこの形でも成功する（Node も Rust も受け付ける）。
+/// ごみ箱へ移す操作だけが、エラーを出さずに何もしないため。
 ///
-/// 区切りは**そのパスが使っているほう**に合わせる（環境では決めない）。
-/// crmaine の中では Windows のパスを別の環境の画面で扱うこともある。
+/// 区切り文字は、環境ではなく**そのパスが使っている形式**に合わせる。
+/// crmaine では、Windows のパスを別の OS の画面で扱うことがあるため。
 ///
-/// **空のパスは空で返す。** `path.normalize('')` は `.` になり、いまの場所を
-/// 指してしまう ── ごみ箱へ渡せば、作業中のディレクトリが消える。
+/// **空のパスは空のまま返す。** `path.normalize('')` は `.`（現在のディレクトリ）になり、
+/// ごみ箱へ渡すと作業中のディレクトリが削除されるため。
 function osPath(at) {
     const s = String(at == null ? '' : at);
     if (!s.trim()) return '';
     return /^[a-z]:[\\/]|^\\\\/i.test(s) ? s.replace(/\//g, '\\') : s;
 }
 
-/// 試験と撮影のための家（`AMBER_TEST_HOME`）。**設定されているときだけ**、
-/// 憶えごと（`userData`）・ドキュメント・ダウンロード・デスクトップ・
-/// 初めて開いたときの置き場所・クラウドのフォルダを、この下に向ける。
+/// 試験と画面の撮影に使うホームフォルダ（`AMBER_TEST_HOME`・依頼 717）。
+/// **この環境変数が設定されている場合のみ**、設定ファイル（`userData`）・ドキュメント・
+/// ダウンロード・デスクトップ・初回起動時の保存場所・クラウドのフォルダを、このフォルダの下に向ける。
 ///
-/// macOS の Electron は `$HOME` を作り替えても `appData` と `documents` を
-/// 移さないので、試験と撮影が**本人の本物の `amber.json` を読み書きしていた**
-/// （crmaine の撮影で、撮った画面に本物のノート一覧が写り、カレンダーの
-/// 見方が書き換わった・2026-11-20・依頼 717）。こちらの試験の道具は、本物を
-/// 写しておいて終わったら書き戻していたが、途中で落ちると戻らず、走っている
-/// あいだは本物そのものが書き換わっていた。
+/// macOS の Electron は、`$HOME` を変更しても `appData` と `documents` の場所を変えない。
+/// そのため、この設定が無いと、試験と撮影が利用者の本物の `amber.json` を読み書きするため。
+/// 本物を退避して試験後に戻す方法では、試験が途中で異常終了すると元に戻らない。
 ///
-/// 並びは crmaine（`CRMAINE_RECORD_HOME`）と同じにしてある ──
-/// 同じ家を渡せば、crmaine の中の amber と単体の amber が同じ試験用の
-/// `amber.json` を見る（本物と同じ関係になる）:
+/// フォルダの構成は crmaine（`CRMAINE_RECORD_HOME`）と同じにしてある。
+/// 同じホームフォルダを渡すと、crmaine に同梱された amber と単体の amber が、
+/// 同じ試験用の `amber.json` を参照するため（本番と同じ関係になる）:
 ///
 /// ```text
-/// <家>/appData/amber/amber.json
-/// <家>/Documents ・ <家>/Downloads ・ <家>/Desktop
+/// <ホームフォルダ>/appData/amber/amber.json
+/// <ホームフォルダ>/Documents ・ <ホームフォルダ>/Downloads ・ <ホームフォルダ>/Desktop
 /// ```
 ///
-/// **設定されていないときは、今までどおり OS に訊く** ── 会社の Windows では
-/// ドキュメントが OneDrive の下に移されていることがある。
+/// **設定されていない場合は、従来どおり OS に問い合わせる。**
+/// 会社の Windows では、ドキュメントが OneDrive の下に移されていることがあるため。
 ///
-/// **絶対パスでなければ起動しない。** 書き間違えたまま黙って本物の家で
-/// 走るのが、いちばん起きてほしくないこと。
+/// **絶対パスでない場合は起動しない。** 値を書き間違えたまま、通知せずに
+/// 本物のホームフォルダで試験が実行されることを防ぐため。
 const TEST_HOME = (() => {
     const raw = String(process.env.AMBER_TEST_HOME || '').trim();
     if (!raw) return '';
@@ -72,7 +67,7 @@ const TEST_HOME = (() => {
     return path.normalize(raw);
 })();
 
-/// 試験用の家の中の並び。
+/// 試験用のホームフォルダの中の構成。
 function testDirs(home) {
     return {
         appData: path.join(home, 'appData'),
@@ -82,58 +77,56 @@ function testDirs(home) {
     };
 }
 
-// **名前を先に決める。** これが `userData` の置き場所を決めるので、
-// 決めないと憶えごとが `.../Electron/` に入り、Electron を使う他のものと
-// 同じ引き出しを共有することになる。
+// **名前を先に決める。** アプリの名前が `userData` の場所を決めるため、
+// 決めないと設定が `.../Electron/` に保存され、Electron を使う他のアプリと
+// 同じ保存領域を共有することになるため。
 //
-// **見える名前は `ambər`、引き出しの名前は `amber` のまま。**
+// **画面に表示する名前は `ambər` とし、保存領域（`userData`）のフォルダ名は `amber` のままにする。**
 //
-// 名前を替えると `userData` も一緒に動く ── `.../amber/amber.json` に
-// 入れてある憶えごと（置き場所・見た目・デスクトップ版の大きさ・サンプルを置いたか）が
-// 丸ごと置き去りになり、開けた人の目には**初めて開いた日の画面**が出る。
-// 置き場所を忘れているので一覧は空、サンプルを置いたことも忘れているので
-// サンプルが生える ── 綴りを変えただけで、そう見える。
+// アプリの名前を変えると `userData` の場所も変わる。すると `.../amber/amber.json` に
+// 保存した設定（保存場所・見た目・ウィンドウの大きさ・サンプルを作成したか）が読まれなくなり、
+// 利用者には**初回起動時の画面**が表示される。一覧は空になり、サンプルが再び作成される。
 //
-// なので引き出しを先に釘で留めてから、名前を替える。中の名前は変えない
-// （依頼 148 で決めたこと ── 設定キーとバンドル ID は動かさない）。
+// そのため、`userData` の場所を先に固定してから、名前を変更する。内部の名前は変えない
+// （依頼 148 の決定。設定キーとバンドル ID は変更しない）。
 //
-// **試験と撮影のときは、引き出しを試験用の家に置く**（`AMBER_TEST_HOME`・上の註）。
+// **試験と撮影の際は、保存領域を試験用のホームフォルダに置く**（`AMBER_TEST_HOME`・上の註）。
 app.setPath('userData', path.join(TEST_HOME ? testDirs(TEST_HOME).appData : app.getPath('appData'), 'amber'));
 app.setName('ambər');
-// **走査のあいだは、macOS に眠らされない。** テスト用のアプリは本人のアプリの後ろに隠れるので、
-// App Nap で描く側が止められ、段の途中で返事が来なくなる（固まったように見えた・
-// 2026-09-11・四度）。人のパスには出ない ── 走査（`walk.sh`）だけが旗を立てる。
+// **総ざらいの実行中は、macOS の App Nap でアプリを停止させない。**
+// 試験用のアプリは利用者のアプリの後ろに隠れるため、App Nap で描画プロセスが停止し、
+// 試験の項目の途中で応答が返らなくなるため。
+// 利用者の操作では有効にならない。総ざらい（`walk.sh`）だけが環境変数 `AMBER_AWAKE` を設定する。
 if (process.env.AMBER_AWAKE) {
     app.whenReady().then(() => powerSaveBlocker.start('prevent-app-suspension'));
 }
 
-/// **会社向けのビルドは、絵を GPU に任せない**（本人が決めた・2026-10-01）。
+/// **会社向けのビルドでは、GPU による描画を無効にする**（本人の決定）。
 ///
-/// 会社の Windows で、一時間ほど放置して戻ったら**画面が真っ黒**になった。
-/// 仮想の端末（AVD のような）では、絵を描くところが途中で使えなくなることが
-/// あり、そうなると amber は生きているのに絵だけが来ない ── 報告の多い型で、
-/// 回避策はどれも「GPU に任せない」。
+/// 仮想の端末（AVD など）では、GPU の描画機能が途中で使えなくなることがある。
+/// その場合、amber は動作しているのに画面が真っ黒になる。
+/// 既知の不具合で、回避策はどれも GPU による描画を無効にすることであるため。
 ///
-/// **会社の端末はたいてい仮想**なので、既定で安全側に倒す。図の多い画面は
-/// 少し遅くなるが、黒くなるのとは比べものにならない。
+/// **会社の端末はたいてい仮想の端末である**ため、初期設定で無効にする。
+/// 図の多い画面は少し遅くなるが、画面が真っ黒になるより影響が小さいため。
 ///
-/// **呼ぶのは `whenReady` より前。** あとからでは効かない。
-/// ふつうの版は今までどおり ── 手元で試すなら `amber.exe --disable-gpu`。
+/// **`whenReady` より前に呼び出す。** 後から呼び出しても反映されないため。
+/// 通常の版は従来どおりとする。通常の版で試す場合は `amber.exe --disable-gpu` で起動する。
 if (edition() === 'office') app.disableHardwareAcceleration();
 
-/// 渡された `.md` は、開いたら**単発で**出す。
+/// 起動時に渡された `.md` は、**単発のエディタで**開く。
 ///
-/// 二つの道から来る:
+/// ファイルは次の二つの経路で渡される:
 ///
-///   * `amber note.md`（`npm start -- note.md` も）── `process.argv`
-///   * Finder の「このアプリケーションで開く」── `open-file`（mac だけで、
-///     **`whenReady` より先に鳴ることがある**ので、来た順に溜めておく）
+///   * `amber note.md`（`npm start -- note.md` も含む）。`process.argv` で受け取る
+///   * Finder の「このアプリケーションで開く」。`open-file` で受け取る（mac のみ。
+///     **`whenReady` より先に発生することがある**ため、受け取った順に保持しておく）
 ///
-/// 置き場所は動かさない ── 一本開くたびに一覧が入れ替わると、
-/// 「さっきまでのノートが消えた」に見える。
+/// 保存場所は変更しない。ファイルを1つ開くたびに一覧が入れ替わると、
+/// 利用者には「さっきまでのノートが消えた」ように見えるため。
 const guests = [];
-/// **拡張子で断らない**（依頼 668）── 読めるかどうかは core が決める。
-/// 旗（`--disable-gpu` など）と、`.` で始まる隠しファイルは拾わない。
+/// **拡張子で拒否しない**（依頼 668）。読めるかどうかは core が判断するため。
+/// 起動オプション（`--disable-gpu` など）と、`.` で始まる隠しファイルは対象にしない。
 function noteArg(list) {
     return list.find((a) => typeof a === 'string' && !a.startsWith('-')
         && /[^\\/]\.[0-9A-Za-z]+$/.test(a));
@@ -146,29 +139,29 @@ app.on('open-file', (e, at) => {
     if (win) win.webContents.send('amber:openGuest', at);
 });
 
-/// アプリの印。`packaging/amber_icon.py` が焼いたもの。
+/// アプリのアイコン。`packaging/amber_icon.py` が生成したもの。
 ///
-/// **macOS ではデスクトップ版の `icon` は効かない** ── Dock の絵はまとめたときの
-/// `.icns` から来る。走らせて確かめている間は Electron の絵が出たままなので、
-/// `dock.setIcon` で上書きする。Windows と Linux はデスクトップ版の `icon` が効く。
+/// **macOS では、ウィンドウの `icon` は反映されない。** Dock のアイコンは、パッケージを
+/// 作成したときの `.icns` が使われる。ソースから起動している間は Electron のアイコンが
+/// 表示されたままになるため、`dock.setIcon` で上書きする。Windows と Linux ではウィンドウの `icon` が反映される。
 ///
-/// Dock にだけ別の絵を渡すのは**余白のため**。Apple のセル目では 1024 のうち
-/// 絵は 824 で、まわりの 100 は空けておく決まりになっている。余白の無い
-/// `amber.png` を Dock に置くと、隣のアイコンより一回り大きく見える。
+/// Dock にだけ別の画像を渡すのは**余白のため**である。Apple の規定では、1024 画素のうち
+/// 絵は 824 画素で、周囲の 100 画素は空けておく。余白の無い `amber.png` を Dock に置くと、
+/// 隣のアイコンより一回り大きく見えるため。
 ///
-/// `.icns` ではなく PNG なのは、**Electron が `.icns` を読めない**から ──
-/// `createFromPath` は空の画像を黙って返し、`setIcon` は何も言わずに何も
-/// しない。空かどうかは下で確かめる。
+/// `.icns` ではなく PNG を使うのは、**Electron が `.icns` を読めない**ためである。
+/// `createFromPath` は通知せずに空の画像を返し、`setIcon` はエラーを出さずに何もしない。
+/// そのため、空かどうかを下の処理で確認する。
 const ICON = path.join(__dirname, '..', 'packaging', 'amber.png');
 const DOCK_ICON = path.join(__dirname, '..', 'packaging', 'amber-dock.png');
 
 let win = null;
 let engine = null;
-/// OneNote を取り込む間だけ居る、二本目のエンジン（依頼 621）。
+/// OneNote を取り込む間だけ起動する、2つ目のエンジン（依頼 621）。
 let oneEngine = null;
 
-/// この環境の予定表に話しかける道具。**配ったものはデスクトップ版の隣に居る。**
-/// ソースから走らせるときは `target/mac/` の下。
+/// この Mac の予定表を読み書きする道具（`amber-cal`）のパスを返す。
+/// **配布物では、`main.js` と同じフォルダにある。** ソースから起動する場合は `target/mac/` の下にある。
 function calPath() {
     const beside = path.join(__dirname, 'amber-cal');
     if (fs.existsSync(beside)) return beside;
@@ -176,8 +169,8 @@ function calPath() {
     return fs.existsSync(built) ? built : null;
 }
 
-/// 憶えごとの置き場所。**ノートの中には書かない** ── ノートはただの Markdown
-/// で、同期先で別の端末と出会っても、デスクトップ版の都合が混ざらない。
+/// 設定ファイルの場所。**設定はノートの中には書かない。**
+/// ノートはただの Markdown なので、同期先の別の端末で開いた際に、デスクトップ版の設定が混ざらないようにするため。
 const STATE = path.join(app.getPath('userData'), 'amber.json');
 
 function recall() {
@@ -192,31 +185,30 @@ function remember(patch) {
     const now = { ...recall(), ...patch };
     try {
         fs.mkdirSync(path.dirname(STATE), { recursive: true });
-        // **仮の名に書いてから置き換える**（依頼 681）。じかに書くと、書いている途中に
-        // 読んだ側が `{}` を受け取り、次の書き込みで保存場所・見た目が全部消えます
-        // （crmaine の amber モードと同時に開くと、その幅が広がります）
+        // **一時ファイルに書いてから置き換える**（依頼 681）。直接書くと、書いている途中に
+        // 読み込んだ側が `{}` を受け取り、次の書き込みで保存場所・見た目の設定がすべて消えるため。
+        // crmaine の amber モードと同時に開いている場合は、この競合が起きやすくなる。
         const tmp = `${STATE}.${process.pid}.part`;
         fs.writeFileSync(tmp, JSON.stringify(now, null, 2));
         fs.renameSync(tmp, STATE);
     } catch (e) {
-        // 憶えられないのは不便だが、書けないことでデスクトップ版が閉じる理由はない。
-        console.error('憶えられませんでした:', e.message);
+        // 設定を保存できなくても、デスクトップ版を終了させない。保存できないのは不便だが、使い続けることはできるため。
+        console.error('設定を保存できませんでした:', e.message);
     }
     return now;
 }
 
-/// 机の上にある、クラウドのフォルダ。**あるものだけ返す。**
+/// この端末にあるクラウドのフォルダの一覧を返す。**実際に存在するフォルダだけを返す。**
 ///
-/// 入っていないサービスを並べると、押した人は「入れれば使える」のか
-/// 「amber が壊れている」のか見分けられない ── 見えるのは、いまこの環境に
-/// 実際に置かれているフォルダだけ。
+/// 導入していないサービスを表示すると、押下した利用者は「導入すれば使える」のか
+/// 「amber が壊れている」のかを区別できないため。
 ///
-/// macOS 12 以降、外のサービスは**ぜんぶ `~/Library/CloudStorage` に並ぶ**
-/// （Dropbox も Google Drive も OneDrive も）。昔ながらの `~/Dropbox` も
-/// 残っている環境があるので、両方見て同じ場所は一度だけ出す。
+/// macOS 12 以降では、クラウドのサービスは**すべて `~/Library/CloudStorage` の下にある**
+/// （Dropbox・Google Drive・OneDrive）。従来の `~/Dropbox` が残っている環境もあるため、
+/// 両方を確認し、同じ場所は一度だけ返す。
 function clouds() {
-    // 試験と撮影のときは、試験用の家の下だけを見る ── 本物のクラウドの
-    // フォルダ名（会社名・メールアドレスが入る）を画面に出さない。
+    // 試験と撮影の際は、試験用のホームフォルダの下だけを確認する。
+    // 本物のクラウドのフォルダ名（会社名・メールアドレスを含む）を画面に表示しないため。
     const home = TEST_HOME || os.homedir();
     const out = [];
     const seen = new Set();
@@ -242,25 +234,25 @@ function clouds() {
                 if (name.startsWith('.')) continue;
                 add(cloudName(name), path.join(box, name));
             }
-        } catch { /* 一つも入っていない環境 */ }
+        } catch { /* クラウドのサービスを1つも導入していない環境 */ }
     } else if (process.platform === 'win32') {
         add('iCloud Drive', path.join(home, 'iCloudDrive'));
-        // ここから下の三つは家の外を指す（環境変数とドライブ名）── 試験用の
-        // 家では見ない。見ると本物の OneDrive が試験の画面に出る。
+        // 下の3つはホームフォルダの外を指す（環境変数とドライブ名）。
+        // 試験用のホームフォルダでは確認しない。確認すると本物の OneDrive が試験の画面に表示されるため。
         if (!TEST_HOME) {
             add('OneDrive', process.env.OneDrive || process.env.OneDriveConsumer);
             add('OneDrive（会社・学校）', process.env.OneDriveCommercial);
             add('Google Drive', 'G:\\My Drive');
         }
     }
-    // どの土台でも見る、昔ながらの置き場所。
+    // どの OS でも確認する、従来の場所。
     add('Dropbox', path.join(home, 'Dropbox'));
     add('Google Drive', path.join(home, 'Google Drive'));
     add('OneDrive', path.join(home, 'OneDrive'));
     return out;
 }
 
-/// `GoogleDrive-taketan@example.com` のような環境の名前を、人の言葉に。
+/// `GoogleDrive-taketan@example.com` のようなフォルダ名を、画面に表示するサービス名に変換する。
 function cloudName(raw) {
     const [head, ...rest] = raw.split('-');
     const who = rest.join('-');
@@ -271,20 +263,19 @@ function cloudName(raw) {
         Box: 'Box',
         pCloud: 'pCloud',
     }[head] || head;
-    // `OneDrive-Personal` の「Personal」は、名前ではなく種類 ── 出さない。
+    // `OneDrive-Personal` の「Personal」はアカウント名ではなく種類のため、表示しない。
     if (!who || who === 'Personal') return known;
     return known + '（' + who + '）';
 }
 
-/// 初めて開いたときの置き場所。
+/// 初回起動時の保存場所を返す。
 ///
-/// **`~/Documents/cian` が既にあるならそれを使う。** 分ける前からノートは
-/// そこにあり、名前が変わったからといって彼のノートを置き去りにする理由は
-/// 無い。無ければ `~/Documents/amber` を作る。
+/// **`~/Documents/cian` が既にある場合は、そのフォルダを使う。** amber が cian から
+/// 分かれる前から、利用者のノートはそこにあるため。無い場合は `~/Documents/amber` を作成する。
 function firstRoot() {
-    // 試験と撮影のときは、試験用の家のドキュメント。**ここを見落とすと、
-    // 試験用の家を渡しても本物の `~/Documents/cian` が開く**（撮った画面に
-    // 本物のノート一覧が写ったのは、この形でも起きる）。
+    // 試験と撮影の際は、試験用のホームフォルダのドキュメントを使う。**ここで切り替えないと、
+    // 試験用のホームフォルダを渡しても本物の `~/Documents/cian` が開き**、撮影した画面に
+    // 本物のノート一覧が表示されるため。
     const docs = TEST_HOME ? testDirs(TEST_HOME).documents : path.join(os.homedir(), 'Documents');
     const old = path.join(docs, 'cian');
     if (fs.existsSync(old) && fs.statSync(old).isDirectory()) return old;
@@ -293,54 +284,53 @@ function firstRoot() {
     return fresh;
 }
 
-/// 初めて開いた人に、**空のデスクトップ版を見せない。**
+/// 初回起動時に、サンプルのノートを保存場所に作成する。**空の一覧を表示しないためである。**
 ///
-/// 何も無い一覧を前にすると、Markdown を知らない人は「何ができるのか」を
-/// どこからも知れない ── 説明を読ませるより、**読めて・押せて・書き換えられる
-/// ノートが最初から入っている**ほうが早い（Inkdrop がそうしている）。
+/// 一覧が空だと、Markdown を知らない利用者は「何ができるのか」を知る手がかりが無い。
+/// 説明を読ませるより、**読めて・押下できて・書き換えられるノートが最初から入っている**
+/// ほうが早く理解できるため（Inkdrop も同じ方式である）。
 ///
-/// 置くのは一度きり。**消したら二度と戻さない** ── 邪魔だから消したものが
-/// 起動のたびに生えるのは、いちばん嫌われる作りかた。だから「空かどうか」
-/// ではなく「**置いたことがあるか**」で決める（置いた直後に全部消して閉じた
-/// 人にも、次の起動で生えない）。
+/// 作成は一度だけとする。**利用者が削除したサンプルは再び作成しない。**
+/// 削除したものが起動のたびに再び現れると、利用者の操作を無視することになるため。
+/// そのため「一覧が空かどうか」ではなく「**作成したことがあるか**」（設定の `seeded`）で判断する。
+/// 作成した直後にすべて削除して終了した場合も、次の起動では作成しない。
 function seedWelcome() {
     if (recall().seeded) return;
     const from = path.join(__dirname, '..', 'packaging', 'welcome');
-    // サンプルそのものが無い置かれ方（同梱の仕方によってはありうる）。
-    // **憶えないまま帰る** ── 憶えてしまうと、あとで同梱された日に置けない。
+    // サンプルが同梱されていない配布物もある（同梱の方法による）。
+    // その場合は **`seeded` を記録せずに戻る。** 記録すると、後でサンプルを同梱した版で作成できなくなるため。
     if (!fs.existsSync(from)) return;
     const root = recall().root || firstRoot();
     try {
-        // **既にノートがあるなら置かない。** `~/Documents/cian` を引き継いだ
-        // 人や、置き場所を自分のフォルダに向けている人の一覧に、サンプルが
-        // 混ざるのはただの散らかし。それでも「置いた」ことにする ──
-        // あとで空にした日に生えてこないように。
+        // **既にノートがある場合は作成しない。** `~/Documents/cian` を引き継いだ利用者や、
+        // 保存場所を自分のフォルダに設定した利用者の一覧に、サンプルが混ざるのは不要なため。
+        // その場合も「作成した」と記録する。後で一覧を空にした際に、サンプルが再び現れないようにするため。
         if (!hasNotes(root)) {
             for (const at of walk(from)) {
                 const to = path.join(root, path.relative(from, at));
-                // **上書きはしない。** 同じ名前の自分のノートを消すパスは作らない。
+                // **上書きはしない。** 同じ名前の利用者のノートを消す処理を作らないため。
                 if (fs.existsSync(to)) continue;
                 fs.mkdirSync(path.dirname(to), { recursive: true });
                 fs.copyFileSync(at, to);
             }
-            console.log('サンプルのノートを置きました:', root);
+            console.log('サンプルのノートを作成しました:', root);
         }
-        // 憶えるのは**置き終えてから** ── 途中で転んだ回は、次の起動で
-        // もう一度試せる（既にあるものは飛ばすので、二重にはならない）。
+        // `seeded` は**作成を終えてから**記録する。途中で失敗した場合に、次の起動でもう一度
+        // 試せるようにするため（既にあるファイルは飛ばすので、二重には作成されない）。
         remember({ seeded: true });
     } catch (e) {
-        // サンプルが置けないことで、デスクトップ版が開かない理由はない。
-        console.error('サンプルを置けませんでした:', e.message);
+        // サンプルを作成できなくても、デスクトップ版の起動は続ける。
+        console.error('サンプルを作成できませんでした:', e.message);
     }
 }
 
-/// 下まで見て、`.md` が 1 つでもあるか。
+/// フォルダの下の階層まで確認し、`.md` が1つでもあるかを返す。
 function hasNotes(dir) {
     for (const at of walk(dir)) if (at.toLowerCase().endsWith('.md')) return true;
     return false;
 }
 
-/// フォルダの中のファイルを、下まで一つずつ。
+/// フォルダの中のファイルを、下の階層（6段まで）も含めて1つずつ返す。
 function* walk(dir, depth = 0) {
     if (depth > 6) return;
     let kids;
@@ -367,7 +357,7 @@ function makeWindow() {
         title: 'ambər',
         icon: ICON,
         backgroundColor: nativeTheme.shouldUseDarkColors ? '#17140f' : '#fbf7ef',
-        // 題文字はデスクトップ版の中に描く。OS の帯を残すと、三列の上にもう一段増える。
+        // タイトルはウィンドウの中に描画する。OS のタイトルバーを残すと、三列の上にもう1行増えるため。
         titleBarStyle: process.platform === 'darwin' ? 'hiddenInset' : 'default',
         webPreferences: {
             preload: path.join(__dirname, 'preload.js'),
@@ -376,59 +366,55 @@ function makeWindow() {
             spellcheck: false,
         },
     });
-    // **描く側の例外を、端末にも出す。**
+    // **描画プロセスの警告と例外を、ターミナルにも出力する。**
     //
-    // これが無いと、読み込みの途中で落ちたときにデスクトップ版が真っ白になるだけで、
-    // 端末には何も出ない ── 開発者ツールを開くまで、何が起きたのか
-    // 分からない（実際に一度、白いデスクトップ版を前に十分ほど探した）。
+    // この処理が無いと、読み込みの途中で例外が発生した場合にウィンドウが真っ白になるだけで、
+    // ターミナルには何も表示されない。開発者ツールを開くまで原因が分からないため。
     win.webContents.on('console-message', (_e, level, message, line, at) => {
         if (level < 2) return;                 // 0=log 1=info 2=warning 3=error
         console.error(`[ウィンドウ] ${message}` + (at ? `  (${at}:${line})` : ''));
     });
-    // **描く側が死んだら、なぜ死んだかを端末に出す。** 総当たりを回している最中に
-    // デスクトップ版が黙って消えた（2026-09-11・二十分走ったあと）── 落ちたのか、
-    // 記憶を使い切ったのかが、これが無いとどこにも残らない。
+    // **描画プロセスが終了した場合は、その理由をターミナルに出力する。**
+    // この処理が無いと、異常終了したのか、メモリを使い切ったのかがどこにも記録されないため。
+    // 総当たりのような長い試験の途中で、ウィンドウが通知せずに消えることがある。
     win.webContents.on('render-process-gone', (_e, why) => {
         console.error(`[ウィンドウ] 描く側が消えました: ${why.reason} (exit ${why.exitCode})`);
     });
-    // **絵を描くところが死んだら、跡を残す**（本人・2026-10-01）。
+    // **GPU のプロセスなどの子プロセスが終了した場合は、その記録を出力する**（本人の依頼）。
     //
-    // 画面が真っ黒になったとき、**どこにも何も残らなかった** ── 描く側が
-    // 死んだのか、絵だけが来ていないのかが、あとから見分けられない。
-    // 会社の Windows では落ちた理由を訊く相手がいないので、ここに出す。
+    // 記録が無いと、画面が真っ黒になった際に、描画プロセスが終了したのか、
+    // 画面の更新だけが止まったのかを後から区別できないため。
+    // 会社の Windows では原因を調べる手段が少ないため、ここで出力する。
     app.on('child-process-gone', (_e, why) => {
         console.error(`[ウィンドウ] ${why.type} が消えました: ${why.reason}`
             + (why.exitCode === undefined ? '' : ` (exit ${why.exitCode})`)
             + (why.serviceName ? ` / ${why.serviceName}` : ''));
     });
-    // **戻ってきたら、描き直させる**（本人・2026-10-01「ほかのアプリを使って
-    // から amber に戻したら、画面が真っ黒になった」── 会社の Windows、一時間ほど
-    // 放置したあと）。
+    // **ウィンドウが前面に戻った際に、画面を描き直させる**（本人の報告「ほかのアプリを使って
+    // から amber に戻したら、画面が真っ黒になった」）。
     //
-    // **描く側は生きていて、絵だけが来ていない。** 隠れているあいだに描く面を
-    // 失い、戻しても描き直さないことがある ── Electron と Chromium の古くから
-    // ある型で、macOS でも Windows でも報告がある（electron#27765・#39572・
-    // #42378 ほか）。回避策はどれも「大きさを変える」＝描き直させること。
-    // `invalidate` はそれを明示的に頼むもの。
+    // **この症状では、描画プロセスは動作していて、画面の更新だけが止まっている。**
+    // ウィンドウが隠れている間に描画先を失い、戻しても描き直さないことがある。
+    // Electron と Chromium の既知の不具合で、macOS と Windows の両方で報告がある
+    // （electron#27765・#39572・#42378 ほか）。回避策はどれも、ウィンドウの大きさを変えて
+    // 描き直させることである。`invalidate` は描き直しを明示的に要求する関数である。
     //
-    // **ふだんは何も起きない。** 既に描けている画面を描き直しても、見た目は
-    // 変わらない（アプリを切り替えたときに一度だけ）。
+    // **通常は見た目に影響しない。** 既に描画済みの画面を描き直しても、表示は変わらないため
+    // （実行するのはアプリを切り替えたときの1回だけ）。
     //
-    // **これで足りないかもしれない。** 仮想の端末（AVD のような）では、
-    // 絵を描くところそのものが使えなくなることがある ── そのときは
-    // `amber.exe --disable-gpu` で、絵を CPU に描かせる（下の `child-process-gone`
-    // が、そうなったかどうかを言う）。
+    // **これだけでは直らない場合がある。** 仮想の端末（AVD など）では、GPU の描画機能
+    // そのものが使えなくなることがある。その場合は `amber.exe --disable-gpu` で起動し、
+    // CPU で描画させる（下の `child-process-gone` の出力で、そうなったかどうかを確認できる）。
     win.on('focus', () => { try { win.webContents.invalidate(); } catch { /* 閉じかけ */ } });
-    // 隠れていたものが出てきたときも。
+    // 隠れていたウィンドウが表示された場合も、同様に描き直させる。
     win.on('show', () => { try { win.webContents.invalidate(); } catch { /* 閉じかけ */ } });
     win.loadFile(path.join(__dirname, 'index.html'));
-    // 描く側が立ち上がってから渡す ── 先に送っても受け取る耳がない。
+    // 描画プロセスの読み込みが終わってから渡す。先に送ると、受け取る処理がまだ登録されていないため。
     win.webContents.once('did-finish-load', () => {
         for (const at of guests.splice(0)) win.webContents.send('amber:openGuest', at);
     });
-    // 大きさは閉じるときではなく、変わったときに憶える ── 落ちた回の大きさが
-    // 失われるのが惜しいのではなく、閉じ際の書き込みが死んだパイプに当たる
-    // 事故を一つ減らせる。
+    // ウィンドウの大きさは、閉じるときではなく変わったときに保存する。
+    // 閉じる際の書き込みが、既に閉じたパイプに当たって失敗することを防ぐため。
     let t = null;
     const size = () => {
         clearTimeout(t);
@@ -441,17 +427,15 @@ function makeWindow() {
     win.on('resize', size);
     win.on('closed', () => { win = null; });
 
-    // 撮って終わる。**`AMBER_SHOT` が無いと何も起きない** ── 見て確かめる
-    // ための口で、人が使うパスには出ない。cian の drive.js の代わりに、まずは
-    // これだけ（1 つ撮れれば「開いたか」「どう見えるか」は分かる）。
+    // 画面を撮影して終了する。**環境変数 `AMBER_SHOT` が無い場合は何もしない。**
+    // 開発者が画面を目で確認するための入口で、利用者の操作では使われない。
+    // 1枚撮影できれば「起動したか」「どう見えるか」を確認できる。
     if (process.env.AMBER_SHOT) {
         win.webContents.once('did-finish-load', () => {
             setTimeout(async () => {
                 try {
-                    // **撮る前に、一手だけ打てる**（`AMBER_DO`）。開いた姿は
-                    // 1 つで分かるが、押して出るもの（工房やダイアログ）は押さないと
-                    // 写らない ── 押すパスが無いせいで、目で確かめないまま
-                    // 出すことになるのがいちばん惜しい。
+                    // **撮影の前に、スクリプトを1つ実行できる**（`AMBER_DO`）。
+                    // 押下して表示されるもの（ダイアログなど）は、押下しないと撮影できないため。
                     if (process.env.AMBER_DO) {
                         await win.webContents.executeJavaScript(process.env.AMBER_DO, true);
                         await new Promise((go) =>
@@ -459,9 +443,9 @@ function makeWindow() {
                     }
                     const img = await win.webContents.capturePage();
                     fs.writeFileSync(process.env.AMBER_SHOT, img.toPNG());
-                    console.log('撮りました:', process.env.AMBER_SHOT);
+                    console.log('画面を保存しました:', process.env.AMBER_SHOT);
                 } catch (e) {
-                    console.error('撮れません:', e.message);
+                    console.error('画面を保存できません:', e.message);
                 }
                 app.quit();
             }, Number(process.env.AMBER_SHOT_WAIT || 2500));
@@ -469,47 +453,36 @@ function makeWindow() {
     }
 }
 
-/// ノートのフォルダを見張る。
+/// ノートのフォルダの変更を監視する。
 ///
-/// **同じフォルダを二つの端末で触るのがこのアプリの前提**なのに、外から
-/// 書き換えたものはデスクトップ版を開き直すまで出てこなかった ── iPhone で書いた一行が
-/// Mac に現れず、「同期していない」ように見える（同期はしていて、見ていな
-/// かっただけ）。
+/// **このアプリは、同じフォルダを複数の端末で編集することを前提にしている。**
+/// 監視しないと、外から書き換えたファイルはデスクトップ版を開き直すまで表示されない。
+/// たとえば iPhone で書いた一行が Mac に表示されず、同期していないように見えるため。
 ///
-/// 細かく数えない。**「何か動いた」だけを伝えて、数え直すのは描く側**の
-/// 仕事にする ── どのファイルがどう変わったかを OS ごとに読み解くのは、
-/// 出来事の抜けと重複を両方引き受けることになる。
+/// 変更の内容は細かく解析しない。**変更があったことと変わったファイル名だけを伝え、
+/// 一覧の再読み込みは描画プロセスが行う。** どのファイルがどう変わったかを OS ごとに
+/// 解析すると、イベントの抜けと重複の両方に対応する必要があるため。
 ///
-/// まとめて一度だけ送る。保存の一回は数十の出来事になる（書いて、名前を
-/// 変えて、属性を触って）ので、そのたびに数え直すと打っている最中に一覧が
-/// 何度も跳ねる。
-/// 見張り（保存ディレクトリ → 見張り）。**いくつでも**（依頼 511）。
+/// 通知はまとめて一度だけ送る。1回の保存は数十のイベント（書き込み・名前の変更・
+/// 属性の変更）になるため、そのたびに再読み込みすると入力中に一覧が何度も動くため。
+/// 監視の一覧（保存ディレクトリ → 監視）。**保存ディレクトリはいくつでもよい**（依頼 511）。
 const eyes = new Map();
 
-/// 見張る。**張れたかどうかを返す。**
-///
-/// 張れないフォルダはある（ネットワーク越し、権限）── そのとき amber は
-/// 「外で変わったら教えてもらう」をしないまま黙って動く。黙ると、二台で
-/// 同じフォルダを触っているのに片方が古いまま、が起きても誰も気づけない。
-/// 同梱する側が自前の帯で言うしかなかったのは、ここに返り値が無かったから。
-///
-/// `roots` は一つでも並びでもよい。**並びに無くなったものは閉じる**（外した
-/// 保存ディレクトリを、いつまでも見張らない）。返すのは、張れなかった最初の理由。
-/// **どの版か**（依頼 602・本人「会社でビルドする際には、同期に関する
+/// **どの版か**を返す（依頼 602・本人「会社でビルドする際には、同期に関する
 /// 機能や表示はすべてクローズにしたい」）。
 ///
-/// `'office'` なら、外のネットワークに触るもの（Google Drive の同期・Google
-/// カレンダー・グループ共有）を**画面ごと出さない。** 会社の端末はネットワークに
-/// 出られず、出られたとしても会社のノートを外へ上げる話は別の決裁が要る
-/// ── 押せない道具が並んでいるより、無いほうがいい。
+/// `'office'` の場合は、外のネットワークに接続する機能（Google Drive の同期・
+/// Google カレンダー・グループ共有）を**画面に表示しない。** 会社の端末は外のネットワークに
+/// 接続できず、接続できたとしても会社のノートを外へ送るには別の承認が必要なため。
+/// 使えない機能のボタンを表示するより、表示しないほうがよいため。
 ///
-/// 決まるところは二つ。**焼き込み**（隣の `edition.json` ──
-/// `scripts/pack.js` が `--edition office` のときだけ書く）と、**環境変数**
-/// （`AMBER_EDITION`。手元で見比べるため）。環境変数が勝つ。
+/// 版は二か所で決まる。**配布物に埋め込んだファイル**（`main.js` と同じフォルダの `edition.json`。
+/// `scripts/pack.js` が `--edition office` の場合のみ書く）と、**環境変数**
+/// （`AMBER_EDITION`。開発者が手元で見比べるため）である。両方ある場合は環境変数を優先する。
 ///
-/// `package.json` に混ぜないのは、**main.js から見た `./package.json` が
-/// 配布物の中では `gui/package.json`**（手元の開発用の写し）になるから
-/// ── そこに書いても読まれない。専用のファイルなら、在るか無いかで決まる。
+/// `package.json` に書かないのは、**配布物の中では main.js から見た `./package.json` が
+/// `gui/package.json`**（開発用のコピー）になり、そこに書いても読まれないためである。
+/// 専用のファイルであれば、ファイルの有無だけで判断できる。
 function edition() {
     const want = String(process.env.AMBER_EDITION || '').trim();
     if (want) return want;
@@ -517,15 +490,24 @@ function edition() {
         const got = JSON.parse(fs.readFileSync(path.join(__dirname, 'edition.json'), 'utf8'));
         return String(got.edition || 'full');
     } catch {
-        return 'full';                        // 置いていない ＝ 通常のビルド
+        return 'full';                        // edition.json が無い場合は通常のビルド
     }
 }
 
+/// フォルダの監視を開始する。**張れたかどうかを返す。** つまり、監視を開始できたかどうかを返す。
+///
+/// 監視できないフォルダがある（ネットワーク越しのフォルダ・権限の不足）。
+/// その場合 amber は、外での変更を受け取らないまま動作する。結果を返さないと、
+/// 2台で同じフォルダを編集しているのに片方が古いままでも、利用者が気づけないため。
+/// 同梱する側（crmaine）は、この返り値を使って画面に警告を表示する。
+///
+/// `roots` は1つでも配列でもよい。**配列に含まれなくなったフォルダの監視は終了する**
+/// （外した保存ディレクトリを監視し続けないため）。返すのは、監視できなかった最初の理由である。
 function watch(roots) {
     const want = (Array.isArray(roots) ? roots : [roots]).filter(Boolean);
     for (const [dir, w] of eyes) {
         if (want.includes(dir)) continue;
-        try { w.close(); } catch { /* もう閉じている */ }
+        try { w.close(); } catch { /* 既に閉じている */ }
         eyes.delete(dir);
     }
     let bad = null;
@@ -540,18 +522,18 @@ function watch(roots) {
 function watchOne(root) {
     if (!root || !fs.existsSync(root)) return { ok: false, why: 'そのフォルダがありません' };
     let hold = null;
-    // **何が動いたかを憶えておく。** 名前を落として「何かが変わった」とだけ
-    // 言うと、受け取った側はフォルダを丸ごと数え直すしかない ── 自分がいま保存した
-    // 一本の報せでも、1002 本を数え直していた。
+    // **変更されたファイルの名前を記録しておく。** 名前を渡さずに「変更があった」とだけ
+    // 伝えると、受け取った側はフォルダ全体を再読み込みするしかないため。
+    // 名前が無いと、自分が保存した1件の通知でも、1002 件のノートを読み直すことになる。
     let moved = new Set();
     try {
-        // `recursive` は mac と Windows にはあり、Linux には無い ──
-        // 無いところでは根の一段だけになる（それでも無いよりよい）。
+        // `recursive` は mac と Windows では使えるが、Linux では使えない。
+        // Linux ではルートの直下だけを監視する（それでも監視しないよりよいため）。
         const w = fs.watch(root, { recursive: true, persistent: false }, (_kind, name) => {
-            // 自分の一時ファイルで起こさない。
+            // amber 自身の一時ファイルの変更では通知しない。
             if (name && /(^|[\\/])\.|\.tmp$|~$/.test(name)) return;
-            // 名前を教えてもらえない回もある（OS による）。そのときは
-            // 空のまま送る ── 受け取った側は丸ごと数え直す。
+            // OS によっては、ファイル名が渡されないことがある。その場合は
+            // 名前を記録せずに送る。受け取った側はフォルダ全体を再読み込みする。
             if (name) moved.add(path.join(root, name));
             clearTimeout(hold);
             hold = setTimeout(() => {
@@ -564,24 +546,24 @@ function watchOne(root) {
         eyes.set(root, w);
         return true;
     } catch (e) {
-        // 見張れないフォルダ（ネットワーク越しなど）はある。**開かない
-        // 理由にはならない** ── 開き直せば読める、という前の姿に戻るだけ。
-        console.error('見張れません:', e.message);
+        // 監視できないフォルダ（ネットワーク越しなど）がある。**その場合もフォルダは開く。**
+        // 外での変更は、開き直せば読み込めるため。
+        console.error('フォルダを監視できません:', e.message);
         return { ok: false, why: e.message };
     }
 }
 
 app.whenReady().then(() => {
-    // 一覧を訊かれる前に置く ── あとから置くと、最初の一覧が空のまま出る。
+    // サンプルは、一覧を問い合わせられる前に作成する。後から作成すると、最初の一覧が空のまま表示されるため。
     seedWelcome();
     engine = new Engine();
     ipcMain.handle('amber:call', async (_e, method, params) => engine.call(method, params));
     ipcMain.handle('amber:recall', () => ({ root: firstRoot(), ...recall() }));
     ipcMain.handle('amber:appVersion', () => app.getVersion());
     ipcMain.handle('amber:edition', () => edition());
-    // 描く側が置き場所を決めたら、そこを見張る（一つでも並びでも）。
+    // 描画プロセスが保存場所を決めたら、そのフォルダを監視する（1つでも配列でもよい）。
     ipcMain.handle('amber:watch', (_e, roots) => watch(roots));
-    /// サンプルのノートを、言われた場所へ。**上書きはしない。**
+    /// サンプルのノートを、指定された場所に作成する。**上書きはしない。**
     ipcMain.handle('amber:welcome', (_e, root) => {
         const from = path.join(__dirname, '..', 'packaging', 'welcome');
         if (!fs.existsSync(from)) throw new Error('サンプルが入っていません');
@@ -595,7 +577,7 @@ app.whenReady().then(() => {
         }
         return { put };
     });
-    /// サンプルのテンプレートを、置き場所の「テンプレート」フォルダへ（依頼 506）。上書きはしない。
+    /// サンプルのテンプレートを、保存場所の「テンプレート」フォルダに作成する（依頼 506）。上書きはしない。
     ipcMain.handle('amber:templates', (_e, root) => {
         const from = path.join(__dirname, '..', 'packaging', 'templates');
         if (!fs.existsSync(from)) throw new Error('サンプルのテンプレートが入っていません');
@@ -612,14 +594,14 @@ app.whenReady().then(() => {
     });
     ipcMain.handle('amber:remember', (_e, patch) => remember(patch));
 
-    // ── Google Drive との繋ぎ（`drive.js`）── サインインだけ。運ぶのは次。
+    // Google Drive との接続（`drive.js`）。
     //
-    // キーは `safeStorage` で暗号化して `userData` に置く（mac はキーチェーン）。
-    // 暗号化が使えない環境（Linux の一部）では、キーを置かない ── 平文で置く
-    // くらいなら、毎回サインインしてもらうほうがよい。
-    // **試験のときは、偽の Drive を指す**（`scripts/fake-drive.js`・`walk.sh`）。
-    // `AMBER_DRIVE_URL` があれば Google の代わりにそこへ、`AMBER_DRIVE_TOKEN` が
-    // あればサインイン無しでそのキーを使う。人が使うパスには出ない。
+    // キーは `safeStorage` で暗号化して `userData` に保存する（mac ではキーチェーンを使う）。
+    // 暗号化が使えない環境（Linux の一部）では、キーを保存しない。
+    // 平文で保存するより、毎回サインインしてもらうほうが安全なため。
+    // **試験の際は、試験用の Drive に接続する**（`scripts/fake-drive.js`・`walk.sh`）。
+    // `AMBER_DRIVE_URL` がある場合は Google の代わりにその URL へ接続し、`AMBER_DRIVE_TOKEN` が
+    // ある場合はサインインせずにそのキーを使う。利用者の操作では使われない。
     const fakeAt = process.env.AMBER_DRIVE_URL || '';
     const drive = createDrive({
         open: (url) => shell.openExternal(url),
@@ -630,27 +612,26 @@ app.whenReady().then(() => {
         vault: {
             dir: app.getPath('userData'),
             encrypt: (text) => {
-                if (!safeStorage.isEncryptionAvailable()) throw new Error('この環境ではキーを安全に置けません');
+                if (!safeStorage.isEncryptionAvailable()) throw new Error('この環境ではキーを暗号化して保存できません');
                 return safeStorage.encryptString(text);
             },
             decrypt: (buf) => safeStorage.decryptString(Buffer.from(buf)),
         },
     });
-    // ── グループカレンダー（依頼 525）── キーは Drive と同じ一本。
+    // グループカレンダー（依頼 525）。キーは Drive と同じものを使う。
     const gcal = createCal({
         token: () => drive.token(),
         ...(fakeAt ? { apiUrl: fakeAt + '/cal' } : {}),
     });
 
-    /// **作るのは、押す一回。** サインインも許可の足し方も、ここで面倒を見る
-    /// ── 使う人に段取りを踏ませない（`PLANS.ja.md`「設定を開いてください、
-    /// と言わない」）。人に見せる言い分は `{ error }` で返す。
+    /// **グループカレンダーは、1回の押下で作成する。** サインインと権限の追加も、この処理が行う。
+    /// 利用者に手順を踏ませないため（`PLANS.ja.md`「設定を開いてください、と言わない」）。
+    /// 利用者に表示するエラーの文言は `{ error }` で返す。
     ipcMain.handle('amber:calMake', async (_e, name) => {
         try {
             if (!drive.grants(CAL_SCOPE)) {
-                // まだ Google に繋いでいないなら、二つまとめて訊く ──
-                // 「サインイン」と「カレンダーの許可」で二度ブラウザを
-                // 開かせない。
+                // まだ Google に接続していない場合は、2つの権限をまとめて要求する。
+                // 「サインイン」と「カレンダーの許可」で、ブラウザを二度開かせないため。
                 const want = drive.account().signedIn ? CAL_SCOPE : SCOPE + ' ' + CAL_SCOPE;
                 const got = await drive.signIn({ scope: want });
                 if (got.error) return got;
@@ -669,8 +650,8 @@ app.whenReady().then(() => {
     ipcMain.handle('amber:calDrop', async (_e, id) => {
         try { return await gcal.drop(id); } catch (e) { return { error: e.message }; }
     });
-    /// **招待は、いまは Google の画面で**（本人が決めた・2026-09-13）。
-    /// 人を招待する口には審査の要る許可が要るので、一般公開のときに通す。
+    /// **招待は、現在は Google の画面で行う**（本人の決定）。
+    /// amber から招待するには Google の審査が必要な権限が要るため、一般公開の際に申請する。
     ipcMain.handle('amber:calShare', (_e, id) => shell.openExternal(shareUrl(id)));
 
     ipcMain.handle('amber:driveSignIn', (_e, want) => drive.signIn(want || {}));
@@ -679,7 +660,7 @@ app.whenReady().then(() => {
     ipcMain.handle('amber:driveList', () => drive.list());
     ipcMain.handle('amber:driveUpload', (_e, args) => drive.upload(args));
     ipcMain.handle('amber:driveDownload', (_e, id) => drive.download(id));
-    // 画像（依頼 497）── bytes は描く側を通さず、ここで読んで上げ、下ろして置く。
+    // 画像（依頼 497）。画像のデータは描画プロセスを通さず、メインプロセスで読み込んでアップロード・ダウンロードする。
     ipcMain.handle('amber:driveUploadFile', async (_e, { rel, file, print, id }) => {
         const bytes = await fs.promises.readFile(String(file));
         return drive.upload({ rel, bytes, print, id });
@@ -688,7 +669,7 @@ app.whenReady().then(() => {
         const bytes = await drive.downloadBytes(id);
         const at = String(to);
         await fs.promises.mkdir(path.dirname(at), { recursive: true });
-        // 仮の名で書いてから改名 ── 途中で切れても半端な画像を残さない。
+        // 一時ファイルに書いてから名前を変更する。途中で中断しても、不完全な画像を残さないため。
         const tmp = at + '.amber-part';
         await fs.promises.writeFile(tmp, bytes);
         await fs.promises.rename(tmp, at);
@@ -699,16 +680,15 @@ app.whenReady().then(() => {
     ipcMain.handle('amber:deviceName', () => drive.by);
     // **どのクラウドに置くかを、選べるようにする。**
     //
-    // どのサービスも机の上では「ただのフォルダ」なので、amber は同期の
-    // 仕組みを一つも知らなくていい ── 知る必要があるのは**そのフォルダが
-    // どこにあるか**だけ。`~/Library/Mobile Documents/com~apple~CloudDocs`
-    // を覚えている人はいない。
+    // どのクラウドのサービスも、デスクトップ版から見ると普通のフォルダである。
+    // そのため amber は同期の仕組みを知る必要がなく、**そのフォルダの場所**だけを知ればよい。
+    // `~/Library/Mobile Documents/com~apple~CloudDocs` のようなパスを、利用者は覚えていないため、一覧で選ばせる。
     ipcMain.handle('amber:clouds', () => clouds());
 
-    // **OneNote の取り込みは、別のエンジンに訊く**（依頼 621）。エンジンは
-    // 一本の糸で順に答えるので、大きい `.onepkg` を読んでいる間、同じ
-    // エンジンに訊いたノートの一覧も保存も、読み終わるまで返らない。
-    // 取り込みの間だけ一本増やし、手放したら（`onenote_close`）止める。
+    // **OneNote の取り込みは、別のエンジンで実行する**（依頼 621）。エンジンは
+    // 1つのスレッドで順に処理するため、大きい `.onepkg` を読んでいる間は、同じ
+    // エンジンに要求したノートの一覧の取得と保存が、読み終わるまで返らないため。
+    // 取り込みの間だけエンジンを1つ追加し、`onenote_close` を受け取ったら停止する。
     ipcMain.handle('amber:onenote', async (_e, method, params) => {
         if (!oneEngine || oneEngine.gone) oneEngine = new Engine();
         const mine = oneEngine;
@@ -721,36 +701,36 @@ app.whenReady().then(() => {
             }
         }
     });
-    /// この人の「ドキュメント」「ダウンロード」「デスクトップ」。**名前は OS に
-    /// 訊く** ── 会社の Windows では、ドキュメントが OneDrive の下に
-    /// 移されていることがある（`C:\Users\…\OneDrive - 会社\ドキュメント`）。
+    /// 利用者の「ドキュメント」「ダウンロード」「デスクトップ」のパスを返す。**パスは OS に
+    /// 問い合わせる。** 会社の Windows では、ドキュメントが OneDrive の下に
+    /// 移されていることがあるため（`C:\Users\…\OneDrive - 会社\ドキュメント`）。
     ipcMain.handle('amber:knownDirs', () => {
-        // 試験と撮影のときは、試験用の家の下（`AMBER_TEST_HOME`）。
+        // 試験と撮影の際は、試験用のホームフォルダ（`AMBER_TEST_HOME`）の下を返す。
         const get = TEST_HOME
             ? (k) => testDirs(TEST_HOME)[k]
             : (k) => { try { return app.getPath(k); } catch { return ''; } };
         return { documents: get('documents'), downloads: get('downloads'), desktop: get('desktop'), sep: path.sep };
     });
 
-    // **「あとはクラウドで分けてください」を、押せる形にする。**
-    // フォルダを人に分けるのはクラウドの画面の仕事だが、そこまで人に
-    // 探させない ── その場所を開いて、選ばれた状態で見せる。
+    // **「あとはクラウドで共有してください」と案内する場面で、そのフォルダを開くボタンを用意する。**
+    // フォルダの共有はクラウドのサービスの画面で行うが、利用者にフォルダを探させないため、
+    // その場所を開いて、選択した状態で表示する。
     ipcMain.handle('amber:reveal', (_e, at) => {
-        // **ここも区切りを揃える。** `showItemInFolder` は受け付けないパスでも
-        // 例外を出さず、何も起きない ── 押した人には「効かないボタン」に見える。
+        // **ここでもパスの区切り文字を揃える。** `showItemInFolder` は受け付けないパスでも
+        // 例外を出さずに何もしないため、押下した利用者には反応しないボタンに見えるため。
         const target = osPath(at);
         if (!target) return false;
         try { shell.showItemInFolder(target); return true; } catch { return false; }
     });
 
-    // 名乗りの下書き。**この環境が既に知っていることを、もう一度打たせない。**
+    // 利用者名の初期値を返す。**OS が既に知っている名前を、利用者にもう一度入力させないため。**
     ipcMain.handle('amber:userName', () => {
         try { return os.userInfo().username || ''; } catch { return ''; }
     });
 
     ipcMain.handle('amber:pickFolder', async () => {
         const r = await dialog.showOpenDialog(win, {
-            title: 'ノートの置き場所を選ぶ',
+            title: 'ノートの保存場所を選択',
             properties: ['openDirectory', 'createDirectory'],
         });
         return r.canceled ? null : r.filePaths[0];
@@ -762,9 +742,9 @@ app.whenReady().then(() => {
         });
         return r.canceled ? null : r.filePaths[0];
     });
-    /// 何本でも選べる箱。**取り込みは一本ずつではない** ── よそから
-    /// 持ってくるのはたいていフォルダ一つぶんで、一本ずつ選ばせると
-    /// 同じ手を何十回も繰り返させることになる。
+    /// 複数のファイルを選択できるダイアログ。**取り込みは1件ずつではない。**
+    /// 他のアプリから取り込むのはたいていフォルダ1つ分で、1件ずつ選択させると
+    /// 同じ操作を何十回も繰り返させることになるため。
     ipcMain.handle('amber:pickFiles', async (_e, filters) => {
         const r = await dialog.showOpenDialog(win, {
             properties: ['openFile', 'multiSelections'],
@@ -776,13 +756,13 @@ app.whenReady().then(() => {
         const r = await dialog.showSaveDialog(win, { defaultPath: name });
         return r.canceled ? null : r.filePath;
     });
-    /// 読める形の中のリンクを、既定のブラウザで開く。
+    /// 表示画面の中のリンクを、既定のブラウザで開く。
     ///
-    /// **デスクトップ版の中で開かせない。** `<a href>` をそのまま踏ませると、デスクトップ版が
-    /// ノートから離れて別のページになり、戻るパスが無い（題文字はデスクトップ版の中に描いて
-    /// いるので、ブラウザの戻るボタンも無い）。開くのは `http`/`https`
-    /// だけ ── ノートは人が書いたもので、`file:` や独自の scheme を
-    /// 押しただけで何かが起きるのは、ノートに許して良い力ではない。
+    /// **デスクトップ版のウィンドウの中では開かない。** `<a href>` をそのまま開くと、ウィンドウが
+    /// ノートから別のページに移り、戻る手段が無いため（タイトルバーをウィンドウの中に描画して
+    /// いるので、ブラウザの戻るボタンも無い）。開くのは `http`/`https` だけとする。
+    /// ノートは人が書いたものであり、`file:` や独自の scheme のリンクを押下しただけで
+    /// 何かが実行されると、ノートを読むだけで端末を操作できてしまうため。
     ipcMain.handle('amber:openLink', (_e, url) => {
         try {
             const u = new URL(String(url));
@@ -793,17 +773,17 @@ app.whenReady().then(() => {
             return false;
         }
     });
-    /// **一本の Web ページを取りに行く**（依頼 421・乙）。
+    /// **Web ページを1件取得する**（依頼 421・乙）。
     ///
-    /// 描く側（renderer）ではなく、ここで取る ── あちらから外へ出ると、
-    /// ノートの中の文字が外へ出ていくパスを一つ増やすことになる。ここなら
-    /// **人が打った URL のときしか動かない**（呼ぶパスが一つしかない）。
+    /// 描画プロセス（renderer）ではなく、メインプロセスで取得する。描画プロセスから
+    /// 外へ接続できると、ノートの中の文字が外へ送られる経路が1つ増えるため。
+    /// この処理は**利用者が入力した URL の場合のみ実行される**（呼び出し元が1つしかない）。
     ///
-    /// `http`/`https` だけ。`file:` を許すと、ノートの中に書いたパスで
-    /// 環境の中のファイルを読み出せることになる。
+    /// `http`/`https` だけを受け付ける。`file:` を許すと、ノートの中に書いたパスで
+    /// 端末の中のファイルを読み出せてしまうため。
     ///
-    /// **大きすぎるものは途中でやめる。** 取り込むのは読む文字で、
-    /// 何十 MB もあるページはたいてい読む文字ではない。
+    /// **大きすぎるページは取得を中止する（8MB まで）。** 取り込む対象は読むための文章で、
+    /// 何十 MB もあるページはたいてい文章ではないため。
     ipcMain.handle('amber:fetchPage', async (_e, url, want) => {
         let u;
         try {
@@ -812,7 +792,7 @@ app.whenReady().then(() => {
             return { error: 'URL の形になっていません' };
         }
         if (u.protocol !== 'http:' && u.protocol !== 'https:') {
-            return { error: 'http か https の道だけ取り込めます' };
+            return { error: 'http または https の URL のみ取り込めます' };
         }
         const stop = AbortSignal.timeout(15000);
         try {
@@ -820,7 +800,7 @@ app.whenReady().then(() => {
                 signal: stop,
                 redirect: 'follow',
                 headers: {
-                    // **名乗る。** 名乗らないものを断る先がある。
+                    // **User-Agent を送信する。** User-Agent の無い要求を拒否するサイトがあるため。
                     'User-Agent': 'amber/' + app.getVersion() + ' (+markdown clipper)',
                     Accept: want === 'calendar'
                         ? 'text/calendar,text/plain'
@@ -829,9 +809,9 @@ app.whenReady().then(() => {
             });
             if (!r.ok) return { error: r.status + ' ' + (r.statusText || '') };
             const kind = r.headers.get('content-type') || '';
-            // **何を待っているかで、断る相手が変わる。** 予定表（iCal）は
-            // `text/calendar` で来るが、ただの `text/plain` で寄越す先も
-            // ある ── 形が違うかどうかは、中身を読む側（core）が言う。
+            // **取得する対象によって、受け付ける Content-Type を変える。** 予定表（iCal）は
+            // 通常 `text/calendar` で返るが、`text/plain` で返すサイトもあるため。
+            // 中身の形式が正しいかどうかは、中身を読む側（core）が判断する。
             const ok = want === 'calendar'
                 ? /calendar|text\/plain|octet-stream/i.test(kind) || !kind
                 : /html|xml/i.test(kind);
@@ -842,8 +822,8 @@ app.whenReady().then(() => {
             const buf = await r.arrayBuffer();
             const CAP = 8 * 1024 * 1024;
             if (buf.byteLength > CAP) return { error: '大きすぎます（8MB まで）' };
-            // 文字の種類はページが名乗るものを優先する ── 日本語の古い
-            // ページは Shift_JIS のことがあり、UTF-8 で読むと全部化ける。
+            // 文字コードは、ページが指定しているものを優先する。日本語の古い
+            // ページは Shift_JIS のことがあり、UTF-8 で読むとすべて文字化けするため。
             const said = /charset=["']?([\w-]+)/i.exec(kind)?.[1];
             const head = new TextDecoder('utf-8').decode(buf.slice(0, 4096));
             const meta = /charset=["']?([\w-]+)/i.exec(head)?.[1];
@@ -855,12 +835,12 @@ app.whenReady().then(() => {
             }
             return { html, url: r.url || u.href };
         } catch (e) {
-            return { error: e.name === 'TimeoutError' ? '待っても返事がありません' : e.message };
+            return { error: e.name === 'TimeoutError' ? '待っても応答がありません' : e.message };
         }
     });
-    /// 選んでもらったファイルの中身。**開く側が選んだものだけ** ──
-    /// 描く側から好きなパスを読ませない（ノートは人が書いたもので、その中身が
-    /// ファイルを読む力を持つ理由は無い）。
+    /// 利用者が選択したファイルの中身を返す。**ダイアログで選択されたファイルだけを読む。**
+    /// 描画プロセスから任意のパスを読ませないため（ノートは人が書いたもので、
+    /// その中身がファイルを読む権限を持つ理由は無い）。
     ipcMain.handle('amber:fileBytes', async (_e, file) => {
         try {
             const b = await fs.promises.readFile(String(file));
@@ -869,37 +849,22 @@ app.whenReady().then(() => {
             return null;
         }
     });
-    /// ゴミ箱へ入れる。
+    /// **この Mac の予定表**を読み書きする（依頼 462・mac のみ）。
     ///
-    /// **`core` の `delete` は消してしまう**（`remove_file`）。机のある
-    /// ところでは、消したものが戻せないのは強すぎる ── iPhone には
-    /// ゴミ箱が無いので core は消すが、デスクトップ版はここを通す。ディレクトリも
-    /// そのまま入る。
-    /// **なぜ駄目なのかを返す。**
+    /// 小さな道具（`amber-cal`）にコマンドを1つ渡し、1行の JSON の応答を受け取る。
+    /// **Electron からは EventKit を呼び出せない**ため、別の実行ファイルに分けてある。
+    /// `amber-cal` は iPhone 版とまったく同じ EventKit を使うため、同じ予定表をデスクトップ版と
+    /// iPhone 版から参照しても、同じ予定が同じ日に表示される。
     ///
-    /// `false` だけ返していた頃、押した人が見るのは「ゴミ箱へ入れられません」
-    /// の一行で、手の打ちようが無かった ── `trashItem` が落ちるのは
-    /// ネットワークやクラウドの置き場所（ゴミ箱が無い）・開いたままの
-    /// ファイル・権限で、**どれも人にできることがある**。
-    ///
-    /// 返す形は増やすだけにする（`true` / `false` はそのまま）── 同梱して
-    /// いる側は真偽で受けているので、そこを壊さない。
-    /// **この環境の予定表**（依頼 462・mac だけ）。
-    ///
-    /// 小さな道具（`amber-cal`）に一言だけ言って、一行の答えを受ける。
-    /// **Electron から EventKit は呼べない**ので、口を分けてある ──
-    /// 中身はiPhone とまったく同じ枠組みなので、同じ予定表をデスクトップ版と iPhone から
-    /// 見ても、同じ予定が同じ日に並ぶ。
-    ///
-    /// mac 以外では「この環境には予定表が無い」と答える ── Windows の
-    /// 予定表は、まだパスが決まっていない。
+    /// mac 以外では「この環境には予定表がありません」を返す。Windows の予定表の扱いは、まだ決まっていないため。
     ipcMain.handle('amber:cal', async (_e, args) => {
         if (process.platform !== 'darwin') return { error: 'この環境には予定表がありません' };
         const exe = calPath();
         if (!exe) return { error: '予定表の道具が見つかりません' };
-        // **試験のときは「amber 試験」の予定表しか読み書きさせない**（依頼 754）──
-        // 総ざらいには予定を登録する段がある。Mac の予定表への許可がある Mac で
-        // 走らせると、本人の予定表に試験の予定が入る。決めるのは道具の側（`AMBER_CAL_ONLY`）。
+        // **試験の際は「amber 試験」の予定表だけを読み書きさせる**（依頼 754）。
+        // 総ざらいには予定を登録する項目があり、予定表へのアクセスを許可した Mac で
+        // 実行すると、利用者の予定表に試験の予定が登録されるため。
+        // 制限は `amber-cal` の側が環境変数 `AMBER_CAL_ONLY` を見て行う。
         const env = TEST_HOME ? { ...process.env, AMBER_CAL_ONLY: 'amber 試験' } : process.env;
         return new Promise((done) => {
             execFile(exe, (args || []).map(String), { timeout: 60000, env }, (bad, out) => {
@@ -907,15 +872,28 @@ app.whenReady().then(() => {
                 try {
                     done(JSON.parse(String(out).trim().split('\n').pop()));
                 } catch {
-                    done({ error: '答えを読めません' });
+                    done({ error: '応答を読み取れません' });
                 }
             });
         });
     });
 
+    /// ゴミ箱へ移す。
+    ///
+    /// **`core` の `delete` はファイルを完全に削除する**（`remove_file`）。デスクトップ版では、
+    /// 削除したものを戻せないのは影響が大きすぎるため、この処理でゴミ箱へ移す。
+    /// iPhone にはゴミ箱が無いため、iPhone 版は core の `delete` を使う。ディレクトリもそのまま移せる。
+    ///
+    /// **なぜ駄目なのかを返す。** つまり、失敗した理由を返す。
+    /// `trashItem` が失敗する原因は、ネットワークやクラウドの保存場所（ゴミ箱が無い）・
+    /// 開いたままのファイル・権限であり、**どれも利用者が対処できる**ため。
+    /// `false` だけを返すと、利用者には「ゴミ箱へ入れられません」としか表示されず、対処できない。
+    ///
+    /// 返す値の形は増やすだけにする（`true` は従来どおり）。同梱している側（crmaine）は
+    /// 真偽値で受け取っているため、互換性を保つ。
     ipcMain.handle('amber:trash', async (_e, at) => {
         const target = osPath(at);
-        if (!target) return { ok: false, why: 'どこを消すのか分かりません' };
+        if (!target) return { ok: false, why: '削除する対象のパスが指定されていません' };
         try {
             await shell.trashItem(target);
             return true;
@@ -925,13 +903,11 @@ app.whenReady().then(() => {
         }
     });
 
-    /// 文字をファイルに書き出す。**行き先は人が選ぶ** ── 描く側がパスを
-    /// 決められると、ノートの中身が好きなところへ書ける口になる。
-    /// 読むだけの一本を、その場に置く。
+    /// 参照のみのファイルを1件、一時フォルダに作成する。
     ///
-    /// **前の姿を「見てから決める」ために要る。** 保存のダイアログを出すのは
-    /// 違う ── 見たいだけなのに、どこに置くかを訊かれる。ノートの外の
-    /// 一時置き場なので、索引にも見張りにも入らない。
+    /// **以前の版の内容を、確認してから判断するために使う。** 保存のダイアログは表示しない。
+    /// 内容を確認したいだけなのに、保存場所を訊かれることになるため。ノートの外の
+    /// 一時フォルダなので、索引にもフォルダの監視にも含まれない。
     ipcMain.handle('amber:scratch', async (_e, name, text) => {
         const dir = path.join(os.tmpdir(), 'amber-peek-' + process.pid);
         await fs.promises.mkdir(dir, { recursive: true });
@@ -940,6 +916,8 @@ app.whenReady().then(() => {
         return at;
     });
 
+    /// 文字をファイルに書き出す。**保存先は利用者が選択する。** 描画プロセスがパスを
+    /// 決められると、ノートの中身を任意の場所に書き込める入口になるため。
     ipcMain.handle('amber:saveText', async (_e, name, text) => {
         const r = await dialog.showSaveDialog(win, { defaultPath: String(name) });
         if (r.canceled || !r.filePath) return null;
@@ -947,14 +925,14 @@ app.whenReady().then(() => {
         return r.filePath;
     });
 
-    /// 読める形を PDF にする。
+    /// 表示画面の内容を PDF に出力する。
     ///
-    /// **ウィンドウそのものを刷らない。** `win.webContents.printToPDF` は三列ごと
-    /// 刷ってしまう（左の一覧まで PDF に入る）。見えないデスクトップ版をもう一つ建てて、
-    /// 読める形だけを入れて刷る。
+    /// **ウィンドウそのものは印刷しない。** `win.webContents.printToPDF` は三列すべてを
+    /// 印刷してしまう（左の一覧まで PDF に入る）ため。表示しないウィンドウをもう1つ作成し、
+    /// 表示画面の内容だけを読み込んで印刷する。
     ///
-    /// data: の URL ではなく一時ファイルを読ませる ── Chromium は data: を
-    /// 最上位の遷移として渡すと黙って空のページにすることがある。
+    /// data: の URL ではなく一時ファイルを読み込ませる。Chromium は data: の URL を
+    /// 最上位のページとして開くと、通知せずに空のページにすることがあるため。
     ipcMain.handle('amber:savePDF', async (_e, name, html) => {
         const r = await dialog.showSaveDialog(win, { defaultPath: String(name) });
         if (r.canceled || !r.filePath) return null;
@@ -978,11 +956,11 @@ app.whenReady().then(() => {
         return r.filePath;
     });
 
-    /// 期日の来た通知を、走っている間だけ鳴らす。
+    /// 期日になった通知を、デスクトップ版の起動中だけ表示する。
     ///
-    /// **仕掛けるのはデスクトップ版でもできるが、鳴らすのはiPhone の仕事。** デスクトップ版は閉じて
-    /// いる時間のほうが長く、閉じている間の時刻は誰も見ていない ── ここで
-    /// 鳴るのは「開いているうちに来た分」だけだと、はっきり言っておく。
+    /// **通知の設定はデスクトップ版でもできるが、時刻どおりに通知するのは iPhone 版の役割である。**
+    /// デスクトップ版は閉じている時間のほうが長く、閉じている間は時刻を確認する処理が無いため。
+    /// この処理が通知するのは「デスクトップ版を開いている間に期日になった分」だけである。
     ipcMain.handle('amber:ring', (_e, title, body) => {
         if (!Notification.isSupported()) return false;
         new Notification({ title: String(title), body: String(body) }).show();
@@ -997,11 +975,11 @@ app.whenReady().then(() => {
     if (process.platform === 'darwin' && app.dock) {
         try {
             const img = nativeImage.createFromPath(DOCK_ICON);
-            if (img.isEmpty()) throw new Error(`読めません: ${DOCK_ICON}`);
+            if (img.isEmpty()) throw new Error(`画像を読み込めません: ${DOCK_ICON}`);
             app.dock.setIcon(img);
         } catch (e) {
-            // マークが出ないのは不便だが、そのためにデスクトップ版が開かない理由はない。
-            console.error('マークを置けませんでした:', e.message);
+            // Dock のアイコンを設定できなくても、デスクトップ版の起動は続ける。
+            console.error('Dock のアイコンを設定できませんでした:', e.message);
         }
     }
     makeWindow();

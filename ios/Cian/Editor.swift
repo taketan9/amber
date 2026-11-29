@@ -1,28 +1,27 @@
 import SwiftUI
 import UIKit
 
-/// 入力する場所と、**カーソルの位置**。
+/// 「コード」画面の入力欄と、**カーソルの位置**を扱う。
 ///
-/// `TextEditor` はカーソルの位置を教えてくれないので、編集の道具はどれも
-/// to work on the last line of the note — you pressed 見出し and the heading
-/// 末尾に挿入されていた。ここは同じ入力欄に、足りなかった 1 つを
-/// 返させるようにしたもの。
+/// SwiftUI の `TextEditor` はカーソルの位置を返さない。このため、`TextEditor` を使うと、
+/// 編集のボタン（たとえば「見出し」）は、どれもノートの最後の行に対して動作してしまう。
+/// この View は、同じ入力欄（`UITextView`）から、カーソルの位置も受け取れるようにしたものである。
 ///
-/// **変換中の文字は、本文ではない。** IME が語を組み立てているあいだ
+/// **変換中の文字は、本文として扱わない。** IME が変換している間
 /// （`markedTextRange`）、入力欄には確定していない文字が入っている。
-/// そこへ書き込むと変換が破棄され、打ちかけの語が飛んだり消えたり
-/// する ── だから変換が終わるまで、どちら向きにも何も渡さない。
+/// そこへ書き込むと変換が破棄され、入力の途中の語が消えるためである。
+/// このため、変換が終わるまで、入力欄と本文の間で何も受け渡さない。
 ///
 struct Editor: UIViewRepresentable {
-    /// 入力欄そのもの。UIKit にしかできないこと ── 取り消しと、
-    /// カーソルを 1 行ずつ動かすこと ── のため。
+    /// 入力欄そのもの。UIKit でしかできない処理（取り消しと、
+    /// カーソルを 1 行ずつ移動すること）のために保持する。
     let pen: Pen
     @Binding var text: String
-    /// 選択範囲。単位は UTF-16 ── `NSString` が数える単位であり、
-    /// 下のすべての編集もその単位で書いてある。
+    /// 選択範囲。単位は UTF-16 である。`NSString` が数える単位であり、
+    /// 以下のすべての編集の処理もその単位で書いてある。
     @Binding var pick: NSRange
-    /// キーボードを持っているか。命令ではなく報告 ── キーボードは
-    /// こちらと関係のない理由でも引っ込む。
+    /// キーボードが表示されているか。この値は状態の報告であり、命令ではない。
+    /// キーボードは、amber と関係のない理由でも閉じられるためである。
     @Binding var editing: Bool
 
     func makeUIView(context: Context) -> UITextView {
@@ -34,9 +33,9 @@ struct Editor: UIViewRepresentable {
         v.backgroundColor = .clear
         v.textContainerInset = UIEdgeInsets(top: 8, left: 4, bottom: 8, right: 4)
         v.alwaysBounceVertical = true
-        // おせっかいは全部切る ── ノートアプリは `- [ ]` や
-        // `](https://` を打つ場所で、勝手に大文字にする機能は、
-        // いちばん意図がはっきりしている瞬間に邪魔をする。
+        // 自動修正と自動の大文字化などを、すべて無効にする。ノートには `- [ ]` や
+        // `](https://` のような記法を入力するため、自動で文字を変える機能は、
+        // 利用者が意図して入力した文字を変えてしまうためである。
         v.autocorrectionType = .no
         v.autocapitalizationType = .none
         v.smartQuotesType = .no
@@ -47,7 +46,7 @@ struct Editor: UIViewRepresentable {
     }
 
     func updateUIView(_ v: UITextView, context: Context) {
-        // 変換中は、一切触らない。
+        // 変換中は、入力欄を一切変更しない。
         if v.markedTextRange != nil { return }
         if v.text != text {
             v.text = text
@@ -91,23 +90,23 @@ struct Editor: UIViewRepresentable {
     }
 }
 
-/// 置換 1 回ぶん ── 何を取り除き、何を入れ、カーソルをどこに
-/// 置くか。
+/// 1 回の置換の内容。何を取り除き、何を入れ、カーソルをどこに置くかを表す。
 ///
 /// **本文を丸ごと差し替えるのではなく、編集として渡す。** ノート全体を
-/// 返す道具は「何が変わったか」を捨てていて、UIKit の取り消しは
-/// changes — so 見出し could not be undone, only the typing around it.
+/// 返す処理では「何が変わったか」の情報が失われ、UIKit の取り消しが
+/// その変更を扱えない。その結果、「見出し」の操作を取り消せず、
+/// 前後の入力だけが取り消されるためである。
 struct Edit {
     let at: NSRange
     let with: String
     let then: NSRange
 }
 
-/// 編集の道具を、(本文, 選択範囲) → 編集 という形で置く。
+/// 編集の処理を、(本文, 選択範囲) → 編集 という形の関数としてまとめる。
 ///
-/// View から切り離してあるので、どれも (本文, 選択範囲) → 編集 の素の
-/// 関数になる。Markdown のボタンがやることはそれで全部だし、
-/// テストが掴める形でもある。
+/// View から切り離してあるため、どれも (本文, 選択範囲) → 編集 の単純な
+/// 関数になる。Markdown のボタンが行う処理はこの形ですべて書けるうえ、
+/// 試験から呼び出せる形でもある。
 enum Marks {
     /// カーソルのある行を、`text` 上の範囲として返す。
     static func lineRange(_ text: String, _ pick: NSRange) -> NSRange {
@@ -117,8 +116,8 @@ enum Marks {
     }
 
     /// カーソルのある行に `prefix` を付ける。既に付いていれば外す。
-    /// 切り替えにしてあるのが大事 ── 押し間違えた瞬間に手が伸びるのは、
-    /// もう一度押すことだから。
+    /// 付け外しの切り替えにする。ボタンをタップし間違えた利用者は、
+    /// もう一度同じボタンをタップして戻そうとするためである。
     static func line(_ text: String, _ pick: NSRange, _ prefix: String) -> Edit {
         let s = text as NSString
         let r = lineRange(text, pick)
@@ -156,7 +155,7 @@ enum Marks {
                     then: NSRange(location: max(r.location, pick.location + after - before), length: 0))
     }
 
-    /// 選択範囲を囲む。選択が無ければ空の対を置き、カーソルをその中へ。
+    /// 選択範囲を記号で囲む。選択が無ければ空の記号の対を置き、カーソルをその中に置く。
     static func wrap(_ text: String, _ pick: NSRange, _ mark: String) -> Edit {
         let s = text as NSString
         let n = (mark as NSString).length
@@ -171,16 +170,16 @@ enum Marks {
 
     /// カーソルのある行の下にブロックを挿入する。
     ///
-    /// `caret` は、挿入したものの中のどこにカーソルを置くか ── フェンスの
-    /// 後ろではなく中。どのみちそこから打ち始めるのだから。
+    /// `caret` は、挿入したブロックの中のどこにカーソルを置くかを表す。たとえばコードの
+    /// フェンスでは、後ろではなく中に置く。利用者はそこから入力を始めるためである。
     ///
     static func block(_ text: String, _ pick: NSRange, _ body: String, caret: Int? = nil) -> Edit {
         let s = text as NSString
         let r = lineRange(text, pick)
         var at = min(r.location + r.length, s.length)
         var insert = body
-        // 最終行が改行で終わっていないノートでは、そうしないと
-        // ブロックがその行の末尾にくっついてしまう。
+        // 最終行が改行で終わっていないノートでは、先頭に改行を追加する。
+        // 追加しないと、ブロックがその行の末尾につながるためである。
         if at > 0, s.substring(with: NSRange(location: at - 1, length: 1)) != "\n" {
             insert = "\n" + insert
         }
@@ -197,13 +196,12 @@ enum Marks {
     }
 }
 
-/// 入力欄を、外から保持する。
+/// 入力欄を、View の外から操作するために保持する。
 ///
-/// 取り消しは UIKit のもの ── 三本指スワイプやシェイクが使うのと同じ
-/// 取り消しで、Swift で作り直せば 2 つ目の、しかも端末の挙動と食い違う
-/// 劣ったものになる。だから道具は本文へ、文字列を丸ごと差し替える
-/// のではなく View 経由で届く（`replace(_:withText:)` が取り消しの段を
-/// 登録する）。その届け方がここ。
+/// 取り消しは UIKit の機能を使う。三本指のスワイプやシェイクと同じ取り消しである。
+/// Swift で取り消しを作り直すと、端末の動作と異なる 2 つ目の取り消しができるためである。
+/// このため、編集の処理は本文の文字列を丸ごと差し替えるのではなく、
+/// このクラスを通して入力欄に反映し、取り消しの履歴を登録する。
 @MainActor
 final class Pen: ObservableObject {
     weak var view: UITextView?
@@ -218,17 +216,16 @@ final class Pen: ObservableObject {
     func undo() { view?.undoManager?.undo(); refresh() }
     func redo() { view?.undoManager?.redo(); refresh() }
 
-    /// 編集を 1 回、端末の取り消しが理解できる形で行う。
+    /// 編集を 1 回、端末の取り消しで扱える形で行う。
     ///
-    /// **`replace(_:withText:)` ではなく text storage 経由で。** あちらは
-    /// 入力と同じ入口を通り、その入口はスマート置換を掛ける ── 表の
-    /// `| --- |` が `| — |`（emダッシュ）になり、表が表でなくなった。
-    /// storage へ書けばそこを通らない。取り消しの段は UIKit ではなく
+    /// **`replace(_:withText:)` ではなく text storage を通して書き込む。** `replace(_:withText:)` は
+    /// キーボードの入力と同じ処理を通り、スマート置換が適用される。その結果、表の
+    /// `| --- |` が `| — |`（emダッシュ）になり、表として読めなくなるためである。
+    /// text storage へ書き込めばスマート置換は適用されない。取り消しの履歴は、UIKit ではなく
     /// ここで登録する。
     ///
-    /// 生きた View が無いときは素の文字列差し替えに落とす ── 表示側には
-    /// View が無く、そこで黙って何も起きない編集は、取り消せない編集より
-    /// 悪い。
+    /// 表示中の View が無い場合は、文字列を直接差し替える。View が無い場面で
+    /// 通知せずに何も起きない編集は、取り消せない編集よりも問題が大きいためである。
     func apply(_ e: Edit, to text: inout String, pick: inout NSRange) {
         guard let v = view else {
             let s = text as NSString
@@ -246,10 +243,10 @@ final class Pen: ObservableObject {
         refresh()
     }
 
-    /// 取り消し 1 段ぶん ── ノート全体を元に戻す。
+    /// 取り消しの 1 回分を登録する。取り消すと、ノート全体を編集前の内容に戻す。
     ///
-    /// 粗いのは意図的 ── 道具を 1 回押したことは 1 つの出来事であって、
-    /// 表の半分だけ取り消したい人はいない。取り消しの中から逆向きを
+    /// 単位を大きくしているのは意図的である。ボタンを 1 回タップしたことは 1 つの操作であり、
+    /// 表の半分だけを取り消したい利用者はいないためである。取り消しの処理の中で逆向きの操作を
     /// 登録しておくと、やり直しができるようになる。
     private func remember(_ v: UITextView, _ was: String, _ pick: NSRange) {
         v.undoManager?.registerUndo(withTarget: v) { [weak self] tv in
@@ -262,10 +259,9 @@ final class Pen: ObservableObject {
         }
     }
 
-    /// カーソルを 1 つ動かす。**iPhone のキーボードに無い矢印キー** ──
-    /// そして iPhone で 1 行より長いものを書くのが苦痛な理由。上下は
-    /// `.layout` の移動なので、折り返しも含めて*描かれたとおりの*行に
-    /// 従う。
+    /// カーソルを 1 つ移動する。**iPhone のキーボードに無い矢印キーの代わりである。**
+    /// 矢印キーが無いと、iPhone で 1 行より長い文章を編集しにくいためである。上下の移動は
+    /// `.layout` の方向の移動であり、折り返しも含めて*画面に表示されたとおりの*行に従う。
     func step(_ way: UITextLayoutDirection) {
         guard let v = view, let from = v.selectedTextRange?.start else { return }
         guard let to = v.position(from: from, in: way, offset: 1) else { return }

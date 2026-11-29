@@ -1,31 +1,29 @@
 import SwiftUI
 import UniformTypeIdentifiers
 
-/// ノートの置き場所と、出し入れの仕方。
+/// 設定の画面である。ノートの保存場所と、インポート・エクスポートなどの操作をまとめる。
 ///
-/// 以前はフォルダのボタンがいきなり OS のファイル選択を開いていた。それは
-/// 誰も訊いていない問いに答えている ──「ファイルを探す」に見えるが、
-/// 用途は「ノートはここにある。移すかもしれない」。まずどこにあるかを
-/// 言い、選択画面はそれに対してできることの 1 つとして出す。
-///
+/// フォルダのボタンをタップした際に、OS のファイルの選択画面をすぐには開かない。
+/// 利用者が知りたいのは「ファイルを探す」ことではなく「ノートがどこにあるか、
+/// 移動するかもしれない」ことであるためである。このため、まず保存場所を表示し、
+/// ファイルの選択画面は、その場所に対してできる操作の 1 つとして表示する。
 struct Where: View {
     @ObservedObject var store: NotesStore
-    /// このシートが閉じたあとで開く。
+    /// 保存ディレクトリの場所を選択する画面を、このシートが閉じたあとで開く。
+    /// 引数が `nil` の場合は保存ディレクトリの追加、それ以外はその id の保存ディレクトリの場所の変更である。
     ///
-    /// **シートの中からファイル選択は開けない** ── シートの上にシートを
-    /// 重ねることになり、黙って何も起きない。
-    /// is exactly how 「保存場所を選ぶ」 behaved: pressed, and no answer at
-    /// だからシートを先に閉じ、その下の画面が開く。
-    /// 保存ディレクトリの場所を選ぶ（`nil` は「足す」、それ以外はその id の場所を変える）。
+    /// **シートの中からはファイルの選択画面を開けない。** シートの上にシートを
+    /// 重ねることになり、通知なく何も起きないためである。
+    /// このため、このシートを先に閉じ、その下の画面がファイルの選択画面を開く。
     let choose: (String?) -> Void
     let bringIn: () -> Void
-    /// ほかの場所の .md を一時的に開く（依頼 517・パソコン版の ⌘O）。
+    /// ほかの場所の .md を一時的に開く（依頼 517・デスクトップ版の ⌘O）。
     let openOutside: () -> Void
     let restore: () -> Void
-    /// 取ってきて、一本のノートにする（依頼 421 の乙）。
+    /// Web のページを取得し、1 件のノートにする（依頼 421 の乙）。
     ///
-    /// **題はページのもの、中身は本文だけ、出どころは本文の最後に文字で。**
-    /// 判断はぜんぶ `Clipping` と core にあり、ここは繋ぐだけ。
+    /// **タイトルはページのタイトル、本文はページの本文だけ、取り込み元の URL は本文の最後に文字で書く。**
+    /// 判断はすべて `Clipping` と core が行い、ここは画面と処理をつなぐだけである。
     private func clip() {
         guard let url = Clipping.reach(clipUrl) else {
             trouble = "URL の形になっていません"
@@ -55,16 +53,16 @@ struct Where: View {
         }
     }
 
-    /// **URL を訊く紙**（依頼 442 の丙）。
+    /// **URL を入力するシート**（依頼 442 の丙）。
     ///
-    /// ダイアログ（`alert`）ではなく紙にしてあるのは、**貼り付けのボタンを置けるのが
-    /// 紙だけ**だから。クリップボードを amber から覗くと iOS が毎回
-    /// 「ペーストしてよいか」と訊いてくるが、**人が貼り付けのボタンを押した
-    /// こと自体がその答えになる**ので、訊かれない（iOS がそのために
-    /// 用意したボタン）。
+    /// ダイアログ（`alert`）ではなくシートにする。**ペーストのボタンを置けるのは
+    /// シートだけ**であるためである。amber がクリップボードを読み取ると、iOS が毎回
+    /// 「ペーストしてよいか」を利用者に確認する。しかし、**利用者がペーストのボタンをタップした
+    /// こと自体が許可として扱われる**ため、確認は表示されない（iOS がそのために
+    /// 用意したボタンである）。
     ///
-    /// ボタンに出る文字（「ペースト」）は iOS が決めるもので、amber からは
-    /// 変えられない ── なので、何をするボタンかは下の一行で言う。
+    /// ボタンに表示される文字（「ペースト」）は iOS が決めるもので、amber からは
+    /// 変更できない。このため、何をするボタンかは下の 1 行で説明する。
     @ViewBuilder private var clipSheet: some View {
         NavigationStack {
             Form {
@@ -99,8 +97,8 @@ struct Where: View {
                 }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("インポート") { clipping = false; clip() }
-                        // **形になっていない間は押させない。** 押してから
-                        // 「URL の形になっていません」と言うより早い。
+                        // **URL の形式になっていない間は、ボタンを無効にする。** タップしたあとに
+                        // 「URL の形になっていません」と表示するよりも、利用者がすぐに気づけるためである。
                         .disabled(Clipping.reach(clipUrl) == nil)
                 }
             }
@@ -108,26 +106,26 @@ struct Where: View {
         .presentationDetents([.medium])
     }
 
-    /// 名前を `sheet(item:)` に渡すための包み。
+    /// 名前を `sheet(item:)` に渡すための型。
     struct Named: Identifiable {
         let name: String
         var id: String { name }
     }
 
-    /// サンプルを何枚置いたか。**言わないと、押しても何も起きなかったように
-    /// 見える**（既にあるものは飛ばすので、本当に何も起きない回がある）。
+    /// 追加したサンプルの件数。**件数を表示しないと、タップしても何も起きなかったように
+    /// 見えるためである**（既にあるサンプルは追加しないため、実際に何も追加されない場合がある）。
     @State private var added: Int?
     @Environment(\.dismiss) private var dismiss
     @State private var zip: URL?
     @State private var trouble: String?
-    /// Web から取り込むときの、URL と最中かどうか（依頼 421 の乙）。
+    /// Web から取り込む際の URL と、取り込み中かどうか（依頼 421 の乙）。
     @State private var clipping = false
     @State private var clipUrl = ""
     @State private var clipBusy = false
     @State private var clipDone: String?
-    /// 使われていない画像の片づけ（依頼 449）。
+    /// 使われていない画像の削除の画面を開くか（依頼 449）。
     @State private var sparing = false
-    /// よその予定表の出し入れ（依頼 456）。
+    /// 購読する予定表の追加と削除の画面を開くか（依頼 456）。
     @State private var feeding = false
     @AppStorage("cian.look") private var look = Look.auto
     @AppStorage("amber.palette") private var palette = ""
@@ -135,8 +133,8 @@ struct Where: View {
     @State private var signingIn = false
     @State private var signInSaid: String?
 
-    /// デスクトップ版の `THEMES` と同じ鍵 ── 空は琥珀（iPhone に合わせる）、`amber-light`／`amber-dark`
-    /// は琥珀の明暗、それ以外は配色の名前。
+    /// デスクトップ版の `THEMES` と同じキー。空は琥珀（OS に合わせる）、`amber-light`／`amber-dark`
+    /// は琥珀のライトとダーク、それ以外は配色の名前である。
     private var themeKey: Binding<String> {
         Binding(
             get: { palette.isEmpty ? (look == .light ? "amber-light" : look == .dark ? "amber-dark" : "") : palette },
@@ -157,7 +155,8 @@ struct Where: View {
         NavigationStack {
             List {
                 // **保存ディレクトリ**（依頼 511・デスクトップ版の ⚙「保存ディレクトリの追加・変更・削除」と
-                // 同じ三段）── 一覧 → 一つ → 同期先／名前／場所／外す。同期の入れる切るもここ。
+                // 同じ 3 段の画面）。一覧 → 1 つの保存ディレクトリ → 同期先／名前／場所／削除の順に開く。
+                // 同期の有効と無効の切り替えも、ここで行う。
                 Section {
                     ForEach(store.places) { p in
                         NavigationLink {
@@ -186,10 +185,10 @@ struct Where: View {
                 } header: {
                     Text("保存ディレクトリの追加・変更・削除")
                 } footer: {
-                    // **本当に難しいのはここ。** 2026-09-05:
-                    // 「どこのディレクトリなのかが単純にわからないんだ。探せなくて困っている」。
-                    // 提供者はみな選ぶ画面の何段か下に居て、どれも人が当たりを付ける場所に無い。
-                    Text("ノートを置くフォルダ。いくつでも。同期先はフォルダごとに選べます（iCloud と OneDrive は、これから）。\n\n選ぶ画面が開いたら、左上の「ブラウズ」から辿ります。iCloud Drive はそのまま一覧に、Google Drive / Dropbox は「場所」の下。出てこないときは「…」→「サイドバーを編集」でオンに（「ファイル」アプリ側の設定）。パソコン版の ambər に同じフォルダを指定すれば、両方から同じノートを触れます。")
+                    // **フォルダの選択画面での探し方を、ここに具体的に書く。** 利用者は、どこに
+                    // 保存ディレクトリがあるかを探せずに困ることが多い（本人の指摘）。クラウドのサービスの
+                    // フォルダは、どれも選択画面の何段か下にあり、利用者が見当を付けにくい場所にあるためである。
+                    Text("ノートを保存するフォルダです。複数のフォルダを追加できます。同期先はフォルダごとに選択できます（iCloud と OneDrive には今後対応します）。\n\n選択画面が開いたら、左上の「ブラウズ」から探します。iCloud Drive は一覧にそのまま表示され、Google Drive / Dropbox は「場所」の下に表示されます。表示されない場合は、「…」→「サイドバーを編集」でオンにしてください（「ファイル」アプリ側の設定です）。パソコン版の ambər に同じフォルダを指定すると、両方から同じノートを編集できます。")
                 }
 
                 Section {
@@ -234,16 +233,16 @@ struct Where: View {
                 } footer: {
                     Text(sync.signedIn
                          ? "Mac と同じノートを Google Drive の「ambər」フォルダで使っています。保存の三秒後・三十秒ごと・この画面に戻ったときに同期します。"
-                         : "Mac と iPhone で同じノートを使えるようにします。ambər が触れるのは、ambər が作ったファイルだけです。")
+                         : "Mac と iPhone で同じノートを使えるようにします。ambər が操作するのは、ambər が作成したファイルのみです。")
                 }
 
                 Section {
                     // **Web から取り込む**（依頼 421 の乙・デスクトップ版と同じ）。
                     //
-                    // **押しただけでクリップボードを覗かない**（依頼 442）。
-                    // 覗くと iOS が毎回「ペーストしてよいか」と訊いてきて、
-                    // amber の言葉ではないダイアログが先に1 つ出る ── 貼るかどうかは
-                    // 人が中で決める。
+                    // **ボタンをタップしただけでは、クリップボードを読み取らない**（依頼 442）。
+                    // 読み取ると、iOS が毎回「ペーストしてよいか」を確認し、amber の文言ではない
+                    // ダイアログが先に 1 つ表示されるためである。ペーストするかどうかは、
+                    // 利用者がシートの中で決める。
                     Button {
                         clipUrl = ""
                         clipping = true
@@ -262,18 +261,17 @@ struct Where: View {
                     } label: {
                         Label("ほかの場所のノートを開く", systemImage: "doc.badge.ellipsis")
                     }
-                    // The other half of 「バックアップ」. Without it a zip is
-                    // 作れるだけで一度も使わないものは、バックアップではなく
-                    // ただのファイル。
+                    // 「バックアップ」から戻す操作。作成するだけで戻せない zip は、
+                    // バックアップとして使えないためである。
                     Button {
                         dismiss()
                         restore()
                     } label: {
                         Label("バックアップから戻す", systemImage: "clock.arrow.circlepath")
                     }
-                    // **片づけ**（依頼 449）── 貼ったノートを消しても、
-                    // 画像は `attachments/` に残る。消すパスがどこにも
-                    // 無かったので、フォルダだけが重くなっていた。
+                    // **使われていない画像の削除**（依頼 449）。画像を貼ったノートを削除しても、
+                    // 画像は `attachments/` に残る。ほかに削除する手段が無いと、
+                    // フォルダの容量だけが増えるためである。
                     Button {
                         feeding = true
                     } label: {
@@ -284,10 +282,9 @@ struct Where: View {
                     } label: {
                         Label("使われていない画像", systemImage: "photo.badge.checkmark")
                     }
-                    // 範囲を選ばせるのは、バックアップが何かの*前*に
-                    // することだから ── 入れ直す前、フォルダを誰かに渡す前、
-                    // 片付ける前。それぞれ必要な範囲が違う。
-                    //
+                    // バックアップの範囲を利用者に選択させる。バックアップは、アプリの入れ直しの前・
+                    // フォルダを誰かに渡す前・整理の前など、何かの*前*に行うもので、
+                    // それぞれ必要な範囲が異なるためである。
                     Menu {
                         Button("すべて") { make("all", "") }
                         if !store.allBooks.isEmpty {
@@ -313,14 +310,14 @@ struct Where: View {
                     Text("取り込んだ .md は、このフォルダに写されます。元のファイルはそのまま。同じ名前があるときは番号を付けて、いまあるノートは上書きしません。\n\n「不要添付削除」は、どのノートも使っていない画像を小さく見て、選んでゴミ箱へ。")
                 }
 
-                // **もう一度見る道**（依頼 656）── はじめの案内は一度きりで、
-                // 次へを押すまで進めない作りなので、読まずに押し流した人の
-                // 戻り道が要る。デスクトップ版は ⌘⇧P の「はじめの案内」。
+                // **はじめの案内を、もう一度表示する手段**（依頼 656）。はじめの案内は一度しか表示されず、
+                // 「次へ」をタップして進める作りのため、読まずに進めた利用者が
+                // もう一度見る手段が必要である。デスクトップ版では ⌘⇧P の「はじめの案内」で表示する。
                 Section {
                     Button {
                         dismiss()
-                        // 設定の画面が閉じきってから ── 重ねると、閉じる
-                        // 動きの裏で幕が出て、指す先が動いたままになる。
+                        // 設定の画面が完全に閉じてから案内を開始する。重ねて開始すると、閉じる
+                        // アニメーションの間に案内が表示され、指す場所の位置がずれるためである。
                         DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
                             Tour.shared.start(office: false, forced: true)
                         }
@@ -328,7 +325,7 @@ struct Where: View {
                         Label("はじめの案内", systemImage: "hand.point.up.left")
                     }
                 } footer: {
-                    Text("予定表・ノート・共有・フォルダ・書く道具を、順に指してひとまわり案内します。何度押しても同じものが出ます。")
+                    Text("予定表・ノート・共有・フォルダ・書く道具を、順に案内します。何度タップしても同じ案内が表示されます。")
                 }
 
                 Section {
@@ -345,12 +342,12 @@ struct Where: View {
                 Section {
                     Toggle("自動保存", isOn: $autosave)
                 } footer: {
-                    Text("切ると、書く画面に「保存」が出ます。切っていても、画面を離れるときに一度だけ確認します。")
+                    Text("オフにすると、編集画面に「保存」が表示されます。オフの場合も、画面を離れるときに一度だけ確認します。")
                 }
 
-                // **デスクトップ版の歯車にあって、iPhone に無かった二つ。**
-                // 記号の書き方を知らない人がいちばん先に困るのがここで、
-                // iPhone には帯のボタンしかパスが無かった。
+                // **デスクトップ版の ⚙ の設定にある 2 つの項目を、iPhone 版にも置く。**
+                // Markdown の記号の書き方を知らない利用者が、最初に困るのが書き方であり、
+                // 編集画面のボタンのほかに調べる手段が必要なためである。
                 Section {
                     NavigationLink {
                         Syntax()
@@ -367,31 +364,30 @@ struct Where: View {
                 }
 
                 Section {
-                    // **デスクトップ版の「テーマ」と同じ一つの表**（本人「文言をウィンドウ版に合わせて」・2026-09-12）
-                    // ── 琥珀の3 つ（iPhone に合わせる・明るい・暗い）と、cian と同じ二十一。
-                    // 琥珀を選ぶと `look`、配色を選ぶと `palette`（明暗はその配色に従う）。
+                    // **デスクトップ版の「テーマ」と同じ 1 つの一覧にする**（文言もデスクトップ版に合わせる・本人の指示）。
+                    // 一覧は、琥珀の 3 つ（OS に合わせる・明るい・暗い）と、cian と同じ 21 種類の配色である。
+                    // 琥珀を選択すると `look` に、配色を選択すると `palette` に保存する（明暗はその配色に従う）。
                     Picker("テーマ", selection: themeKey) {
-                        Text("琥珀 ── OS に合わせる").tag("")
-                        Text("琥珀 ── 明るい").tag("amber-light")
-                        Text("琥珀 ── 暗い").tag("amber-dark")
+                        Text("琥珀（OS に合わせる）").tag("")
+                        Text("琥珀（明るい）").tag("amber-light")
+                        Text("琥珀（暗い）").tag("amber-dark")
                         ForEach(Palettes.all, id: \.name) { Text($0.label).tag($0.name) }
                     }
-                    // **文字の大きさは、デスクトップ版にもある**（⌘+ / ⌘−）── iPhone にだけ
-                    // 無いと、同じノートが端末によって読みやすさで分かれる。
+                    // **文字の大きさの設定は、デスクトップ版にもある**（⌘+ / ⌘−）。iPhone 版にだけ
+                    // 無いと、同じノートの読みやすさが端末によって異なるためである。
                     Picker("文字の大きさ", selection: $font) {
                         ForEach(Size.allCases) { Text($0.label).tag($0) }
                     }
                 } header: {
                     Text("テーマ")
                 } footer: {
-                    // 2 つではなく 3 つ。日が暮れると暗くなる端末が普通で、
-                    // そこへ戻せないスイッチは、一度設定して後悔する
-                    // スイッチになる。
-                    Text("「琥珀 ── OS に合わせる」は、OS がダークのとき一緒に暗くなります。")
+                    // 琥珀の選択肢は 2 つではなく 3 つにする。夜になるとダークの外観になる端末が多く、
+                    // 「OS に合わせる」へ戻せない設定にすると、一度設定したあとに元へ戻せなくなるためである。
+                    Text("「琥珀（OS に合わせる）」を選択した場合は、OS がダークのときに一緒に暗くなります。")
                 }
             }
-            // zip は共有シートが開く前にできているので、渡すのは
-            // すでにあるファイル ── 約束ではない。
+            // zip は共有シートを開く前に作成済みのため、共有シートに渡すのは
+            // 既に存在するファイルである。
             .sheet(item: $zip) { at in
                 ActivityView(item: at)
             }
@@ -412,8 +408,8 @@ struct Where: View {
             } message: {
                 Text(trouble ?? "")
             }
-            // **Web から取り込む**（依頼 421 の乙）。URL を一つ訊いて、
-            // 取ってきて、一本のノートにする。
+            // **Web から取り込む**（依頼 421 の乙）。URL を 1 つ入力させ、
+            // ページを取得して、1 件のノートにする。
             .sheet(isPresented: $clipping) { clipSheet }
             .sheet(isPresented: $sparing) { Sparing(store: store) }
             .sheet(isPresented: $feeding) { Feeds() }
@@ -426,13 +422,13 @@ struct Where: View {
             }
             .overlay {
                 if clipBusy {
-                    // **待っていることを見せる。** 取りに行くのは何秒かかかる
-                    // ので、何も出ないと押せていないように見える。
+                    // **取り込み中であることを表示する。** ページの取得には数秒かかるため、
+                    // 何も表示しないと、タップが受け付けられていないように見えるためである。
                     ZStack {
                         Color.black.opacity(0.25).ignoresSafeArea()
                         VStack(spacing: 10) {
                             ProgressView()
-                            Text("取りに行っています").font(.footnote)
+                            Text("取得しています").font(.footnote)
                         }
                         .padding(22)
                         .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 14))
@@ -457,10 +453,10 @@ extension URL: @retroactive Identifiable {
     public var id: String { absoluteString }
 }
 
-/// OS の共有シート。すでに存在するファイルを渡すため。
+/// OS の共有シート。既に存在するファイルを渡すために使う。
 ///
-/// `ShareLink` は View を組み立てる時点で対象を要求するが、バックアップが
-/// できるのはボタンを押した時点で、そこがずれている。
+/// `ShareLink` は View を作成する時点で共有する対象を必要とするが、バックアップの
+/// ファイルが作成されるのはボタンをタップした時点であり、時点が異なるためである。
 struct ActivityView: UIViewControllerRepresentable {
     let item: URL
     func makeUIViewController(context: Context) -> UIActivityViewController {
@@ -469,11 +465,11 @@ struct ActivityView: UIViewControllerRepresentable {
     func updateUIViewController(_ vc: UIActivityViewController, context: Context) {}
 }
 
-/// **保存ディレクトリ一つの画面**（二段目・依頼 511）── 同期先／名前／場所／外す。
+/// **1 つの保存ディレクトリの画面**（2 段目・依頼 511）。同期先／名前／場所／削除を設定する。
 struct PlaceSheet: View {
     @ObservedObject var store: NotesStore
     let id: String
-    /// 場所を選ぶ画面を開く（設定の紙を閉じてから ── 紙の上に紙は開かない）。
+    /// 場所を選択する画面を開く（設定のシートを閉じてから開く。シートの上に別のシートは開けないため）。
     let choose: () -> Void
     @ObservedObject private var sync = Syncing.shared
     @Environment(\.dismiss) private var dismiss
@@ -504,8 +500,8 @@ struct PlaceSheet: View {
                     Text("同期先")
                 } footer: {
                     Text(p.sync == "drive"
-                         ? "Google Drive の「ambər」" + (p.at.isEmpty ? "" : " › " + p.at) + " に置きます。iCloud と OneDrive は、これから"
-                         : "この iPhone だけに置きます。iCloud と OneDrive は、これから")
+                         ? "Google Drive の「ambər」" + (p.at.isEmpty ? "" : " › " + p.at) + " に保存します。iCloud と OneDrive には今後対応します"
+                         : "この iPhone にのみ保存します。iCloud と OneDrive には今後対応します")
                 }
                 Section {
                     TextField("呼び名", text: $name)

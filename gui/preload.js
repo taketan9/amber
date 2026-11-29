@@ -1,24 +1,24 @@
 'use strict';
-// 描く側と、OS に触れる側の間の、細い一本。
+// 描画プロセス（renderer）とメインプロセスの間で、呼び出せる関数を限定して公開する。
 //
-// **`contextIsolation` は入れたまま。** 描く側は Node を持たない ── 開くのは
-// 人が書いたノートで、その中身が Node に届く経路は作らない。
+// **`contextIsolation` は有効のままにする。** 描画プロセスには Node の機能を渡さない。
+// 描画プロセスが開くのは人が書いたノートであり、その中身から Node の機能を使える経路を作らないため。
 
 const { contextBridge, ipcRenderer, webUtils } = require('electron');
 
 contextBridge.exposeInMainWorld('amber', {
-    /// エンジンに訊く。`{ ok }` か例外。
+    /// エンジンを呼び出す。結果の値を返すか、例外を投げる。
     call: (method, params) => ipcRenderer.invoke('amber:call', method, params),
-    /// 憶えておくもの（開いていた場所・大きさ・見た目）。デスクトップ版の側の話で、
-    /// ノートの中には書かない ── ノートはただの Markdown のままにする。
+    /// デスクトップ版の設定（開いていた場所・大きさ・見た目）の読み込みと保存。
+    /// 設定はノートの中には書かない。ノートをただの Markdown のままにするため。
     recall: () => ipcRenderer.invoke('amber:recall'),
     remember: (patch) => ipcRenderer.invoke('amber:remember', patch),
-    /// 一本の Web ページを取りに行く（依頼 421・乙）。
+    /// Web ページを1件取得する（依頼 421・乙）。
     fetchPage: (url, want) => ipcRenderer.invoke('amber:fetchPage', url, want),
-    /// OS のダイアログ。描く側からは開けない。
+    /// OS のダイアログを開く。描画プロセスからは直接開けないため、メインプロセスに依頼する。
     pickFolder: () => ipcRenderer.invoke('amber:pickFolder'),
     clouds: () => ipcRenderer.invoke('amber:clouds'),
-    // OneNote の取り込み（依頼 621）── 取り込み専用のエンジンに訊く。
+    // OneNote の取り込み（依頼 621）。取り込み専用のエンジンを呼び出す。
     onenote: (method, params) => ipcRenderer.invoke('amber:onenote', method, params),
     knownDirs: () => ipcRenderer.invoke('amber:knownDirs'),
     reveal: (at) => ipcRenderer.invoke('amber:reveal', at),
@@ -26,16 +26,16 @@ contextBridge.exposeInMainWorld('amber', {
     pickFile: (filters) => ipcRenderer.invoke('amber:pickFile', filters),
     pickFiles: (filters) => ipcRenderer.invoke('amber:pickFiles', filters),
     saveAs: (name) => ipcRenderer.invoke('amber:saveAs', name),
-    /// 読める形の中のリンクを、外のブラウザへ。`http`/`https` だけ通る。
+    /// 表示画面の中のリンクを、既定のブラウザで開く。`http`/`https` だけを受け付ける。
     openLink: (url) => ipcRenderer.invoke('amber:openLink', url),
-    /// 選んでもらったファイルの中身（base64）と拡張子。
+    /// 利用者が選択したファイルの中身（base64）と拡張子を返す。
     fileBytes: (file) => ipcRenderer.invoke('amber:fileBytes', file),
-    /// 外から渡された `.md`（コマンドラインか「このアプリで開く」）。
+    /// 外から渡された `.md`（コマンドラインまたは「このアプリケーションで開く」）を受け取る。
     onGuest: (fn) => ipcRenderer.on('amber:openGuest', (_e, at) => fn(at)),
-    /// デスクトップ版に落とされたファイルの場所。
+    /// デスクトップ版にドロップされたファイルのパスを返す。
     ///
-    /// **Electron 32 から `File.path` は無い。** 描く側に「好きなファイルの
-    /// パスを知る」口は作らず、**落とされた `File` を渡して訊く**だけにする。
+    /// **Electron 32 以降は `File.path` が無い。** 描画プロセスに任意のファイルのパスを
+    /// 調べる入口は作らず、**ドロップされた `File` を渡してパスを問い合わせる**だけにする。
     pathOf: (file) => {
         try {
             return webUtils.getPathForFile(file) || null;
@@ -43,31 +43,31 @@ contextBridge.exposeInMainWorld('amber', {
             return null;
         }
     },
-    /// ゴミ箱へ入れる（消さない）。
+    /// ゴミ箱へ移す（完全には削除しない）。
     trash: (at) => ipcRenderer.invoke('amber:trash', at),
     cal: (args) => ipcRenderer.invoke('amber:cal', args),
-    /// 書き出す。行き先は人が選ぶ。
+    /// ファイルに書き出す。保存先は利用者が選択する。
     saveText: (name, text) => ipcRenderer.invoke('amber:saveText', name, text),
-    /// 読むだけの一本を、その場に置いてパスを返す（前の姿を見るのに使う）。
+    /// 参照のみのファイルを一時フォルダに作成し、パスを返す（以前の版の内容を確認するために使う）。
     scratch: (name, text) => ipcRenderer.invoke('amber:scratch', name, text),
     savePDF: (name, html) => ipcRenderer.invoke('amber:savePDF', name, html),
-    /// 期日の来た通知（走っている間だけ）。
+    /// 期日になった通知を表示する（デスクトップ版の起動中だけ）。
     ring: (title, body) => ipcRenderer.invoke('amber:ring', title, body),
-    /// 貼り付けられた画像の生バイト（base64）。
+    /// クリップボードの画像のデータ（base64）を返す。
     clipboardImage: () => ipcRenderer.invoke('amber:clipboardImage'),
-    /// Google Drive との繋ぎ ── サインインする・やめる・様子を訊く。
-    /// 鍵そのものは描く側に渡さない（OS に触る側が持つ）。
-    // グループカレンダー（依頼 525）── 作るのは押す一回。サインインも
-    // 許可の足し方も主（Node）が面倒を見る。
+    // グループカレンダー（依頼 525）。1回の押下で作成する。サインインと
+    // 権限の追加も、メインプロセスが行う。
     calMake: (name) => ipcRenderer.invoke('amber:calMake', name),
     calGet: (id) => ipcRenderer.invoke('amber:calGet', id),
     calDrop: (id) => ipcRenderer.invoke('amber:calDrop', id),
     calShare: (id) => ipcRenderer.invoke('amber:calShare', id),
 
+    /// Google Drive との接続。サインイン・サインアウト・接続の状態の確認を行う。
+    /// キーそのものは描画プロセスに渡さない（メインプロセスが保持する）。
     driveSignIn: (want) => ipcRenderer.invoke('amber:driveSignIn', want),
     driveSignOut: () => ipcRenderer.invoke('amber:driveSignOut'),
     driveAccount: () => ipcRenderer.invoke('amber:driveAccount'),
-    /// 運ぶ ── 一覧・上げる・下ろす・向こうで消す。何を運ぶかは core（`syncplan`）。
+    /// 同期の転送。一覧の取得・アップロード・ダウンロード・Drive 上の削除を行う。何を転送するかは core（`syncplan`）が決める。
     driveList: () => ipcRenderer.invoke('amber:driveList'),
     driveUpload: (args) => ipcRenderer.invoke('amber:driveUpload', args),
     driveDownload: (id) => ipcRenderer.invoke('amber:driveDownload', id),
@@ -77,24 +77,23 @@ contextBridge.exposeInMainWorld('amber', {
     driveRename: (args) => ipcRenderer.invoke('amber:driveRename', args),
     deviceName: () => ipcRenderer.invoke('amber:deviceName'),
 
-    /// 画面そのものの版。**エンジンの版とは別に要る** ── 同梱するときは
-    /// 実行ファイルだけ差し替えられるので、この二つはずれうる。
+    /// デスクトップ版の画面の版番号を返す。**エンジンの版番号とは別に必要である。**
+    /// 同梱する際は実行ファイルだけを差し替えられるため、この2つは一致しないことがある。
     ///
-    /// 主に訊く。**ここで `require('./package.json')` はできない** ──
-    /// サンドボックスの preload が読めるのは Electron の一部だけで、
-    /// ファイルを読もうとすると preload ごと落ち、`window.amber` が
-    /// まるごと消える（実際に消えた）。
+    /// 版番号はメインプロセスに問い合わせる。**ここで `require('./package.json')` は使えない。**
+    /// サンドボックスの preload が読み込めるのは Electron の一部の機能だけで、
+    /// ファイルを読もうとすると preload 全体が失敗し、`window.amber` がすべて使えなくなるため。
     appVersion: () => ipcRenderer.invoke('amber:appVersion'),
 
-    /// どの版か（`'full'` / `'office'`）。会社向けのビルドでは、外のネットワークに
-    /// 触るもの（同期・カレンダー）を画面ごと出さない。
+    /// どの版か（`'full'` / `'office'`）を返す。会社向けのビルドでは、外のネットワークに
+    /// 接続する機能（同期・カレンダー）を画面に表示しない。
     edition: () => ipcRenderer.invoke('amber:edition'),
 
-    /// ノートのフォルダを見張ってもらう／動いたら教えてもらう。
+    /// ノートのフォルダの監視を依頼する。変更があった場合は `onChanged` で通知を受け取る。
     watch: (root) => ipcRenderer.invoke('amber:watch', root),
-    /// サンプルのノートを、言われた場所へ置いてもらう。
+    /// サンプルのノート・テンプレートを、指定した場所に作成する。
     welcome: (root) => ipcRenderer.invoke('amber:welcome', root),
     templates: (root) => ipcRenderer.invoke('amber:templates', root),
-    // 何が変わったかも渡す ── 自分が書いたぶんでフォルダを数え直さないため。
+    // 変更されたファイルの名前も渡す。自分が保存した分で、フォルダ全体を読み直さないため。
     onChanged: (fn) => ipcRenderer.on('amber:changed', (_e, names) => fn(names || [])),
 });

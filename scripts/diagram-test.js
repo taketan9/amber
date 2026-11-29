@@ -1,14 +1,14 @@
 #!/usr/bin/env node
-/* 図の工房が、図を失わないか。
+/* 図の編集画面が、図を失わないかを確認する試験。
  *
- * **表で直せる、とは「テキストに戻せる」ということ。** 読み戻してビルドし直した文字が
- * 元と一文字でも違えば、その差は保存の瞬間にノートへ入る ── 触っていない
- * ところが勝手に書き換わる。だから `cmdDiagram` の出す八つ全部について、
- * 「読んで、ビルドし直して、元と同じ」を見る。
+ * **図を表で編集できるためには、表をテキストに戻せる必要がある。** 読み込んで組み立て直した文字が
+ * 元の文字と1文字でも違うと、その差は保存したときにノートへ書き込まれる。つまり、利用者が編集していない
+ * ところが書き換わる。そのため `cmdDiagram` が作る8種類すべてについて、
+ * 「読み込み、組み立て直し、元と同じになる」ことを確認する。
  *
- * もう一つは逆側。**読めない形を、読めたことにしない。** 枝の枝や区切りの
- * 二つある予定表を平らに読むと、書き戻したときに黙って形が変わる。そういう
- * ものは `null` を返し、文字で直す画面に落ちるのが正しい。
+ * もう1つは逆の確認で、**読み込めない形を、読み込めたことにしない。** 枝の下の枝や、区切りが
+ * 2つある予定表を平らに読み込むと、書き戻したときに利用者に通知せずに形が変わるため。
+ * そのような図は `null` を返し、文字で編集する画面を表示するのが正しい。
  *
  *     node scripts/diagram-test.js
  */
@@ -16,8 +16,8 @@
 const fs = require('fs');
 const path = require('path');
 
-// renderer.js はデスクトップ版の中でしか動かない（`el()` も `document` も要る）ので、
-// **図の読み書きのところだけを切り出して**動かす。ここは DOM に触らない。
+// renderer.js はデスクトップ版の中でしか動かない（`el()` も `document` も必要）ため、
+// **図を読み書きする部分だけを切り出して**実行する。この部分は DOM を使わない。
 const file = path.join(__dirname, '..', 'gui', 'renderer.js');
 const src = fs.readFileSync(file, 'utf8');
 const from = src.indexOf('function mmdKind(');
@@ -27,8 +27,8 @@ if (from < 0 || to < 0 || to < from) {
         + '（`mmdKind` から `FLOW_SHAPE` までの並びが変わりました）');
     process.exit(2);
 }
-// **間接呼びの `eval`。** そのまま `eval(...)` と書くと、切り出した関数が
-// このファイルの中に閉じてしまい（このファイルは strict）、下から名前で呼べない。
+// **間接呼び出しの `eval` を使う。** そのまま `eval(...)` と書くと、切り出した関数が
+// このファイルのスコープの中に閉じ込められ（このファイルは strict）、下の試験から名前で呼び出せないため。
 (0, eval)(src.slice(from, to));
 
 let bad = 0;
@@ -37,7 +37,7 @@ const ok = (yes, what) => {
     if (!yes) bad++;
 };
 
-// `cmdDiagram` が出す八つ。ここを直したら、あちらも直っているか見ること。
+// `cmdDiagram` が作る8種類の図。ここを直した場合は、`cmdDiagram` も直っているか確認すること。
 const MADE = {
     '流れ図': 'flowchart LR\n  A[書く]\n  B[見直す]\n  C[出す]\n  A --> B\n  B --> C',
     '分かれ道': 'flowchart LR\n  A{足りている？}\n  B[出す]\n  C[足す]\n'
@@ -59,16 +59,16 @@ const MADE = {
 console.log('作った図が、そのまま戻るか');
 for (const [name, want] of Object.entries(MADE)) {
     const d = mmdParse(want);
-    if (!d) { ok(false, name + ' ── 読めない'); continue; }
+    if (!d) { ok(false, name + '（読み込めない）'); continue; }
     const got = mmdBuild(d);
     ok(got === want, name);
     if (got !== want) console.log('--- 元 ---\n' + want + '\n--- 戻 ---\n' + got);
-    // 二度目も同じか。**一度目だけ合うのは、合っていない** ── 工房は
-    // 開いて閉じてまた開かれる。
-    if (d) ok(mmdBuild(mmdParse(got) || d) === got, name + '（二度目）');
+    // 2回目も同じかを確認する。図の編集画面は開いて閉じてまた開かれるため、
+    // **1回目だけ一致しても、一致しているとは言えない。**
+    if (d) ok(mmdBuild(mmdParse(got) || d) === got, name + '（2回目）');
 }
 
-console.log('読めない形を、読めたことにしないか');
+console.log('読み込めない形を、読み込めたことにしないか');
 for (const [why, s] of [
     ['形の付いた枝', 'mindmap\n  root((A))\n    B[四角]'],
     ['区切りが二つある予定表', 'gantt\n  section 一\n  a :t0, 2026-01-01, 1d\n'
@@ -79,36 +79,36 @@ for (const [why, s] of [
     ['図ですらないもの', 'これはただの文字'],
 ]) ok(mmdParse(s) === null, why);
 
-console.log('枝の枝を、深さのまま持って帰るか');
+console.log('枝の下の枝を、深さのまま読み込むか');
 {
     const want = 'mindmap\n  root((来年))\n    仕事\n      資格\n      引き継ぎ\n    家\n      片付け';
     const d = mmdParse(want);
-    ok(!!d, '枝の枝を読める');
+    ok(!!d, '枝の下の枝を読み込める');
     ok(d && d.rows.map((r) => r.at).join(',') === '0,1,1,0,1', '深さを取り違えない');
     ok(mmdBuild(d) === want, '同じ文字に戻る');
 
-    // 空白が四つでも二つでも「一段下」は一段下。
+    // インデントの空白が4つでも2つでも、1段下は1段下として扱う。
     const wide = mmdParse('mindmap\n  root((A))\n        B\n                C');
     ok(wide && wide.rows.map((r) => r.at).join(',') === '0,1', 'インデントの幅に頼らない');
 
-    // 親のいない孫は、詰めて親のある形に ── そのまま持つと、書き戻した
-    // ときに mermaid がその枝を捨てる。
+    // 親の無い孫の枝は、段を詰めて親のある形にする。そのまま持つと、書き戻した
+    // ときに mermaid がその枝を表示しないため。
     const jump = mmdParse('mindmap\n  root((A))\n          B\n    C');
-    ok(jump && jump.rows.map((r) => r.at).join(',') === '0,0', '一段飛ばしを詰める');
+    ok(jump && jump.rows.map((r) => r.at).join(',') === '0,0', '1段飛ばしを詰める');
 }
 
-console.log('消した箱を指す線を、残さないか');
+console.log('削除したノードを指す線を、残さないか');
 {
     const d = mmdParse('flowchart LR\n  A[一]\n  B[二]\n  A --> B');
-    d.rows.splice(1, 1);                       // 「二」を消す（線はそのまま）
-    ok(!/-->/.test(mmdBuild(d)), '箱を消したら、その線も出さない');
+    d.rows.splice(1, 1);                       // 「二」を削除する（線はそのまま）
+    ok(!/-->/.test(mmdBuild(d)), 'ノードを削除したら、その線も書かない');
 }
 
-console.log('打ち間違いで図を壊さないか');
+console.log('入力の誤りで図を壊さないか');
 {
     const d = mmdParse('quadrantChart\n  x-axis a --> b\n  "x": [0.5, 0.5]');
     d.rows[0].b = '9';                          // 0〜1 の外
-    d.rows[0].c = 'あ';                         // 数ですらない
+    d.rows[0].c = 'あ';                         // 数でもない
     const got = mmdBuild(d);
     ok(/\[0\.5, 1\]/.test(got), '0〜1 に収める（' + got.split('\n').pop().trim() + '）');
     const f = mmdParse('flowchart LR\n  A[一]\n  B[二]\n  A --> B');
@@ -116,36 +116,36 @@ console.log('打ち間違いで図を壊さないか');
     ok(/A\[一二三\]/.test(mmdBuild(f)), '括弧と縦棒を落とす');
 }
 
-console.log('箱ごとの色');
+console.log('ノードごとの色');
 {
     const painted = 'flowchart LR\n  A[一]\n  B[二]\n  A --> B\n'
         + '  style A fill:#F2DAD8,stroke:#C4564E,color:#3a2408';
     const d = mmdParse(painted);
     ok(!!d, '色の付いた図も、表になる');
-    ok(d.rows[0].color === '#C4564E', '色は箱に付いて読み戻る', d.rows[0].color);
-    ok(d.rows[1].color === undefined, '色の無い箱には付かない');
-    // **往復して同じテキストに戻る。** ここがずれると、開いて閉じただけで
-    // ノートが同期先の差分になる。
+    ok(d.rows[0].color === '#C4564E', '色はノードに付いて読み込まれる', d.rows[0].color);
+    ok(d.rows[1].color === undefined, '色の無いノードには付かない');
+    // **読み込んで書き戻すと、同じテキストに戻る。** ずれると、開いて閉じただけの
+    // ノートが同期先で変更として扱われるため。
     ok(mmdBuild(d).trim() === painted.trim(), '往復しても同じ文字', mmdBuild(d));
 
-    // 色を外したら、style の行ごと消える ── 色なしの style が残ると、
-    // mermaid はそれを「透明に塗れ」と読む。
+    // 色を外したら、style の行ごと消す。色の無い style が残ると、
+    // mermaid はそれを「透明に塗る」指定として扱うため。
     d.rows[0].color = undefined;
     ok(!/style/.test(mmdBuild(d)), '色を外すと、行ごと消える', mmdBuild(d));
 
-    // 箱を消したら、その箱の色も出さない（線と同じ扱い）。
+    // ノードを削除したら、そのノードの色も書かない（線と同じ扱い）。
     const e = mmdParse(painted);
     e.rows.splice(0, 1);
-    ok(!/style A/.test(mmdBuild(e)), '消した箱の色は残さない', mmdBuild(e));
+    ok(!/style A/.test(mmdBuild(e)), '削除したノードの色は残さない', mmdBuild(e));
 
-    // **こちらが書いた形だけ読む。** 手で書いた凝った `style` を色だけの
-    // 表に押し込むと、書き戻したときに残りが消える。
+    // **amber が書いた形の style だけを読み込む。** 利用者が手で書いた複雑な `style` を、色だけの
+    // 表に入れると、書き戻したときに色以外の指定が消えるため。
     ok(mmdParse('flowchart LR\n  A[一]\n  style A fill:red,stroke-width:4px') === null,
        '知らない形の style は、表にしない');
 
-    // 淡くする計算そのもの。
+    // 色を淡くする計算を確認する。
     ok(soften('#C4564E', 0.22) === '#F2DAD8', '白と混ぜて淡くする', soften('#C4564E', 0.22));
-    ok(soften('#000000', 0) === '#FFFFFF', '混ぜきると白');
+    ok(soften('#000000', 0) === '#FFFFFF', '白の割合が最大なら白');
 }
 
 console.log(bad ? '\n' + bad + ' 件ちがいます' : '\nぜんぶ通りました');

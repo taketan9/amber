@@ -1,16 +1,17 @@
 import SwiftUI
 
-/// ノートの、前の姿（iPhone）。
+/// iPhone 版で、ノートの以前のバージョン（履歴）を表示する画面である。
 ///
-/// **決まりは core が持っている** ── いつ一世代にするか、何世代残すか、
-/// いつ落とすかはデスクトップ版と同じでなければならない。同じフォルダを二つの端末で
-/// 触るので、片方の決まりで消したものをもう片方が残っていると思う、が
-/// 起きてはいけない。ここは並べて、見せて、戻すだけ。
+/// **履歴の決まりは core が持つ。** いつ 1 世代として保存するか、何世代残すか、
+/// いつ削除するかは、デスクトップ版と同じでなければならない。同じフォルダを
+/// 2 つの端末で編集するため、片方の端末が削除した世代を、もう片方の端末が
+/// 残っているものとして扱うと不整合になるためである。この画面は、履歴を
+/// 一覧に表示し、内容を表示し、元に戻すことだけを行う。
 struct Past: View {
     let store: NotesStore
-    /// ノートの道か、フォルダの道。
+    /// ノートのパス、またはフォルダのパス。
     let at: String
-    /// フォルダを訊いたときは、どのノートのものかを行に出す。
+    /// フォルダの履歴を表示する場合は、各行にどのノートの履歴かを表示する。
     let isBook: Bool
     @Environment(\.dismiss) private var dismiss
 
@@ -20,7 +21,7 @@ struct Past: View {
     @State private var peek: Peek?
     @State private var trouble: String?
 
-    /// 誰の履歴か。`sheet(item:)` に渡すので `Identifiable`。
+    /// 履歴を表示する対象。`sheet(item:)` に渡すため `Identifiable` にする。
     struct Which: Identifiable {
         let at: String
         let book: Bool
@@ -54,7 +55,7 @@ struct Past: View {
                                     }
                                 }
                                 Spacer()
-                                // 保護したものは、古くなっても消えない。
+                                // 保護した世代は、古くなっても削除されない。
                                 if v["kept"] as? Bool == true {
                                     Image(systemName: "star.fill").foregroundStyle(.orange)
                                 }
@@ -73,7 +74,7 @@ struct Past: View {
             }
         }
         .onAppear(perform: load)
-        // **見てから決める。** 名前と日付だけで戻すかを決めさせない。
+        // **内容を表示してから、戻すかを選択させる。** 名前と日付だけでは、利用者が戻すかを判断できないため。
         .sheet(item: $peek) { p in
             NavigationStack {
                 ScrollView {
@@ -85,7 +86,7 @@ struct Past: View {
                 .toolbar {
                     ToolbarItem(placement: .topBarLeading) { Button("閉じる") { peek = nil } }
                     ToolbarItem(placement: .topBarTrailing) {
-                        Button("この姿に戻す") { revert(p) }.bold()
+                        Button("このバージョンに戻す") { revert(p) }.bold()
                     }
                 }
             }
@@ -127,8 +128,8 @@ struct Past: View {
         }
     }
 
-    /// **戻す前に、いまの姿を一世代残す。** これが無いと「戻す」は
-    /// 取り返しのつかない操作になり、押すのが怖くなる。
+    /// **戻す前に、現在の内容を 1 世代として保存する。** 保存しないと「戻す」が
+    /// 元に戻せない操作になり、利用者が安心して実行できないためである。
     private func revert(_ p: Peek) {
         do {
             _ = try Cian.call("keep", ["root": store.rootOf(p.note), "path": p.note,

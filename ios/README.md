@@ -1,17 +1,21 @@
-# cian on iPhone
+# amber on iPhone
 
-ノートの機能だけを iPhone に持っていったもの。2画面もシェルも SFTP も無い ──
-iPhone では意味がないから。判断は全部 `amber-core` から C ABI 越しに来る。
+iPhone 版の amber です。デスクトップ版のうち、ノートとカレンダーの機能を iPhone で使えるようにしたものです。
+判断はすべて `amber-core` が行い、iPhone 版は C ABI（`amber_call` / `amber_free`）を通して結果を受け取ります。
 
-## 建て方
+Xcode のプロジェクト名とターゲット名は `Cian` のままです。変更すると iOS が別のアプリと見なし、
+iPhone のノートと設定が消えるためです（画面に表示されるアプリ名は `amber` です）。
+
+## ビルドの手順
 
 ```sh
-./scripts/ios-build.sh                 # Rust を3ターゲット建てて XCFramework に
+./scripts/ios-build.sh                 # Rust を 3 つのターゲット向けにビルドし、XCFramework にまとめる
 xcodebuild -project ios/Cian.xcodeproj -target Cian \
   -sdk iphonesimulator -configuration Debug -arch x86_64 build
 ```
 
-実機は署名が要る:
+実機に入れる場合は署名が必要です。通常は `./scripts/phone-install.sh` を使います（[docs/on-device.ja.md](../docs/on-device.ja.md)）。
+手で実行する場合のコマンドは次のとおりです。
 
 ```sh
 xcodebuild -project ios/Cian.xcodeproj -target Cian \
@@ -19,44 +23,47 @@ xcodebuild -project ios/Cian.xcodeproj -target Cian \
 xcrun devicectl device install app --device <UDID> ios/build/Debug-iphoneos/Cian.app
 ```
 
-## 憶えておくこと
+## 注意すること
 
-**`project.pbxproj` にコメントを書かない。** Xcode はプロジェクトを開いて保存
-するたびに整形し直し、書いたコメントを黙って消す。だからこのファイルがある。
+**`project.pbxproj` の設定の部分にコメントを書きません。** Xcode はプロジェクトを開いて保存するたびに
+ファイルを整形し直し、書いたコメントを通知せずに削除するためです。
+このため、プロジェクトの説明はこの README に書きます。
 
-**プロジェクトが小さいのは Xcode 16 の同期グループのおかげ。** ソースを一つも
-列挙していない ── `Cian` フォルダがそのままターゲットのソースになる。列挙する
-形式は、マージのたびに衝突して、誰かが直し損ねた日にファイルが1つ消える。
+**ソースのファイルを `project.pbxproj` に列挙しません。** Xcode 16 の同期グループを使い、
+`Cian` フォルダをそのままターゲットのソースにしています。ファイルを列挙する形式は、
+マージのたびに衝突しやすく、直し損ねるとファイルがビルドから外れるためです。
 
-**`Info.plist` は自前。** `GENERATE_INFOPLIST_FILE` は Xcode が build setting を
-持っているキーしか知らず、`UIFileSharingEnabled` にはそれが無い ── 指定しても
-黙って落ちる。隣の `LSSupportsOpeningDocumentsInPlace` は通るので、「ファイル」
-アプリ側の問題に見えてしまう。両方揃って初めてノートフォルダが場所になる。
+**`Info.plist` は自動生成せず、手で書いています。** `GENERATE_INFOPLIST_FILE` は、Xcode に
+build setting があるキーしか扱えません。`UIFileSharingEnabled` には build setting が無いため、
+指定しても通知なく除外されます。一方、`LSSupportsOpeningDocumentsInPlace` は反映されるため、
+「ファイル」アプリ側の問題のように見えます。ノートのフォルダが「ファイル」アプリに表示されるのは、
+この 2 つの設定がそろった場合だけです。
 
-**`[profile.ios]` を使う（`release` ではなく）。** `release` は
-`strip = "symbols"` で `_cian_call` と `_cian_free` を消し、`lto = "thin"` が
-Xcode より新しい LLVM のビットコードを残す。どちらもリンクエラーとしてしか
-現れず、原因がここを指さない。
+**Rust のビルドには `[profile.ios]` を使います（`release` ではありません）。** `release` は
+`strip = "symbols"` で `_amber_call` と `_amber_free` を削除し、`lto = "thin"` が
+Xcode より新しい LLVM のビットコードを残すためです。どちらもリンクエラーとしてしか
+表示されず、エラーの内容からは原因が分かりません。
 
-**Xcode のビルドは Rust を建て直さない。** リンクするのは出来合いの
-`target/ios/CianFFI.xcframework` なので、`cian-core` や `cian-ffi` を直した
-あとに Xcode だけ回すと、ビルドは通り、アプリは入り、起動もして、**新しい
-ボタンを押した瞬間に「知らない操作: remind」と答える**。証拠が Swift を
-指すので、そこを何時間でも読める。だから `Engine freshness` というビルド
-フェーズ（`scripts/ios-fresh.sh`）が最初に走り、ソースがライブラリより
-新しければ**その場でビルドを落とす**。id は使っていない24桁を選ぶこと ──
-既存と衝突すると Xcode は「プロジェクトを読めません」としか言わない。
+**Xcode のビルドは Rust をビルドし直しません。** Xcode がリンクするのはビルド済みの
+`target/ios/AmberFFI.xcframework` です。このため、`amber-core` や `amber-ffi` を変更したあとに
+Xcode だけでビルドすると、ビルドもインストールも起動も成功しますが、
+**新しいボタンをタップした時点で「知らない操作: remind」のようなエラーが表示されます。**
+エラーの内容が Swift 側の問題に見えるため、原因の特定に時間がかかります。
+これを防ぐため、`Engine freshness` というビルドフェーズ（`scripts/ios-fresh.sh`）を最初に実行し、
+Rust のソースがライブラリより新しい場合は、その場でビルドを失敗させる仕組みです。
+ビルドフェーズを追加する場合、id には使われていない 24 桁の値を選んでください。
+既存の id と重複すると、Xcode は「プロジェクトを読めません」としか表示しません。
 
-**アクセントは `Assets.xcassets/AccentColor`**（明暗それぞれ）。
-`ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME` と `CianApp` の `.tint` の
-両方で効かせている。前者は Xcode のプレビューやシステム UI 用、後者が本番。
+**アクセントの色は `Assets.xcassets/AccentColor` です**（ライトとダークのそれぞれ）。
+`ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME` と、`CianApp` の `.tint` の両方で
+指定しています。前者は Xcode のプレビューとシステムの UI のため、後者はアプリの画面のための指定です。
 
-**無料の Apple ID の署名は7日で切れる。** 切れたら上の install をやり直す。
-ノートは同期先にあるので何も失われない。
+**無料の Apple ID の署名は 7 日で切れます。** 切れた場合は、上のインストールをやり直してください。
+ノートは同期先と iPhone の中に残るため、入れ直してもノートは失われません。
 
-## 実機に入れるまでに一度だけ要るもの
+## 初めて実機に入れる際に一度だけ必要な設定
 
-1. Xcode → Settings → Accounts に Apple ID（無料でよい）
-2. プロジェクトの Signing & Capabilities で Team を選ぶ（`DEVELOPMENT_TEAM`)
-3. iPhone: 設定 → プライバシーとセキュリティ → **デベロッパモード** → オン → 再起動
-4. iPhone: 設定 → 一般 → VPN とデバイス管理 → そのデベロッパを **信頼**
+1. Xcode → Settings → Accounts に Apple ID を追加します（無料の Apple ID でかまいません）。
+2. プロジェクトの Signing & Capabilities で Team を選択します（`DEVELOPMENT_TEAM`）。
+3. iPhone で、設定 → プライバシーとセキュリティ → **デベロッパモード** をオンにし、再起動します。
+4. iPhone で、設定 → 一般 → VPN とデバイス管理 → そのデベロッパを **信頼** します。

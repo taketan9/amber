@@ -4,21 +4,20 @@ version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
-description = "amber — Markdown のノートを、C ABI の向こうへ。エンジンを走らせられない場所のために"
+description = "amber の判断を C ABI で呼び出す入口。amber-server を起動できない iPhone のために使う"
 
 [lib]
-# `staticlib` は Xcode のターゲットがリンクするもの、`rlib` は `cargo test` が
-# 要るもの。**両方入れる** ── ここの試験は、このコードが「走らせられる端末で
-# 実際に走る」唯一の場所なので。
+# `staticlib` は Xcode のターゲットがリンクする形式、`rlib` は `cargo test` が必要とする形式である。
+# **両方を指定する。** このクレートの試験は、このコードを Mac の上で実際に実行できる唯一の場所であるため。
 crate-type = ["staticlib", "rlib"]
 
 [dependencies]
-# **机の機能は入れない。** iPhone にゴミ箱は無く、いつもそれを欲しがる core は
-# iPhone 向けに建たない。
+# **デスクトップ版の機能（`desktop`）は有効にしない。** iPhone にはゴミ箱の API が無く、
+# `desktop` を有効にした core は iPhone 向けにビルドできないため。
 amber-core = { workspace = true }
 anyhow = { workspace = true }
 serde_json = { workspace = true }
-# リマインダーが受け渡す 2 つの日付の欄のためだけ。
+# リマインダーで受け渡す 2 つの日付の欄のためだけに使う。
 chrono = { version = "0.4.45", default-features = false, features = ["clock", "std"] }
 
 [dev-dependencies]

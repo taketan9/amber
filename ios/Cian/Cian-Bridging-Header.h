@@ -1,7 +1,6 @@
-/* What Swift is allowed to see of Rust: the two functions in amber.h and
-   nothing else.
+/* Swift から参照できる Rust の関数を、amber.h の 2 つの関数だけに限る。
 
-   **名前は `amber.h`。** cian から分かれた日に `amber-ffi` が出す header は
-   `amber.h` になったが、ここだけ `cian.h` のまま残った ── ビルドは
-   「'cian.h' file not found」で止まり、iOS が一度も建たなくなっていた。 */
+   **読み込むヘッダーの名前は `amber.h` とする。** `amber-ffi` が出力するヘッダーは
+   `amber.h` のため、別の名前（`cian.h` など）を書くと、ビルドが
+   「'cian.h' file not found」で失敗するため。 */
 #import "amber.h"

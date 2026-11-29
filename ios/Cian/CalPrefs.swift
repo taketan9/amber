@@ -1,31 +1,32 @@
 import SwiftUI
 
-/// **カレンダー表示設定**（依頼 515・デスクトップ版の `cmdCalSettings` と同じ3 つ）──
-/// どの予定表を出すか・土日を出すか・個人カレンダーの色。
+/// **カレンダー表示設定**を保存する（依頼 515）。設定する項目は、デスクトップ版の
+/// `cmdCalSettings` と同じ 3 つ（表示する予定表・土日の表示・個人カレンダーの色）である。
 ///
-/// デスクトップ版と同じ鍵（`me` / `here:<予定表>` / `away:<名前>`）で持つが、**この端末の中だけ**
-/// ── 見え方の好みは端末ごとで、ノートと一緒に旅をさせない（デスクトップ版も `remember`）。
+/// 予定表はデスクトップ版と同じキー（`me` / `here:<予定表>` / `away:<名前>`）で区別する。
+/// ただし、設定は**この端末の中だけ**に保存する。表示の好みは端末ごとに異なるため、
+/// ノートと一緒に同期しない（デスクトップ版も `remember` で端末に保存する）。
 @MainActor
 enum CalPrefs {
     private static let hideKey = "amber.calHide"
     private static let weekendKey = "amber.calWeekend"
     private static let colorKey = "amber.calHereColor"
     private static let viewKey = "amber.calView"
-    /// グループカレンダーの名前（依頼 530）。**デスクトップ版が作り、iPhone は見るだけ。**
+    /// グループカレンダーの名前（依頼 530）。**デスクトップ版が作成し、iPhone 版は参照のみ。**
     private static let groupKey = "amber.calGroupName"
-    /// 何を出しているか ── `me` / `group` / `both`。
+    /// 表示している範囲（`me` / `group` / `both`）。
     private static let sideKey = "amber.calSide"
     private static let groupIdKey = "amber.calGroupId"
     private static let groupAskedKey = "amber.calGroupAsked"
     private static let tagsKey = "amber.calTagsKnown"
-    /// 人のタグごとに選んだ色（依頼 749）。**この端末の中だけ**（デスクトップ版の
-    /// `calColors` と同じ ── タグの色は家族の間でそろえない・RQ-C-CAL-07）。
+    /// 人のタグごとに選択した色（依頼 749）。**この端末の中だけ**に保存する。
+    /// デスクトップ版の `calColors` と同じく、タグの色は家族の間でそろえないため（RQ-C-CAL-07）。
     private static let tagColorsKey = "amber.calTagColors"
-    /// 週と日の表に出す時間帯（依頼 751・本人「8から19時を基本として、設定で伸ばせる」）。
+    /// 週と日の表に表示する時間帯（依頼 751）。初期設定は 8 時から 19 時で、設定で広げられる。
     private static let hourFromKey = "amber.calHourFrom"
     private static let hourTillKey = "amber.calHourTill"
-    /// 予定表ごとの色の**上書き**（依頼 711）。`予定表の名前 → #rrggbb`。
-    /// 入っていない予定表は、iPhone が持っている色をそのまま使う。
+    /// 予定表ごとの色の**上書き**（依頼 711）。形式は `予定表の名前 → #rrggbb`。
+    /// 登録の無い予定表には、iPhone が予定表に設定している色をそのまま使う。
     private static let shelfColorKey = "amber.calShelfColors"
 
     static var hide: [String] {
@@ -36,89 +37,89 @@ enum CalPrefs {
         get { UserDefaults.standard.object(forKey: weekendKey) as? Bool ?? true }
         set { UserDefaults.standard.set(newValue, forKey: weekendKey) }
     }
-    /// 個人カレンダー（この端末の予定表）の色。空なら緑（既定・デスクトップ版と同じ）。
+    /// 個人カレンダー（この端末の予定表）の色。空の場合は緑を使う（初期設定・デスクトップ版と同じ）。
     static var hereColor: String {
         get { UserDefaults.standard.string(forKey: colorKey) ?? "" }
         set { UserDefaults.standard.set(newValue, forKey: colorKey) }
     }
-    /// 月／週／日（デスクトップ版の `calView` と同じ3 つ）。
+    /// 表示の単位。月・週・日の 3 つで、デスクトップ版の `calView` と同じ。
     static var view: String {
         get { UserDefaults.standard.string(forKey: viewKey) ?? "month" }
         set { UserDefaults.standard.set(newValue, forKey: viewKey) }
     }
 
-    /// デスクトップ版の `CAL_COLORS` と同じ八色・同じ順（依頼 540）。
+    /// 選択できる八色。デスクトップ版の `CAL_COLORS` と同じ色を同じ順に並べる（依頼 540）。
     static let colors: [(hex: String, name: String)] = [
         ("#e0669c", "ローズ"), ("#d9a400", "アンバー"), ("#2f8a52", "リーフ"),
         ("#8e5cb3", "バイオレット"), ("#1fa3a3", "シアン"), ("#c0392b", "カーマイン"),
         ("#7a5c3a", "セピア"), ("#5a6b7f", "スレート"),
     ]
     static func colorName(_ hex: String) -> String { colors.first { $0.hex == hex }?.name ?? hex }
-    /// グループカレンダーの名前（無ければ空）。**デスクトップ版が作ったものを、iPhone は
-    /// 端末のカレンダー越しに見る** ── Google のアカウントが iPhone に足して
-    /// あれば、作った翌日には降りてきている。
+    /// グループカレンダーの名前（無い場合は空）。**デスクトップ版が作成した予定表を、
+    /// iPhone 版は端末のカレンダーを通して参照する。** iPhone に Google のアカウントを
+    /// 追加してある場合は、作成した翌日までに iPhone へ同期される。
     static var groupName: String {
         get { UserDefaults.standard.string(forKey: groupKey) ?? "" }
         set { UserDefaults.standard.set(newValue, forKey: groupKey) }
     }
 
-    /// グループカレンダーの id（招待の画面を開くのに使う）。
+    /// グループカレンダーの id。招待の画面を開く際に使う。
     static var groupId: String {
         get { UserDefaults.standard.string(forKey: groupIdKey) ?? "" }
         set { UserDefaults.standard.set(newValue, forKey: groupIdKey) }
     }
 
-    /// 見つけたグループカレンダーについて、一度訊いたか（依頼 538）。
-    /// **断った人に毎回訊かない。**
+    /// 見つけたグループカレンダーを使うかどうかを、一度確認したか（依頼 538）。
+    /// **断った利用者に毎回確認しないため**に記録する。
     static var groupAsked: Bool {
         get { UserDefaults.standard.bool(forKey: groupAskedKey) }
         set { UserDefaults.standard.set(newValue, forKey: groupAskedKey) }
     }
 
-    /// **招待された側が、グループカレンダーを見つける**（依頼 538）。
+    /// **招待された利用者の端末で、グループカレンダーを見つける**（依頼 538）。
     ///
-    /// 作った端末は名前を憶えているが、**招待された人の amber は何も知らない**
-    /// ── カレンダーは端末に降りてくるのに、amber から見ると「よその予定表」と
-    /// 見分けが付かず、絞り込みも色分けも出ない。名前が決まっているので、
-    /// 端末の予定表にその名前があれば見つけられる。
+    /// 作成した端末は名前を保存しているが、**招待された利用者の amber は名前を知らない。**
+    /// カレンダーは端末に同期されても、amber はほかの予定表と区別できず、
+    /// 絞り込みも色分けも表示できない。名前は固定のため、端末の予定表に
+    /// その名前があれば、グループカレンダーとして見つけられる。
     static let groupWord = "ambər グループ"
     static func foundGroup() -> Bool {
         groupName.isEmpty && !groupAsked && Phone.calendars.contains(groupWord)
     }
 
-    /// この端末が見たことのあるタグ（依頼 545・デスクトップ版の `tagsKnown` と同じ）。
-    /// **選ばせるために憶えておく** ── 毎回名前を打たせない。
+    /// この端末が読み込んだことのあるタグ（依頼 545・デスクトップ版の `tagsKnown` と同じ）。
+    /// **一覧から選択できるように保存する。** 利用者に毎回名前を入力させないため。
     static var tagsKnown: [String] {
         get { UserDefaults.standard.stringArray(forKey: tagsKey) ?? [] }
         set { UserDefaults.standard.set(newValue, forKey: tagsKey) }
     }
-    /// そのタグの色（依頼 545・デスクトップ版の `tagColor` と同じ五色・同じ配り方）。
-    /// **決めていなければ、順に配る** ── 設定を開かなくても色分けされた表が
-    /// 見られるほうがよい。`among` は憶えている順で、デスクトップ版の `tagOrder` にあたる。
+    /// タグの色（依頼 545）。デスクトップ版の `tagColor` と同じ五色を、同じ規則で割り当てる。
+    /// **色を選択していないタグには、順に色を割り当てる。** 設定を開かなくても、
+    /// 色分けされた表を表示するため。`among` は保存した順で、デスクトップ版の `tagOrder` にあたる。
     static let laneColors = ["#e0669c", "#d9a400", "#2f8a52", "#8e5cb3", "#1fa3a3"]
     static func laneColor(_ t: String, among all: [String]) -> String {
         let i = all.firstIndex(of: t) ?? 0
         return laneColors[i % laneColors.count]
     }
 
-    /// 週と日の表に出す時間帯の始まり（時・既定 8）。
+    /// 週と日の表に表示する時間帯の始まり（時・初期設定は 8）。
     static var hourFrom: Int {
         get { UserDefaults.standard.object(forKey: hourFromKey) as? Int ?? 8 }
         set { UserDefaults.standard.set(newValue, forKey: hourFromKey) }
     }
-    /// 週と日の表に出す時間帯の終わり（時・既定 19）。
+    /// 週と日の表に表示する時間帯の終わり（時・初期設定は 19）。
     static var hourTill: Int {
         get { UserDefaults.standard.object(forKey: hourTillKey) as? Int ?? 19 }
         set { UserDefaults.standard.set(newValue, forKey: hourTillKey) }
     }
 
-    /// 人のタグごとに選んだ色（依頼 749）。
+    /// 人のタグごとに選択した色（依頼 749）。
     static var tagColors: [String: String] {
         get { UserDefaults.standard.dictionary(forKey: tagColorsKey) as? [String: String] ?? [:] }
         set { UserDefaults.standard.set(newValue, forKey: tagColorsKey) }
     }
-    /// **そのタグの色**（依頼 749）── 選んであればそれ、無ければ今までどおり順に配る。
-    /// 前は iPhone 版で選ぶ道が無く、いつも順に配った色だった（デスクトップ版は選べた）。
+    /// **タグの色を返す**（依頼 749）。利用者が選択した色があればその色を返し、
+    /// 無い場合は順に割り当てた色を返す。デスクトップ版と同じく、iPhone 版でも色を選択できる。
     static func tagColor(_ t: String) -> String {
         tagColors[t] ?? laneColor(t, among: tagsKnown)
     }
@@ -130,48 +131,46 @@ enum CalPrefs {
         tagsKnown = all
     }
 
-    /// **カレンダーを既定の画面にしておくか**（依頼 697・本人「一度カレンダーに
-    /// 遷移したら、意図的にノートに戻る を押下しない限り カレンダーをデフォルト
-    /// 表示にしてほしい」）。
+    /// **カレンダーを最初に表示する画面にするか**（依頼 697）。
     ///
-    /// カレンダーを開いた時点で立ち、「ノートに戻る」を押したときだけ倒れる。
-    /// アプリを開き直したときも、立っていればカレンダーから始まる。
-    /// 鍵は `amber.` で始める ── `cian.` は消えると困るものだけ。
+    /// カレンダーを開いた時点で true にし、「ノートに戻る」をタップした場合のみ false にする。
+    /// true の場合は、アプリを開き直したときもカレンダーを表示する。
+    /// キーは `amber.` で始める。`cian.` で始まるキーは、変えると設定が消えるものだけに使うため。
     static var stay: Bool {
         get { UserDefaults.standard.bool(forKey: "amber.cal.stay") }
         set { UserDefaults.standard.set(newValue, forKey: "amber.cal.stay") }
     }
 
-    /// 何を出しているか（`me` / `group` / `both`）。**既定は両方**。
+    /// 表示している範囲（`me` / `group` / `both`）。**初期設定は両方**（`both`）。
     static var side: String {
         get { UserDefaults.standard.string(forKey: sideKey) ?? "both" }
         set { UserDefaults.standard.set(newValue, forKey: sideKey) }
     }
 
-    /// その予定は、グループカレンダーのものか（依頼 530）。
+    /// 予定がグループカレンダーのものかを判定する（依頼 530）。
     ///
-    /// **予定表の名前で当てる** ── デスクトップ版の `inGroup` とまったく同じ決まり。
-    /// ここがデスクトップ版とずれると、同じ予定が端末によって違う顔をする。
+    /// **予定表の名前で判定する。** 規則はデスクトップ版の `inGroup` と同じである。
+    /// 規則が異なると、同じ予定が端末によって異なる表示になるため。
     static func inGroup(_ s: Calendaring.Slot) -> Bool {
         !groupName.isEmpty && s.isPhone && s.from == groupName
     }
 
     static var hereTint: Color { Color(hex: hereColor.isEmpty ? "#2f8a52" : hereColor) ?? .green }
 
-    /// 予定表ごとの色の上書き（依頼 711）。`予定表の名前 → #rrggbb`。
+    /// 予定表ごとの色の上書き（依頼 711）。形式は `予定表の名前 → #rrggbb`。
     static var shelfColors: [String: String] {
         get { UserDefaults.standard.dictionary(forKey: shelfColorKey) as? [String: String] ?? [:] }
         set { UserDefaults.standard.set(newValue, forKey: shelfColorKey) }
     }
 
-    /// **iPhone が持っている、予定表ごとの色**（依頼 711）。
+    /// **iPhone が予定表ごとに設定している色**（依頼 711）。
     ///
-    /// **憶えておく。** 予定一つごとに EventKit を数え直すと、月の表を
-    /// 描くたびに予定表ぜんぶを走ることになる。中身を入れ直すのは、
-    /// 月を読み込むときと、設定を閉じたとき（`refreshShelfColors`）。
+    /// **読み込んだ色を保存しておく。** 予定 1 件ごとに EventKit から読み直すと、
+    /// 月の表を描画するたびにすべての予定表を読むことになるため。内容を更新するのは、
+    /// 月を読み込むときと、設定を閉じたとき（`refreshShelfColors`）である。
     private static var osColors: [String: String] = [:]
 
-    /// 予定表の色を読み直す。
+    /// 予定表の色を EventKit から読み直す。
     static func refreshShelfColors() {
         var out: [String: String] = [:]
         for r in Phone.shelves {
@@ -182,32 +181,33 @@ enum CalPrefs {
         osColors = out
     }
 
-    /// その予定表を何色で塗るか（`#rrggbb`・決まらなければ空）。
+    /// 予定表を表示する色を返す（`#rrggbb`・決まらない場合は空）。
     ///
-    /// **人が選んだものが、iPhone の色より強い。**
+    /// **利用者が選択した色を、iPhone が設定している色より優先する。**
     static func shelfHex(_ title: String) -> String {
         if title.isEmpty { return "" }
         if let mine = shelfColors[title], !mine.isEmpty { return mine }
         return osColors[title] ?? ""
     }
 
-    /// その予定はどの予定表のものか（デスクトップ版の `whoOf` と同じ鍵）。
+    /// 予定がどの予定表のものかを、デスクトップ版の `whoOf` と同じキーで返す。
     static func key(of s: Calendaring.Slot) -> String {
         if s.kind == "away" { return "away:" + s.from }
         if s.kind == "here" { return "here:" + s.from }
         return "me"
     }
-    /// 出すか。引っ込めた予定表を落とし、**自分だけ／グループの絞り込み**も効かせる。
+    /// 予定を表示するかを判定する。非表示にした予定表の予定を除き、
+    /// **「自分だけ」／「グループ」の絞り込み**も適用する。
     static func visible(_ s: Calendaring.Slot) -> Bool {
         if hide.contains(key(of: s)) { return false }
         if groupName.isEmpty || side == "both" { return true }
         return side == "group" ? inGroup(s) : !inGroup(s)
     }
 
-    /// 端末の予定表を、画面に出す一行まで組んだもの（依頼 705）。
+    /// 端末の予定表を、画面に表示する行の形にして返す（依頼 705）。
     ///
-    /// **組むのは core**（`callist`）── デスクトップ版と同じ字にする。
-    /// 読めなければ空を返す（予定表を読む許可が無いときなど）。
+    /// **行の文字は core が作成する**（`callist`）。デスクトップ版と同じ文字にするため。
+    /// 予定表を読み込めない場合（予定表を参照する許可が無い場合など）は、空を返す。
     static func shelfRows() -> [(key: String, title: String, name: String, writable: Bool, hex: String)] {
         let rows = Phone.shelves
         guard !rows.isEmpty,
@@ -220,37 +220,36 @@ enum CalPrefs {
                     title: title,
                     name: r["name"] as? String ?? "",
                     writable: r["writable"] as? Bool ?? false,
-                    // **いま塗られている色**（依頼 711）── 人が選んだもの、
-                    // 無ければ iPhone が持っているもの。設定で丸に出す。
+                    // **現在の表示色**（依頼 711）。利用者が選択した色、無い場合は
+                    // iPhone が設定している色である。設定画面の丸の色に使う。
                     hex: shelfColors[title] ?? (rows.first {
                         $0["title"] as? String == title
                     }?["color"] as? String ?? ""))
         }
     }
 
-    /// **この予定に書き込む色の名前**（依頼 713）。
+    /// **予定に書き込む色の名前を返す**（依頼 713）。
     ///
-    /// 作る画面で選ばれていればそれ、選ばれていなければ「自分の色」。
-    /// 端末の予定表に入る予定（メモ欄）も、ノートに書く予定（前書き）も、
-    /// **ここ一つから取る** ── 二か所で決めると、同じ操作が行き先によって
-    /// 違う色になる。
+    /// 作成画面で色が選択されていればその色、選択されていなければ「自分の色」を返す。
+    /// 端末の予定表に登録する予定（メモ欄）も、ノートに書く予定（front matter）も、
+    /// **この関数だけで色を決める。** 二か所で決めると、同じ操作が行き先によって
+    /// 違う色になるため。
     ///
-    /// 画面の外に置くのは、総ざらいから呼べるようにするため（依頼 707）。
+    /// 画面の外に置くのは、総ざらいから呼び出せるようにするためである（依頼 707）。
     static func colorToWrite(chosen: String) -> String {
         if !chosen.isEmpty { return chosen }
         return hereColor.isEmpty ? "" : colorName(hereColor)
     }
 
-    /// **その予定だけの色を書き換えたメモ欄**（依頼 712）。`color` が空なら
-    /// やめる。書けなければ `nil`。
+    /// **予定の色だけを書き換えたメモ欄を返す**（依頼 712）。`color` が空の場合は
+    /// 色の指定を外す。書き換えられない場合は `nil` を返す。
     ///
-    /// 画面の中に書かず、ここに置く ── 画面の閉じたところに置くと、
-    /// 総ざらいから呼べず、**書いたことを書いたまま確かめる段**しか作れない
-    /// （依頼 707 で踏んだ）。
+    /// この処理は画面の中に書かず、ここに置く。画面の中に置くと総ざらいから
+    /// 呼び出せず、**書いた内容を、書いた側でそのまま確認する試験**しか作れないため（依頼 707）。
     ///
-    /// **いまのタグを渡すのが肝。** 渡さないと core は「タグをやめた」と
-    /// 読み、色を変えただけで、だれの用事かが同期した全員から消える
-    /// （依頼 703 の註に書いてあった罠）。
+    /// **現在のタグを必ず渡す。** タグを渡さないと、core は「タグを外した」と
+    /// 判断する。その結果、色を変えただけで、誰の予定かを示すタグが同期した全員の
+    /// 予定から消えるため（依頼 703）。
     static func recolored(notes: String, tags: [String], color: String) -> String? {
         guard let out = try? Cian.call("caltagset", [
             "notes": notes, "tags": tags, "color": color,
@@ -258,35 +257,34 @@ enum CalPrefs {
         return text
     }
 
-    /// **グループの予定表を選ぶ**（依頼 698・707）。
+    /// **グループの予定表を設定する**（依頼 698・707）。
     ///
-    /// 画面の中に書かず、ここに置く ── 画面の閉じたところに置くと、
-    /// 総ざらいから呼べず、**書いたことを書いたまま確かめる段**しか作れない。
+    /// この処理は画面の中に書かず、ここに置く。画面の中に置くと総ざらいから
+    /// 呼び出せず、**書いた内容を、書いた側でそのまま確認する試験**しか作れないため。
     ///
-    /// `name` が空なら「使わない」。
+    /// `name` が空の場合は「使わない」を意味する。
     static func pickGroup(_ name: String) {
         groupName = name
-        // **id は amber が作った予定表のものだけ**（招待と削除に使う）。
-        // 人が選んだ予定表には無いので、違う名前になったら捨てる ──
-        // 残すと、よその予定表を amber が消せるように見える。
+        // **id を持つのは amber が作成した予定表だけである**（招待と削除に使う）。
+        // 利用者が選択した予定表には id が無いため、名前が変わったら id を消す。
+        // id を残すと、ほかの予定表を amber が削除できるように表示されるため。
         if groupWord != name { groupId = "" }
         groupAsked = true
-        // **選び直したら、絞り込みを「両方」に戻す**（依頼 707・2026-10-31）。
+        // **選び直したら、絞り込みを「両方」に戻す**（依頼 707）。
         //
-        // 「グループを作る」を押した日に `side` が「グループ」で憶えられ、
-        // **予定表を選び直しても戻らなかった。** 選んだ予定表が空だと
-        // カレンダーが空になり、しかもノートに書いた予定はグループ側に
-        // 出ない作りなので**それも全部消える** ── 理由の分からない空の
-        // 画面になる。本人が「お互いの予定が見れない」と言った日の形がこれ。
+        // 絞り込み（`side`）が「グループ」のまま残ると、選択した予定表が空の場合に
+        // カレンダーが空になる。ノートに書いた予定はグループ側に表示しない仕組みのため、
+        // **ノートの予定も表示されない。** 利用者には、理由の分からない空の画面に見えるため。
         side = "both"
     }
 
-    /// 出し入れできる予定表の一覧（デスクトップ版の `calSources` と同じ並び）。
+    /// 表示・非表示を切り替えられる予定表の一覧（デスクトップ版の `calSources` と同じ並び）。
     static func sources() -> [(key: String, name: String)] {
         var out: [(key: String, name: String)] = [("me", "自分のノート（日付を書いたノート）")]
         for r in shelfRows() { out.append((r.key, r.name)) }
-        for f in Away.feeds { out.append(("away:" + f.name, f.name + "（カレンダー設定追加で足したもの）")) }
-        // 隠しているのに一覧に無いもの（もう無い予定表）も出す ── 戻せないと困る。
+        for f in Away.feeds { out.append(("away:" + f.name, f.name + "（「カレンダー設定追加」で追加したもの）")) }
+        // 非表示にしたまま一覧から消えた予定表（削除された予定表）も表示する。
+        // 表示しないと、利用者が非表示を解除できないため。
         for k in hide where !out.contains(where: { $0.key == k }) {
             out.append((k, String(k.drop(while: { $0 != ":" }).dropFirst())))
         }
@@ -294,25 +292,25 @@ enum CalPrefs {
     }
 }
 
-/// カレンダー表示設定の紙。
+/// カレンダー表示設定の画面（シート）。
 struct CalSettings: View {
-    /// 変えたら呼ぶ（表を描き直す）。
+    /// 設定を変更したら呼び出す（呼び出し元が表を描画し直す）。
     let changed: () -> Void
     @Environment(\.dismiss) private var dismiss
     @State private var hide = CalPrefs.hide
     @State private var weekend = CalPrefs.weekend
     @State private var color = CalPrefs.hereColor
-    /// タグの色を選んだら描き直すための数（`CalPrefs.tagColors` は `@State` ではない）。
+    /// タグの色を選択したあとに描画し直すための数。`CalPrefs.tagColors` は `@State` ではないため。
     @State private var tagTick = 0
     @State private var hourFrom = CalPrefs.hourFrom
     @State private var hourTill = CalPrefs.hourTill
     @State private var group = CalPrefs.groupName
-    /// 予定表の色を出す行（依頼 711）。**憶えておく** ── 色を選び直した
-    /// ときだけ数え直す（`reload`）。描くたびに数えると、EventKit を走って
-    /// core を叩く往復が、丸の数だけ増える。
+    /// 予定表の色を表示する行（依頼 711）。**読み込んだ行を保存しておき**、
+    /// 色を選び直したときだけ読み直す（`reload`）。描画のたびに読み直すと、
+    /// EventKit の読み込みと core の呼び出しが、丸の数だけ増えるため。
     @State private var shelves = CalPrefs.shelfRows()
 
-    /// 予定表の色を選び直したあと、丸の色を描き直す。
+    /// 予定表の色を選び直したあと、丸の色を描画し直す。
     private func reload() {
         shelves = CalPrefs.shelfRows()
         changed()
@@ -332,26 +330,24 @@ struct CalSettings: View {
                             }))
                     }
                 } header: {
-                    Text("出す予定表")
+                    Text("表示する予定表")
                 } footer: {
-                    Text("切ったものは表から消えるだけで、予定そのものは消えません")
+                    Text("オフにした予定表は表に表示されなくなるだけで、予定は削除されません")
                 }
                 Section {
                     Toggle("土日表示", isOn: Binding(get: { weekend }, set: { weekend = $0; CalPrefs.weekend = $0; changed() }))
                 } footer: {
-                    Text(weekend ? "" : "月〜金だけ出しています")
+                    Text(weekend ? "" : "月〜金のみ表示しています")
                 }
-                // **グループの予定表を、端末にあるものから選ぶ**（依頼 698・本人
-                // 「最初に設定をして、選択するような形にできないかな」）。
+                // **グループの予定表を、端末にあるものから選ぶ**（依頼 698）。
                 //
-                // いままで名前は `ambər グループ` 固定で、選ぶ道が無かった ──
-                // amber が作ったものしかグループになれず、**前から家族で使って
-                // いる予定表**を指せなかった。名前は憶えるだけなので、端末に
-                // ある予定表のどれでも指せる。
+                // 名前を `ambər グループ` に固定すると、amber が作成した予定表しか
+                // グループにできず、**家族で以前から使っている予定表**を選択できないため。
+                // amber は名前を保存するだけなので、端末にあるどの予定表でも選択できる。
                 //
-                // **id は持たない。** あれは amber が作ったときだけ分かるもので
-                // （招待と削除に使う）、人が選んだ予定表には無い。空にしておけば、
-                // 招待と削除の口は出ない ── そこは Google の画面の仕事。
+                // **id は保存しない。** id は amber が作成した予定表だけが持つもので
+                // （招待と削除に使う）、利用者が選択した予定表には無い。id が空の場合は、
+                // 招待と削除のボタンを表示しない。その操作は Google の画面で行うため。
                 Section {
                     Picker("グループの予定表", selection: Binding(
                         get: { group },
@@ -361,15 +357,14 @@ struct CalSettings: View {
                             changed()
                         })) {
                         Text("使わない").tag("")
-                        // **どれでも選べるまま**（依頼 698・本人が 2026-10-31 に
-                        // 決めた）。読むだけの予定表（祝日・購読しているもの）を
-                        // グループに指すのは、ちゃんと意味がある ── 色分けと
-                        // 絞り込みは効く。効かないのは予定を足すところだけで、
-                        // そこは「書けません」と正しく断る（`Phone.add`）。
+                        // **どれでも選べるままにする**（依頼 698・本人が決めた）。
+                        // 参照のみの予定表（祝日・購読しているもの）をグループに選択しても、
+                        // 色分けと絞り込みは動作するため。予定の追加だけはできず、
+                        // `Phone.add` が「書けません」と表示して断る。
                         //
-                        // **名前には出どころと、読むだけかどうかが入る**
-                        // （依頼 705）── 「ファミリー（iCloud）」
-                        // 「日本の祝日（その他・読むだけ）」。選ぶ前に分かる。
+                        // **名前には、予定表の提供元と、参照のみかどうかを含める**（依頼 705）。
+                        // たとえば「ファミリー（iCloud）」「日本の祝日（その他・読むだけ）」である。
+                        // 利用者が選択する前に区別できるようにするため。
                         ForEach(CalPrefs.shelfRows(), id: \.key) {
                             Text($0.name).tag($0.title)
                         }
@@ -378,19 +373,19 @@ struct CalSettings: View {
                     Text("グループ")
                 } footer: {
                     Text(group.isEmpty
-                         ? "家族やグループと分け合う予定表を選ぶと、その予定が色分けされ、「自分だけ／グループ」で絞り込めます"
+                         ? "家族やグループと共有する予定表を選択すると、その予定表の予定が色分けされ、「自分だけ／グループ」で絞り込めます"
                          : "「\(group)」の予定を、グループの予定として扱います")
                 }
-                // **「自分の色」一つで両方を塗る**（依頼 702・本人が乙を選んだ）。
+                // **「自分の色」の 1 つで、端末の予定表の予定と自分が作成する予定の両方を塗る**
+                // （依頼 702・本人が選んだ）。
                 //
-                // 前は「個人カレンダーの色」で、端末の予定表から来た予定だけを
-                // 塗っていた。いまは**自分が作る予定の色**でもあり、作るときに
-                // ノートの前書きへ `color:` として書き込む ── だから
-                // **同期している全員に、同じ色で見える**。
-                // 分けなかったのは、欲しいのが「誰が作ったか」の色分けだから
-                // （分けると、自分の予定なのに出どころで二色になる）。
-                // **人のタグの色**（依頼 749・本人が「両方作る」を選んだ）。選べるのは
-                // 予定と同じ八色。選ばなければ、今までどおり順に配った色。
+                // 自分が作成する予定には、ノートの front matter へ `color:` として色を書き込む。
+                // このため、**同期している全員に同じ色で表示される。**
+                // 色を分けないのは、必要なのが「誰が作成したか」の色分けのためである。
+                // 分けると、自分の予定なのに保存先によって二色になる。
+                //
+                // **人のタグの色**（依頼 749・本人が「両方作る」を選んだ）。選択できるのは
+                // 予定と同じ八色である。選択しない場合は、順に割り当てた色を使う。
                 if !CalPrefs.tagsKnown.isEmpty {
                     Section("人のタグの色") {
                         ForEach(CalPrefs.tagsKnown, id: \.self) { t in
@@ -416,7 +411,8 @@ struct CalSettings: View {
                         }
                     }
                 }
-                // **週と日に出す時間帯**（依頼 751）。始まりより後だけを終わりに出す。
+                // **週と日に表示する時間帯**（依頼 751）。「何時まで」には、
+                // 「何時から」より後の時刻だけを表示する。
                 Section {
                     Picker("何時から", selection: Binding(get: { hourFrom }, set: {
                         hourFrom = $0; CalPrefs.hourFrom = $0
@@ -426,8 +422,8 @@ struct CalSettings: View {
                     Picker("何時まで", selection: Binding(get: { hourTill }, set: {
                         hourTill = $0; CalPrefs.hourTill = $0; changed()
                     })) { ForEach((hourFrom + 1)...24, id: \.self) { Text("\($0)時").tag($0) } }
-                } header: { Text("週と日に出す時間帯") } footer: {
-                    Text("狭いほど一つ一つが読みやすくなります。時間帯の外の予定は、上か下の端に出ます。")
+                } header: { Text("週と日に表示する時間帯") } footer: {
+                    Text("狭くするほど、予定が1件ずつ読みやすくなります。時間帯の外の予定は、上端か下端に表示されます。")
                 }
                 Section("自分の色") {
                     ForEach(CalPrefs.colors, id: \.hex) { c in
@@ -445,15 +441,12 @@ struct CalSettings: View {
                         }
                     }
                 }
-                // **予定表ごとの色**（依頼 711）。本人が奥さんの予定表と
-                // 同期できた日に言った ──「全部同じ色に見えるな・・・。
-                // 各カレンダーの色をセットできるようにすると、僕と妻の
-                // カレンダーの色を分けれるよね？」
+                // **予定表ごとの色**（依頼 711）。
                 //
-                // **はじめから分かれている。** 丸に出ている色は iPhone が
-                // その予定表に持っている色で、カレンダーアプリで見えている
-                // ものと同じ ── ここを一度も開かなくても分かれる。
-                // 開くのは、気に入らない色を変えたいときだけ。
+                // **初期設定でも、予定表ごとに色が分かれる。** 丸の色は、iPhone が
+                // その予定表に設定している色で、カレンダーアプリに表示される色と同じである。
+                // このため、利用者はこの設定を開かなくても予定表を色で区別できる。
+                // この設定を開くのは、色を変えたい場合だけである。
                 if !shelves.isEmpty {
                     Section {
                         ForEach(shelves, id: \.key) { r in
@@ -467,8 +460,8 @@ struct CalSettings: View {
                                     } label: { Text(c.name) }
                                 }
                                 Divider()
-                                // **iPhone の色に戻す道を残す。** 選んだあとに
-                                // 「元はどうだったか」へ帰れないのは事故。
+                                // **iPhone の色に戻すボタンを残す。** 色を選択したあとに
+                                // 元の色へ戻せないと、利用者が元の色を復元できないため。
                                 Button("iPhone の色にもどす") {
                                     var all = CalPrefs.shelfColors
                                     all[r.title] = nil
@@ -490,7 +483,7 @@ struct CalSettings: View {
                     } header: {
                         Text("予定表の色")
                     } footer: {
-                        Text("はじめは iPhone が持っている色で塗ります（カレンダーアプリと同じ色）。予定そのものに色を指しているものは、そちらが優先されます")
+                        Text("初期設定では、iPhone が予定表に設定している色で表示します（カレンダーアプリと同じ色）。予定に色を指定している場合は、予定の色を優先します")
                     }
                 }
             }

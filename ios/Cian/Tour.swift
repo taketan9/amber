@@ -1,33 +1,33 @@
 import SwiftUI
 
-/// **はじめの案内**（依頼 656）── 初めての人に、一覧を上から四つと、書く道具の
-/// 帯を一つ。デスクトップ版の `TOUR` と**同じ五つ・同じ文**（本人が書いた）。
+/// **はじめの案内**（依頼 656）。初めて amber を開いた利用者に、一覧の上から 4 つの項目と、
+/// 編集画面の書式のボタンの列を 1 つ案内する。デスクトップ版の `TOUR` と**同じ 5 つの手順・同じ文**にする（文は本人が書いたもの）。
 ///
-/// 指す先は、一覧の並びがデスクトップ版の左の列と同じ順に揃えてある（依頼
-/// 505・247）ので、そのまま当て直せる。
+/// 一覧の並びは、デスクトップ版の左の列と同じ順にそろえてある（依頼 505・247）。
+/// このため、デスクトップ版と同じ手順で、対応する場所を指すことができる。
 ///
-/// **次へを押すまで進めない**（本人が決めた）ので、後ろは押せない。
+/// **「次へ」をタップするまで先へ進まない**（本人の決定）。このため、案内の後ろの画面はタップできない。
 ///
-/// **指す先の位置は、それぞれの画面が自分で書き込む**（`tourAnchor`）──
-/// SwiftUI の preference は、押し出した先（`navigationDestination`）から
-/// 根まで流れてこない。最後の段だけノートの画面に居るので、そこだけ
-/// 取りこぼす形になる。
+/// **案内が指す場所の位置は、それぞれの画面が自分で書き込む**（`tourAnchor`）。
+/// SwiftUI の preference は、遷移した先の画面（`navigationDestination`）から
+/// ルートの View まで伝わらないためである。最後の手順だけがノートの画面にあるため、
+/// preference を使うと、その位置だけを取得できない。
 @MainActor
 final class Tour: ObservableObject {
     static let shared = Tour()
 
-    /// 憶える鍵。**新しい鍵は `amber.` で始める**（`cian.` は消えると困るので
-    /// 残しているだけ）。
+    /// 案内を表示したかを保存する UserDefaults のキー。**新しいキーは `amber.` で始める**
+    /// （`cian.` で始まるキーは、変えると利用者の設定が消えるため残しているだけである）。
     static let touredKey = "amber.toured"
     static var seen: Bool { UserDefaults.standard.bool(forKey: touredKey) }
 
     struct Step {
-        /// 指す先の名前。`nil` なら真ん中に置く。
+        /// 案内が指す場所の名前。`nil` の場合は、案内を画面の中央に表示する。
         let at: String?
         let say: String
-        /// 会社向けのビルドでも出すか（依頼 602 で共有は閉じている）。
+        /// 会社向けのビルドでも表示するか（会社向けのビルドでは共有の機能を無効にしている・依頼 602）。
         let office: Bool
-        /// 先にノートを開く段か。
+        /// 案内の前にノートを開く手順かどうか。
         let opens: Bool
 
         init(at: String?, say: String, office: Bool = true, opens: Bool = false) {
@@ -38,12 +38,12 @@ final class Tour: ObservableObject {
         }
     }
 
-    /// **デスクトップ版の `TOUR` と一字一句そろえる。** 家族で両方を使うとき、
-    /// 説明が食い違わないように。
+    /// **デスクトップ版の `TOUR` と一字一句そろえる。** 家族でデスクトップ版と iPhone 版の
+    /// 両方を使う場合に、説明が食い違わないようにするためである。
     ///
-    /// **三つ目に指す先が無いのは、わざと。** 共有の段は持っている人の一覧に
-    /// しか出ないので、初めての人の画面には無い ── 無いものを指すより、
-    /// 真ん中に置いて読ませる。文も場所ではなく「何に使えるか」を言っている。
+    /// **3 つ目の手順は、意図して場所を指さない。** 共有の項目は、共有しているフォルダがある
+    /// 利用者の一覧にしか表示されず、初めての利用者の画面には無いためである。無い場所を指す代わりに、
+    /// 案内を画面の中央に表示する。文も、場所ではなく「何に使えるか」を説明している。
     static let steps: [Step] = [
         Step(at: "cal", say: "予定表はここから。"),
         Step(at: "new", say: "ノートはここから。"),
@@ -56,17 +56,17 @@ final class Tour: ObservableObject {
 
     @Published private(set) var on = false
     @Published private(set) var n = 0
-    /// 最後の段のために、ノートを開いてほしい ── 一覧の画面が見て開く。
+    /// 最後の手順のために、ノートを開く必要があることを表す。一覧の画面がこの値を監視して、ノートを開く。
     @Published private(set) var wantsNote = false
 
-    /// 開いたノートが描かれるのを待っているあいだ、幕を出さない。
+    /// 開いたノートが表示されるのを待っている間は、案内の重ね表示を出さない。
     ///
-    /// **待たないと、真っ白なノートの上に輪が出る**（2026-09-28・シミュレータで
-    /// 見た）── 「表示」画面は `WKWebView` で、押し出してから最初の絵が出るまで
-    /// 一拍ある。そこへ幕をかぶせると、何も無いところを指しているように見える。
+    /// **待たないと、何も表示されていないノートの上に枠が表示される。** 「表示」画面は `WKWebView` であり、
+    /// 画面を遷移してから最初の描画までに少し時間がかかるためである。その間に案内を重ねると、
+    /// 何も無い場所を指しているように見える。
     @Published private(set) var waiting = false
 
-    /// ノートを開いた ── 少し待ってから幕を出す。
+    /// ノートが開いたことを受け取る。少し待ってから、案内の重ね表示を出す。
     func opened() {
         guard on, waiting else { return }
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.45) { [weak self] in
@@ -76,20 +76,19 @@ final class Tour: ObservableObject {
 
     private(set) var plan: [Step] = []
 
-    /// 指す先の位置（画面ぜんたいの座標）。**`@Published` にしない** ──
-    /// 組み立ての最中に書き込むので、published だと「表示中に状態を変えた」と
-    /// 叱られる。代わりに、いま指している先が動いたときだけ [`moved`] を叩く。
+    /// 案内が指す場所の位置（画面全体の座標）。**`@Published` にしない。**
+    /// View の作成の途中で書き込むため、`@Published` にすると「表示の更新中に状態を変更した」という
+    /// 警告が出るためである。代わりに、現在指している場所が動いた場合だけ [`moved`] を更新する。
     private(set) var frames: [String: CGRect] = [:]
 
-    /// 指している先が動いた回数。**これが無いと、古い場所に輪が残る。**
+    /// 指している場所が動いた回数。**この値が無いと、古い位置に枠が残る。**
     ///
-    /// 実際に残った（2026-09-28・シミュレータ）── 一覧の上に「まだ同期して
-    /// いません」の帯が後から挟まって行が下がったのに、輪は帯の上に掛かった
-    /// ままだった。組み立ての途中では場所が決まっていないので、**一度でも
-    /// 読んだら終わり、にはできない。**
+    /// たとえば、一覧の上に「まだ同期していません」の表示があとから追加されて行が下がると、
+    /// 枠だけが元の位置に残る。View の作成の途中では位置が確定しないため、
+    /// **位置を一度読み取っただけでは足りない。**
     @Published private(set) var moved = 0
 
-    /// 指す先の場所を憶える。動いていたら、次の回で描き直してもらう。
+    /// 案内が指す場所の位置を保存する。位置が変わっていた場合は、次の描画で描き直す。
     func note(_ name: String, _ rect: CGRect?) {
         if let rect {
             if frames[name] == rect { return }
@@ -99,29 +98,28 @@ final class Tour: ObservableObject {
             frames[name] = nil
         }
         guard on, step?.at == name else { return }
-        // **組み立ての外で叩く** ── その場で `@Published` を触ると
-        // 「表示中に状態を変えた」と叱られる。
+        // **View の作成の外で更新する。** その場で `@Published` を変更すると、
+        // 「表示の更新中に状態を変更した」という警告が出るためである。
         DispatchQueue.main.async { [weak self] in self?.moved += 1 }
     }
 
     var step: Step? { plan.indices.contains(n) ? plan[n] : nil }
     var count: Int { plan.count }
 
-    /// いまの段が指している枠。無ければ `nil`（真ん中に置く）。
+    /// 現在の手順が指している場所の枠。無ければ `nil` を返す（案内を中央に表示する）。
     func frame() -> CGRect? {
         guard let at = step?.at else { return nil }
         return frames[at]
     }
 
-    /// 案内を出す。`forced` なら、見たことがあっても出す（設定から呼ぶとき）。
+    /// 案内を表示する。`forced` の場合は、表示したことがあっても表示する（設定から呼び出す場合）。
     ///
-    /// **指す先が画面に無い段は、黙って飛ばす。** 止まると、次へを押すまで
-    /// 進めない案内が行き止まりになる。**一段も残らなければ、何も出さない。**
+    /// **指す場所が画面に無い手順は、通知せずに飛ばす。** 飛ばさないと、「次へ」をタップするまで
+    /// 進まない案内が、先へ進めなくなるためである。**表示する手順が 1 つも無い場合は、何も表示しない。**
     func start(office: Bool, forced: Bool) {
         guard !on else { return }
-        // **外から渡された一本を開いているときは、案内しない**（依頼 659）──
-        // その人は開きたいファイルがあって来たので、上に幕をかぶせない
-        // （シミュレータで実際に重なった）。
+        // **ほかのアプリから渡されたファイルを開いている場合は、案内を表示しない**（依頼 659）。
+        // 利用者はそのファイルを開くために来ているため、その上に案内を重ねないためである。
         guard !Guest.shared.on else { return }
         plan = Self.steps.filter { $0.office || !office }
         guard !plan.isEmpty else {
@@ -134,12 +132,12 @@ final class Tour: ObservableObject {
         wantsNote = plan[0].opens
     }
 
-    /// 次へ。最後なら片づく。
+    /// 次の手順へ進む。最後の手順の場合は、案内を終了する。
     func next() {
         guard on else { return }
         var i = n + 1
-        // 指す先の無くなった段は飛ばす（枠を書き込んでいない画面がある）。
-        while i < plan.count, let at = plan[i].at, frames[at] == nil, !plan[i].opens {  // 指す先が無い段は飛ばす
+        // 指す場所が無くなった手順は飛ばす（位置を書き込んでいない画面があるため）。
+        while i < plan.count, let at = plan[i].at, frames[at] == nil, !plan[i].opens {
             i += 1
         }
         if i >= plan.count { shut(); return }
@@ -148,7 +146,7 @@ final class Tour: ObservableObject {
         wantsNote = plan[i].opens
     }
 
-    /// やめる／終わり。**憶えるのは片したとき。**
+    /// 案内を中止または終了する。**案内を表示したことは、案内を閉じた時点で保存する。**
     func shut() {
         guard on else { return }
         on = false
@@ -158,7 +156,7 @@ final class Tour: ObservableObject {
     }
 }
 
-/// 指す先に名札を付ける。位置は画面ぜんたいの座標で憶える。
+/// 案内が指す場所に名前を付ける。位置は画面全体の座標で保存する。
 struct TourAnchor: ViewModifier {
     let name: String
 
@@ -177,20 +175,19 @@ struct TourAnchor: ViewModifier {
 }
 
 extension View {
-    /// はじめの案内が指す先（依頼 656）。
+    /// はじめの案内が指す場所として登録する（依頼 656）。
     func tourAnchor(_ name: String) -> some View { modifier(TourAnchor(name: name)) }
 }
 
-/// 案内と一覧の画面をつなぐ二つの見張り。
+/// 案内の状態を監視して一覧の画面に伝える、2 つの `onChange` をまとめた ViewModifier。
 ///
-/// **一つにまとめてある。** `ContentView` の本体に `onChange` を二つ足したら、
-/// Swift の型検査が「時間内に解けない」と音を上げた（2026-09-28）── あの本体は
-/// 既に十分大きい。
+/// **1 つの ViewModifier にまとめる。** `ContentView` の本体は既に大きく、`onChange` を
+/// 追加すると Swift の型検査が「時間内に解けない」というエラーで失敗するためである。
 struct TourHooks: ViewModifier {
     @ObservedObject var tour = Tour.shared
-    /// 最後の段のために、サンプルを一本開く。
+    /// 最後の手順のために、サンプルのノートを 1 件開く処理。
     let openSample: () -> Void
-    /// 案内が終わったあとにすること（通知を訊くのはここ ── 依頼 654）。
+    /// 案内が終わったあとに行う処理（通知の許可は、ここで求める・依頼 654）。
     let afterTour: () -> Void
 
     func body(content: Content) -> some View {
@@ -204,30 +201,29 @@ struct TourHooks: ViewModifier {
     }
 }
 
-/// 案内の幕。**アプリのいちばん外側にだけ掛ける** ── 押し出した先の
-/// 画面にも同じ幕が要るので、根に置いて全部を覆う。
+/// 案内の重ね表示。**アプリのいちばん外側の View にだけ付ける。** 遷移した先の
+/// 画面にも同じ重ね表示が必要なため、ルートの View に置いてすべてを覆う。
 struct TourVeil: View {
     @ObservedObject var tour = Tour.shared
 
     var body: some View {
-        // **測る枠と、描く枠を同じにする。**
+        // **位置を測る枠と、描画する枠を同じにする。**
         //
-        // `ignoresSafeArea` を中の重なりだけに付けていたら、**輪が 60pt ほど
-        // 上にずれた**（2026-09-28・シミュレータで見た）── 測るほうは安全域の
-        // 下から始まっていて、描くほうは画面のてっぺんから始まっていたので、
-        // その差がそのまま輪のずれになった。外側に付けて、どちらも画面ぜんたいに。
+        // `ignoresSafeArea` を内側の重ね表示だけに付けると、**枠が 60pt ほど
+        // 上にずれる。** 測る側はセーフエリアの下から始まり、描画する側は画面の
+        // 最上部から始まるため、その差が枠のずれになる。このため外側に付け、どちらも画面全体を基準にする。
         GeometryReader { screen in
             if tour.on, !tour.waiting, let step = tour.step {
-                // 指す先は画面ぜんたいの座標で憶えてあるので、この枠の
-                // 座標へ直してから使う。
+                // 指す場所は画面全体の座標で保存してあるため、この枠の
+                // 座標に変換してから使う。
                 let mine = screen.frame(in: .global)
                 let hole = tour.frame().map {
                     $0.offsetBy(dx: -mine.minX, dy: -mine.minY).insetBy(dx: -4, dy: -4)
                 }
                 ZStack(alignment: .topLeading) {
-                    // **幕は四枚の板で作る。** 型で抜く書き方（`blendMode`）は
-                    // 端末と装いで出方が変わるうえ、ここは一度も目で見られない
-                    // （シミュレータでしか出せない）── 予想どおりに描けるほうを取る。
+                    // **暗い背景は 4 枚の四角形で作る。** 型で抜く書き方（`blendMode`）は、
+                    // 端末と外観（ライト・ダーク）によって表示が変わるうえ、確認できる環境が
+                    // シミュレータに限られるためである。予想どおりに描画できる方法を使う。
                     shade(hole, screen.size)
                     if let hole {
                         RoundedRectangle(cornerRadius: 10)
@@ -240,7 +236,7 @@ struct TourVeil: View {
                         .frame(width: min(300, screen.size.width - 40))
                         .position(spot(hole, screen.size))
                 }
-                // **後ろは押せない**（次へを押すまで進めない）。
+                // **案内の後ろの画面はタップできないようにする**（「次へ」をタップするまで進めないため）。
                 .contentShape(Rectangle())
                 .onTapGesture {}
             }
@@ -248,7 +244,7 @@ struct TourVeil: View {
         .ignoresSafeArea()
     }
 
-    /// 幕 ── 指す先のまわりを四つの板で囲う。指す先が無ければ、まるごと覆う。
+    /// 暗い背景。指す場所のまわりを 4 枚の四角形で囲む。指す場所が無ければ、画面全体を覆う。
     @ViewBuilder
     private func shade(_ hole: CGRect?, _ size: CGSize) -> some View {
         let ink = Color.black.opacity(0.5)
@@ -274,8 +270,8 @@ struct TourVeil: View {
             HStack(spacing: 10) {
                 Text("\(tour.n + 1) / \(tour.count)").font(.caption2).foregroundStyle(.secondary)
                 Spacer(minLength: 0)
-                // **やめるは常にある。** 塞ぐと、指す先を見失った人にできることが
-                // 無くなる。
+                // **「やめる」は常に表示する。** 表示しないと、指す場所を見失った利用者が
+                // 案内を終了できなくなるためである。
                 Button("やめる") { tour.shut() }
                     .font(.caption).foregroundStyle(.secondary)
                 Button(tour.n == tour.count - 1 ? "はじめる" : "次へ") { tour.next() }
@@ -288,7 +284,7 @@ struct TourVeil: View {
         .shadow(color: .black.opacity(0.28), radius: 14, y: 6)
     }
 
-    /// 吹き出しの場所 ── 指す先の下、入らなければ上。**画面の中へ押し戻す。**
+    /// 案内の文を表示する位置を返す。指す場所の下に置き、入らなければ上に置く。**画面からはみ出さない位置に調整する。**
     private func spot(_ hole: CGRect?, _ size: CGSize) -> CGPoint {
         let w = min(300, size.width - 40)
         guard let hole else { return CGPoint(x: size.width / 2, y: size.height / 2) }
