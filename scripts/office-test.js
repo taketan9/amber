@@ -90,8 +90,8 @@ console.log('会社向けのビルドの、ようこそ画面（依頼 654）');
     const m = /if \(OFFICE\) \{\s*\n\s*window\.amber\.remember\(\{ greeted: true \}\);\s*\n\s*await officeFirstPlace\(\);\s*\n\s*return 'place';/.exec(src);
     ok(!!m, '会社向けのビルドでは、ようこそ画面を表示せずに保存場所を確認する');
     // **保存場所を確認する画面には、「このまま使う」を用意する。**
-    // 「保存ディレクトリ」の画面（追加・名前の変更・削除の画面）には「これでよい」に当たる
-    // ボタンが無く、利用者が先へ進めないため。
+    // 「保存ディレクトリ」の画面（追加・名前の変更・削除の画面）には、
+    // 今の保存場所のまま進む「これでよい」に当たるボタンが無いため。
     const ask = cutOut('async function officeFirstPlace()', '\n}');
     ok(/このまま使う/.test(ask), '「このまま使う」がある');
     ok(/placeMove\(p\)/.test(ask), '別のフォルダを選択した場合は、追加ではなく置き換える');
@@ -125,12 +125,12 @@ console.log('会社向けのビルドの、はじめの案内（依頼 656）');
     ok(office.some((t) => t.includes('ここから押すだけ')), '会社向けのビルドにも書く機能の案内は残る', office);
 }
 
-console.log('会社向けのビルドの、保存場所を移す確認（依頼 655）');
+console.log('会社向けのビルドの、初回の同期の確認画面（依頼 655）');
 {
     // **renderer.js の実際の判定を実行する。** 「OFFICE と書いてある」ことだけを確認する検査は、
     // コメントの中の文字に一致して、判定が無くても成功するため。
     const m = /if \(!place[^\n]*OFFICE\) return false;/.exec(src);
-    if (!m) { console.error('gui/renderer.js から保存場所を移す確認の判定を切り出せません'); process.exit(2); }
+    if (!m) { console.error('gui/renderer.js から初回の同期の確認画面（firstSyncSheet）の判定を切り出せません'); process.exit(2); }
     const run = (office, places) => (0, eval)(
         '(function (place, state, OFFICE) {\n' + m[0] + '\nreturn "出す";\n})'
     )(places[0], { places }, office);

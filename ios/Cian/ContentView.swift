@@ -93,7 +93,7 @@ struct ContentView: View {
                     list
                 }
             }
-            // タイトルバーには何も表示しない。現在の場所のパスは一覧の中に表示するため。
+            // ナビゲーションバーにはタイトルを表示しない。現在の場所のパスは一覧の中に表示するため。
             // 大きな見出しでフォルダ名を表示し、*さらに*パンくずリストで同じ名前を表示すると、
             // 名前が2回表示されることになる。
             .navigationTitle("")
@@ -106,7 +106,9 @@ struct ContentView: View {
                         }
                     }
                 }
-                // **ナビゲーションバーに置くボタンは、歯車のボタンだけにする。** ノートやフォルダを作成するボタンは一覧の先頭に置き、
+                // **ナビゲーションバーに置くボタンは、歯車のボタンだけにする**（最上位の一覧の場合。
+                // フォルダの中では「上へ」のボタンも置く）。
+                // ノートやフォルダを作成するボタンは一覧の先頭に置き、
                 // 並べ替えとフィルタはその下に置く。デスクトップ版と同じ配置にすることで、
                 // 利用者が2つの amber で同じ場所を探せるようにするため。
                 if store.up == nil {
@@ -115,13 +117,13 @@ struct ContentView: View {
                         //
                         // iPhone には Dock も ⌘Tab も無く、「いま何のアプリか」を
                         // 表示するものが無いため、ここにアプリの名前を表示する。
-                        // 名前の綴りそのものを表示する（デスクトップ版のタイトルバーと同じ）。
+                        // 名前の綴りそのものを表示する（デスクトップ版の上部のバーと同じ）。
                         //
                         // **アイコンと文字を並べない**（利用者の指定）。
                         // 同じことを2つの形で表示することになるため。
                         //
                         // 大きなタイトル（34pt）にはしない。大きなタイトルはスクロールすると縮むが、
-                        // 開くたびに一覧を 52pt 押し下げるため。ツールバーに置けば
+                        // 開くたびに一覧を 52pt 押し下げるため。ナビゲーションバーに置けば
                         // 高さは変わらない。この画面は一覧を見るための画面である。
                         (Text("amb")
                             + Text("ə").foregroundColor(Color("BrandSchwa"))
@@ -180,7 +182,7 @@ struct ContentView: View {
                 openDesk()
             }
         }))
-        // 案内の最後の手順は、ノートの画面の下のツールバーを指す。一覧の画面には無いため、
+        // 案内の最後の手順は、ノートの画面の下の書式のボタンの列を指す。一覧の画面には無いため、
         // 案内から求められたらサンプルのノートを1つ開く。**ノートを開くのは一覧の画面の役割とする**
         // （どのノートがあるかを把握しているのは一覧の画面のため）。
         .modifier(TourHooks(openSample: openSample,
@@ -1202,7 +1204,7 @@ struct Waking: ViewModifier {
 /// ノートの検索欄。
 ///
 /// **「ノートを探す」の入力欄は、一覧の上に常に表示する**（依頼 504）。
-/// 押下したときだけ表示する方式にすると、入力欄が小さく、利用者が見つけにくいため。
+/// タップしたときだけ表示する方式では、入力欄が小さく、利用者が見つけにくいため。
 struct Seeking: ViewModifier {
     @Binding var needle: String
     @Binding var on: Bool
@@ -1263,7 +1265,7 @@ struct SyncLine: View {
             }
         } else if !sync.trouble.isEmpty {
             VStack(alignment: .leading, spacing: 3) {
-                Text("同期できません" + (sync.troubleSince.map { " ── " + Syncing.hhmm($0) + " から" } ?? ""))
+                Text("同期できません" + (sync.troubleSince.map { "（" + Syncing.hhmm($0) + " から）" } ?? ""))
                     .font(.footnote.weight(.semibold)).foregroundStyle(Color(red: 0.72, green: 0.26, blue: 0.23))
                 Text(sync.troubleFace.text).font(.footnote).foregroundStyle(.secondary)
                 if sync.troubleFace.again {
@@ -1273,7 +1275,7 @@ struct SyncLine: View {
             }
         } else if let fresh = sync.fresh {
             VStack(alignment: .leading, spacing: 2) {
-                Text("同期しました" + (sync.last.map { " ── " + Syncing.hhmm($0) } ?? ""))
+                Text("同期しました" + (sync.last.map { "（" + Syncing.hhmm($0) + "）" } ?? ""))
                     .font(.footnote.weight(.semibold)).foregroundStyle(Color(red: 0.25, green: 0.49, blue: 0.32))
                 Text(sync.freshWords(fresh)).font(.footnote).foregroundStyle(.secondary)
             }

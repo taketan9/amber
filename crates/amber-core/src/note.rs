@@ -678,8 +678,8 @@ pub fn list(
 /// **ファイルが変わっていなければ、読み直さない**（依頼 693・月の表の依頼 470/552 と同じ規則）。
 ///
 /// 変更の判定には、走査の際に取得済みの更新時刻と長さ（`Row`）を使う。もう一度 stat しないため。
-/// 書き込まれてから 2 秒以内のファイルは、変わっていないと判定しない。
-/// 同じ秒の中で再び書き込まれると、更新時刻と長さが同じでも中身が異なる場合があるため（racily clean）。
+/// 更新時刻が現在から 2 秒以内のファイルは、記憶を使わずに読み直す（`GRACE`）。
+/// 更新時刻の精度が粗いファイルシステムでは、直後に再び書き込まれても更新時刻と長さが変わらない場合があるため（racily clean）。
 fn remembered(r: &crate::survey::Row) -> Option<Note> {
     remembered_full(r).map(|(n, _)| n)
 }
@@ -960,7 +960,7 @@ pub fn blocks(text: &str) -> Vec<Block> {
             let level = 1 + rest.chars().take_while(|c| *c == '#').count();
             let text = rest.trim_start_matches('#').trim();
             // 行頭の `#tag` はタグであり、見出しではない。`#` のあとに空白がある場合だけ見出しとする。
-            // それが Markdown の決まりであり、タグを見出しとして扱うとノートの表示が崩れるため。
+            // Markdown の決まりがそうであるため。
             if level <= 6 && (rest.starts_with(' ') || rest.trim_start_matches('#').starts_with(' ')) {
                 flush(&mut para, &mut out);
                 out.push(Block::Heading { level: level as u8, text: text.to_string(), line: i });
@@ -1374,8 +1374,7 @@ pub(crate) fn lone_image(t: &str) -> Option<Block> {
 /// 通常の手順で保存するため、ピン留めの変更も、入力と同じようにディスク上のファイルとの
 /// 競合の確認を通る。
 ///
-/// `None` の場合は、空の値を書かずにフィールドごと削除する。`pinned:` の後ろが空のノートを、
-/// ほかのアプリがピン留め済みと解釈する場合があるため。
+/// `None` の場合は、空の値を書かずにフィールドごと削除する。
 pub fn set_field(text: &str, key: &str, value: Option<&str>) -> String {
     let lines: Vec<String> = text.lines().map(|l| l.to_string()).collect();
     let end = text.ends_with('\n');
@@ -2251,7 +2250,6 @@ mod tests {
         assert_eq!(on, "---\ntitle: 段取り\ntags: [仕事]\npinned: true\n---\n本文。\n");
 
         // 解除する際は、`pinned: false` を書かずに行ごと削除する。後ろが空の `pinned:` も残さない。
-        // 次にノートを読むアプリが、後ろが空の `pinned:` をピン留め済みと解釈する場合があるため。
         let off = set_field(&on, "pinned", None);
         assert_eq!(off, src);
 
@@ -2701,8 +2699,8 @@ pub struct Remind {
     /// 予定表を使えない端末で「終日」を選択すると、ノートに日付だけの `remind:` を書く。
     /// 読む側が時刻を必須にすると、終日の予定が**登録した日に表示されない**ため、日付だけでも読む。
     ///
-    /// `once` とは別に持つ。**通知の時刻を amber が決めない**ため。終日の予定を
-    /// 朝の何時に通知するかは本人が決めることであり、まだ決まっていない。
+    /// `once` とは別に持つ。**通知の時刻を amber が決めない**ため。終日の予定は、
+    /// その日に amber を開いた時点で通知する（`api` の `allday`）。
     pub day: Option<chrono::NaiveDate>,
     /// `until: 2026-11-03`。**複数の日にわたる予定の、最後の日**（依頼 700）。
     ///

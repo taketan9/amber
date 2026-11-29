@@ -43,7 +43,7 @@ function shareUrl(id) {
 ///
 /// - `token()`: 現在使えるキーを返す（無い場合は null）
 /// - `fetch`: 初期値は Node の fetch
-/// - `apiUrl`: 試験で、試験用の Google の代わりのサーバーに接続するため
+/// - `apiUrl`: 接続先の URL。試験では、Google の代わりに試験用のサーバーに接続するため
 function createCal(opts) {
     const {
         token,

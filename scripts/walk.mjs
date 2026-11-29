@@ -276,7 +276,7 @@ await step('⇧Enter：本当に変換中なら、IME に渡す', `
     await new Promise((g) => setTimeout(g, 300));
     return now === was ? true : '変換中なのに改行しました（br ' + was + ' → ' + now + '）';`, true);
 
-// 三の三。**タブの上限**（依頼 556）。上限は通常の利用では達しない歯止めのため、この項目で確認する。
+// 三の三。**タブの上限**（依頼 556）。上限は通常の利用では達しないため、この項目で確認する。
 await step('タブ：50 枚を超えたら、古いものから閉じる', `
     const real = tabs.slice();
     const here = showing;
@@ -328,15 +328,15 @@ await step('タブ：右クリックのメニューは決めた言い方', `
 await step('すべて選ぶ', `pickAll(); return state.picked.size > 0;`, true);
 await step('選びを解く', `unpickAll(); return state.picked.size;`, 0);
 
-// 五。表示画面で書く（書式のツールバーのボタンをすべて押下する）
+// 五。表示画面で書く（書式のボタンの列のボタンをすべて押下する）
 await step('よくばりを開き直す', `await openNote(${path('よくばり.md')}); setView('read'); return view;`, 'read');
 for (const [name] of JSON.parse(process.env.MARKS || '[]')) {
-    // ツールバーのボタンは、下でまとめて押下する（ボタンの名前はウィンドウから取得する）
+    // 書式のボタンの列のボタンは、下でまとめて押下する（ボタンの名前はウィンドウから取得する）
     void name;
 }
 const marks = await run(`return MARKS.flat().filter((m) => m[0] !== '|' && m[2]).map((m) => m[0]);`);
 for (const name of marks.value || []) {
-    // 画像・図・注記・絵文字は、別の画面（ファイルの選択・図の編集画面・絵文字の一覧）を開くため、別の項目で確認する
+    // 画像・図・注記・絵文字は、別の画面（ファイルの選択・図の編集画面・入力のダイアログ・絵文字の一覧）を開くため、別の項目で確認する
     if (['画像', 'フロー', '注記', '絵文字'].includes(name)) continue;
     await step('表示の画面：' + name, `
         const p = [...el('read').children].find((n) => n.tagName === 'P');
@@ -694,7 +694,7 @@ const RIGHT = [
     ['一覧の行', `el('list').querySelector('.row')`],
     ['一覧の空きどころ', `el('list')`],
     ['左の列の空きどころ', `el('rail')`],
-    ['帯の題', `el('title')`],
+    ['上部のバーの題', `el('title')`],
     ['表示画面の文字の上', `[...el('read').children].find((n) => n.tagName === 'P')`],
     ['表示画面の表の上', `el('read').querySelector('td')`],
     ['表示画面のセルの上', `el('read').querySelector('.box')`],
@@ -847,7 +847,7 @@ await step('命令：サンプルのノートを入れる', answering(
     `cmdWelcome();`,
     `return state.notes.length > 0;`), true);
 
-// 十五。**処理に失敗する場合。** 失敗する場合の処理は、利用者の通常の操作では確認されにくいため、ここで確認する。
+// 十五。**処理に失敗する場合。** 失敗した場合の表示と処理を、ここで確認する。
 await step('無いノートを開く', `
     try { await openNote(state.root + '/ありません.md'); } catch { /* 例外になってよい */ }
     return true;`, true);
@@ -1045,7 +1045,7 @@ await step('使われていない画像：小さく並ぶ', `
 
 /* 十六の三の二。**ウィンドウをドラッグする領域の中に、押下できる要素を置かない**（依頼 477） */
 
-await step('帯：押せるものが、デスクトップ版を引きずる四角の中に埋まっていない', `
+await step('上部のバー：押下できる要素が、ウィンドウをドラッグする領域の中に入っていない', `
     // **none は「ドラッグしない」ではなく「ドラッグの領域から除外しない」という意味である。**
     // 親要素がドラッグの領域（drag）の場合、何も指定していない子要素はその領域に含まれたままになり、
     // OS が先にクリックを受け取る。その結果、onclick が一度も呼び出されない。
@@ -1274,8 +1274,8 @@ await step('カレンダー：予定表の一覧は、取得元を括弧に入�
     const 入り = await calShelves(来た);
     groupCal = もと;
     if (入り[0].name !== 'ファミリー（iCloud・グループの予定表）') return '「グループの予定表」と表示されていません: ' + JSON.stringify(入り[0].name);
-    // **古い amber-cal は shelves を返さない。** その場合は名前だけを表示する。
-    // 分からない出どころを表示しないため。
+    // **古い amber-cal は shelves を返さない。** その場合は名前だけを表示し、出どころの括弧を付けない。
+    // 出どころが分からないため。
     const 古い = await calShelves({ ok: true, calendars: ['自宅'] });
     return 古い[0].name === '自宅' ? true : '出どころが分からないのに括弧を表示しています: ' + JSON.stringify(古い[0].name);`, true);
 
@@ -2004,7 +2004,7 @@ if (process.env.TEAMCSV) {
         await drawCal();
         await new Promise((g) => setTimeout(g, 250));
         const bar = el('cal').querySelector('.crowd .bar.team');
-        if (!bar) return '帯がありません';
+        if (!bar) return '予定の帯がありません';
         const r = bar.getBoundingClientRect();
         bar.dispatchEvent(new MouseEvent('click', { bubbles: true,
             clientX: Math.round(r.left + r.width / 2), clientY: Math.round(r.top + r.height / 2) }));
@@ -2183,7 +2183,7 @@ if (process.env.TEAMCSV) {
 
 if (process.env.SITE) {
     await step('よその予定表：読むようにする', `
-        // **購読が1件も無い状態から始める。** 以前に手動で試した購読が設定に残っている場合があるため。
+        // **購読が1件も無い状態から始める。** 購読の一覧（away）を空にしてから、1件だけ購読する。
         away = [];
         window.amber.remember({ away });
         setTimeout(() => closeSheet(${JSON.stringify(process.env.SITE + 'away.ics')}), 250);
@@ -2293,7 +2293,7 @@ await step('途中に書く：絵文字が、caret のところに入る', `
 await step('途中に書く：記号も、caret のところに効く', `
     await openNote(${path('途中.md')});
     ${midway}
-    // 途中の3文字を選択してから太字にする。**ツールバーのボタンはフォーカスを奪わない**
+    // 途中の3文字を選択してから太字にする。**書式のボタンの列のボタンはフォーカスを奪わない**
     // （依頼 204）ため、選択したまま書式が付くのが正しい動作である。
     const pick = document.createRange();
     pick.setStart(node, half);
@@ -2600,7 +2600,7 @@ if (NOTES) {
 /* 二十の一の二。**同じ行を両方で修正した場合**（依頼 487・総当たりの決まり）
  *
  * 別々の箇所を修正した場合は、確認なしで統合する（上の項目）。同じ行を修正した場合は、**両方を残して、
- * 画面上部の帯と競合の選択ボタンを表示し、利用者が選択する**。選択すると片方が消え、帯も消える。
+ * お知らせ欄と競合の選択ボタンを表示し、利用者が選択する**。選択すると片方が消え、お知らせ欄も消える。
  */
 // **先にこちらを入力途中の状態にしてから、相手の端末が書き込む。** 入力途中でない場合、
 // デスクトップ版は外部での変更を確認なしで読み込み直す（依頼 480）ため、競合が起きないため。
@@ -2624,7 +2624,7 @@ if (NOTES) {
     }
     await sleep(2800);
 }
-await step('同じ行：保存すると両方残り、帯と選択ボタンが出る', `
+await step('同じ行：保存すると両方残り、お知らせ欄と選択ボタンが出る', `
     state.dirty = true;
     await save();
     await new Promise((g) => setTimeout(g, 1500));
@@ -2634,8 +2634,8 @@ await step('同じ行：保存すると両方残り、帯と選択ボタンが�
     if (!incoming || !incoming.spots || incoming.spots.length !== 1) {
         return '競合した箇所が ' + (incoming && incoming.spots ? incoming.spots.length : 'なし') + ' か所です（期待する値は 1）';
     }
-    if (el('band').hidden) return '帯が表示されていません';
-    if (!el('band').textContent.includes('か所')) return '帯に箇所の数が表示されていません: ' + el('band').textContent;
+    if (el('band').hidden) return 'お知らせ欄が表示されていません';
+    if (!el('band').textContent.includes('か所')) return 'お知らせ欄に箇所の数が表示されていません: ' + el('band').textContent;
     setView('read');
     await new Promise((g) => setTimeout(g, 700));
     const g = el('read').querySelector('.gadget');
@@ -2646,7 +2646,7 @@ await step('同じ行：保存すると両方残り、帯と選択ボタンが�
     if (back === null) return '競合の選択ボタンを置いたら Markdown に戻せなくなりました';
     if (back.includes('の変更を反映する')) return '競合の選択ボタンの文字が本文に混ざります';
     return true;`, true);
-await step('同じ行：「この端末の変更を反映する」を押下すると、同期先の行が消えて帯も消える', `
+await step('同じ行：「この端末の変更を反映する」を押下すると、同期先の行が消えてお知らせ欄も消える', `
     const g = el('read').querySelector('.gadget');
     if (!g) return '競合の選択ボタンがありません';
     g.querySelector('button[data-w="ours"]').click();
@@ -2655,7 +2655,7 @@ await step('同じ行：「この端末の変更を反映する」を押下す�
     if (out.includes('おわりの行。向こうが直した。')) return '向こうの行が残っています';
     if (!out.includes('おわりの行。こちらが直した。')) return 'こちらの行まで消えました';
     if (el('read').querySelector('.gadget')) return '競合の選択ボタンが残っています';
-    if (!el('band').hidden && el('band').textContent.includes('か所')) return '帯が「か所」のまま残っています';
+    if (!el('band').hidden && el('band').textContent.includes('か所')) return 'お知らせ欄が「か所」のまま残っています';
     return true;`, true);
 if (NOTES) {
     tally.ran += 1;
@@ -3227,7 +3227,7 @@ await step('ようこそ画面：会社向けのビルドには、出さない',
     if (road !== 'place') return '戻り値が異なります: ' + road;
     return true;`, true);
 
-// 二十一。後片付けとして、総ざらいが作成したノートを削除する（ゴミ箱へは入れない。OS のゴミ箱に移るため）
+// 二十一。後片付けとして、総ざらいが作成したノートを削除する（`ask('delete')` で削除し、ゴミ箱へは入れない）
 await step('片づける', `
     for (const n of state.notes.filter((x) => relOf(x.book) === '歩き試し'
             || /複製|新しいノート|週報|二台目|名前は一行目から|ダイアログから作ったノート|終日の試し|今日の終日/.test(x.title || '')

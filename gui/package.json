@@ -2,7 +2,7 @@
   "name": "amber-gui",
   "version": "3.5.4",
   "private": true,
-  "description": "amber ── 憶えておきたいもの、ぜんぶ入るマークダウンの箱",
+  "description": "amber：憶えておきたいもの、ぜんぶ入るマークダウンの箱",
   "main": "main.js",
   "scripts": {
     "start": "electron ."

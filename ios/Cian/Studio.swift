@@ -189,7 +189,7 @@ struct Studio: View {
                     Text("四角").tag("box"); Text("丸み").tag("round"); Text("ひし形").tag("diamond")
                 }
                 .labelsHidden().pickerStyle(.menu)
-                // **図の四角形の色を、iPhone 版でも変更できるようにする。**
+                // **図形の色を、iPhone 版でも変更できるようにする。**
                 // デスクトップ版は右クリックのメニューと図の編集画面の両方から色を変更できる。
                 // 片方の端末でしか変更できないと、利用者は iPhone 版では色を変更できないことに
                 // 気づけず、色の機能が無いように見えるためである。
@@ -243,7 +243,7 @@ struct Studio: View {
     }
 
     /// 線の行は**2 段**にする。402pt の幅に「ここから・言葉・ここへ」を横に 3 つ
-    /// 並べると、四角形の名前が 2 文字ずつで折り返され、読めなくなるためである。
+    /// 並べると、図形の名前が 2 文字ずつで折り返され、読めなくなるためである。
     @ViewBuilder
     private func edge(_ n: Int) -> some View {
         VStack(alignment: .leading, spacing: 4) {
@@ -262,8 +262,8 @@ struct Studio: View {
         }
     }
 
-    /// 線の行き先は、四角形の名前の一覧から選択する。`A`、`B` のような識別子を利用者に
-    /// 入力させないためである（入力させると、削除した四角形を指したままの線が残る）。
+    /// 線の行き先は、図形の名前の一覧から選択する。`A`、`B` のような識別子を利用者に
+    /// 入力させないためである（入力させると、削除した図形を指したままの線が残る）。
     private var nodes: some View {
         ForEach(rows.indices, id: \.self) { i in
             let id = String(describing: rows[i]["id"] ?? "")
@@ -282,7 +282,7 @@ struct Studio: View {
         Binding(get: { String(describing: edges[n][k] ?? "") },
                 set: { edges[n][k] = $0; redraw() })
     }
-    /// 四角形の色を設定する。`nil` の場合は色を外す。**色を外す際は、キーごと削除する。**
+    /// 図形の色を設定する。`nil` の場合は色を外す。**色を外す際は、キーごと削除する。**
     /// 空の文字列を入れると、図のソースに書き戻す際に、色の無い `style` の行が出力されるためである。
     private func paint(_ n: Int, _ hex: String?) {
         if let hex { rows[n]["color"] = hex } else { rows[n].removeValue(forKey: "color") }

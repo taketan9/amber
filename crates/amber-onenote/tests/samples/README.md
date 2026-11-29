@@ -11,4 +11,4 @@
 | `notebook/`（目次 `Open Notebook.onetoc2` と 2 セクション） | 同上。目次つきのノートブック。試験の中で CAB にまとめて `.onepkg` にする | 同上（`New Section Group/`） | MPL-2.0（`notebook/LICENSE`） |
 | `checks/handwriting_recognition.one` | 同上。チェックボックスと手書きが入っている | 同上 | MPL-2.0（`checks/LICENSE`） |
 
-AGPL のサンプル（onenote.rs の `joplin/`）は取り込みません（ライセンスが AGPL のため）。
+AGPL のサンプル（onenote.rs の `joplin/`）は取り込みません。

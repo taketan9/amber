@@ -48,7 +48,7 @@ contextBridge.exposeInMainWorld('amber', {
     cal: (args) => ipcRenderer.invoke('amber:cal', args),
     /// ファイルに書き出す。保存先は利用者が選択する。
     saveText: (name, text) => ipcRenderer.invoke('amber:saveText', name, text),
-    /// 参照のみのファイルを一時フォルダに作成し、パスを返す（以前の版の内容を確認するために使う）。
+    /// 内容を確認するためのファイルを一時フォルダに作成し、パスを返す（以前の版の内容を確認するために使う）。
     scratch: (name, text) => ipcRenderer.invoke('amber:scratch', name, text),
     savePDF: (name, html) => ipcRenderer.invoke('amber:savePDF', name, html),
     /// 期日になった通知を表示する（デスクトップ版の起動中だけ）。

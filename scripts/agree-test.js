@@ -1,10 +1,10 @@
 #!/usr/bin/env node
 /* デスクトップ版と iPhone 版が、**同じノートを同じテキストに戻すか**を確認する試験（依頼 427）。
  *
- *                     ┌─ デスクトップ版のつなぎの処理（findPictures）─┐
- *     .md ─ to_html ─┤                                            ├─ paperToMd ─ 戻った .md
- *                     └─ iPhone 版のつなぎの処理（Paper.swift）─────┘
- *                                                      ここが同じか
+ *     .md → to_html → デスクトップ版のつなぎの処理（findPictures） → paperToMd → 戻った .md
+ *     .md → to_html → iPhone 版のつなぎの処理（Paper.swift）       → paperToMd → 戻った .md
+ *
+ *     2つの「戻った .md」が同じかを確認する。
  *
  * **切り出した関数を共有していても、前後の処理は別に書いてある。** テキストに戻す関数
  * （`paperToMd`／`blockToMd`）は両方が同じものを使うが、**その前後のつなぎの処理は
@@ -144,7 +144,8 @@ const call = (method, params) => new Promise((go) => {
     child.stdin.write(JSON.stringify({ id, method, params }) + '\n');
 });
 
-/// 試験に使うノート。**画像のあるノート**を多めにする。画像の扱いが、端末によってずれやすいため。
+/// 試験に使うノート。**画像のあるノート**を多めにする。2つのつなぎの処理（`findPictures` と
+/// `Paper.swift` の画像を囲む処理）が扱うのは画像のため。
 const CASES = [
     '![題](attachments/あ.png)',
     '![](attachments/あ.png)',

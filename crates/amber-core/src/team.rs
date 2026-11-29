@@ -39,7 +39,7 @@ pub struct Who {
     pub mail: String,
 }
 
-/// 読み込んだ結果 1 件分。
+/// 1 つの CSV を読み込んだ結果。
 #[derive(Debug, Clone, Default)]
 pub struct Team {
     /// **いつ時点のデータか。** CSV は 30 分ごとに置き換わるため、この時刻を
@@ -83,9 +83,9 @@ pub fn all(text: &str) -> Team {
         if out.fetched.is_empty() {
             out.fetched = cols.get(row, cols.fetched).to_string();
         }
-        // **人ごとの段は、予定を追加する前に作成する。** その人の行が「空き時間」と
-        // 取り消しだけだった週に行が表示されないと、書き出せていないのか
-        // 本当に予定が無いのかを画面から区別できないため。いちばん知りたいのが
+        // **人ごとの行は、予定を追加する前に作成する。** その人の CSV の行が「空き時間」と
+        // 取り消しだけだった週に人ごとの行が表示されないと、書き出せていないのか
+        // 本当に予定が無いのかを画面から区別できないため。この表でいちばん知りたいのが
         // 「空いているかどうか」である。
         if let Some(w) = cols.person(row) {
             if !out.people.iter().any(|x| x.mail == w.mail) {

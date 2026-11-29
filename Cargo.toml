@@ -5,13 +5,13 @@ members = [
     "crates/amber-ffi",
     "crates/amber-onenote",
     "crates/amber-server",
-    # 外部クレートの写し（依頼 636）── `crates/vendor/onenote_parser/PATCHES.ja.md`。
+    # 外部クレートのコピー（依頼 636）。変更点は `crates/vendor/onenote_parser/PATCHES.ja.md` に書く。
     "crates/vendor/onenote_parser",
 ]
 
 [workspace.package]
-# **番号を決めるのは Taketan。** 自分からは上げない。
-# cian と別勘定 ── 分かれた日にどちらも 2.1.0 だったが、これ以降は別に進む。
+# **版番号は本人が決める。** Claude は自分から変更しない。
+# 版番号は cian とは別に管理する（cian から分かれた時点では、どちらも 2.1.0 だった）。
 version = "3.5.4"
 edition = "2021"
 rust-version = "1.75"
@@ -28,16 +28,13 @@ lto = "thin"
 codegen-units = 1
 strip = "symbols"
 
-# Xcode が繋ぐ静的ライブラリ。
+# Xcode がリンクする静的ライブラリのプロファイル。
 #
-# `release` は使えない。二つとも「繋がらないのに、理由を何も言わない
-# ライブラリ」で終わる:
+# `release` のプロファイルは使えない。次の2つの理由で、リンクに失敗し、しかも理由が表示されないため。
 #
-#   * `strip = "symbols"` が `_cian_call` と `_cian_free` を消す ── アプリが
-#     繋いでいる理由そのものの二つ
-#   * `lto = "thin"` が LLVM のビットコードを残す。Rust の LLVM は Xcode の
-#     中のものより何世代も新しく、Apple の `nm` すら読めない
-#     （"Unknown attribute kind"）。リンカも同じ年代
+#   * `strip = "symbols"` が、アプリが呼び出す `_amber_call` と `_amber_free` の記号を削除する
+#   * `lto = "thin"` が LLVM のビットコードを残す。Rust の LLVM は Xcode の LLVM より新しく、
+#     Apple の `nm` もリンカも読み取れない（"Unknown attribute kind"）
 #
 # 最適化はそのまま: これがiPhone に載るビルド。
 [profile.ios]

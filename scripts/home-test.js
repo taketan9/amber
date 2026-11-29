@@ -31,7 +31,7 @@ const ok = (yes, what, got) => {
 // 試験用のホームフォルダを決める処理を切り出す
 //
 // `TEST_HOME` を決める処理と `testDirs` を、`main.js` からそのまま取得する。
-// コピーを試すと、コピーの側だけが直って本物が直らないため。`process` は
+// コピーを試験すると、コピーと `main.js` の内容がずれても検出できないため。`process` は
 // 試験用の値に差し替えて渡す。実際の環境変数を読ませないためと、
 // `process.exit` の呼び出しを受け止めるため。
 const from = main.indexOf('const TEST_HOME = (() => {');

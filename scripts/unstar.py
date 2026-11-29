@@ -149,7 +149,7 @@ def main(argv):
             continue
         books += 1
         total += sum(1 for _ in hits)
-        print('── %s（%d 行）' % (at, len(hits)))
+        print('ファイル: %s（%d 行）' % (at, len(hits)))
         for no, before, after in hits:
             print('  %5d 前: %s' % (no, before.strip()[:150]))
             print('        後: %s' % after.strip()[:150])

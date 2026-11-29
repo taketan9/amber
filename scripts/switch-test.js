@@ -8,7 +8,7 @@
  * front matter だけがそのノートのまま、本文が別のノートの本文になる。同じ理由で、
  * 「コード」で入力した行が、ノートを切り替えたときに**組み立てた時点の文字へ戻される。**
  *
- * この試験は `gui/renderer.js` から `syncRead` と `drawRead`、「表示」画面の状態を判定する関数
+ * この試験は `gui/renderer.js` から `syncRead` と `drawRead`、「表示」画面がどのノートを表示しているかを記録・判定する関数
  * （`readDrawn` / `readStale` / `readCurrent`）を切り出し、周りの関数を試験用の代わりの関数で
  * 置き換えて実行する。**組み直さずにノートを切り替える**（「コード」の画面の動作）ことが
  * 確認の要点で、その場合でも前の文字が書き戻されなければ合格とする。
@@ -100,7 +100,7 @@ global.ask = async (method, params) => {
 // eslint-disable-next-line no-eval
 (0, eval)(line('function readDrawn(') + line('function readStale(') + line('function readCurrent(')
     + cut('function sameNote(')
-    // `drawRead` は組み立てたあと、先頭が図やコードブロックなら、caret を置ける行を1行追加する
+    // `drawRead` は組み立てたあと、先頭が編集できないブロック（`richBlock`）なら、caret を置ける行を1行追加する
     // （`headStop`・依頼 402）。この関数は実際の関数を渡す。試験の側にコピーすると、直したときにコピーだけが古くなるため。
     + cut('function richBlock(') + cut('function headStop(') + cut('function fillAlerts(')
     + cut('async function syncRead(') + cut('async function drawRead('));

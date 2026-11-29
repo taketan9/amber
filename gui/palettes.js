@@ -38,7 +38,7 @@ const CIAN_LOOKS = {
     terminal: { "bg": "#0c0c0c", "pane": "#111111", "pane-off": "#0d0d0d", "line": "#232323", "text": "#c8c8c8", "dim": "#6a6a6a", "dir": "#5fafff", "accent": "#5fffd7", "accent-dim": "#1c2a28", "on-accent": "#04120f", "sel-strong": "#263a37", "row-hover": "#1a1a1a", "mark": "#ffd75f" },
 };
 
-/* ── cian の色を、amber の 15 の変数に変換する ──
+/* cian の色を、amber の 15 の変数に変換する。
  * **色の計算はここにだけ書く。** デスクトップ版（renderer.js）も iPhone 版（Palettes.swift を作るとき）も
  * この関数を使う。二か所に書くと、片方だけを直した場合に、同じ配色が端末によって異なる色になるため。 */
 

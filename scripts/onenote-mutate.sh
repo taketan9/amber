@@ -250,10 +250,10 @@ mutate "同じ行を二度並べる" "同じ場所の同じ文字は一つにま
             continue'
 # 進み具合の表示（依頼 617）
 mutate "何番目かを表示しない" "処理中のセクションが何番目かを数字で表示する" \
-    'log.info("[%d/%d] %s ── %d ページ", n, len(sections),' \
-    'log.info("%d/%d %s ── %d ページ", n, len(sections),'
+    'log.info("[%d/%d] %s：%d ページ", n, len(sections),' \
+    'log.info("%d/%d %s：%d ページ", n, len(sections),'
 mutate "0 ページでも警告を出さない" "1 ページも取り込めなければ、形式による理由を表示する" \
-    'log.warning("%s は 1 ページも取れなかった ── %s", sec, what)' 'pass'
+    'log.warning("%s から 1 ページも取得できませんでした（%s）", sec, what)' 'pass'
 mutate "参照先の一覧を読み飛ばす" "参照は、先頭の一覧から参照先を受け取る" \
     'oids = [struct.unpack("<I", b[4 + k * 4:8 + k * 4])[0]
             for k in range(cnt) if 8 + k * 4 <= len(b)]' 'oids = []'

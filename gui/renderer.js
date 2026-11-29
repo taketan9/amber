@@ -221,7 +221,7 @@ const state = {
     dirty: false,
 };
 
-/* ── 保存ディレクトリ（依頼 511） ──
+/* 保存ディレクトリ（依頼 511）
  *
  * **パスは絶対パスで持つ。** フォルダ（`state.books`・`state.dest.what`・ノートの
  * `book`）はすべて絶対パスである。相対パスにすると、二つの
@@ -379,7 +379,7 @@ async function rewatch() {
     sayIfBlind(await window.amber.watch(state.places.map((p) => p.dir)));
 }
 
-/* ── マーク ── */
+// マーク
 
 /// アプリの中に表示するマーク。**アプリのアイコンの画像そのもの**を小さくして表示する。
 ///
@@ -403,7 +403,7 @@ function say(text) {
     sayTimer = setTimeout(() => box.classList.remove('on'), 2200);
 }
 
-/* ── 行き先（左） ── */
+// 行き先（左）
 
 /// フォーカスがいまノートの中（表示画面か編集画面）にあるか。
 ///
@@ -615,7 +615,7 @@ function dest(kind, what, name, n, isOn, depth, color) {
         + mark + '<span class="nm">' + escapeHtml(name) + '</span><span class="n">' + n + '</span></div>';
 }
 
-/* ── 一覧（中） ── */
+// 一覧（中）
 
 /// このノートは、その共有のフォルダの中にあるか（`at` は絶対パス。保存ディレクトリそのもの
 /// なら、その中のすべてが該当する）。
@@ -831,7 +831,7 @@ el('findbtn').innerHTML = '<svg viewBox="0 0 16 16" aria-hidden="true" fill="non
 el('findbtn').onclick = () => (el('findbox').hidden ? openFind() : closeFind());
 el('findoff').onclick = () => { closeFind(); el('find').blur(); };
 el('guestclose').onclick = closeGuest;
-// 単発で開いたファイルの上の帯にある三つの操作（依頼 658）。**ボタンは「保存」だけを大きく**し、取り込みは
+// 単発で開いたファイルの上のバー（`#guestbar`）にある三つの操作（依頼 658）。**ボタンは「保存」だけを大きく**し、取り込みは
 // 小さい文字のリンクにする。何もしなければ、元のファイルがそのまま更新される。
 el('guestsave').onclick = () => save();
 el('guestadopt').onclick = () => guestAdopt();
@@ -890,8 +890,8 @@ function drawList() {
     html += rest.map(row).join('');
     el('rows').innerHTML = html;
     for (const r of el('rows').querySelectorAll('.row')) {
-        // **押し下げで開く。**（ボタンを押した時点の mousedown で開く。）`click` はボタンを押した位置と離した位置が同じノードのときに
-        // 初めて発生する。入力していたノートから一覧を押下すると、フォーカスが外れた
+        // **マウスのボタンを押した時点（`mousedown`）で開く。** `click` は、ボタンを押した位置と
+        // 離した位置が同じノードのときに初めて発生する。入力していたノートから一覧を押下すると、フォーカスが外れた
         // ことで保存が実行されて一覧が作り直され、ボタンを離す頃には押下した行が
         // 別のノードになっている。その結果、**一度目は開かず、二度目で開く**ため。
         // 押した時点で選択するのは、デスクトップのアプリの一覧で一般的な動作でもある。
@@ -971,7 +971,7 @@ el('rail').addEventListener('contextmenu', (e) => {
     ], { x: e.clientX, y: e.clientY });
 });
 
-/// 上の帯のタイトルを右クリックしたときのメニュー。**一覧の行を右クリックしたときと同じメニュー**を表示する（依頼 612）。
+/// 上部のバーのタイトルを右クリックしたときのメニュー。**一覧の行を右クリックしたときと同じメニュー**を表示する（依頼 612）。
 ///
 /// 同じノートを右クリックしているのに、クリックした場所によって表示されるメニューが変わらないようにするため。
 /// メニューの項目はコマンドの表にあるので、ここは `openMenu` を呼ぶだけでよい。
@@ -1014,7 +1014,7 @@ async function cmdClip() {
     }
     if (!md.trim()) { say('本文が見つかりませんでした'); return; }
     // **出典は本文の最後に、文字として書く。** front matter に `source:` を追加する方法は
-    // 採らない。amber の都合をノートに書かない（基本方針の 1）ため。この一行なら、
+    // 採らない。amber の都合をノートに書かないため。この一行なら、
     // メモ帳で開いた人にもそのまま読める。
     const from = (() => {
         try { return new URL(got.url).host + new URL(got.url).pathname; } catch { return got.url; }
@@ -1163,7 +1163,7 @@ async function cmdPasteNote() {
     await save();
 }
 
-/* ── まとめて選択 ── */
+// まとめて選択
 
 /// いま一覧に表示されている順にノートを返す。**選択の範囲は、表示されているとおりにする。**
 /// `drawList` と同じ並べ方を使う（ブックマークを上の別の見出しに表示するところまで同じ）。
@@ -1204,7 +1204,7 @@ function unpickAll() {
     drawList();
 }
 
-/// 選択している間だけ、一覧の上に帯を表示する。
+/// 選択している間だけ、一覧の上に選択中の件数と操作のボタンを並べたバー（`#picked`）を表示する。
 function drawPicked() {
     const bar = el('picked');
     const n = state.picked.size;
@@ -1444,7 +1444,7 @@ function when(secs) {
     return d.getFullYear() + '/' + (d.getMonth() + 1) + '/' + d.getDate();
 }
 
-/* ── 中身（右） ── */
+// 中身（右）
 
 let editor = null;
 let saveTimer = null;
@@ -1566,7 +1566,7 @@ function makeEditor() {
     });
 }
 
-/* ── タブ ── */
+// タブ
 
 /// 開いているノートのタブの一覧。**iPhone 版と同じ形**（`Desk.Tab`）で、一つのノートの
 /// 状態をまとめて保存しておく入れ物である。
@@ -1634,9 +1634,9 @@ function restoreTab(t) {
     return true;
 }
 
-/// タブの帯を描く。**タブが一つのときは表示しない。** 通常の画面を、タブのために
+/// タブのバー（`#strip`）を描く。**タブが一つのときは表示しない。** 通常の画面を、タブのために
 /// 一段分狭くしないため（iPhone 版も同じ）。
-/// 次の変数は、最後に描いたタブの帯の状態である。**同じなら描き直さない。** 入力するたびに帯を作り
+/// 次の変数は、最後に描いたタブのバーの状態である。**同じなら描き直さない。** 入力するたびにバーを作り
 /// 直すと、スクロール位置が毎回先頭へ戻るため。
 let stripWas = null;
 
@@ -1645,13 +1645,13 @@ function drawStrip() {
     const wrap = el('stripwrap');
     const was = wrap.hidden;
     wrap.hidden = state.guest || tabs.length < 2;
-    // 帯の表示と非表示が切り替わると、下の画面の高さが変わる。Monaco はそれを検知
+    // タブのバーの表示と非表示が切り替わると、下の画面の高さが変わる。Monaco はそれを検知
     // しないので、大きさを測り直させる（列を畳むキーと同じ扱い）。
     if (was !== wrap.hidden && editor) setTimeout(() => editor.layout(), 0);
     if (wrap.hidden) { box.innerHTML = ''; stripWas = null; return; }
     // **いま表示しているタブは、保存しておいた状態を使わない。** `keep` に書き込まれる
     // のはタブから離れるときなので、表示している間は古い。そのため、未保存を示す点が
-    // 表示されず、タイトルを修正しても帯が変わらない。現在の状態のほうを使う。
+    // 表示されず、タイトルを修正してもタブの名前が変わらない。現在の状態のほうを使う。
     const shape = tabs.map((t) => {
         const here = t.path === showing;
         return { path: t.path, here, name: tabName(t),
@@ -1676,8 +1676,8 @@ function drawStrip() {
             if (e.target.closest('.x')) return;      // ✕ は下の `onclick` が処理する
             if (inNote(document.activeElement)) e.preventDefault();
         };
-        // **タブを開くのはボタンを離したとき**とする（依頼 625）。押した時点で開くと、帯をドラッグして
-        // スクロールしようとしただけでそのタブが開くため。ドラッグしたあとの click は帯が取り消す。
+        // **タブを開くのはボタンを離したとき**とする（依頼 625）。押した時点で開くと、タブのバーをドラッグして
+        // スクロールしようとしただけでそのタブが開くため。ドラッグしたあとの click は `stripEnds` の処理が取り消す。
         d.onclick = (e) => {
             if (e.target.closest('.x')) return;
             openNote(t.path, { keep: true });
@@ -1704,7 +1704,7 @@ function drawStrip() {
     stripEnds();
 }
 
-/// タブの表示名を返す。**帯と一覧で同じ名前にする。** 帯で「議事録」と表示されているものが、
+/// タブの表示名を返す。**タブと一覧で同じ名前にする。** タブで「議事録」と表示されているものが、
 /// 一覧で別の名前になっていると、どれがどれか分からないため。
 function tabName(t) {
     const here = t.path === showing;
@@ -1729,7 +1729,7 @@ async function cmdTabList() {
     if (go) await openNote(go, { keep: true });
 }
 
-/// 帯の両端の ‹ › を、タブが帯の幅に収まらないときだけ表示する。スクロールできない方向のボタンは薄くする。
+/// タブのバーの両端の ‹ › を、タブがバーの幅に収まらないときだけ表示する。スクロールできない方向のボタンは薄くする。
 function stripEnds() {
     const box = el('strip');
     const over = box.scrollWidth > box.clientWidth + 1;
@@ -1784,18 +1784,14 @@ function stripEnds() {
     });
 }
 
-/// タブを閉じる。**未保存の内容を破棄しない。**
-///
-/// このデスクトップ版は入力すると自動で保存されるので、閉じる前に一度保存してから閉じる。
-/// 確認は表示しない（確認を表示するのは、このデスクトップ版の作りに合っていないため）。
-/// 次の定数は、**タブの数の上限**である（依頼 556）。
+/// **タブの数の上限**（依頼 556）。
 ///
 /// 依頼 555 で「押下した分だけタブが増える」動作にしたので、一覧を上から順に
 /// 開いていくと際限なく増える（1002 件のフォルダを上から見ただけで 1002 タブになる）。
 /// 依頼 377 で心配されていたのはこの状態である。
 ///
 /// **この値はタブの数の上限であり、タブを整理する機能ではない。** タブが 50 枚並ぶと
-/// タブの列は既に読めないため、通常の整理は「このノート以外をすべて閉じる」で行う。この上限が働くのは、
+/// タブのバーは既に読めないため、通常の整理は「このノート以外をすべて閉じる」で行う。この上限が働くのは、
 /// 整理を忘れて何百件も見て回った場合だけである。そのため値を低くしない。低くすると、
 /// **まだ使っているタブが通知なく消える**という問題が起きるため。
 const TABS_MAX = 50;
@@ -1833,6 +1829,10 @@ async function trimTabs() {
     if (gone) say('タブが ' + TABS_MAX + ' 枚を超えたので、古いものを ' + gone + ' 枚閉じました');
 }
 
+/// タブを閉じる。**未保存の内容を破棄しない。**
+///
+/// このデスクトップ版は入力すると自動で保存されるので、閉じる前に一度保存してから閉じる。
+/// 確認は表示しない（確認を表示するのは、このデスクトップ版の作りに合っていないため）。
 async function closeTab(path) {
     const at = tabs.findIndex((t) => t.path === path);
     if (at < 0) return;
@@ -1920,8 +1920,7 @@ function dropGoneTabs() {
     openNote(next.path, { keep: true });
 }
 
-/// 開いていたタブを記録する。**次に起動したとき、同じタブの状態に戻す**（iPhone 版と同じ）。
-/// 次の定数は、左の列と一覧の幅をドラッグで変更するための設定である（依頼 596）。
+/// 左の列と一覧の幅をドラッグで変更するための設定（依頼 596）。
 ///
 /// **幅はウィンドウの大きさと同じ方法で保存する**（`remember`）。次に起動したとき、
 /// 前と同じ幅で表示するため。**狭すぎる幅と広すぎる幅には制限をかける。** 一覧が 140px を下回ると
@@ -1977,6 +1976,7 @@ function grabsUp() {
     }
 }
 
+/// 開いていたタブを記録する。**次に起動したとき、同じタブの状態に戻す**（iPhone 版と同じ）。
 function rememberTabs() {
     if (state.guest) return;
     window.amber.remember({ tabs: tabs.map((t) => t.path) });
@@ -2078,7 +2078,7 @@ async function openNote(path, opts) {
         say('開けません: ' + why(e));
         return;
     }
-    // **front matter はエディタに表示しない。** タイトルもタグも作成日も、上の帯に
+    // **front matter はエディタに表示しない。** タイトルもタグも作成日も、上部のバーに
     // 表示されているため。同じ情報を二度表示するうえ、`---` で始まる四行は書き始めの
     // 妨げになる。**どこで分けるかは core が決める**（`note::front`）。
     // 保存では必ず front matter を書き戻す。書き戻さないと、タイトルもタグも消えるため。
@@ -2137,7 +2137,7 @@ async function openNote(path, opts) {
 /// 二か所に同じ処理を並べると、片方にだけ描き直しの処理が追加されるおそれがあるため。
 function afterTab() {
     // **ロックの状態はここで確認する**（依頼 629）。
-    // 一覧からノートを開く処理と、デスクトップ版のタブへ戻る処理の両方がここを通るため。
+    // 一覧からノートを開く処理と、タブへ戻る処理の両方がここを通るため。
     // タブへ戻る処理は途中で戻るので、開く処理の側に書くと、
     // 「今だけ編集する」の状態が別のノートへ持ち越されるため。
     for (const at of [...unlockedNow]) {
@@ -2167,7 +2167,7 @@ function drawTitle() {
     el('title').textContent = (state.open && state.open.title) || '（タイトルなし）';
 }
 
-/* ── 上部のバーのタイトルを編集する ── */
+// 上部のバーのタイトルを編集する
 
 /// 利用者は上部のバーのタイトルを押下して編集できる。**書き換えるのは front matter の `title:` だけ。**
 ///
@@ -2241,7 +2241,7 @@ el('title').onblur = () => {
     if (el('title').contentEditable === 'plaintext-only') titleDone(true);
 };
 
-/* ── vim ── */
+// vim
 
 /// **初期設定では vim モードはオフで、普通のテキストエディタとして動く。** 使いたい利用者だけがオンにする。
 /// vim モードを知らない利用者には、`i` を押すまで1文字も入力できない画面が
@@ -2292,7 +2292,7 @@ async function setVim(on) {
     }
 }
 
-/* ── 編集画面の画像 ── */
+// 編集画面の画像
 
 /// `![](attachments/…)` の行の下に、その画像を小さく表示する。
 ///
@@ -2353,18 +2353,18 @@ function zonesSoon() {
     zoneTimer = setTimeout(drawZones, 350);
 }
 
-/* ── 表示画面で書く ── */
+// 表示画面で書く
 
 /// **表示画面は、参照するだけの画面ではない。**
 ///
 /// 利用者が入力欄を開く操作を挟まずに、テキストエディタと同じく caret を置いて
-/// 入力できる。Markdown の記号は表示しないまま、下のツールバー（太字・斜体など）が使える。
+/// 入力できる。Markdown の記号は表示しないまま、下の書式のボタンの列（太字・斜体など）が使える。
 ///
 /// 仕組みは次の3つである:
 ///
 ///   * 表示画面全体を `contenteditable` にする。入力した内容は DOM に反映される
 ///   * 入力が止まったら **DOM を Markdown に戻して**、通常の保存処理を通す
-///   * **Markdown に戻せないブロックは、編集できないようにする**。コードブロック・表・図・注記・画像は
+///   * **Markdown に戻せないブロックは、編集できないようにする**。図と画像は（`richBlock`）
 ///     `contenteditable="false"` にして、押下したら編集画面へ切り替える。
 ///     入力できるのに保存されない状態が**いちばん悪い**ため
 ///
@@ -2384,10 +2384,10 @@ let syncing = false;
 ///
 /// このラベルが無いと、表示画面は「表示中の文字は、いま開いているノートの文字」と
 /// みなしたまま書き戻す。「コード」の画面ではノートを切り替えても表示画面を組み直さない
-/// ので、表示画面は**前のノートの文字のまま**になる。そのため、次に別のノートへ切り替えた時点で、
-/// その文字が今のノートへ書き込まれ、front matter だけが元のまま**本文が別のノート**になるため。
+/// ので、表示画面は**前のノートの文字のまま**になる。次に別のノートへ切り替えた時点で、
+/// その文字が今のノートへ書き込まれ、front matter だけが元のまま**本文が別のノート**になる。
 /// 同じ理由で、「コード」の画面で入力した行が、ノートを切り替えた時点で
-/// **表示画面を描いたときの文字へ戻される**ため。
+/// **表示画面を描いたときの文字へ戻される**。
 function readDrawn(path) { el('read').dataset.of = path; }
 function readStale() { delete el('read').dataset.of; }
 function readCurrent() { return !!state.open && el('read').dataset.of === state.open.path; }
@@ -2496,8 +2496,7 @@ el('read').addEventListener('paste', (e) => {
     if ([...e.clipboardData.items].some((i) => i.kind === 'file' && i.type.startsWith('image/'))
         && justAPicture(e.clipboardData)) return;
     e.preventDefault();
-    // **枠の中へ貼るときは、行頭をそのままにする**（依頼 673）。つまり、コードブロックの中へ
-    // 貼り付ける場合は、行頭の空白を削除しない。
+    // **コードブロックの中へ貼るときは、行頭をそのままにする**（依頼 673）。行頭の空白を削除しない。
     // Python のインデントには意味があり、削除すると動かないコードになるため。
     const intoCode = inCode();
     const html = e.clipboardData.getData('text/html');
@@ -2658,8 +2657,8 @@ function richBlock(node) {
     //
     // **コードブロックも編集できる**（依頼 644・本人
     // 「IT素人にむけ、表示モードで操作が完結する思想なんだから、これは
-    // 修正してほしい」）。コードブロックの内容には色を付けていない（`hljs` を使っていない）ので、
-    // `<code>` の中の文字がそのまま元の文字であり、`blockToMd` の `PRE` が
+    // 修正してほしい」）。言語を書いたコードブロックの内容は Monaco が色を付けた HTML だが、
+    // `blockToMd` の `PRE` が `fenceText` で元の文字に戻し、
     // `` ``` `` で囲み直せば Markdown に戻せる。コピーボタン（`.cp`）は `<pre>` の直下に
     // あり `<code>` の中ではないので、文字には混ざらない。
     if (node.tagName === 'FIGURE') return true;
@@ -3099,7 +3098,7 @@ function inlineToMd(node) {
 /// 初期動作が異なる。** 初期動作はチェックボックスを持たない `<li>` を作るので、利用者はチェックボックスを
 /// 追加したつもりでも、作られるのは箇条書きの点になる。
 /// 次の行を通常の段落にすると**やることを続けて3つ書けず**、1つ書く
-/// たびにツールバーのボタンを押下し直すことになる。そのため、この関数で次の行にもチェックボックスを付ける。
+/// たびに書式のボタンの列の「チェックリスト」を押下し直すことになる。そのため、この関数で次の行にもチェックボックスを付ける。
 ///
 /// 揃えるのは形ではなく**操作の感覚**である。3つとも「次の行も同じ形、空なら抜ける」とする。
 function checkEnter(li) {
@@ -3203,7 +3202,7 @@ function quitEnter(node) {
     return true;
 }
 
-/* ── インデントを深くする・浅くする（Tab / Shift+Tab） ── */
+// インデントを深くする・浅くする（Tab / Shift+Tab）
 
 /// いま caret がある「1行」の要素を返す。**ブロックの中の1行まで探す。** 引用の中の
 /// 段落では、引用ではなく段落を1行として扱うため。
@@ -3254,7 +3253,7 @@ function atHead(node) {
 /// ならず、GitHub でも Obsidian でも同じ幅の空白として表示される。
 ///
 /// **見出しでは何も起きない。フォーカスも移動しない。** 見出しにインデントは
-/// 無く、フォーカスが表示画面から外れるのは事故であるため（`PAPER.ja.md` 6章の原則 1）。
+/// 無く、フォーカスが表示画面から外れるのは事故であるため（`PAPER.ja.md` 6章の基本方針 1）。
 function checkTab(box, back) {
     const line = lineAt(box);
     if (!line) return false;
@@ -3356,7 +3355,7 @@ function landBackIn(node, at) {
     landAt(node, null);
 }
 
-/* ── 矢印 ── */
+// 矢印
 
 /// 矢印キーで、編集できないブロックを飛び越える。キー入力を処理した場合は `true` を返す。
 ///
@@ -3440,7 +3439,7 @@ function headStop(box) {
     box.prepend(p);
 }
 
-/* ── Enter ── */
+// Enter
 
 /// 見出しと表での Enter を処理する。処理した場合は `true` を返す。
 ///
@@ -3628,7 +3627,7 @@ function checkFenceReturn(box) {
     return true;
 }
 
-/// 選択したブロックを、コードブロックにする（依頼 644・iPhone 版のツールバー）。
+/// 選択したブロックを、コードブロックにする（依頼 644・iPhone 版の書式のボタンの列）。
 ///
 /// **デスクトップ版と同じ結果を出すが、処理の経路が異なる。** デスクトップ版は Markdown の文字
 /// （`readSourceEdit`）を組み直して Monaco に戻すが、iPhone 版には Monaco が
@@ -3844,8 +3843,8 @@ function blockAs(box, what) {
     //
     // `execCommand` は選択範囲全体を組み替えるので、コードブロックをまたいで選択すると
     // **中のコードが行内コードに変わり、空のコードブロックが残る**ため。引用では、
-    // コードブロックの前後の段落が消える（総当たりの決めごと 丙・「選んで消すとき以外、
-    // 触れないかたまりは変わらない」）。太字や斜体と同じく、コードブロックを変更せずに処理する。
+    // コードブロックの前後の段落が消える（総当たりの決めごと 丙。範囲を選択して削除する
+    // 場合を除き、編集できないブロックは変わらないという決まり）。太字や斜体と同じく、コードブロックを変更せずに処理する。
     //
     // コードブロックの位置で区切って、前後のブロックに**それぞれ適用する**。
     const runs = aroundFences(box);
@@ -3916,7 +3915,7 @@ function readHeading() {
     readBlockAs(now >= 3 ? 'p' : 'h' + (now + 1));
 }
 
-/* ── 選択して削除する ── */
+// 選択して削除する
 
 /// 選択範囲を削除するとき、表を壊さないように処理する。処理した場合は `true` を返す。
 ///
@@ -3955,7 +3954,7 @@ function cellOf(node, box) {
     return cell && box.contains(cell) ? cell : null;
 }
 
-/* ── 行頭の Backspace ── */
+// 行頭の Backspace
 
 /// **行頭の Backspace は、その行の記号を1つ外す。**
 ///
@@ -3975,7 +3974,7 @@ function checkBack(box) {
     // **編集できないブロックの隣では、何も起きない。** caret を置けない要素が
     // 1回のキー入力で消えるのは事故であるため（基本方針 2）。削除する方法は、押下したときに表示される吹き出しである。
     //
-    // **コード枠の隣でも、何も起きない**（依頼 674）。依頼 644 でコードブロックを
+    // **コードブロックの隣でも、何も起きない**（依頼 674）。依頼 644 でコードブロックを
     // 編集できるようにしたため、`richBlock` はコードブロックに false を返す。
     // `richBlock` だけで判定すると、**コードブロックの下の段落の行頭で押したときに、初期動作の
     // Backspace が段落をコードブロックの中へ取り込む。** 取り込まれる先は `</code>` の
@@ -4356,7 +4355,7 @@ function showPicture(img, at, onFail) {
     }, { once: true });
 }
 
-/* ── ほかのアプリやページから貼り付けた HTML を、ノートの文字にする ── */
+// ほかのアプリやページから貼り付けた HTML を、ノートの文字にする
 
 /// **中身ごと削除するタグ。** 読むための内容ではない要素は、中身も含めて削除する。
 const WEB_DROP = 'script,style,noscript,template,svg,canvas,iframe,object,embed,'
@@ -4430,7 +4429,7 @@ function webDrop(body) {
 /// `article` が無い場合は、文字がいちばん多い要素を本文とする。ナビゲーションも
 /// フッターも、文字の量では本文より少ないため。この方法で当たらない場合は、利用者が不要な部分を削除する。
 ///
-/// **均す前の HTML を受ける。** 整形すると `article` も `main` もタグが外れて
+/// **この関数には、整形する前の HTML を渡す。** 整形すると `article` も `main` もタグが外れて
 /// 無くなるため、整形したあとに探しても見つからない。
 /// いちばん確かな手がかりを失わないように、整形の前に本文を選ぶ。
 function bestPart(html) {
@@ -4599,7 +4598,7 @@ function peel(node) {
 /// `el('read')` と `state` を参照する。範囲の中に置くと、iPhone 版のバンドルに
 /// 「呼び出すと例外が発生する関数」が入るため。
 function armRead() {
-    // 鍵の付いたノートでは、画面を入力欄にしない（依頼 629）。見た目で入力を止めるのでは
+    // ロックしたノートでは、画面を入力欄にしない（依頼 629）。見た目で入力を止めるのでは
     // なく、入力できる状態そのものにしない。
     armPaper(el('read'), whole(), !!state.open && view !== 'write' && canEdit());
     // ほかの人が変更した行の背景色は、再描画するたびに付け直す。背景色のクラスは再描画で消えるため。
@@ -4682,7 +4681,7 @@ el('read').addEventListener('beforeinput', (e) => {
     document.execCommand('insertText', false, e.data);
     readChanged();
 });
-/* ── 日本語入力（変換中） ── */
+// 日本語入力（変換中）
 
 el('read').addEventListener('compositionstart', () => {
     composing = true;
@@ -4696,17 +4695,9 @@ el('read').addEventListener('compositionend', () => {
     if (drawAfter) { drawAfter = false; readSoon(); }
 });
 
-/// 表の中の Tab は、次のセルへ。
-///
-/// **表の入力は「セルからセルへ」と進めるもので、行ごとに入力するものではない。** 既定の Tab は
-/// フォーカスを画面の外へ移すため、入力の途中で表から外れてしまう。
-/// 表計算ソフトでも文書作成ソフトでも、Tab は次のセルへ移る動作とされている。
-///
-/// 最後のセルで押下した場合は**行を一つ追加する**。行の追加方法を利用者に探させないため。
-/// 行頭の Backspace は、記号を一つ外す（`checkBack`）。
-///
-/// **変換中はキーを IME に渡す。** 変換中は、このキーで文節の区切りが動くため（`PAPER.ja.md`
-/// 六章の丁）。
+/// Backspace と Delete を処理する。行頭の Backspace は、記号を一つ外す（`checkBack`）。
+/// 範囲を選択している場合は `checkCut`、行末の Delete は `checkDel` が処理する。
+/// **変換中は何もせず、キーを IME に渡す**（`PAPER.ja.md` 六章の丁）。
 el('read').addEventListener('keydown', (e) => {
     if (!['Backspace', 'Delete'].includes(e.code) || imeBusy(e)) return;
     if (e.metaKey || e.ctrlKey || e.altKey) return;
@@ -4772,8 +4763,11 @@ function checkCellArrow(dir) {
 }
 
 /// Tab / Shift+Tab は、箇条書きの中では階層を変え、箇条書きの外ではインデントする（`checkTab`）。
-///
-/// **表の中では、表の処理を先に適用する**（次のセルへ移る）。
+/// 表の中の Tab は、次のセルへ移る。表の中では、この表の処理を先に適用する。
+/// **表の入力は「セルからセルへ」と進めるもので、行ごとに入力するものではない。** 既定の Tab は
+/// フォーカスを画面の外へ移すため、入力の途中で表から外れてしまう。
+/// 最後のセルで押下した場合は**行を一つ追加する**。行の追加方法を利用者に探させないため。
+/// **変換中はキーを IME に渡す。** 変換中は、このキーで文節の区切りが動くため（`PAPER.ja.md` 六章の丁）。
 el('read').addEventListener('keydown', (e) => {
     if (e.code !== 'Tab' || imeBusy(e)) return;
     // caret の位置は、テキストノードの場合とセルそのものの場合がある。
@@ -4838,13 +4832,13 @@ async function syncRead(leaving) {
     // 同じ確認で、**空の画面**からも書き戻さない。コード画面だけを使って
     // いる利用者の表示画面は一度も描画されず、空の画面を文字に戻すと `"\n"` になる。
     // その結果、「一文字のノートに書き換えられた」として保存されるため。
-    // 描画していない画面には行番号のラベルも無いので、ここで止まる。
+    // 描画していない画面にはラベル（`data-of`）も無いので、ここで止まる。
     // **確認は一か所だけで行う。** 二か所に置くと、片方だけを直したときに必ず結果が異なるため。
     if (!readCurrent()) return;
     const body = readToMd();
     if (body === null) {
         // **何も通知せずに止めない。** 入力した文字が消えたように見えるのが、いちばん悪いため。
-        say('保存できません。図かコード枠の元の文字を取得できません。'
+        say('保存できません。図かコードブロックの元の文字を取得できません。'
             + '「コード」で編集してください');
         el('state').textContent = '保存できません';
         drawSaveNow();
@@ -4868,7 +4862,7 @@ async function syncRead(leaving) {
         loading = false;
         state.dirty = true;
         await save();
-        // 行番号がずれたため、ラベルを付け直す（再描画はしない）。
+        // 元の文字（`data-md`）をまだ持たないブロックに持たせる（`armPaper`）。再描画はしない。
         armRead();
         drawCount();
         if (tocOn) drawToc();
@@ -4899,7 +4893,7 @@ async function cmdAlert() {
     put('> [!' + kind + ']\n> ');
 }
 
-/* ── 表 ── */
+// 表
 
 /// caret が表の中にあるとき、表のすぐ上に表のツールバーを表示する。
 ///
@@ -4974,11 +4968,11 @@ function tableDo(what) {
     setTimeout(tableBar, 0);
 }
 
-/* ── 表示画面のツールバー ── */
+// 表示画面の書式のボタンの処理
 
 /// caret が最後にあった、最上位のブロック。
 ///
-/// **ボタンを押下した時点では、caret の位置はもう取得できない。** ツールバーのボタンを押下すると
+/// **ボタンを押下した時点では、caret の位置はもう取得できない。** 書式のボタンの列のボタンを押下すると
 /// フォーカスはボタンへ移り、選択も解除される。そのとき `getSelection()` を呼んでも
 /// 位置は返らず、挿入する内容はノートの末尾に入ってしまう（図がノートのいちばん下に入る原因）。
 /// そのため、**caret が動いたときに位置を記録しておく**。
@@ -5126,7 +5120,7 @@ async function readSourceEdit(change, node, stay, upto) {
     const body = blocks.filter((s) => s !== '').join('\n\n') + '\n';
     loading = true;
     // front matter の後ろの空行一つを、ここでも戻す。`readToMd` も同じ処理をしており、
-    // ここだけ空行を詰めると、ツールバーで一か所を直しただけのノートが**同期先で差分**になるため。
+    // ここだけ空行を詰めると、書式のボタンで一か所を直しただけのノートが**同期先で差分**になるため。
     editor.setValue(state.head ? '\n' + body : body);
     loading = false;
     state.dirty = true;
@@ -5211,7 +5205,7 @@ function readFence() {
 }
 
 /// vim モードのオンとオフを切り替える。**設定（歯車のアイコン）の中だけに置く。**
-/// ツールバーには置かない。使う人は少なく、毎日表示するツールバーに置く必要は無いため。
+/// 書式のボタンの列には置かない。使う人は少なく、毎日表示する書式のボタンの列に置く必要は無いため。
 /// 選択した値は保存する。
 async function cmdVim() {
     const to = await askPick('vimモード', [
@@ -5244,7 +5238,7 @@ async function cmdSyntax() {
         ['斜体', '*ここが斜体*', '前後を * で挟む'],
         ['取り消し線', '~~消す文字~~', '前後を ~~ で挟む'],
         ['コード', '`コード`', '前後を ` で挟む'],
-        ['コードブロック', '```\nここに何行でも\n```', '``` の行で挟む（帯の「コードブロック」でも入ります）'],
+        ['コードブロック', '```\nここに何行でも\n```', '``` の行で挟む（書式のボタンの列の「コードブロック」でも入ります）'],
         ['折りたたみ', '<details>\n<summary>見出し</summary>\n\n中身\n\n</details>',
          '押すと開いたり閉じたり。GitHub でも同じ形で畳めます'],
         ['リンク', '[リンクの文字](https://)', '角括弧が文字、丸括弧が行き先'],
@@ -5263,10 +5257,10 @@ async function cmdSyntax() {
     else if (editor) put(pick + '\n');
 }
 
-/* ── 記号を入力するツールバー ── */
+// 書式のボタンの列
 
-/// **ボタンを押下すると、利用者が自分で入力するはずの記号が入る。** 書式ツールバーとは異なり、
-/// ファイルは Markdown のままで、ボタンで入れた記号と手で入力した記号は区別できない。
+/// **ボタンを押下すると、利用者が自分で入力するはずの記号が入る。** ファイルは Markdown のままで、
+/// ボタンで入れた記号と手で入力した記号は区別できない。
 ///
 /// 何を入れるかは `amber-core` の `markdown::marks` が決める。デスクトップ版が自分で
 /// `#` を数えると、iPhone 版と動作が異なってしまうため。
@@ -5282,8 +5276,8 @@ const MARKS = [
         ['番号リスト', '⌘⇧7', () => onRead() ? readBlockAs('ol') : applyMark('line', '1. ')],
         ['太字', '⌘B', () => onRead() ? readDress('bold') : applyMark('wrap', '**')],
         ['画像', '', pickPicture],
-        // **「フロー」は「画像」の隣に置く。** 図は使う人がよく使う機能で、折りたたんだ二列目に
-        // 置くと、機能があることに気づかれないため。
+        // **「フロー」は「画像」の隣に置く。** 図は使う人と使わない人に分かれる機能で、折りたたんだ
+        // 二列目に置くと、使う人にも機能があることに気づかれないため。
         ['フロー', '', cmdDiagram],
         // **「絵文字」は一列目に置く。** 毎日の返事に使うもので、折りたたんだ二列目に置くと
         // 機能があることに気づかれないため（依頼 418）。
@@ -5306,9 +5300,9 @@ const MARKS = [
         ['注記', '', cmdAlert],
         // **ボタンの名前は「コードブロック」とする**（依頼 618・本人の決定）。
         //
-        // ツールバーのすぐ上に「コード」という画面の切り替えのラベルがあるため、**「コード」という名前の
+        // 書式のボタンの列のすぐ上に「コード」という画面の切り替えのラベルがあるため、**「コード」という名前の
         // ボタンは置かない**。同じ名前が二つあると、押下する前にどちらの機能か分からないため。
-        // 「コードブロック」なら、画面のラベルとは別のものだと名前から分かる。**ツールバーでいちばん
+        // 「コードブロック」なら、画面のラベルとは別のものだと名前から分かる。**書式のボタンの列でいちばん
         // 長い名前**だが、二列目は横にスクロールするため、ほかのボタンを画面の外へ押し出さない
         // （狭い画面でも収まる）。
         //
@@ -5333,7 +5327,7 @@ function onRead() {
     const at = getSelection()?.anchorNode;
     return !!at && el('read').contains(at.nodeType === 3 ? at.parentNode : at);
 }
-/// ツールバーの二列目は初期状態では折りたたんである。開いたままにしたかどうかは保存しておく。
+/// 書式のボタンの列の二列目は初期状態では折りたたんである。開いたままにしたかどうかは保存しておく。
 let moreMarks = false;
 
 function drawMarks() {
@@ -5343,7 +5337,7 @@ function drawMarks() {
         if (n > 0 && !moreMarks) return;
         const r = document.createElement('div');
         r.className = 'r';
-        // **「ほかの記号」のボタンはスクロールさせない。** ツールバーは狭い画面で横にスクロールするため、
+        // **「ほかの記号」のボタンはスクロールさせない。** 書式のボタンの列は狭い画面で横にスクロールするため、
         // ボタンが増えると「ほかの記号」が右へ押し出されて**画面の外**へ出てしまう。
         // 折りたたみと展開のボタンが見えないと、二列目があること自体が
         // 分からないため、スクロールするのは記号のボタンだけにして、このボタンは端に残す。
@@ -5378,7 +5372,7 @@ function drawMarks() {
             b.onmousedown = (e) => e.preventDefault();
             b.onclick = () => {
                 // 鍵の付いたノートには挿入しない（依頼 629）。表示画面は入力できない状態にして
-                // あるが、ツールバーのボタンは表示画面を通らずに文字を挿入するため。
+                // あるが、書式のボタンの列のボタンは表示画面を通らずに文字を挿入するため。
                 if (!canEdit()) { say('このノートはロックされています（「今だけ編集する」を押下すると編集できます）'); return; }
                 const found = MARKS.flat().find((m) => m[0] === name);
                 if (found) found[2]();
@@ -5390,7 +5384,7 @@ function drawMarks() {
             // いちばん遠くなるため。記号の列の続きに見えるほうが、「ほかにもある」ことも伝わる。
             //
             // **vim のボタンは置かない。** 使う人は少なく、毎日表示する
-            // ツールバーに置く必要は無いため。vim モードは ⚙ の中にある。
+            // 書式のボタンの列に置く必要は無いため。vim モードは ⚙ の中にある。
             const sep = document.createElement('div');
             sep.className = 'sep';
             const more = document.createElement('button');
@@ -5456,7 +5450,7 @@ async function applyMark(kind, withWhat) {
 /// `caret` は**挿入した文字の先頭から数えた文字数**で、その位置から入力できるように
 /// する。省いた場合は、挿入した文字の末尾に caret を置く。**縦棒の数の管理は amber が行う**ため、
 /// 配置の行（`:---`）の書き方を利用者が覚えている必要は無い。
-/* ── 絵文字 ── */
+// 絵文字
 
 /// 絵文字の一覧は core が持っている（依頼 418）。**一度だけ取得する。**
 let faces = null;
@@ -5491,7 +5485,7 @@ async function openEmoji() {
     drawFaceTabs();
     drawFaces();
     box.hidden = false;
-    // **ツールバーの上に表示する。** パネルはツールバーの位置から上に向かって表示するため、ツールバーの真上に置かないと
+    // **パネルは、書式のボタンの列の「絵文字」ボタンの真上に表示する。** 真上に置かないと、
     // 押下したボタンと表示されたパネルの関係が分からないため。
     const from = [...el('marks').querySelectorAll('button')]
         .find((b) => b.title.startsWith('絵文字'));
@@ -5508,8 +5502,8 @@ function closeEmoji() {
     el('emoji').hidden = true;
     document.removeEventListener('mousedown', closeEmojiOnce);
 }
-/// パネルの外を押下したら閉じる。**パネルの中と、ツールバーの絵文字のボタンは「外」として扱わない。**
-/// ボタンの押下で閉じると、ボタン自身の開閉の処理と合わせて開閉が 1 回分ずれるため。
+/// パネルの外を押下したら閉じる。**パネルの中と、書式のボタンの列の絵文字のボタンは「外」として扱わない。**
+/// 絵文字のボタンの押下でここが閉じると、開閉が 1 回分ずれるため。
 function closeEmojiOnce(e) {
     if (el('emoji').contains(e.target)) return;
     if (e.target.closest && e.target.closest('#marks button')?.title.startsWith('絵文字')) return;
@@ -5581,7 +5575,7 @@ function drawFaces() {
     }
 }
 
-/// 検索語の最初の一語を返す。パネルの下に表示する名前として使う。
+/// 絵文字の名前の一覧（`words`）の最初の一語を返す。パネルの下に表示する名前として使う。
 const firstWord = (words) => String(words || '').split(' ')[0] || '';
 
 /// 選択された絵文字を、いま入力している位置へ挿入する。
@@ -5672,7 +5666,7 @@ async function attach(b64, ext) {
         // **どちらの画面でもリンクを挿入する。** `put` は「表示」画面では何もせずに戻るため、
         // 画面を確認せずに `put` を呼ぶと、**画像はフォルダに保存されたのに
         // リンクがどこにも入らない**。その結果、どのノートからも参照されない画像が
-        // `attachments/` にたまる（ほかの記号は、ツールバーの側で画面を確認している）。
+        // `attachments/` にたまる（ほかの記号は、書式のボタンの列の処理で画面を確認している）。
         if (onRead()) await readPut(`![](${r.link})`);
         else put(`![](${r.link})\n`);
         zonesSoon();
@@ -5681,7 +5675,7 @@ async function attach(b64, ext) {
     }
 }
 
-/* ── 表示画面 ── */
+// 表示画面
 
 /// いま右側に表示している画面。`write` / `read` / `split` のいずれか。
 ///
@@ -5722,7 +5716,7 @@ function applyView() {
     el('ed').hidden = !open || view === 'read';
     el('read').hidden = !open || view === 'write';
     el('toc').hidden = !open || !tocOn;
-    // **表示画面でもツールバーを表示する。** ツールバーは記号を覚えていない人のためのもので、
+    // **表示画面でも書式のボタンの列を表示する。** 書式のボタンの列は記号を覚えていない人のためのもので、
     // 記号が見えない表示画面でこそ必要なため。
     document.body.classList.toggle('reading', false);
     document.body.classList.toggle('split', view === 'split');
@@ -5804,7 +5798,7 @@ function goToLine(line) {
 }
 
 async function setView(v) {
-    // **Markdown 以外のファイルは、表示画面に切り替えない**（依頼 668）。`⌘E` もバーの
+    // **Markdown 以外のファイルは、表示画面に切り替えない**（依頼 668）。`⌘E` も上部のバーの
     // ボタンもこの関数を呼ぶため、ここ一か所で断る。表示画面で開いて保存すると
     // `# ` が見出しに変換され、**動かないコードができるため。**
     if (v !== 'write' && state.guest && state.open && !isMd(state.open.path)) {
@@ -5833,7 +5827,7 @@ el('gear').onclick = (e) => {
     else closeMenu();
 };
 // 目次を開閉するボタン。メニューの「目次」と同じ関数（`toggleToc`）を呼ぶ。
-// メニューだけにすると、利用者が目次の機能を見つけられないため、バーにもボタンを置く
+// メニューだけにすると、利用者が目次の機能を見つけられないため、上部のバーにもボタンを置く
 // （`#meta` の幅を固定したため、ボタンを置く幅は空いている。依頼 297）。
 el('tocbtn').onclick = () => toggleToc();
 
@@ -5878,7 +5872,7 @@ function setFont(step, quiet) {
 /// 有効じゃなかったので、ちょっと違和感があったんだ」）。
 ///
 /// ほとんどのデスクトップアプリがこの操作で文字の大きさを変えるため、利用者は無意識にこの操作をする。
-/// `preventDefault` は必要である。呼ばないと Electron がウィンドウ全体を拡大し、ノートだけでなくバーも列も大きくなるため。
+/// `preventDefault` は必要である。呼ばないと Electron がウィンドウ全体を拡大し、ノートだけでなく上部のバーも列も大きくなるため。
 ///
 /// **ホイールの移動量をためてから一段だけ変える。** トラックパッドのピンチ操作も同じ形（`ctrlKey` 付きの
 /// ホイール）のイベントで届くが、一回のピンチで数十回のイベントが届くため、そのまま一段ずつ
@@ -5898,15 +5892,15 @@ window.addEventListener('wheel', (e) => {
     else setCalFont(calFontStep + way);
 }, { passive: false });
 
-// バーの「A−」「A＋」のボタン（依頼 623）。キーと同じ関数（`setFont`）を呼ぶ。
+// 上部のバーの「A−」「A＋」のボタン（依頼 623）。キーと同じ関数（`setFont`）を呼ぶ。
 el('fontdown').onclick = () => setFont(fontStep - 1);
 el('fontup').onclick = () => setFont(fontStep + 1);
 el('fontdown').title = '文字を小さく（' + keyText('⌘−') + '）';
 el('fontup').title = '文字を大きく（' + keyText('⌘+') + '）';
 
 /// カレンダーの文字の大きさ（依頼 623）。**ノートの文字の大きさとは別に設定する。** セルの中の文字の大きさは
-/// すべて `em` で指定しているため、表の基準の大きさを一つ変えれば全体が同じ比率で変わる。バーのボタンは
-/// 大きくしない。大きくするたびにバーが折り返し、押下したボタンの位置が変わるため。
+/// すべて `em` で指定しているため、表の基準の大きさを一つ変えれば全体が同じ比率で変わる。カレンダーの上部の
+/// ボタンは大きくしない。大きくするたびにボタンの行が折り返し、押下したボタンの位置が変わるため。
 let calFontStep = 0;
 const CAL_FONT_BASE = 14;
 const CAL_FONT_MIN = -3;
@@ -5964,7 +5958,7 @@ async function drawRead() {
     const seq = ++readSeq;
     // 描画を始めたときのノートを記録する。結果が返ってきたときに別のノートが開いていたら
     // 結果を捨てる。「コード」の画面へ切り替えてから別のノートを開くと再描画が
-    // 実行されないため、遅れて届いた前のノートの文字に今のノートの行番号のラベルが付いてしまうため。
+    // 実行されない。そのため、遅れて届いた前のノートの内容が、今のノートとして表示されてしまう。
     const of = state.open.path;
     let html;
     try {
@@ -5990,10 +5984,10 @@ async function drawRead() {
     headStop(el('read'));
     // 空の注記と引用に、入力できる行を一つ置く。
     fillAlerts(el('read'));
-    // **行番号のラベルを付ける処理を先に行う。** 画像や図はこのあとタグを置き換える（`<pre>` →
-    // `<div class="mermaid">`、`<img>` → `<figure>`）ため、置き換える前に
-    // 元の文字を持たせておかないと、引き継ぐ情報が無くなるため。持たせないと、図を入れたノートで
-    // 保存が何も通知せずに止まる。
+    // **各ブロックに元の文字（`data-md`）を持たせる処理（`armRead`）を先に行う。** 画像や図はこのあと
+    // タグを置き換える（`<pre>` → `<div class="mermaid">`、`<img>` → `<figure>`）。置き換える前に
+    // 元の文字を持たせておかないと、引き継ぐ情報が無くなり、図を入れたノートで
+    // 保存が何も通知せずに止まるため。
     armRead();
     findPictures();
     // **コードブロックの色付けを先に行い、図の描画はそのあとに行う。** 図の読み込みは `define` を一時的に
@@ -6018,7 +6012,7 @@ function headLines() {
     return state.head ? state.head.split('\n').length - 1 : 0;
 }
 
-/* ── 図（mermaid） ── */
+// 図（mermaid）
 
 /// mermaid が大きさを測るために作成した一時的な要素を削除する。
 ///
@@ -6100,6 +6094,8 @@ function mermaidOpts() {
             clusterBkg: v('--list', '#f8f3e8'),
             clusterBorder: v('--line', '#e4d9c4'),
             edgeLabelBackground: v('--paper', '#fffdf8'),
+            // 円グラフの色。**mermaid の既定の鮮やかな12色は、琥珀色と並べると調和しない。**
+            // そのため、図に使う11色（`FAMILY`）を渡して、図の色を統一する。
             ...Object.fromEntries(FAMILY.map((c, n) => ['pie' + (n + 1), c])),
             // 年表は `cScale` を参照する。渡さないと**灰色の帯が並ぶだけ**に
             // なり、「いつ何があったか」がすべて同じ重さに見えるため。
@@ -6116,12 +6112,11 @@ function mermaidOpts() {
             pieLegendTextColor: v('--ink-2', '#6b5a41'),
             pieOpacity: '1',
             fontSize: '14px',
-            // ノードの文字の色。ノードの角は丸める。既定の直角は、amber のどの画面にも無い形のため。
+            // ノードの文字の色。
             nodeTextColor: v('--ink', '#2a2011'),
             darkMode: dark,
         },
-        // 円グラフの色。**既定の鮮やかな12色は、琥珀色と並べると調和しない。**
-        // 図に使う11色（`FAMILY`）を渡して、図の色を統一する。
+        // 円グラフの文字の大きさと線の色、年表とマインドマップの色を CSS で指定する。
         themeCSS: '.pieTitleText{font-size:15px;font-weight:700}'
             + '.slice{font-size:13px;font-weight:600}'
             + '.pieCircle{stroke:' + v('--paper', '#fffdf8') + ';stroke-width:2px}'
@@ -6377,7 +6372,7 @@ async function drawDiagrams() {
     if (seq === readSeq) armRead();
 }
 
-/* ── 図の編集画面（図を見ながら、表で直す） ── */
+// 図の編集画面（図を見ながら、表で直す）
 
 /// **書き方を覚えなくても、作成した図を直せるようにする。**
 ///
@@ -6504,7 +6499,7 @@ function mmdParse(src) {
             if (e) { edges.push({ from: e[1], b: e[2] || '', to: e[3] }); continue; }
             // ノードの色。**amber が書く形の `style` だけを読む。** 利用者が手で書いた
             // `style`（線の太さや破線）を色だけの表に入れると、書き戻したときに色以外の指定が
-            // 消えるため。読めない形の場合は表にせず、コードの画面で編集させる。
+            // 消えるため。読めない形の場合は表にせず、図の編集画面の文字の入力欄で直させる。
             const c = NODE_STYLE.exec(l);
             if (c) { paint[c[1]] = c[3]; continue; }
         }
@@ -6574,7 +6569,7 @@ function mmdBuild(d) {
     ]);
 }
 
-/* ── ノードの色 ── */
+// ノードの色
 
 /// 図のノードの色。**色の名前は amber のどこでも同じ十一色**（フォルダの色と同じ）とする。
 /// 利用者が覚える色の名前を、画面ごとに増やさないため。
@@ -6709,14 +6704,15 @@ async function studioOk() {
     await readSourceEdit(() => md, node);
 }
 
-/* ── 表を描く ── */
+// 表を描く
 
 function studioDraw() {
     const box = el('studio');
     const spec = studio.data ? DIAGRAM_FORM[studio.data.kind] : null;
     box.querySelector('.kind').textContent = spec ? spec.name : '図';
     const swap = box.querySelector('#studioswap');
-    // 図の表で編集するのを主とし、コードでの編集は補助とする（本人が決めた）。
+    // 図の編集画面は、表で直すことを主とし、コードで直すことは補助とする（本人が決めた）。
+    // ボタンには、いま表示していない側の名前を表示する。
     swap.textContent = studio.raw ? '図で直す' : 'コードで直す';
     // 表として読み戻せなかった図は、表に切り替えられない。押下できるように見えて
     // 何も起きないボタンより、押下できないと分かるボタンのほうがよいため、ボタンを無効にする。
@@ -7086,7 +7082,7 @@ function tag(name, cls, text) {
     return n;
 }
 
-/* ── 図を描く ── */
+// 図を描く
 
 /// 入力のたびに図を描き直す。**利用者を待たせない程度に間隔を置く。** 一文字ごとに
 /// 描くと、入力途中の不完全なコードに対して「図にできません」が点滅するため。
@@ -7131,7 +7127,7 @@ async function studioRender() {
     }
 }
 
-/* ── 図の編集画面のイベント処理 ── */
+// 図の編集画面のイベント処理
 
 el('studio').addEventListener('keydown', (e) => {
     // 図の編集画面の中で入力したキーを、外側のショートカット（`b` で太字、`e` で画面の
@@ -7239,7 +7235,7 @@ el('read').addEventListener('click', async (e) => {
             // **表示画面を組み直さない**（`PAPER.ja.md` 六章の己）。表示は既に
             // 切り替わっており、組み直す理由が無いため。組み直すと caret が移動し、
             // 長いノートでは一瞬止まる。行番号は変わっていない（チェックボックスの一文字が
-            // 変わっただけ）ので、行番号の属性を付け直すだけでよい。
+            // 変わっただけ）ので、`armRead` で編集の準備をし直すだけでよい。
             armRead();
             drawCount();
             if (tocOn) drawToc();
@@ -7433,7 +7429,7 @@ el('read').addEventListener('contextmenu', (e) => {
     readMenu(e);
 });
 
-/* ── 右クリック ── */
+// 右クリック
 
 /// 文字をクリップボードにコピーする。**失敗した場合も必ずメッセージを表示する。**
 /// コピーできたと思った利用者が、貼り付けられずに困るのを防ぐため。
@@ -7449,9 +7445,9 @@ async function copyText(text, what) {
 /// 「表示」画面の右クリックのメニュー。**右クリックした対象に対する操作だけを表示する。**
 ///
 /// 表の上なら表の操作、リンクの上ならリンクの操作、チェックボックスの上ならチェックボックスの操作を表示する。
-/// それ以外の文字の上なら、切り取り・コピー・貼り付けと書式を表示する。書式の一覧はツールバー
+/// それ以外の文字の上なら、切り取り・コピー・貼り付けと書式を表示する。書式の一覧は書式のボタンの列
 /// （`MARKS`）から取得する。**書式の一覧を二か所に書かない。** 二か所に書くと、記号を一つ追加
-/// したときにツールバーにだけ追加され、右クリックのメニューには表示されないため。
+/// したときに書式のボタンの列にだけ追加され、右クリックのメニューには表示されないため。
 function readMenu(e) {
     if (view === 'write') return;
     e.preventDefault();
@@ -7474,7 +7470,7 @@ function readMenu(e) {
         { name: '文字だけ残す', run: () => { landAt(a); readDress('unlink'); } },
     ], at); return; }
 
-    // 表の中では、ツールバーと同じ操作を表示する。**同じ処理を二度書かない。**
+    // 表の中では、表のツールバー（`tableDo`）と同じ操作を表示する。**同じ処理を二度書かない。**
     const cell = t.closest('td, th');
     if (cell && el('read').contains(cell)) {
         landAt(cell);
@@ -7582,7 +7578,7 @@ function diagramAt(target) {
 /// 同じフォルダを二つの端末で編集することが amber の前提なので、「開いたときと
 /// 同じファイルか」を毎回確認する。異なる場合は利用者に選択させる。通知せずに
 /// どちらかを捨てるのがいちばん悪いため。
-/* ── 取り消しと、やり直し ── */
+// 取り消しと、やり直し
 
 /// **ノートの本文そのものを履歴に積む。** Monaco の取り消し機能には任せられない。
 /// 表の挿入・図の挿入・チェックボックスの押下は、どれも `editor.setValue()` で本文を
@@ -7596,16 +7592,16 @@ function diagramAt(target) {
 ///
 /// **ノートを切り替えたら履歴を破棄する。** 別のノートの状態をここへ戻す手段があると、
 /// 一度の押し間違いで二つのノートがまとめて壊れるため。
-/// 過去バージョンの一世代の区切り。**最後のキー入力から五分空いたら、その前の状態を一つ残す。**
-/// 保存のたびに残すと、十分書けば数十世代になり、五十世代が一回の執筆で
-/// 埋まるため。そうなると、「昨日の夕方の状態」を探したときには既に残っていない。
-const KEEP_GAP = 300;
-
 let backs = [];
 let forwards = [];
 let lastSaved = '';
 let steppingBack = false;
 const BACKS = 120;
+
+/// 過去のバージョン（`keep`）の一世代の区切り（秒）。**最後のキー入力から五分空いたら、その前の状態を一つ残す。**
+/// 保存のたびに残すと、十分書けば数十世代になり、五十世代が一回の執筆で
+/// 埋まるため。そうなると、「昨日の夕方の状態」を探したときには既に残っていない。
+const KEEP_GAP = 300;
 
 /// 現在の状態を履歴に積む。`save()` の中から、書き込む直前に呼ばれる。
 function keepStep(now) {
@@ -7758,7 +7754,7 @@ const TOC_ICON = '<svg viewBox="0 0 16 16" aria-hidden="true">'
     + '<path d="M2.6 4h10.8M2.6 8h10.8M2.6 12h10.8" fill="none"'
     + ' stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>';
 
-/// ツールバーのアイコンを設定する。**一度だけ実行する**（押下したときの処理は別の場所で設定する）。
+/// ボタンのアイコン（SVG）を設定する。**一度だけ実行する**（押下したときの処理は別の場所で設定する）。
 ///
 /// 目次と設定のボタンは、ノートを開いていなくても表示されている。`drawSteps` は取り消し・
 /// やり直しと一緒に呼ばれるので、そこに入れると**ノートを開くまでアイコンが表示されない**ため。
@@ -7801,7 +7797,7 @@ function drawSteps() {
     f.hidden = !on;
 }
 
-/* ── ほかの端末からの変更 ── */
+// ほかの端末からの変更
 
 /// 開いているノートに、ほかの端末から反映された変更（`null` なら何も無い）。
 ///
@@ -7824,11 +7820,7 @@ function loadIncoming() {
     incoming = (state.open && incomings[state.open.path]) || null;
 }
 
-/// 変更を知らせるバー。**誰が・何行変更したか**を表示する。
-///
-/// 表示する文言は本人と決めた。相手は間違いを正したのではなく、書いたのであるため、
-/// 「直し」という言葉は使わない（amber のほかの画面の「同時に書いた控え」
-/// 「あちらでも書き換えられています」と揃える）。
+/// お知らせ欄（`#band`）。ほかの端末から反映された変更の**行数**と、衝突した場所を表示する。
 function drawBand() {
     const b = el('band');
     const spots = (incoming && incoming.spots) || [];
@@ -8208,7 +8200,7 @@ async function cmdAutoSave() {
     say(autoSave ? '自動保存をオンにしました（入力すると保存されます）' : '自動保存をオフにしました（「保存」を押下したときに保存します）');
 }
 
-/* ── ロック（依頼 629）── */
+// ロック（依頼 629）
 
 /// 開いているノートのロックの状態（`{ locked, why, dir }`）。core が返す。
 let lockNow = { locked: false };
@@ -8228,7 +8220,7 @@ function lockArg() {
     return state.open && unlockedNow.has(state.open.path) ? { unlock: true } : {};
 }
 
-/// core にロックの状態を問い合わせて、ロックのバーと画面の状態を合わせる。
+/// core にロックの状態を問い合わせて、ロックのバー（`#lockbar`）と画面の状態を合わせる。
 async function loadLock() {
     lockNow = { locked: false };
     if (!state.open) { drawLock(); return; }
@@ -8238,7 +8230,7 @@ async function loadLock() {
     drawLock();
 }
 
-/// ロックのバーを表示し、入力できるかどうかを設定する。
+/// ロックのバー（`#lockbar`）を表示し、入力できるかどうかを設定する。
 function drawLock() {
     const bar = el('lockbar');
     const on = !!(state.open && lockNow.locked);
@@ -8293,6 +8285,11 @@ async function cmdLock(on, what) {
     say(on ? name + 'をロックしました' : name + 'のロックをやめました');
 }
 
+/// 保存。**他の端末が先に書き込んでいた場合は上書きしない。**
+///
+/// 同じフォルダを二つの端末で編集することが amber の前提なので、「開いたときと
+/// 同じファイルか」を毎回確認する。異なる場合は利用者に選択させる。通知せずに
+/// どちらかを捨てるのがいちばん悪いため。
 async function save() {
     if (!state.open || !editor) return;
     // **ロックされたノートには書き込まない。** 画面は読み取り専用にしてあるが、貼り付けや
@@ -8320,7 +8317,7 @@ async function save() {
     try {
         const r = await ask('write', { path, text, stamp: state.stamp, ...lockArg() });
         if (r && r.conflict) {
-            // **どちらかを捨てない。混ぜる。**
+            // **どちらの変更も捨てず、統合する。**
             //
             // 「こちらで上書きする／相手の内容を読み直す」の二択にすると、どちらを選択しても
             // **片方が書いた内容が消える**ため。amber はグループで同じフォルダを編集することが
@@ -8331,7 +8328,7 @@ async function save() {
             // 両方を残す（判断できない場合は残す）。
             const merged = await mergeIn(path, text, ancestor);
             if (merged === null) {
-                // 統合できなかった場合（同期先を読めないなど）は、ノートを開き直して前の状態に戻す。
+                // 統合できなかった場合（同期先を読めないなど）は、ノートを開き直してファイルの内容を表示する。
                 state.dirty = false;
                 await openNote(path);
                 return;
@@ -8473,7 +8470,7 @@ async function cmdNewNote() {
     return at;
 }
 
-/* ── 読み直し ── */
+// 読み直し
 
 /// 保存したノート一つについて、一覧の行だけを更新する。
 ///
@@ -8578,7 +8575,7 @@ async function reload(opts) {
         // **削除されたノートのタブは、残さない**（依頼 612）。
         dropGoneTabs();
         // **削除されたタグやフォルダで絞り込んだままにしない。** 外部で削除された
-        // ものを選択したままだと、一覧がずっと空になり、理由がバーにしか表示されないため。
+        // ものを選択したままだと、一覧がずっと空になり、理由が絞り込みのボタンの列にしか表示されないため。
         const tags = new Set(tagsOf(state.notes).map(([t]) => t));
         state.picks.tag = state.picks.tag.filter((t) => tags.has(t));
         state.picks.book = state.picks.book.filter((b) => state.books.includes(b));
@@ -8594,7 +8591,7 @@ async function reload(opts) {
     }
 }
 
-/* ── キー ── */
+// キー
 
 function moveCursor(delta) {
     const rows = [...el('rows').querySelectorAll('.row')];
@@ -8706,7 +8703,7 @@ document.addEventListener('keydown', (e) => {
     if ((e.metaKey || e.ctrlKey) && e.code === 'Digit0') {
         e.preventDefault(); if (calUp) setCalFont(0); else setFont(0); return;
     }
-    // 書式のショートカット。**ツールバーのボタンと同じ処理を通す。** ボタンを押下した場合と
+    // 書式のショートカット。**書式のボタンの列のボタンと同じ処理を通す。** ボタンを押下した場合と
     // キーで入力した場合で結果が異なると、どちらかが誤った結果になるため。
     if (e.metaKey || e.ctrlKey) {
         const hit = markKey(e);
@@ -8762,11 +8759,11 @@ document.addEventListener('keydown', (e) => {
     else if (e.code === 'Slash') { e.preventDefault(); openFind(); }
 });
 
-/// 修飾キー付きのキー入力を、ツールバーのボタンと同じ処理に対応させる。
+/// 修飾キー付きのキー入力を、書式のボタンの列のボタンと同じ処理に対応させる。
 ///
 /// **表は一つ（`MARKS`）。** 編集画面用のコピーを別に持つと、キーボードから入力したときだけ
-/// **表示画面で効かない**、という差が生じるため（⌘B がツールバーからは効き、キーからは
-/// 効かない）。利用者には原因を区別できない。ツールバーに書いたキーをそのまま使う。
+/// **表示画面で効かない**、という差が生じるため（⌘B が書式のボタンの列からは効き、キーからは
+/// 効かない）。利用者には原因を区別できない。`MARKS` に書いたキーをそのまま使う。
 ///
 /// **`e.code` で判定する。** JIS 配列では `e.key` が `Process` になり、数字の
 /// 列は配列によって別の文字になるため。`Digit8` は「8 の位置のキー」なので、配列によらず動く。
@@ -8780,7 +8777,7 @@ function keyName(e) {
     return '⌘' + (e.shiftKey ? '⇧' : '') + base;
 }
 
-/// 見出しの深さは、キーボードからは 1 回のキー入力で指定できるようにする。**ツールバーのボタンは、
+/// 見出しの深さは、キーボードからは 1 回のキー入力で指定できるようにする。**書式のボタンの列のボタンは、
 /// 押下するたびに深くなる**動きのままとする。「一つの機能に複数の名前を付けない」はボタンの決まりで、
 /// キーボードには当てはまらないため（Inkdrop も `toggle-heading-1` … `-4` を別々に持っている）。
 const HEAD_KEYS = { '⌘1': 1, '⌘2': 2, '⌘3': 3, '⌘4': 4 };
@@ -8877,7 +8874,7 @@ function trailPush(path) {
 // 開き直しの `walking` の目印のために残している。
 
 
-/* ── ノートから使われていない画像（依頼 449） ── */
+// ノートから使われていない画像（依頼 449）
 
 /// 表示している画像の一覧と、選択されている画像。
 let spareRows = [];
@@ -8990,7 +8987,7 @@ el('spare').addEventListener('click', async (e) => {
 });
 
 
-/* ── カレンダー（依頼 453） ── */
+// カレンダー（依頼 453）
 
 /// 表示している月と、選択している日。**カレンダーを開くたびに今月へ戻さない。**
 /// 先の予定を確認しに来た利用者を、閉じて開くたびに今日の表示へ戻さないため。
@@ -9010,7 +9007,7 @@ let calGroup = false;
 let groupCal = null;
 /// 表示している予定（依頼 529）。`'me'`（自分だけ）／`'group'`／`'both'`。
 /// **初期設定は両方**（本人が決めた）。グループカレンダーが無ければ、絞り込む対象が無いので
-/// バーにも表示しない。選択できないものを表示しないため。
+/// 絞り込みのボタン（自分だけ／グループ／両方）も表示しない。選択できないものを表示しないため。
 let calSide = 'both';
 /// 見つけたグループカレンダーについて、一度確認したか（依頼 538）。
 /// **断った利用者に毎回確認しないため。**
@@ -9035,7 +9032,7 @@ let calColors = {};
 /// 小さな一行になると区別できないため。選択できる数が多いほど利用者が迷うので、
 /// 数は少ないほうがよい。
 ///
-/// **青を除いたので、青はほかのアプリの予定表だけの色になる。** 利用者のタグに青が
+/// **青を除いたので、青は、ほかの予定表（`away`）の予定だけの色になる。** 利用者のタグに青が
 /// 無いので、青い予定は「自分では編集できない予定」だと分かる。
 const CAL_COLORS = [
     ['#e0669c', 'ローズ'], ['#d9a400', 'アンバー'], ['#2f8a52', 'リーフ'],
@@ -9148,7 +9145,7 @@ function paintHereColor() {
 async function readCalTags(slots) {
     // **色も、同じ一度の問い合わせで読む**（依頼 702・甲）。誰の用事かのタグは
     // グループの予定にしか入らないが、色は自分だけの予定にも入るため。
-    // **ほかの人の予定表（`away`）のメモは読まない。** amber が読む理由が無いため。
+    // **ほかの予定表（`away`）のメモは読まない。** amber が読む理由が無いため。
     const want = slots.filter((s) => s.notes && (inGroup(s) || s.kind === 'here'));
     if (!want.length) return;
     try {
@@ -9425,8 +9422,8 @@ async function drawCal() {
     // 押下するまで文字が入らず、**空のボタンが表示される**ため。
     const gb = box.querySelector('.groupbtn');
     if (gb) {
-        // **作成したら、ツールバーからボタンを外す。** 作成は一度だけで、そのあとも
-        // 表示し続けるとツールバーがボタン一つ分狭くなり、折り返してしまうため。
+        // **作成したら、カレンダーの上部のボタンの行からボタンを外す。** 作成は一度だけで、そのあとも
+        // 表示し続けるとボタンの行がボタン一つ分狭くなり、折り返してしまうため。
         // 「招待」は**グループを表示しているときだけ**表示する。招待が必要になるのは、
         // グループを表示しているときのため。
         // **招待できるのは作成した人だけである。** 招待された側は Google 側の id を持たないので、
@@ -9455,7 +9452,7 @@ async function drawCal() {
     }
 
     box.querySelector('.mo').textContent = calTitle();
-    // **件数はツールバーに表示しない**（依頼 528・案ア）。件数は表を見れば分かるため。
+    // **件数はカレンダーの上部に表示しない**（依頼 528・案ア）。件数は表を見れば分かるため。
     // 予定が無いときだけ、表の中央にそう表示する。予定が無いのか、読めていないのかを
     // 利用者が区別できないことを防ぐため。
     const plans = calShown().filter((s) => s.kind !== 'note').length;
@@ -9685,7 +9682,7 @@ function drawHours() {
     cols.scrollTop = Math.max(0, calTop(from) - HOUR_PX * 0.5);
 }
 
-/* ── みんなの予定を、人ごとに並べる（依頼 471） ── */
+// みんなの予定を、人ごとに並べる（依頼 471）
 
 /// その予定が**誰のものか**を返す。段をまとめるキーと、段に表示する名前。
 ///
@@ -9975,11 +9972,6 @@ function popEvent(s, at) {
     popMenu(rows, at);
 }
 
-/// 並べて表示に出す人を選ぶ（`cmdWhoPick`）。
-///
-/// **一人ずつ切り替えて、そのつど選択画面を開き直す。** 複数を一度に選ぶ画面が無い
-/// ので、選んだら閉じずにもう一度表示する。三人を非表示にするのに三回開き直すのは
-/// 手間だが、選択の途中の状態が画面に残るので、選び間違いに気づきやすいため。
 /// **グループカレンダーを 1 つ作成する**（依頼 525・527）。
 ///
 /// 利用者が押下するのは一回である。サインインも、カレンダーの権限の許可も、メインプロセス（Node）が
@@ -10055,6 +10047,11 @@ async function cmdInvite() {
     say('相手のメールアドレスを入力してください（Google カレンダーの共有設定を開きました）');
 }
 
+/// 並べて表示に出す人を選ぶ。
+///
+/// **一人ずつ切り替えて、そのつど選択画面を開き直す。** 複数を一度に選ぶ画面が無い
+/// ので、選んだら閉じずにもう一度表示する。三人を非表示にするのに三回開き直すのは
+/// 手間だが、選択の途中の状態が画面に残るので、選び間違いに気づきやすいため。
 async function cmdWhoPick() {
     for (;;) {
         const lanes = crowdLanes(calView === 'day' ? [calDay] : weekOf(calDay), true);
@@ -10076,7 +10073,7 @@ async function cmdWhoPick() {
 }
 
 
-/* ── チームの予定表（CSV）── */
+// チームの予定表（CSV）
 
 /// 読み込む CSV のパス。**この端末の設定（`amber.json`）だけに保存する**（ノートにも
 /// `.amber/` にも書かない。ノートと `.amber/` はフォルダと一緒に同期・コピーされるので、
@@ -10541,8 +10538,8 @@ async function hereEdit(id, day) {
         [{ name: '予定を修正する', value: 'rename' },
          // **この予定だけ、別の色にする**（依頼 712・本人「タスクや予定に
          // 対して、デフォルトと違う色を指定することができるようにして
-         // ほしい」）。色を読む処理は依頼 702 にあるが、それだけでは**利用者が
-         // 色を選ぶ方法が無い**ため。登録時に amber が書く色は、常に「自分の色」である。
+         // ほしい」）。色を読む処理（依頼 702）だけでは、**利用者が予定ごとに
+         // 色を選ぶ方法が無い**ため。
          { name: '色を変える', value: 'color',
            sub: one && one.color ? 'いまは「' + one.color + '」' : '予定表の色で塗っています' },
          { name: '予定を削除する', value: 'drop' }],
@@ -10727,7 +10724,7 @@ el('cal').addEventListener('click', async (e) => {
 });
 
 
-/* ── ダブルクリックと右クリック（依頼 494） ──
+/* ダブルクリックと右クリック（依頼 494）
  *
  * **押下した場所に予定を追加し、押下した予定を修正する。** 月・週・日・みんなの表の
  * どれでも、同じ二つの動作にする。何も無いところなら「その日・その時刻に予定を追加する」、
@@ -10848,7 +10845,7 @@ el('cal').addEventListener('contextmenu', async (e) => {
         // 自動で割り当てる五色（`LANE_COLORS`）は変えない。変えると、いま使っている
         // タグの色が、更新したときにまとめて変わるため。
         popMenu(rows.concat(CAL_COLORS.map(([h, n]) => ({
-            name: (h === now ? '● ' : '　 ') + n + ' ── ' + 名,
+            name: (h === now ? '● ' : '　 ') + n + '（' + 名 + '）',
             run: async () => { calColors = { ...calColors, [key]: h }; window.amber.remember({ calColors }); await drawCal(); },
         }))), at);
         return;
@@ -10882,7 +10879,7 @@ el('cal').addEventListener('contextmenu', async (e) => {
     popMenu(rows, at);
 });
 
-/* ── 表示の設定（依頼 494）。どの予定表を表示するか・土日を表示するか ── */
+// 表示の設定（依頼 494）。どの予定表を表示するか・土日を表示するか
 
 /// **招待された側の amber が、グループカレンダーを見つける**（依頼 538・`findGroupCal`）。
 ///
@@ -11074,7 +11071,7 @@ async function cmdCalSettings() {
     if (calOn) await drawCal();
 }
 
-/* ── ほかの予定表（依頼 456） ── */
+// ほかの予定表（依頼 456）
 
 /// 購読している予定表（`[{ url, name }]`）。**この端末の設定（`amber.json`）だけに保存する。**
 ///
@@ -11207,7 +11204,7 @@ async function hereSlots(rows, y, m) {
     });
 }
 
-/* ── デスクトップ版ができること、ひとつの表 ── */
+// デスクトップ版ができること、ひとつの表
 
 /// **コマンドパレットも ⋯ のメニューも、この表を参照する。**
 ///
@@ -11305,8 +11302,8 @@ const CMDS = [
       run: () => copyText(state.open.path, '保存場所') },
     { id: 'reveal', name: MAC ? 'Finder で表示' : 'エクスプローラーで表示',
       need: 'note', menu: true, run: () => revealAt(state.open.path) },
-    // **目次と拡大は、名前でメニューに表示する。** ☰ と ⤢ の記号だけでは、
-    // どちらが目次でどちらが拡大かを押下するまで判断できず、ツールバーの幅も使うため。
+    // **目次と拡大は、ノートのメニューに名前で表示する。** ☰ と ⤢ の記号だけでは、
+    // どちらが目次でどちらが拡大かを、押下するまで判断できないため。
     { id: 'toc', name: '目次', key: '⌘⇧O', need: 'note', menu: true, run: () => toggleToc() },
     { id: 'closetab', name: 'このタブを閉じる', need: 'note', menu: true,
       run: () => closeTab(showing) },
@@ -11373,7 +11370,7 @@ const CMDS = [
     { id: 'font0', name: '文字の大きさを戻す', key: '⌘0', run: () => setFont(0) },
 ];
 
-/// 命令の表にも、ツールバーにも表示しないキー操作。**この一覧にしか書いていないキー。**
+/// 命令の表にも、書式のボタンの列にも表示しないキー操作。**この一覧にしか書いていないキー。**
 ///
 /// 一覧を上下する ↑↓ や、表の中の Tab は、利用者が押下してみるまで分からない。
 /// 覚えなくても使えるようにするには、まず**どこかに書いてある**必要があるため。
@@ -11388,7 +11385,7 @@ const LOOSE_KEYS = [
 
 /// ショートカットの一覧（⌘⇧/）を表示する。**一覧で検索できれば、キーを覚える必要はない。**
 ///
-/// キーはツールバーの吹き出しと ⋯ のメニューに分かれて書いてあり、
+/// キーは書式のボタンの列の吹き出しと ⋯ のメニューに分かれて書いてあり、
 /// **すべてを一度に確認できる場所が無いため**、この一覧に集める。
 /// 一覧で選択した命令はその場で実行する。参照のみの一覧にすると、
 /// 利用者が一覧を見ながらキーを入力し直すことになるため。
@@ -11580,7 +11577,7 @@ function popMenu(items, at) {
 function closeMenu() { el('more').hidden = true; }
 function closeMenuOnce(e) { if (!el('more').contains(e.target)) closeMenu(); }
 
-/* ── 目次 ── */
+// 目次
 
 let tocOn = false;
 let tocTimer = null;
@@ -11650,7 +11647,7 @@ function gotoHead(h) {
     }
 }
 
-/* ── 色 ── */
+// 色
 
 /// 選択できるテーマの一覧。3つ目の値は「暗い配色か」で、`null` は OS の設定に従う。
 ///
@@ -11727,7 +11724,7 @@ async function cmdTheme() {
     setTheme(at);
 }
 
-/* ── 左の列の作成と削除 ── */
+// 左の列の作成と削除
 
 /// 左の列の区分の見出しに「＋」を添える。
 ///
@@ -11867,7 +11864,7 @@ async function railRename(kind, what) {
         } else {
             for (const n of hit) await retagOne(n, kind, what, name);
             // ブックマークグループは、空でも core が記録している。中のノートだけを変更しても、
-            // 前の名前のグループが一覧に残る（**空のグループは名前を変更できない**）。
+            // 前の名前のグループが一覧に残る（**ノートの無い空のグループは、ノートの変更だけでは名前が変わらない**）。
             if (kind === 'star') {
                 // 下の階層ごと名前を変更する。`drop` は下の階層も一緒に削除するので、
                 // 先に新しい名前で作成しておかないと、下の下の階層のグループが消えるため。
@@ -11995,7 +11992,7 @@ async function retagOne(n, kind, from, to) {
     }
 }
 
-/* ── 保存場所の外にあるファイル ── */
+// 保存場所の外にあるファイル
 
 /// amber の保存場所の外にある `.md` を、**単発で**開く。
 ///
@@ -12004,7 +12001,7 @@ async function retagOne(n, kind, from, to) {
 /// 「フォルダがそのまま索引」という前提の外にあるファイルを索引に混ぜると、
 /// 索引として使えなくなるため。
 ///
-/// **通常と異なる開き方であることを、画面に表示する。** 左の2列を表示せず、上にバーを表示する。
+/// **通常と異なる開き方であることを、画面に表示する。** 左の2列を表示せず、上に単発用のバー（`#guestbar`）を表示する。
 /// 表示しないと、利用者は通常のノートと区別できないまま別のフォルダのファイルに書き込むため。
 /// 閉じると、さっきまで見ていた一覧とノートに戻る。
 let guestBack = null;
@@ -12212,7 +12209,7 @@ async function cmdOpenOutside() {
     await openGuest(at);
 }
 
-/* ── 命令 ── */
+// 命令
 
 /// ノートの文字を書き換える処理。ノートの書き換えは、すべてこの関数を通す。
 ///
@@ -12337,7 +12334,7 @@ async function cmdTags() {
     }
 }
 
-/* ── クラウドが作るファイル ── */
+// クラウドが作るファイル
 
 /// **ノートが足りない一覧を、説明なしに表示しない。**
 ///
@@ -12376,7 +12373,7 @@ function drawCloud() {
     box.hidden = false;
 }
 
-/* ── 絞り込みのバー（タグ・フォルダ・期間） ── */
+// 絞り込みのボタンの列（タグ・フォルダ・期間）
 
 /// **絞れることが、絞る前から見えている。** つまり、絞り込みのボタンを常に表示する。
 ///
@@ -12400,7 +12397,7 @@ function filtering() {
         || state.when || state.filter.trim());
 }
 
-/// 絞り込みのバーを描画する。**いくつ選択しているかを、絞り込みを開かずに表示する。**
+/// 絞り込みのボタンの列を描画する。**いくつ選択しているかを、絞り込みを開かずに表示する。**
 function drawDrawers() {
     const box = el('drawers');
     box.innerHTML = '';
@@ -12502,7 +12499,7 @@ function drawDrawer() {
     }
 }
 
-/* ── 期間を選ぶための月の表 ── */
+// 期間を選ぶための月の表
 
 /// いま表示している月。**開くたびに今月へ戻さない。** 去年の秋のノートを探している
 /// 人は、絞り込みを閉じて開くたびに今月へ戻されると探せないため。
@@ -12512,7 +12509,7 @@ let calEdge = 'from';
 
 const monthDays = (y, m) => new Date(y, m + 1, 0).getDate();
 const ymd = (y, m, d) => y + '-' + String(m + 1).padStart(2, '0') + '-' + String(d).padStart(2, '0');
-/// 日付の表示名を返す。**今年なら年を表示しない。** バーの幅が狭く、たいていは今年の日付のため。
+/// 日付の表示名を返す。**今年なら年を表示しない。** 絞り込みのボタンの列は幅が狭く、たいていは今年の日付のため。
 /// 年が異なるときだけ年を表示する（`12/31` だけでは、去年か今年かを判断できないため）。
 function dayName(s) {
     if (!s) return '';
@@ -12647,9 +12644,9 @@ function setWhen(edge, day) {
     drawList();
 }
 
-/* ── 語句で検索する ── */
+// 語句で検索する
 
-/// **語句の検索欄は、初期状態では非表示にする。** 絞り込みのバーと並べて常に表示すると、
+/// **語句の検索欄は、初期状態では非表示にする。** 絞り込みのボタンの列と並べて常に表示すると、
 /// 一覧の上部に毎回2行分の高さが必要になるため。語句での検索は、絞り込みより使う回数が少ない。
 function openFind() {
     el('findbox').hidden = false;
@@ -12698,7 +12695,7 @@ async function cmdShare(folder, off) {
         // **共有には2つの段階があることを表示する。** amber が印を置いただけでは、誰とも共有されないため。
         // クラウド側で他の人とフォルダを共有する操作は、利用者が行う。
         await askYes('「' + shown + '」を共有のフォルダにしました。\n\n'
-            + 'あとは、このフォルダをクラウド側でグループの人に分けてください。'
+            + '続けて、クラウドのサービスで、このフォルダをグループの人と共有してください。'
             + '（いま開きますか）')
             ? revealAt(folder)
             : say('フォルダを右クリック→「グループへ招待」から後でも設定できます');
@@ -12877,7 +12874,7 @@ async function cmdMkBook(under) {
 /// 受け取らずに動作するので、二台で同じフォルダを編集していて片方が古い
 /// ままになっても、利用者には分からない。フォルダを開かない理由にはならないので、**表示して
 /// そのまま続ける。** 監視の結果を知っているのはこの関数なので、表示もこの関数が行う
-/// （同梱する側が独自のバーで表示する必要が無いようにするため）。
+/// （同梱する側が独自に表示する必要が無いようにするため）。
 function sayIfBlind(got) {
     if (got === true || got === undefined) return;
     const why2 = got && got.why;
@@ -12931,7 +12928,7 @@ async function cmdDelete() {
         // 保存場所も同じである。ここで何もしないと、**そのノートは削除できなくなるため。**
         //
         // **削除は、確認してから行う。** 元に戻せることはゴミ箱が保証していたので、
-        // ゴミ箱が無い場合はそのことを表示する。表示せずに削除すると、利用者が元に戻せることを前提に操作するため。
+        // ゴミ箱が無い場合は、元に戻せないことを確認の文言に表示してから削除する。
         // **ダイアログは Markdown の記号を解釈しない。** ここは `textContent` なので、
         // `**戻せません**` と書くと `*` が4つそのまま表示される。
         // 強調したいことは、文言で強調する。
@@ -13196,7 +13193,7 @@ async function cmdBring() {
     }
 }
 
-/* ── OneNote を取り込む（依頼 621）── */
+// OneNote を取り込む（依頼 621）
 
 /// 実行中の取り込み。**ダイアログを閉じても取り込みは続ける。**
 /// 大きいノートブックは数分かかり、そのあいだ利用者にダイアログを表示させ続けないため。
@@ -13433,7 +13430,7 @@ async function cmdRestore() {
     }
 }
 
-/* ── 同期（Google Drive）── */
+// 同期（Google Drive）
 
 /// 同期の状態（メニューの横に表示する）。**利用者が押下する前に、いまの状態を表示する。**
 let syncAccount = { signedIn: false };
@@ -13455,7 +13452,7 @@ async function loadSync() {
 // 問い合わせること自体が、外部の認証情報の保存先にアクセスすることになるため。
 officeReady.then(() => { if (!OFFICE) loadSync(); });
 
-/* ── ファイル名は題に合わせる（依頼 492） ──
+/* ファイル名は題に合わせる（依頼 492）
  *
  * **どの名前にするかは core（`settle`）が決め、いつ改名するかはここで決める。**
  * 題の欄から出たとき（`titleDone`）は、その場で改名する。見出しや一行目で題が決まる
@@ -13526,7 +13523,7 @@ window.addEventListener('blur', () => {
     if (state.open && !state.dirty && !state.guest) settleName(state.open.path);
 });
 
-/* ── 同期の実行 ──
+/* 同期の実行
  *
  * **判断は core（`syncplan`）が行い、ファイルの送受信はここで行う。** 同期先の一覧を取得し、
  * core から手順を受け取って一つずつ実行し、完了したぶんを core に記録させる（`synced`）。
@@ -13613,7 +13610,7 @@ async function syncNow(reason) {
         }
         if (touched) await reload({ quiet: true });
         // 開いているノートをダウンロードした場合。入力中でなければ、ダウンロードした内容で開き直す
-        // （バーと選択画面もここで表示される）。入力中なら、保存の際のマージに任せる。
+        // （お知らせ欄と選択画面もここで表示される）。入力中なら、保存の際のマージに任せる。
         if (openTouched && state.open && !state.dirty && !calOn) {
             clearTimeout(readTimer);
             await syncRead(true);
@@ -13639,15 +13636,15 @@ async function syncNow(reason) {
     return report;
 }
 
-/// 一つの保存ディレクトリを同期する。`remote` はその保存ディレクトリのぶんの一覧（相対パス）。
-///
-/// core（`syncplan`・`synced`）は保存ディレクトリ一つの中だけを扱う。同期の記録
-/// （`.amber/sync.json`）も保存ディレクトリの中にある。Drive 上のパスにだけ、`pre` を先頭に付ける。
 // ファイルと同じ内容の本文を返す（依頼 676）。`read().text` は末尾の改行を持たないため、
 // ディスクから読んだマージの基準の内容とマージすると、最後の行が `パンパン` のようにつながるため。
 // アップロードする内容も、ファイルと同じ内容にそろえる。
 const asFiled = (r) => (r.text || '') + (r.trailing_eol ? '\n' : '');
 
+/// 一つの保存ディレクトリを同期する。`remote` はその保存ディレクトリのぶんの一覧（相対パス）。
+///
+/// core（`syncplan`・`synced`）は保存ディレクトリ一つの中だけを扱う。同期の記録
+/// （`.amber/sync.json`）も保存ディレクトリの中にある。Drive 上のパスにだけ、`pre` を先頭に付ける。
 async function syncPlace(place, remote) {
     const root = place.dir;
     const pre = place.at ? place.at + '/' : '';
@@ -13760,7 +13757,7 @@ async function syncPlace(place, remote) {
 }
 
 /// 同期先とマージした記録（同期先から来た行・競合した箇所）を、そのノートについて保存する。
-/// ノートを開いている場合は、バーと選択画面を表示する。
+/// ノートを開いている場合は、お知らせ欄（`drawBand`）と選択画面を表示する。
 function noteIncoming(path, got, who) {
     const rows = rowsOf(got.text);
     const entry = {
@@ -13964,7 +13961,7 @@ async function guestAdopt() {
         + (got.images ? ' ・ 画像 ' + got.images + ' 枚も一緒に' : ''));
 }
 
-/* ── 同期の確認（依頼 655） ── */
+// 同期の確認（依頼 655）
 
 /// 「どのフォルダにも入っていないノート」を表す値（core の `notebook::LOOSE`）。
 const LOOSE = '';
@@ -14012,7 +14009,7 @@ async function firstSyncSheet() {
         remote = remoteOf(await driveListNow(), place);
     } catch (e) {
         // **Drive に接続できない場合は、この画面を表示しない。** 表示しても押下した先で失敗し、
-        // 「同期する」を押下したのに何も起きない状態になるため。エラーは通常のバーが表示する。
+        // 「同期する」を押下したのに何も起きない状態になるため。エラーは画面の下に表示する一言（`say`）で知らせる。
         say('Drive に繋がりませんでした: ' + why(e));
         return false;
     }
@@ -14083,13 +14080,13 @@ async function firstSyncSheet() {
     });
 }
 
-/* ── はじめの案内（依頼 656） ── */
+// はじめの案内（依頼 656）
 
 /// 五つの吹き出し。**文は本人が書いた。**
 ///
 /// 指す先は**左の列を上から**（カレンダー → 新しいノート → フォルダ）並べる。この
 /// 並びは iPhone 版の一覧と同じ順に揃えてあるため（依頼 505・247）、両方の
-/// amber で同じ案内を使える。最後の一つだけ、ノートを開いてツールバーを指す。
+/// amber で同じ案内を使える。最後の一つだけ、ノートを開いて書式のボタンの列（`#marks`）を指す。
 ///
 /// **三つ目に指す先が無いのは、意図したものである。** 共有の項目は `state.shares` がある
 /// 場合だけ表示されるため、初めて使う利用者の列には無い。そのため、吹き出しを画面の中央に
@@ -14232,7 +14229,7 @@ async function tourIfFirst(saved) {
     await startTour(false);
 }
 
-/* ── ようこそ画面（依頼 654） ── */
+// ようこそ画面（依頼 654）
 
 /// 初めて起動した利用者に表示する三行（**本人が決めた文**）。
 ///
@@ -14353,7 +14350,7 @@ async function signInNow() {
     let got;
     try { got = await window.amber.driveSignIn(); } catch (e) { got = { error: why(e) }; }
     if (!got || got.error) {
-        // **消えない形で表示する。** バーの一言は数秒で消え、見逃すと「押下したのに
+        // **消えない形で表示する。** 画面の下に表示する一言（`say`）は数秒で消え、見逃すと「押下したのに
         // 何も起きない」としか見えないため。
         await askPick('サインインできませんでした', [{ name: '閉じる', value: 0 }],
             signInTrouble(got ? got.error : '応答がありません'), true);
@@ -14646,7 +14643,7 @@ async function cmdAbout() {
        'Advanced Markdown Browser & Editor for Readability');
 }
 
-/* ── 過去のバージョン ── */
+// 過去のバージョン
 
 /// **読み直す**（F5・⌘R・依頼 604）。
 ///
@@ -14788,7 +14785,7 @@ async function openGuestText(title, text) {
     await openGuest(at);
 }
 
-/* ── ダイアログ ── */
+// ダイアログ
 
 /// コマンドを選ぶ・文字を入力する・一つ選ぶ、の三つを 1 つのダイアログで行う。
 ///
@@ -14964,7 +14961,7 @@ function askYes(title) {
     ] }).then((v) => v === true);
 }
 
-/* ── HTML のエスケープ ── */
+// HTML のエスケープ
 
 function escapeHtml(s) {
     return String(s).replace(/[&<>"']/g, (c) =>
@@ -14972,7 +14969,7 @@ function escapeHtml(s) {
 }
 const escapeAttr = escapeHtml;
 
-/* ── 起動 ── */
+// 起動
 
 (async function boot() {
     if (MAC) document.body.classList.add('mac');
@@ -15059,7 +15056,7 @@ const escapeAttr = escapeHtml;
     }
     moreMarks = !!saved.moreMarks;
     drawMarks();
-    // **ツールバーを先に表示する。** ノートを一つも開かないまま終わる起動もある
+    // **上部のバーのアイコンを先に表示する。** ノートを一つも開かないまま終わる起動もある
     // （初めて起動したときなど）。そのとき設定の ⚙ が表示されていないと、
     // 保存場所を設定する手段がどこにも無いため。
     drawIcons();
@@ -15075,7 +15072,7 @@ const escapeAttr = escapeHtml;
     if (saved.autoSave === false) autoSave = false;
     if (Array.isArray(saved.faces)) usedFaces = saved.faces.slice(0, 24);
     if (typeof saved.fontStep === 'number') fontStep = saved.fontStep;
-    // ボタンの状態は起動の時点で合わせる（エディタを作成する前からツールバーは表示されるため）。
+    // ボタンの状態は起動の時点で合わせる（エディタを作成する前から、上部のバーの文字の大きさのボタンは表示されるため）。
     setFont(fontStep, true);
     setCalFont(typeof saved.calFontStep === 'number' ? saved.calFontStep : 0, true);
     if (saved.order) order = saved.order;

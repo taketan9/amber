@@ -1,14 +1,10 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""onenote2md.py の試験。OneNote の部分を偽物に差し替えて、mac の上ですべて実行する。
+"""onenote2md.py・onestore.py・onenote_ui.py・onenote2md.bat の試験。mac の上ですべて実行する。
 
-本物の OneNote を使う処理は、Windows のデスクトップ版 OneNote が無いと実行できない。
-定時に実行する処理は、誰も画面を見ていないため、壊れても気づきにくい。
-そのため、OneNote から受け取るデータだけを偽物に差し替え、名前の付け方・
-階層の作り方・差分の判断・`--prune` を mac の上で確認する。
-
-偽物では確認できないことは2つある。OneNote が本当にその形のデータを返すかと、
-`SyncHierarchy` が本当に同期するかである。この2つは会社の Windows で確認する。
+名前の付け方・階層の作り方・ロック・ログ・`--peek`・CAB の展開・`.one` の読み方を確認する。
+一部の試験は、`.one` を読む処理（`onestore.pages` など）を偽物に差し替える。
+本物の OneNote がエクスポートした `.one` を正しく読めるかは、この試験では確認できない。
 
     python3 scripts/onenote-test.py
 """
@@ -334,8 +330,8 @@ def t_from_files(tmp):
         text = body.decode("utf-8")
         check("前書きに題", 'title: "9月の定例"' in text, text[:120])
         check("本文が入る", "決めたこと" in text and "宿題" in text, text)
-        # **何番目のセクションを処理中かを数字で表示する**（依頼 617）。デスクトップ版は
-        # この行を読み取り、進み具合として表示するため。
+        # **何番目のセクションを処理中かを数字で表示する**（依頼 617）。ウィンドウ
+        # （onenote_ui.py）がこの行を読み取り、進み具合として表示するため。
         import logging as _lg, io as _io
         buf = _io.StringIO()
         h = _lg.StreamHandler(buf)
@@ -385,7 +381,7 @@ def t_from_files(tmp):
             o2m.log.setLevel(was)
         said = buf.getvalue()
         check("1 ページも取り込めなければ、形式による理由を表示する",
-              "1 ページも取れなかった" in said and "形式" in said, said[-300:])
+              "1 ページも取得できませんでした" in said and "形式" in said, said[-300:])
 
         # **現在の版を選ぶ規則**は、偽物を使わずに直接試験する。`pages` を丸ごと
         # 差し替えた状態では、この規則が壊れても試験が検出しないため。
@@ -1017,7 +1013,7 @@ def t_ui(tmp):
           r.returncode == 1 and "onenote2md.py --out" in both, both[-200:])
 
     # **進み具合を測らずに動き続けるだけのプログレスバーは置かない**（依頼 617）。
-    # 実際の進み具合を表さないため、処理が止まっているように見えるため。
+    # 本人の端末ではバーが動かず、処理が止まっているように見えたため。
     check("動き続けるだけのプログレスバーを置かない", "Progressbar" not in src, "")
     check("本体が出力する [n/m] を読み取り、上の1行に表示する",
           "(\\d+)/(\\d+)" in src and "変換しています" in src, "")

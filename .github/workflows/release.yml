@@ -97,7 +97,7 @@ jobs:
 
       # **判断の試験を、Windows の上でも実行する。**
       #
-      # パスの区切り文字とキーボードの Enter には、mac では発生しない不具合がある
+      # パスの区切り文字とキーボードの Enter で、mac では発生しない不具合が2回あった
       # （依頼 342・344）。`win-test.js` はパスとキーの形を渡すだけなのでどの OS でも
       # 実行できるが、実際の Windows でも実行する。渡した形が実際の Windows の形と
       # 同じかどうかは、Windows でしか確認できないため。
@@ -342,7 +342,7 @@ jobs:
       # **Electron の版は lock から取得する。** ここに版番号を書くと、`package.json`
       # を更新したときにここだけ古いまま残り、画面と本体で版の異なるビルドができるため。
       # その食い違いは、配布したあとにしか分からない。
-      - name: Electron を落として展開する
+      - name: Electron をダウンロードして展開する
         shell: pwsh
         run: |
           $v = (Get-Content gui/node_modules/electron/package.json | ConvertFrom-Json).version
@@ -539,7 +539,7 @@ jobs:
       # 会社でダウンロードしようとして初めて無いと分かると、対処の手間がいちばん大きいため。
       # 中身は不要なので HEAD だけを送信し、ファイル 1 つ分のサイズが返るかを確認する
       # （404 のページも 200 で返すネットワークがあるため、存在の確認だけでは足りない）。
-      - name: Rust の落とし先が在るか
+      - name: Rust のダウンロード先が存在するか
         shell: bash
         run: |
           v=$(rustc --version | cut -d' ' -f2)
@@ -634,7 +634,7 @@ jobs:
       #
       # **ハッシュは、資材を絞り込んだあとで書く。** 登録しないもののハッシュが並んでいると、
       # ダウンロードした利用者は「ダウンロードし損ねた」と受け取るため。
-      - name: Release に出すものだけ残して、指紋を書く
+      - name: Release に出すものだけ残して、ハッシュを書く
         run: |
           cd out
           keep="amber-src.zip amber-gui.zip amber-server-win-x64.exe.zip amber-dev.zip"

@@ -115,7 +115,7 @@ pub fn plan_with_moves(here: &[Here], there: &[There], was: &[Was], moves: &[Mov
     let mut was: Vec<Was> = was.to_vec();
     let mut out = Vec::new();
 
-    // ── この端末での改名（記録は既に新しいパス・同期先はまだ古いパス）──
+    // この端末での改名（記録は既に新しいパス・同期先はまだ古いパス）
     for (now, old) in moves {
         let Some(w) = was.iter().find(|w| &w.rel == now) else { continue };
         let id = w.id.clone();
@@ -131,7 +131,7 @@ pub fn plan_with_moves(here: &[Here], there: &[There], was: &[Was], moves: &[Mov
         }
     }
 
-    // ── 同期先での改名（同じ ID が、記録と異なるパスにある）──
+    // 同期先での改名（同じ ID が、記録と異なるパスにある）
     let mut skip: Vec<String> = Vec::new();
     let mut skip_rels: Vec<String> = Vec::new();
     for w in was.clone() {
@@ -279,7 +279,7 @@ pub fn is_asset(rel: &str) -> bool {
         && crate::spare::is_picture(rel.rsplit('/').next().unwrap_or(rel))
 }
 
-/* ── 前回同期したときの状態を記録する ── */
+/* 前回同期したときの状態を記録する */
 
 /// 同期の記録の保存場所。**ノートと同じ場所ではなく `.amber` の中に置く。** 同期の記録は
 /// amber のためのデータであり、ノートの内容ではないため。

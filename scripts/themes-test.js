@@ -87,7 +87,7 @@ const CIAN_LOOKS = {
 ${['hakuji', 'inei', 'terminal'].map(look).join('\n')}
 };
 
-/* ── cian の色を、amber の 15 の変数に変換する ──
+/* cian の色を、amber の 15 の変数に変換する。
  * **色の計算はここにだけ書く。** デスクトップ版（renderer.js）も iPhone 版（Palettes.swift を作るとき）も
  * この関数を使う。二か所に書くと、片方だけを直した場合に、同じ配色が端末によって異なる色になるため。 */
 

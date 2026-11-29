@@ -34,8 +34,8 @@ pub fn call(method: &str, p: &serde_json::Value) -> anyhow::Result<serde_json::V
     match method {
         "version" => Ok(serde_json::json!({
             "amber": env!("CARGO_PKG_VERSION"),
-            // このビルドがデスクトップ環境の上で動いているかを返す。iPhone 版はデスクトップ環境ではないため、
-            // ゴミ箱への `delete` を断る。ゴミ箱が無い環境で、ファイルをいきなり削除しないため。
+            // このビルドにデスクトップ版の機能（feature `desktop`）が含まれているかを返す。
+            // iPhone 版のビルドでは false になる。
             "desktop": crate::DESKTOP,
         })),
 
@@ -407,8 +407,8 @@ pub fn call(method: &str, p: &serde_json::Value) -> anyhow::Result<serde_json::V
             let text = arg(p, "text");
             let shelf = p["shelf"].as_str();
             let out = match shelf {
-                // `star:` ではなく `star: true` と書く。値の無いフィールドを、
-                // ほかのアプリが「はい」と解釈する場合があるため。
+                // `star:` ではなく `star: true` と書く。`note::star` は、値の無い `star:` を
+                // 「お気に入りではない」と読むため。
                 Some("") => crate::note::set_field(&text, "star", Some("true")),
                 Some(sh) => crate::note::set_field(&text, "star", Some(sh)),
                 None => crate::note::set_field(&text, "star", None),
@@ -853,9 +853,9 @@ pub fn call(method: &str, p: &serde_json::Value) -> anyhow::Result<serde_json::V
 
         // **予定表の一覧の 1 行を作成する**（依頼 705）。
         //
-        // 括弧の中には、予定表の種類（アカウントなど）を表示する。画面の側で固定の文字
+        // 括弧の中には、予定表の提供元（アカウント）を表示する。画面の側で固定の文字
         // （「（このパソコン）」「（この iPhone）」）を表示すると、利用者はどれが何のカレンダーかを
-        // 判断できないため。**予定表の種類から表示を決める判断は、core の 1 か所に置く。**
+        // 判断できないため。**提供元から表示を決める判断は、core の 1 か所に置く。**
         "callist" => {
             let shelves: Vec<crate::callist::Shelf> = p["rows"]
                 .as_array()
@@ -1279,7 +1279,7 @@ pub fn call(method: &str, p: &serde_json::Value) -> anyhow::Result<serde_json::V
                 "unsure": got.unsure,
             }))
         }
-        // **今日が終日の予定の日であるノートを返す**（本人が「amber を起動した時点で通知する」と決めた）。
+        // **今日が終日の予定の日であるノートを返す**（通知は amber を起動した時点で行う、と本人が決めた）。
         //
         // 終日の予定（`remind: 2026-09-23` のような、時刻の無い一度きりの予定）は、通知の時刻を
         // 持たない。本人が決めた通知の時点は、**その日に amber を開いた時点**である。
@@ -1714,7 +1714,7 @@ pub fn call(method: &str, p: &serde_json::Value) -> anyhow::Result<serde_json::V
             Ok(serde_json::json!({ "path": made.display().to_string() }))
         }
 
-        // 写真をノートと同じフォルダに保存する。iPhone 版が base64 で送る理由は、C の文字列で
+        // 写真を、ノートと同じフォルダの `attachments/` に保存する。iPhone 版が base64 で送る理由は、C の文字列で
         // 渡せるためである。保存場所に関わる判断はすべて `crate::note::attach` にあり、
         // デスクトップ版がエディタにスクリーンショットを貼り付けた際に呼ぶ関数と同じである。
         "image" => {
@@ -1727,8 +1727,7 @@ pub fn call(method: &str, p: &serde_json::Value) -> anyhow::Result<serde_json::V
 
         // ノートを削除する。
         //
-        // 完全に削除する。iPhone にはファイルを移すゴミ箱が無いため。iPhone 版では
-        // `crate::DESKTOP` が false であり、`DeleteMode::Trash` は実行したように見せずに断る。
+        // ファイルを完全に削除する。この操作はゴミ箱へは移さない。
         // 呼び出し側が利用者に確認したことを前提にしており、この削除は取り消せない。
         "delete" => {
             let path = std::path::PathBuf::from(arg(p, "path"));
@@ -2537,10 +2536,7 @@ mod tests {
         assert_eq!(std::fs::read_to_string(root.join("a.md")).unwrap(), "きょうの\n");
     }
 
-    /// 4 つの範囲が、**それぞれ異なるものを含む**かを確認する。
-    ///
-    /// デスクトップ版も 4 つの範囲を使えることを確認する。デスクトップ版が `scope: "all"` だけを
-    /// 渡すと、iPhone 版でできることがデスクトップ版でできなくなるため。
+    /// 4 つの範囲（`all`・`book`・`tag`・`note`）が、**それぞれ異なるものを含む**かを確認する。
     #[test]
     fn 範囲の四つは_それぞれ違うものを包む() {
         let d = tempfile::tempdir().unwrap();

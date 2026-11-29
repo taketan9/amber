@@ -106,9 +106,6 @@ def use_utf8():
                 pass
 
 
-# ---------------------------------------------------------------------------
-# COM
-# ---------------------------------------------------------------------------
 
 
 
@@ -164,14 +161,8 @@ def one_format(path):
 # ---------------------------------------------------------------------------
 #
 # CAB のヘッダー・ファイルの一覧・中身を、すべてこのスクリプトで読む（依頼 617）。
-# 理由は次の 2 つである。
-#
-#   * **ヘッダーの位置を正しく読む必要がある。** CAB のヘッダーは 26 バイト目が
-#     `cFolders`、28 バイト目が `cFiles` である。26 バイト目をファイルの数として読むと、
-#     一覧が**フォルダの数だけ**で終わり、セクションが数個しか出力されない。
-#     試験用の CAB を同じ誤りのある方法で作ると、試験もこの誤りを検出できない。
-#   * **`expand` は日本語の名前を壊す。** 展開したファイルを大きさで一覧と照合する方法では、
-#     同じ大きさのファイルが 2 つあると取り違える。
+# Windows の `expand` は日本語の名前を壊すため。`expand` で展開したファイルを大きさで
+# 一覧と照合する方法では、同じ大きさのファイルが 2 つあると取り違える。
 #
 # **名前は一覧に書かれたまま使い**、フォルダの区切り（`\`）もそのまま使うため、
 # セクショングループの階層が失われない。mac と Linux でも展開できるため、
@@ -222,7 +213,8 @@ def cab_read(d):
         return None, "CAB ではない"
     coff_files = struct.unpack("<I", d[16:20])[0]
     # **26 バイト目が `cFolders`、28 バイト目が `cFiles` である。** 取り違えると、
-    # ファイルの一覧がフォルダの数だけで終わるため（依頼 617）。
+    # ファイルの一覧がフォルダの数だけで終わり、セクションが数個しか出力されない（依頼 617）。
+    # 試験（onenote-test.py）の CAB も同じ位置で作るため、両方を同じに誤ると試験は検出できない。
     n_folders, n_files, flags = struct.unpack("<HHH", d[26:32])
     i, cb_folder, cb_data = 36, 0, 0
     if flags & _HDR_RESERVE:
@@ -429,8 +421,8 @@ def load_beside(name):
 
     `import` で読み込むと、**実行する場所によっては読み込めない。** `sys.path` に `scripts/` が
     入るとは限らず、`ModuleNotFoundError` が発生するため。
-    試験でも偽のモジュールを `sys.modules` に入れずに、本物の読み込みを通す必要がある。
-    偽のモジュールで試験すると、本物の読み込みの失敗を検出できないためである。
+    試験（onenote-test.py）は `sys.modules` に偽のモジュールを入れず、この関数で本物を読み込む。
+    偽のモジュールを入れると、この関数の読み込みの失敗を試験で検出できないためである。
     """
     import importlib.util
     got = sys.modules.get(name)
@@ -511,8 +503,8 @@ def from_files(where, args, out_root):
     stats = {"pages": 0, "written": 0, "skipped_pages": 0, "images": 0, "errors": 0,
              "skipped_sections": 0, "filtered_sections": 0, "pruned": 0, "pruned_images": 0}
     written: set = set()
-    # **進み具合を `[3/12]` のように数で記録する**（依頼 617）。
-    # 処理中であることを示すだけの進捗バーは進み具合を表さず、利用者の役に立たないため。
+    # **進み具合を `[3/12]` のように数で記録する**（依頼 617）。ウィンドウ（onenote_ui.py）は
+    # この数を読み取って表示する。以前の進捗バーは何も測っておらず、本人の端末では動かなかったため。
     for n, (book, groups, at, name) in enumerate(sections, 1):
         nb = sanitize(book)
         # **セクショングループは、フォルダのまま出力する。** 1 階層にまとめると、
@@ -529,13 +521,13 @@ def from_files(where, args, out_root):
             log.error("読めない %s: %s", at.name, e)
             stats["errors"] += 1
             continue
-        log.info("[%d/%d] %s ── %d ページ", n, len(sections),
+        log.info("[%d/%d] %s：%d ページ", n, len(sections),
                  "/".join([nb] + gs + [sec]), len(got))
         if not got:
             # **ページが 0 件の場合は、警告を記録する。** 多くの場合、原因は形式である
             # （`638DE92F…` は読めない。依頼 591）。このため、警告に形式を書く。
             _, what = one_format(at)
-            log.warning("%s は 1 ページも取れなかった ── %s", sec, what)
+            log.warning("%s から 1 ページも取得できませんでした（%s）", sec, what)
             stats["skipped_sections"] += 1
         sec_dir = out_root / nb
         for g in gs:
@@ -595,8 +587,7 @@ def from_files(where, args, out_root):
                     stats["images"] += 1
             lines = [onestore.as_markdown(ln) for ln in pg["lines"]]
             lines = [x for x in lines if x and x.strip()]
-            # **表は、そのページの本文の後に置く**（画像より前）。
-            # 表をページの外にまとめると、どのページの表か分からなくなるため。
+            # **表は、そのページの本文の行の後に置く。** 画像は、さらに表の後に置く。
             for t in pg.get("tables") or []:
                 lines.append("\n".join(onestore.table_markdown(t)))
             lines += shots
@@ -754,11 +745,10 @@ def peek(where):
 
 @contextlib.contextmanager
 def only_one(out_root: Path):
-    """同時に 1 つだけ実行する。**1 時間ごとに定時実行する場合に必要になる。**
+    """同時に 1 つだけ実行する。**定時実行で、前の回が終わる前に次の回が始まる場合に必要になる。**
 
-    初回は全ページを書くため、1 時間で終わらないことがある。終わる前に次の回が始まると、
-    2 つの処理が同じファイルへ同時に書く。さらに `--prune` が、もう一方がまだ書いていないページを
-    「OneNote 側で削除されたページ」と判断して削除する。
+    初回は全ページを書くため、時間がかかることがある。終わる前に次の回が始まると、
+    2 つの処理が同じファイルへ同時に書く。
 
     ロックには OS のファイルロックを使う（PID を書いたファイルは使わない）。
     処理が異常終了しても電源が切れても、**解除できないロックが残らない**ためである。
@@ -899,11 +889,9 @@ def shorten(path: Path, room: int = PATH_LIMIT) -> Path:
 
 
 def chosen(sec_path: str, args) -> bool:
-    """このセクションを変換するかを返す。`sec_path` は **OneNote 側のパス**
-    （`ノートブック/グループ/セクション`）で、出力先の名前ではない。
-
-    **絞り込みは、いつも OneNote で表示されているパスと照合する。**
-    出力先の名前と照合すると、出力の設定によって同じ `--only` が別のセクションを選ぶため。
+    """このセクションを変換するかを返す。`sec_path` は `ノートブック/グループ/セクション`
+    の形のパスで、各部分は `sanitize` を通した名前である（呼び出し元の `from_files` が作る）。
+    `--only` と `--skip` は、このパスに大文字と小文字を区別せずに部分一致で照合する。
 
     `--only` は「どれか 1 つに一致すれば変換する」、`--skip` は「どれか 1 つに一致すれば
     変換しない」である。両方を指定した場合は `--skip` を優先する。

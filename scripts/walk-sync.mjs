@@ -156,7 +156,7 @@ export async function syncWalk() {
         if (!text.includes('十個') || !text.includes('六個')) return '両方の内容が残っていません: ' + JSON.stringify(text.slice(-80));
         if (!incoming || !incoming.spots || incoming.spots.length !== 1) return '競合した箇所が ' + JSON.stringify(incoming && incoming.spots) + ' です';
         if (incoming.who !== '太郎の iPhone') return '相手の名前が ' + incoming.who + ' です';
-        if (el('band').hidden || !el('band').textContent.includes('太郎の iPhone')) return '画面上部の帯に相手の名前が表示されません: ' + el('band').textContent;
+        if (el('band').hidden || !el('band').textContent.includes('太郎の iPhone')) return 'お知らせ欄に相手の名前が表示されません: ' + el('band').textContent;
         return true;`, true);
     tally.ran += 1;
     {

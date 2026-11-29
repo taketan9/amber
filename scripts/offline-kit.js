@@ -60,7 +60,7 @@ const kit = path.join(out, 'amber-kit-' + version);
 fs.rmSync(kit, { recursive: true, force: true });
 fs.mkdirSync(kit, { recursive: true });
 
-// ── 1. amber のソース ──────────────────────────────────────────
+// 1. amber のソース
 // **`git archive` で取り出す。** 手元の `target/` や `node_modules/` を
 // 含めないため。git の管理外のファイルは持ち込まないことを初期設定とする。
 const src = path.join(kit, 'amber');
@@ -76,7 +76,7 @@ if (dirty) {
     for (const l of dirty.split('\n').slice(0, 8)) console.log('  ' + l);
 }
 
-// ── 2. gui/vendor（git の管理外） ─────────────────────────
+// 2. gui/vendor（git の管理外）
 const vendor = path.join(ROOT, 'gui', 'vendor');
 if (!fs.existsSync(path.join(vendor, 'monaco', 'vs', 'loader.js'))) {
     stop('gui/vendor/ がありません（エディタと図のライブラリ）。',
@@ -84,7 +84,7 @@ if (!fs.existsSync(path.join(vendor, 'monaco', 'vs', 'loader.js'))) {
 }
 copy(vendor, path.join(src, 'gui', 'vendor'));
 
-// ── 3. Electron の win32 一式 ──────────────────────────────────
+// 3. Electron の win32 一式
 let electron = arg('electron');
 if (!electron) {
     const beside = fs.readdirSync(path.join(ROOT, '..'))
@@ -98,7 +98,7 @@ if (!electron || !fs.existsSync(path.join(electron, 'electron.exe'))) {
 const electronName = path.basename(electron);
 copy(electron, path.join(kit, electronName));
 
-// ── 4. エンジン ────────────────────────────────────────────────
+// 4. エンジン
 // **CRT ごと静的にリンクした実行ファイル**（release.yml のコメントを参照）なので、置くだけで動く。
 let engine = arg('engine') || arg('server');
 if (!engine) {
@@ -111,7 +111,7 @@ if (!engine || !fs.existsSync(engine)) {
 }
 copy(engine, path.join(kit, 'amber-server-win-x64.exe'));
 
-// ── 5. rcedit（任意） ──────────────────────────────────────────
+// 5. rcedit（任意）
 const rcedit = arg('rcedit');
 let rceditName = null;
 if (rcedit && rcedit !== true && fs.existsSync(rcedit)) {
@@ -119,7 +119,7 @@ if (rcedit && rcedit !== true && fs.existsSync(rcedit)) {
     copy(rcedit, path.join(kit, rceditName));
 }
 
-// ── 6. 組み方.txt（ビルドの手順書） ──────────────────────────────────────────────────
+// 6. 組み方.txt（ビルドの手順書）
 // **コマンドは、そのまま入力できる形にする。** 説明をコマンドの行の中に混ぜると、貼り付けたときに
 // コマンドが壊れるため。説明はコマンドの下に書く。
 const line = ['node scripts\\pack.js --out dist --platform win32',

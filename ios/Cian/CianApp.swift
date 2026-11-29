@@ -7,8 +7,8 @@ struct CianApp: App {
     // あとから設定した delegate には一度も渡らないためである。
     init() { Ring.listen() }
 
-    /// 外観の設定。ライト、ダーク、または端末の設定に従う、の **3 つから選択する。**
-    /// ライトとダークの 2 つだけにすると、一度選択したあとに「端末の設定に従う」へ戻せなくなるため。
+    /// 外観の設定。ライト、ダーク、「OS に合わせる」の **3 つから選択する。**
+    /// ライトとダークの 2 つだけにすると、一度選択したあとに「OS に合わせる」へ戻せなくなるため。
     @AppStorage("cian.look") private var look = Look.auto
     /// 文字の大きさの設定。**デスクトップ版と同じ設定を iPhone 版にも置く**（デスクトップ版は ⌘+ / ⌘−）。
     @AppStorage("amber.font") private var font = Size.system
@@ -23,7 +23,7 @@ struct CianApp: App {
             // 表示すると、一覧が自動で再読み込みし、試験が確認している状態が変わるため。
             content
                 // **はじめの案内の重ね表示は、いちばん外側の View に付ける**（依頼 656）。
-                // 案内の最後の手順は、移動した先（ノートの画面）のツールバーを指すため、
+                // 案内の最後の手順は、移動した先（ノートの画面）の書式のボタンの列を指すため、
                 // 一覧の View に付けると、その位置まで表示できないためである。
                 .overlay(TourVeil())
                 // **ほかのアプリから渡されたファイルを受け取る**（依頼 659）。
@@ -104,7 +104,7 @@ struct Sized: ViewModifier {
     }
 }
 
-/// アプリの外観（ライト・ダーク・端末の設定に従う）。
+/// アプリの外観（ライト・ダーク・OS に合わせる）。
 enum Look: String, CaseIterable, Identifiable {
     case auto, light, dark
     var id: String { rawValue }

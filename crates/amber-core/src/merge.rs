@@ -85,7 +85,7 @@ impl Merged {
     }
 }
 
-/* ── 入口 ── */
+/* 入口 */
 
 /// 分かれる前・自分・相手 の 3 つをマージする。
 ///
@@ -123,7 +123,7 @@ fn records(s: &str) -> Vec<&str> {
     s.split_inclusive('\n').collect()
 }
 
-/* ── front matter ── */
+/* front matter */
 
 /// front matter の範囲（`---` の行から閉じの `---` の行まで・バイト単位）を返す。無ければ None。
 fn head_of(s: &str) -> Option<(usize, usize)> {
@@ -209,7 +209,7 @@ fn merge_with_head(
     })
 }
 
-/* ── 三方向マージ（Git の xmerge.c を Rust に移植したもの） ──
+/* 三方向マージ（Git の xmerge.c を Rust に移植したもの）
  *
  * 手順も規則も `xdiff/xmerge.c`（`xdl_do_merge`・`xdl_append_merge`・
  * `xdl_refine_conflicts`・`xdl_simplify_non_conflicts`・`xdl_fill_merge_buffer`）
@@ -443,7 +443,7 @@ fn simplify(list: &mut Vec<Region>, ours: &[&str]) {
     }
 }
 
-/* ── 差分の手順（`xdl_do_diff` + `xdl_change_compact` + `xdl_build_script`） ── */
+/* 差分の手順（`xdl_do_diff` + `xdl_change_compact` + `xdl_build_script`） */
 
 /// `a` → `b` の変更の一覧を返す。Myers で比較したあと、Git と同じように**変更のまとまりを移動して
 /// 整える**（`xdl_change_compact`）。同じ内容の行（空行など）が並ぶ箇所で、
@@ -602,7 +602,7 @@ fn compact(recs: &[&str], ch: &mut [bool], other: &mut [bool]) {
     }
 }
 
-/* ── Myers の差分（メモリ使用量は線形） ── */
+/* Myers の差分（メモリ使用量は線形） */
 
 /// `a` の行が `b` のどこに残っているかを返す（一致した行の組・両方とも昇順）。
 ///
@@ -724,7 +724,7 @@ mod tests {
         s.join("\n") + "\n"
     }
 
-    /* ── 以前からの決まり ── */
+    /* 以前からの決まり */
 
     #[test]
     fn 離れた場所の変更は_両方入る() {
@@ -864,7 +864,7 @@ mod tests {
         assert!(!m.needs_eyes());
     }
 
-    /* ── Git の `merge-file` と同じ結果（実際の Git で確認した形） ── */
+    /* Git の `merge-file` と同じ結果（実際の Git で確認した形） */
 
     #[test]
     fn 隣接する変更は_git_と同じように競合する() {
@@ -914,7 +914,7 @@ mod tests {
         assert_eq!(m.spots, vec![Spot { ours: (1, 0), theirs: (1, 1) }]);
     }
 
-    /* ── front matter ── */
+    /* front matter */
 
     #[test]
     fn front_matter_はキー単位でマージする() {
@@ -950,7 +950,7 @@ mod tests {
         assert_eq!(m.came.iter().map(|&n| rows[n]).collect::<Vec<_>>(), vec!["B"]);
     }
 
-    /* ── Git の結果を正として、自動で比較する ── */
+    /* Git の結果を正として、自動で比較する */
 
     /// 環境に Git がある場合は、`git merge-file -p` と同じ結果になるかを確認する。
     /// **マーカー行（`<<<<<<<` `=======` `>>>>>>>`）を除いた Git の出力が、
@@ -1068,7 +1068,7 @@ mod tests {
             differ.len(), total, differ.iter().take(3).cloned().collect::<Vec<_>>().join("\n----\n"));
     }
 
-    /* ── 性質の試験：ランダムな変更を大量に作り、内容が失われないことを確認する ── */
+    /* 性質の試験：ランダムな変更を大量に作り、内容が失われないことを確認する */
 
     #[test]
     fn 片方だけが書いた内容は失われない() {

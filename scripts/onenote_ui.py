@@ -131,8 +131,8 @@ def ask_and_run(args) -> int:
     frm.rowconfigure(3, weight=1)
     seen.configure(state="disabled")
 
-    # **動き続けるだけのプログレスバーは置かない**（依頼 617）。実際の進み具合を表さず、
-    # 処理が止まっているように見えるため。代わりに、**何番目のセクションを変換しているかを文字で表示する。**
+    # **動き続けるだけのプログレスバーは置かない**（依頼 617）。本人の端末ではバーが動かず、
+    # 処理が止まっているように見えたため。代わりに、**何番目のセクションを変換しているかを文字で表示する。**
     foot = ttk.Frame(frm)
     foot.grid(row=4, column=0, columnspan=3, sticky="e", **pad)
     go = ttk.Button(foot, text="取り込む")

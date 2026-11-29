@@ -69,6 +69,8 @@ final class Syncing: ObservableObject {
     }
 
     /// Drive のサインインの状態を読み込む。アプリを開いた直後に 1 回呼び出す。
+    /// サインインしている場合は、30 秒ごとの同期を開始し、6 秒後に 1 回同期する。
+    /// サインインしていない場合は、30 秒ごとの同期を止める。
     func load() {
         signedIn = Drive.shared.signedIn
         who = Drive.shared.who
@@ -280,7 +282,7 @@ final class Syncing: ObservableObject {
         return parts(r).joined(separator: "・")
     }
 
-    /// Google にサインインし、サインインの状態を読み込み直す。
+    /// Google にサインインし、`load` でサインインの状態を読み込み直す（30 秒ごとの同期も開始する）。
     func signIn() async throws -> Drive.Who {
         let who = try await Drive.shared.signIn()
         load()

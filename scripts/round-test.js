@@ -1,9 +1,9 @@
 #!/usr/bin/env node
 /* テキスト → 画面 → テキスト の変換で、元のテキストに戻るかを確認する。**多くの形を総当たりで試す。**
  *
- *     もとの .md ──▶ to_html（core）──▶ 画面 ──▶ paperToMd（js）──▶ 戻った .md
- *                                                      ↑
- *                                     ここが もとの .md と同じか
+ *     もとの .md → to_html（core）→ 画面 → paperToMd（js）→ 戻った .md
+ *
+ *     「戻った .md」が、もとの .md と同じかを確認する。
  *
  * `paper-test.js` は、画面 → テキストの一方向を**手で書いた HTML**で確認する。
  * この試験は**実際の往復**を確認する。HTML を作成する側は core（Rust）で、テキストに
@@ -79,8 +79,8 @@ global.document = dom.window.document;
 global.Node = dom.window.Node;
 global.getSelection = () => dom.window.getSelection();
 // **画像の置き換えも、アプリと同じ処理を通す。** `drawRead` は HTML を作成したあとに
-// `findPictures` を呼び、`<img>` を `<figure>` で囲んで行番号の属性を移す
-// （`keepMark`）。この処理を通さずに実行すると、「画像がすべて消える」という
+// `findPictures` を呼び、`<img>` を `<figure>` で囲んで、行番号と元の文字の属性
+// （`data-line`・`data-span`・`data-md`）を移す（`keepMark`）。この処理を通さずに実行すると、「画像がすべて消える」という
 // 誤った落第が表示されるため。
 // `findPictures` は切り出しの範囲の外にあるため、関数名で探して取り出し、同じ環境を用意する。
 const grab = (head) => {
@@ -136,7 +136,7 @@ const toHtml = async (text) => {
 async function trip(md) {
     box.innerHTML = await toHtml(md);
     // **アプリと同じ順で呼ぶ。** `drawRead` は `innerHTML` → `armRead`（＝`armPaper`）
-    // → `findPictures` の順である。順を変えると、行番号の属性を付ける前に画像を置き換えてしまうため。
+    // → `findPictures` の順である。順を変えると、元の文字の属性（`data-md`）を付ける前に画像を置き換えてしまうため。
     armPaper(box, md, true);
     findPictures();
     return paperToMd(box, '');
@@ -248,8 +248,9 @@ const ONE = {
     // 書いた行のまま**にする。外した指定が戻らないと、保存のたびに画像が元の大きさへ戻るため。
     '画像 大きさ': '![width:200px](attachments/あ.png)',
     '画像 大きさと題': '![猫 w:200 h:80%](attachments/あ.png)',
-    // **生の HTML は、文字として戻ることを確認する。** core は HTML のタグをエスケープして
-    // 文字にする（`esc`）ため、画面に未知のタグは現れない。利用者が書いた `<details>` が、
+    // **生の HTML は、書いたとおりの文字として戻ることを確認する。** 折りたたみにならない生の HTML
+    // （例 `<dl>`）は、core がタグをエスケープして文字にする（`esc`）ため、画面に未知のタグは現れない。
+    // `<details>` の行は折りたたみとして表示する（依頼 619）。どちらの場合も、利用者が書いた HTML が
     // 保存のたびに削られないことを、ここで確認する。
     '生の HTML': '<details>\n<summary>ひらく</summary>\n中身\n</details>',
     '行の中の HTML タグ': 'これは <sup>上付き</sup> です。',
@@ -277,7 +278,7 @@ const MIX = {
     '全部入り': '# 題\n\n段落の一行目。\n段落の二行目。\n\n- [ ] やること\n- [x] やったこと\n\n> [!TIP]\n> こつ。\n\n| a | b |\n| --- | --- |\n| 1 | 2 |\n\n```rust\nfn main() {}\n```\n\nおわり。',
 };
 
-// 末尾の改行。**別のループで実行する。** ここは `head` を渡す処理が異なるため。
+// 末尾の改行の数だけを変えた形。
 const TAIL = {
     '末尾に改行なし': 'あ',
     '末尾に改行ひとつ': 'あ\n',

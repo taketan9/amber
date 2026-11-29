@@ -153,10 +153,10 @@ pub fn relocate(root: &Path, from: &Path, to: &Path, record_move: bool) -> anyho
     let Some(to_dir) = to.parent() else { anyhow::bail!("パスがありません") };
     std::fs::create_dir_all(to_dir)?;
 
-    // ── 画像と、本文のリンク ──
+    // 画像と、本文のリンク
     let fresh = bring_pictures(from, to)?;
 
-    // ── ノートそのもの ──
+    // ノートそのもの
     std::fs::rename(from, to)?;
     // **本文の書き戻しは、移動したあとに新しい場所で行う。** 先に書き戻すと、移動に失敗した
     // ときに「元の場所にあるノートが、移動先の画像を参照している」状態が残るため。
@@ -320,7 +320,7 @@ fn free_picture_name(dir: &Path, name: &str, taken: &[String]) -> String {
 /// **改名でもフォルダの移動でも、この関数を使う**（`move` の操作もここを通る・
 /// 依頼 496）。ノートそのものを移動したあとに呼び出す。
 pub fn carry(root: &Path, from: &Path, to: &Path, record_move: bool) {
-    // ── 履歴のディレクトリ（`.amber/history/<パス>/`）──
+    // 履歴のディレクトリ（`.amber/history/<パス>/`）
     if let (Some(a), Some(b)) = (crate::history::shelf(root, from), crate::history::shelf(root, to)) {
         if a.is_dir() && !b.exists() {
             if let Some(p) = b.parent() {
@@ -329,7 +329,7 @@ pub fn carry(root: &Path, from: &Path, to: &Path, record_move: bool) {
             let _ = std::fs::rename(&a, &b);
         }
     }
-    // ── パスで記録しているもの ──
+    // パスで記録しているもの
     if let (Some(fr), Some(tr)) = (rel_of(root, from), rel_of(root, to)) {
         crate::notebook::came_moved(root, &fr, &tr);
         crate::sync::moved(root, &fr, &tr, record_move);

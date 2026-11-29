@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /* ウェブページの HTML が、ノートの Markdown に変換されるかを確認する試験（依頼 421）。
  *
- *     ブラウザのクリップボードの text/html ──▶ webToMd（js）──▶ .md の文字
+ *     ブラウザのクリップボードの text/html → webToMd（js）→ .md の文字
  *
  * **Markdown への変換処理を2つ書かない**ことがこの機能の基本方針のため、この試験もその点を
  * 確認する。`webToMd` は HTML を整えるだけで、Markdown に変換するのは画面の書き戻しと同じ

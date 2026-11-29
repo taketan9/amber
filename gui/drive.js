@@ -252,7 +252,7 @@ function createDrive(opts) {
         return { name: u.displayName || '', email: u.emailAddress || '' };
     }
 
-    /// 現在使えるキーを返す。**期限が切れている場合は、利用者に確認せずに更新する。** 無い場合は null。
+    /// 現在使えるキーを返す。**期限の1分前を過ぎている場合は、利用者に確認せずに更新する。** 無い場合は null。
     async function token() {
         const kept = load();
         if (!kept) return null;
@@ -339,7 +339,7 @@ function createDrive(opts) {
     }
 
     /// ノートのフォルダ（`グループ/買い物`）を Drive の上にも作成する。Drive の画面で
-    /// 参照する利用者のためである。ノートの場所を決めるのはファイルのラベル（`rel`）で、フォルダは表示のためだけにある。
+    /// 参照する利用者のためである。ノートの場所を決めるのは各ファイルの `appProperties.rel` で、Drive 上のフォルダは表示のためだけにある。
     async function dir(relDir) {
         if (!relDir) return home();
         if (dirIds.has(relDir)) return dirIds.get(relDir);

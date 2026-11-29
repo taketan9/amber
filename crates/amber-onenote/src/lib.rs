@@ -656,9 +656,9 @@ fn dress(text: &str, s: &onenote_parser::contents::ParagraphStyling) -> String {
 
 /// 書式を適用する順序（依頼 633）。色がいちばん外側で、Markdown の記号はその内側。
 /// 順序が逆の場合、表のヘッダー行（濃い背景に白い太字）が `**hoge**` と
-/// アスタリスクごと表示され、しかも白い文字で読めなくなる。ambər は色の内側にある
-/// 記号を解釈する（`Inline::Colored`）ため、この順であれば太字も色も反映される。白に近い色は
-/// 引き継がない（[`pale`]）。
+/// アスタリスクごと表示される。ambər は色の内側にある
+/// 記号を解釈する（`Inline::Colored`）ため、この順であれば太字も色も反映される。
+/// 白い文字は ambər の明るい背景の上で読めないため、白に近い色は引き継がない（[`pale`]）。
 fn wrap(core: &str, bold: bool, italic: bool, strike: bool, hex: Option<&str>) -> String {
     let mut body = core.to_string();
     if strike {

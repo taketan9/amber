@@ -128,8 +128,8 @@ struct Shelving: View {
                     ForEach(store.stars, id: \.self) { s in row(s, s) }
                 }
                 // **フォルダを選択するこのシートで、新しいフォルダを作成できるようにする。**
-                // お気に入りの画面は、お気に入りが 1 件以上ないと開けない。このため、
-                // そこでしかフォルダを作成できないと、最初のフォルダを必要なときに作成できないためである。
+                // お気に入りに追加する時点で入れたいフォルダが無い場合に、このシートを離れずに
+                // 作成できるようにするためである。
                 Section {
                     Button {
                         name = ""
@@ -191,8 +191,8 @@ struct Colouring: View {
 
     /// フォルダに付けられる色の一覧。**一覧は core から取得する。**
     ///
-    /// iPhone 版とデスクトップ版の両方に同じ表を書くと、片方だけが変更されて色がずれ、
-    /// iPhone で付けた色が Mac では違う色で表示されるためである。
+    /// core から取得する理由は、iPhone 版とデスクトップ版の両方に同じ表を書くと、片方だけが
+    /// 変更されて色がずれ、iPhone で付けた色が Mac では違う色で表示されるためである。
     static let palette: [(String, String)] = {
         guard let out = try? Cian.call("palette", [:]),
               let rows = out["colors"] as? [[String: Any]]

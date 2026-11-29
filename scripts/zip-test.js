@@ -93,19 +93,19 @@ if (end >= 0) {
         const clen = buf.readUInt16LE(at + 32);
         const head = buf.readUInt32LE(at + 42);
         const name = buf.subarray(at + 46, at + 46 + nlen).toString('utf8');
-        // 局所ヘッダも読む。位置が1つでもずれていれば、ここでシグネチャが一致しないため。
+        // ローカルヘッダも読む。位置が1つでもずれていれば、ここでシグネチャが一致しないため。
         const hnlen = buf.readUInt16LE(head + 26);
         const helen = buf.readUInt16LE(head + 28);
         const from = head + 30 + hnlen + helen;
         const body = buf.subarray(from, from + csize);
         found.set(name, {
             utf8: !!(flags & 0x800),
-            // **局所ヘッダの UTF-8 のフラグも確認する。** 展開するソフトによっては、名前を局所ヘッダから読む。
+            // **ローカルヘッダの UTF-8 のフラグも確認する。** 展開するソフトによっては、名前をローカルヘッダから読む。
             // 中央ディレクトリにだけフラグを立てると、そのソフトでは名前が文字化けするため。
             utf8Local: !!(buf.readUInt16LE(head + 6) & 0x800),
             localName: buf.subarray(head + 30, head + 30 + hnlen).toString('utf8'),
             local: buf.readUInt32LE(head) === 0x04034b50,
-            // **局所ヘッダのサイズと CRC も確認する。** 先頭から順に展開するソフトは局所ヘッダを
+            // **ローカルヘッダのサイズと CRC も確認する。** 先頭から順に展開するソフトはローカルヘッダを
             // 読むため、中央ディレクトリとだけ一致していても足りない。
             localSame: buf.readUInt32LE(head + 14) === sum
                 && buf.readUInt32LE(head + 18) === csize
@@ -126,13 +126,13 @@ const letterName = 'amber-win-x64/はじめにお読みください.txt';
 const got = found.get(letterName);
 ok(!!got, '日本語の名前が、日本語のまま読める');
 ok(!!got && got.utf8, 'UTF-8 のフラグ（汎用ビット 11）が立っている');
-ok(!!got && got.utf8Local, '局所ヘッダにも UTF-8 のマークが立っている');
+ok(!!got && got.utf8Local, 'ローカルヘッダにも UTF-8 のフラグが立っている');
 ok(!!got && got.localName === 'amber-win-x64/はじめにお読みください.txt',
-   '局所ヘッダの名前も日本語のまま');
+   'ローカルヘッダの名前も日本語のまま');
 ok(!!got && got.text && got.text.toString('utf8') === letter, '中身が1文字も変わっていない');
-ok(!!got && got.local, '局所ヘッダの位置が合っている');
+ok(!!got && got.local, 'ローカルヘッダの位置が合っている');
 ok([...found.values()].every((f) => f.localSame),
-   '局所ヘッダのサイズと CRC が、中央ディレクトリと一致している');
+   'ローカルヘッダのサイズと CRC が、中央ディレクトリと一致している');
 
 const squash = found.get('amber-win-x64/resources/app/squash.txt');
 ok([...found.values()].every((f) => f.text !== null), '中身がすべて展開できる（圧縮方式と中身が食い違っていない）');

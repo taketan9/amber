@@ -16,7 +16,7 @@ import Foundation
 /// 「**タップした先の処理が正しいか**」で、それは関数の側で確認できる。
 ///
 /// **画面の座標でしか操作できないもの**は、この総ざらいでは確認できない。
-/// たとえば吹き出し・記号のツールバー・写真の選択・共有シートである。これらは手でタップして
+/// たとえば吹き出し・書式のボタンの列・写真の選択・共有シートである。これらは手でタップして
 /// 確認する（`.claude/skills/check-all/SKILL.md` の「三。iPhone（手で押す）」）。
 ///
 /// **総ざらいは、アプリの後処理を代わりに実行しない。** 一覧を読み直すのは
@@ -65,7 +65,7 @@ enum Walk {
         store.useOwn()
         store.reload()
 
-        // ── 一。始まり ──────────────────────────────────
+        // MARK: 一。始まり
         step("サンプルが入る") {
             let put = store.addWelcome()
             return store.notes.isEmpty ? "一本も入りませんでした（置いたのは \(put) 本）" : nil
@@ -77,7 +77,7 @@ enum Walk {
                 : "\(before) 本が \(store.notes.count) 本になりました"
         }
 
-        // ── 二。一本のノート ────────────────────────────
+        // MARK: 二。ノート1件
         var made: Note?
         step("ノートを作る") {
             made = try store.make(titled: "総ざらい")
@@ -88,7 +88,7 @@ enum Walk {
         step("開いて、読める") {
             let (text, stamp) = try store.open(note)
             if text.isEmpty { return "中身が空です" }
-            if stamp.isEmpty { return "しるしがありません" }
+            if stamp.isEmpty { return "スタンプ（更新の確認に使う値）がありません" }
             return nil
         }
         step("入力して保存すると、同じ文字を読み返せる") {
@@ -100,14 +100,14 @@ enum Walk {
             let (again, _) = try store.open(note)
             return again == want ? nil : "書いた文字と読んだ文字が違います"
         }
-        step("しるしが古いと、通知せずに上書きすることはない") {
+        step("スタンプが古いと、通知せずに上書きすることはない") {
             let (text, stamp) = try store.open(note)
-            // 別の端末が先に保存した状態を作る。これでしるしが変わる。**しるしを
-            // 作って渡さない**。形が違うしるしを渡すと、core が通知せずに確認を省くため。
+            // 別の端末が先に保存した状態を作る。これでスタンプ（core の `stamp`）が変わる。
+            // **スタンプを作って渡さない。** 形の違うスタンプを渡すと、core が通知せずに確認を省くため。
             _ = try store.save(note, text: text + "よそから。\n", stamp: "", force: true)
-            // こちらは、古いしるしのまま保存しようとする。
+            // こちらは、古いスタンプのまま保存しようとする。
             if case .ok = try store.save(note, text: text + "こちらから。\n", stamp: stamp) {
-                return "古いしるしで書けてしまいました"
+                return "古いスタンプで書き込めてしまいました"
             }
             return nil
         }
@@ -124,7 +124,7 @@ enum Walk {
             return try store.blocks(of: body).isEmpty ? "一つも組めません" : nil
         }
 
-        // ── 三。ノートにすることぜんぶ ──────────────────
+        // MARK: 三。ノートに対する操作のすべて
         step("タグを付ける") {
             let (text, stamp) = try store.open(note)
             let out = try store.tagged(text, ["仕事", "段取り"])
@@ -208,7 +208,7 @@ enum Walk {
                 ? "まだ一覧にいます" : nil
         }
 
-        // ── 三の二。使われていない画像（依頼 449）────────
+        // MARK: 三の二。使われていない画像（依頼 449）
         step("使われていない画像だけを数える") {
             guard let root = store.rootURL else { return "保存場所がありません" }
             let pics = root.appendingPathComponent("attachments")
@@ -241,7 +241,7 @@ enum Walk {
                 ? "消えていません" : nil
         }
 
-        // ── 三の三。カレンダー（依頼 454）────────────────
+        // MARK: 三の三。カレンダー（依頼 454）
         step("カレンダーに、一度きりと繰り返しが並ぶ") {
             guard let n = try store.make(titled: "面談") else { return "作れませんでした" }
             let (text, stamp) = try store.open(n)
@@ -269,7 +269,7 @@ enum Walk {
             return nil
         }
 
-        // ── 三の四。ほかの予定表（依頼 456）──────────────
+        // MARK: 三の四。ほかの予定表（依頼 456）
         if let site = ProcessInfo.processInfo.environment["SITE"],
            let ics = Clipping.reach(site + "away.ics") {
             await step("iCal（.ics）の予定表を読み込む") {
@@ -295,7 +295,7 @@ enum Walk {
             }
         }
 
-        // ── 三の五。この iPhone の予定表（依頼 460）──────
+        // MARK: 三の五。この iPhone の予定表（依頼 460）
         //
         // **参照だけでなく、書き込みもできることを確認する。** ほかの予定表（iCal）との
         // 違いはその1点のため、追加・修正・削除を順に実行する。
@@ -401,7 +401,7 @@ enum Walk {
             step("iPhone の予定表") { "許可されていません（走査の前に grant していますか）" }
         }
 
-        // ── 四。外部から取り込むもの ──────────────────────
+        // MARK: 四。外部から取り込むもの
         if let site = ProcessInfo.processInfo.environment["SITE"],
            let url = Clipping.reach(site) {
             await step("Web からインポート") {
@@ -414,15 +414,15 @@ enum Walk {
             }
         }
 
-        // ── 四の二。同期（試験用の Drive を相手に・依頼 500） ────
+        // MARK: 四の二。同期（試験用の Drive を相手にする・依頼 500）
         if let drive = ProcessInfo.processInfo.environment["AMBER_DRIVE_URL"] {
             await syncWalk(store, drive)
         }
 
-        // ── 四の三。保存ディレクトリを二つ（依頼 511） ────
+        // MARK: 四の三。保存ディレクトリを2つ使う（依頼 511）
         await placeWalk(store, ProcessInfo.processInfo.environment["AMBER_DRIVE_URL"])
 
-        // ── 四の四。カレンダー表示設定と、読める形の書き出し（依頼 515・516） ────
+        // MARK: 四の四。カレンダー表示設定と、読める形の書き出し（依頼 515・516）
         step("カレンダー表示設定：隠した予定表は見えなくなり、戻せば見える") {
             let was = CalPrefs.hide
             defer { CalPrefs.hide = was }
@@ -686,7 +686,7 @@ enum Walk {
             return nil
         }
 
-        // ── 四の五。タブ（依頼 555・利用者が依頼 522 の仮のタブを撤回） ────
+        // MARK: 四の五。タブ（依頼 555・利用者が依頼 522 の仮のタブを撤回した）
         do {
             let desk = Desk()
             desk.store = store
@@ -746,8 +746,8 @@ enum Walk {
                 let set = try Ringing.written(text, had: had, once: "2026-12-05 09:00", store)
                 return set.contains("remind: 2026-12-05 09:00") ? nil : "オンにした時刻が書かれていません"
             }
-            // **予定の登録画面が入力を正しく確認すること**（依頼 728）。夜をまたぐ予定を
-            // 誤って断らないことを確認する。
+            // **予定の登録画面の入力の確認が正しいことを確認する**（依頼 728）。夜をまたぐ予定を
+            // 誤って断らないことと、「いつまで」が開始より前の予定は断ることを確認する。
             step("予定の登録：夜をまたぐ予定は通し、逆さの「いつまで」は断る") {
                 let ok = { (start: String, till: String, last: String) in
                     EventForm.check(title: "夜勤", allDay: false, start: start, till: till,
@@ -850,7 +850,7 @@ enum Walk {
             }
         }
 
-        // ── 五。「表示」画面の総当たり（位置 × 操作・`Mesh`） ────
+        // MARK: 五。「表示」画面の総当たり（位置 × 操作・`Mesh`）
         let grid = await Mesh.run()
         ran += grid.ran
         bad.append(contentsOf: grid.bad)

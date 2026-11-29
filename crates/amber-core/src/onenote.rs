@@ -166,7 +166,7 @@ pub fn write(key: u64, i: usize, to: &Path) -> anyhow::Result<Wrote> {
 }
 
 /// ページを 1 つ書き込む。**既存のファイルは上書きしない。** 同じタイトルには `-2` を付ける（手で作成するノートと同じ）。
-/// 2 回取り込むとノートが 2 つになるが、1 つ目を通知せずに上書きすると、利用者が書き加えた内容が失われるため。
+/// 2 回取り込むとノートが 2 つになる。1 つ目のノートを通知せずに上書きしないためである。
 fn page(dir: &Path, p: &PageOut) -> anyhow::Result<(usize, usize)> {
     let stem = match crate::note::file_stem(&p.title) {
         s if s.is_empty() => "無題".to_string(),

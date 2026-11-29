@@ -865,7 +865,7 @@ if (!QUICK) {
                     if (!picked.includes(t) && !st.md.includes(t)) why.push(`選択していない「${t}」が消えました`);
                 }
             }
-            // 編集できないブロックは、選択して削除する場合以外は変わらない（PAPER.ja.md の丙）。
+            // 選択の範囲に含まれるコードブロックは、選択して削除する場合以外は中身が変わらない（PAPER.ja.md の丙）。
             const fence = '```rust\nfn main() {}\n```';
             const cut = ['Backspace', 'Delete', 'あ', 'Enter', '文字を貼る', '絵文字'].includes(op);
             if (label === '枠を含む' || label === 'ぜんぶ') {

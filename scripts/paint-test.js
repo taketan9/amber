@@ -48,7 +48,7 @@ for (const rel of files) {
  * カレンダーには表示が5種類ある（月のセル・週と日の帯・終日の行・
  * グループの帯・グループのセル）。色は5か所に別々に書いてあるため、
  * 予定の種類を1つ追加すると**どこかで書き忘れやすい。** 同じ予定が
- * 表示によって別の予定に見えると、利用者が予定を取り違えるため、5か所すべてを確認する。
+ * 表示によって別の色にならないように、5か所すべてを確認する。
  */
 {
     const src = fs.readFileSync(path.join(__dirname, '..', 'gui', 'index.html'), 'utf8');
@@ -70,7 +70,7 @@ for (const rel of files) {
             if (at.test(src)) continue;
             bad += 1;
             console.log(`✗ ${where}に「${kind}」の色がありません。`
-                + `同じ予定が、見方によって別の色になります`);
+                + `同じ予定が、表示によって別の色になります`);
         }
     }
     console.log(`予定の色: ${kinds.length} 種 × ${places.length} の表示`);

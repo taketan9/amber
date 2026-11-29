@@ -13,7 +13,7 @@ MS-FSSHTTPB で包まれた別の形式のため読めない。**OneNote から�
 
 **値の意味は、記憶で書かずに資料で確認する。** ノードの意味は Apache Tika の
 `FndStructureConstants.java`、プロパティの意味は `OneNotePropertyEnum.java` に書かれている。
-記憶で書くと、ノードの名前の取り違えや、`TextExtendedAscii` を UTF-16 で読む誤りが起きるため。
+以前、記憶で書いた結果、ノードの名前の取り違えと、`TextExtendedAscii` を UTF-16 で読む誤りが起きたため。
 
     ヘッダー(1024) → fcrFileNodeListRoot(172 バイト目)
       → FileNodeListFragment（先頭の識別用の数値）→ FileNode をたどる
@@ -356,7 +356,7 @@ def line_of(p, style=None):
     got = {"text": text, "indent": (p.get(P_INDENT) or b"\x00")[0]
            if isinstance(p.get(P_INDENT), bytes) and p.get(P_INDENT) else 0}
     # **`style` は引数の名前**（書式のプロパティの集合）なので、ここで上書きしない。
-    # 上書きすると書式のフラグが 1 つも反映されず、しかも試験では検出されないため。
+    # 以前ここで上書きしたときは、書式のフラグが 1 つも反映されないまま、試験は通っていたため。
     sid = _str(p, P_STYLE_ID, "latin-1") or ""
     got["style"] = sid.strip()
     # **書式のフラグは、書式のオブジェクトが保持している**（依頼 608）。本文のオブジェクトも読むのは、

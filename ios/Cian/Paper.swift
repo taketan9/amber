@@ -17,10 +17,10 @@ import WebKit
 /// （バンドルの中のライブラリと、ノートと同じフォルダの画像）。この仕組みにより、
 /// ノートのフォルダの外にあるファイルを返さないことも、ここで保証できる。
 ///
-/// `PaperHand` は、書式のツールバーから「表示」画面へ指示を渡すためのオブジェクトである。
+/// `PaperHand` は、書式のボタンの列から「表示」画面へ指示を渡すためのオブジェクトである。
 ///
-/// **ツールバーは SwiftUI で、画面は WebView である。** 両者の間で指示を渡す経路が無いと、
-/// ツールバーは編集画面でしか使えない。iPhone の「表示」画面で入力できるようにしても、
+/// **書式のボタンの列は SwiftUI で、画面は WebView である。** 両者の間で指示を渡す経路が無いと、
+/// 書式のボタンの列は「コード」の画面でしか使えない。iPhone の「表示」画面で入力できるようにしても、
 /// 書式を付けられなければ、その効果が半分になるため。
 final class PaperHand: ObservableObject {
     var send: ((String) -> Void)?
@@ -58,7 +58,7 @@ struct Paper: UIViewRepresentable {
     var onFix: ((String) -> Void)?
     /// 直接編集できないブロックやリンクをタップした際に、操作を選択させるダイアログを表示する関数。
     var onMenu: ((String, String, Int) -> Void)?
-    /// 書式のツールバーからの指示を受け取るオブジェクト。
+    /// 書式のボタンの列からの指示を受け取るオブジェクト。
     var hand: PaperHand?
     /// ロック（依頼 629）。真の間は、画面を入力欄にしない。
     /// **見た目で入力を止めるのではなく、入力できる状態にしないことで止める。**
@@ -217,7 +217,7 @@ struct Paper: UIViewRepresentable {
     window.onerror = (m, s, l) =>
       window.webkit.messageHandlers.trouble.postMessage(m + ' @' + l);
 
-    /// ロック（依頼 629）。**画面を入力欄にしない。** ツールバーのボタンを隠すだけでは、
+    /// ロック（依頼 629）。**画面を入力欄にしない。** ロックされていることをお知らせ欄に表示するだけでは、
     /// 画面をタップすれば入力できてしまうため。画面を作り直すたびに、ロックをかけ直す。
     let locked = false;
     /// 最後に画面を作成した際のテキスト。ロックをかけ直す際に、行のラベルを再び付けるために使う。
@@ -495,11 +495,11 @@ struct Paper: UIViewRepresentable {
       return n && n.parentElement === box ? n : null;
     }
 
-    /// 書式のツールバーからの指示を実行する。デスクトップ版と同じ `execCommand` を使う。
+    /// 書式のボタンの列からの指示を実行する。デスクトップ版と同じ `execCommand` を使う。
     window.mark = (what) => {
       box.focus();
       // **同じボタンで、書式の付与と解除を行う**（デスクトップ版と同じ・依頼 406）。
-      // 書式の中でボタンを押下すると、書式が解除される。長い引用を 1 行ずつ解除するのは、
+      // 書式の中でボタンをタップすると、書式が解除される。長い引用を 1 行ずつ解除するのは、
       // タップでは手間がかかるため。
       //
       // **1 行は、見出しか箇条書きの項目のどちらか 1 つにする。** 箇条書きにする前に見出しを
@@ -526,7 +526,7 @@ struct Paper: UIViewRepresentable {
         if (!fenceAs(box)) return;
       } else if (what === 'check') check();
       else if (what === 'head') {
-        // 押下するたびに、見出しが 1 段深くなる。デスクトップ版と同じ（`#` → `##` → `###` → 無し）。
+        // タップするたびに、見出しが 1 段深くなる。デスクトップ版と同じ（`#` → `##` → `###` → 無し）。
         const n = here();
         const now = n && /^H[1-6]$/.test(n.tagName) ? Number(n.tagName[1]) : 0;
         if (!blockAs(box, now >= 3 ? 'p' : 'h' + (now + 1))) return;
@@ -595,7 +595,7 @@ struct Paper: UIViewRepresentable {
       // 2 つに分かれるため。デスクトップ版と同じ関数（`checkFenceReturn`）に渡す。
       if (checkFenceReturn(box)) { e.preventDefault(); box.dispatchEvent(new Event('input')); return; }
       const li = n.closest('li');
-      // **iPhone の Return は改行とする。** 新しい段落は、画面下のボタンの列から作る。
+      // **iPhone の Return は改行とする。** 新しい段落は、書式のボタンの列の「新しい段落」で作る。
       // iOS のメモも LINE も Return は改行で、iPhone には `Shift+Enter` が無いため。
       // チェックボックス・引用・見出し・表は、デスクトップ版と同じ関数を通す
       // （`checkEnter` / `quitEnter` / `checkReturn`）。
@@ -643,7 +643,7 @@ struct Paper: UIViewRepresentable {
       else if (e.inputType === 'deleteContentForward') fwd(e);
     });
 
-    /// 外付けのキーボードの Tab。**iPhone のキーボードには Tab が無い**（通常は画面下のボタンを使う）。
+    /// 外付けのキーボードの Tab。**iPhone のキーボードには Tab が無い**（通常は書式のボタンの列の「一段深く」「一段浅く」を使う）。
     /// 外付けのキーボードを接続した利用者が、デスクトップ版と同じ操作で使えるようにするため。
     box.addEventListener('keydown', (e) => {
       if (e.key !== 'Tab' || e.isComposing || e.keyCode === 229) return;

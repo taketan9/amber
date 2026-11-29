@@ -14,7 +14,7 @@
  * `grid.mjs` がこのファイルを読み込み、そのまま `Runtime.evaluate` に渡すためである。
  */
 window.__g = {
-    /// 現在操作の対象にしている1行（ノード）と、その中の caret の位置。
+    /// 現在操作の対象にしている1行の要素と、その中の caret の位置。
     line: null,
     pos: 0,
 
@@ -195,15 +195,16 @@ window.__g = {
         };
     },
 
-    /// 書式のツールバーのボタンを、名前で指定して押下する。
+    /// 書式のボタンの列のボタンを、名前で指定して押下する。
     mark(name) {
         const found = MARKS.flat().find((m) => m[0] === name);
-        if (!found || !found[2]) return { bad: 'ツールバーに「' + name + '」がありません' };
+        if (!found || !found[2]) return { bad: '書式のボタンの列に「' + name + '」がありません' };
         const r = found[2]();
         return r && typeof r.then === 'function' ? r : undefined;
     },
 
-    /// 入力を求めるボタン（注記など）を押下する。ダイアログが表示された場合は、1つ目の候補を選択する。
+    /// 入力を求めるボタン（注記など）を押下する。表示されたダイアログに候補がある場合は1つ目を選択し、
+    /// 入力欄だけの場合は、入力済みの値（空なら「試し」）で閉じる。
     async markAnswering(name) {
         this.mark(name);
         for (let i = 0; i < 6; i += 1) {

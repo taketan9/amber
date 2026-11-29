@@ -131,7 +131,8 @@ function fillApp(appDir, serverExe, exeName, calBin) {
     fs.writeFileSync(path.join(appDir, 'package.json'), JSON.stringify({
         name: 'amber', version, private: true, main: 'gui/main.js',
     }, null, 2));
-    // 画面のファイルをコピーする。node_modules は入れない（Electron 本体は別にあり、実行時に必要な一式は vendor/ にあるため）。
+    // 画面のファイルをコピーする。node_modules は入れない（node_modules には Electron 本体が入っており、
+    // 実行時に必要な一式は vendor/ にあるため）。
     // 試験が残したノート（`*.md`）も入れない。
     copy(path.join(ROOT, 'gui'), path.join(appDir, 'gui'), (name) =>
         name === 'node_modules' || name === 'package-lock.json' || name.endsWith('.md')
@@ -180,7 +181,7 @@ function sizeOf(dir) {
     return (n / 1024 / 1024).toFixed(1) + ' MB';
 }
 
-// ── Mac ──────────────────────────────────────────────────────────────
+// Mac
 function mac(out) {
     preflight();
     const electron = arg('electron') || path.join(ROOT, 'gui', 'node_modules', 'electron', 'dist', 'Electron.app');
@@ -278,7 +279,7 @@ function docTypes(plist) {
     });
 }
 
-// ── Windows ──────────────────────────────────────────────────────────
+// Windows
 function win(out) {
     preflight();
     // Electron の win32 の一式（GitHub の Release の zip を展開したもの）を探す。
@@ -297,8 +298,8 @@ function win(out) {
         console.error('Windows のエンジンがありません。Release の amber-server-win-x64.exe を --engine（--server でも可）で指定してください（gh release download --pattern amber-server-win-x64.exe）');
         process.exit(1);
     }
-    // **会社向けの版を、フォルダの名前で区別できるようにする**（依頼 602）。リリースのファイルは
-    // 1 つのフォルダに並ぶので、同じ名前だと一方が他方を上書きするため。
+    // **会社向けの版を、フォルダと zip の名前で区別できるようにする**（依頼 602）。リリースの
+    // ファイル（GitHub の Release に置くファイル）は同じ場所に並ぶので、同じ名前だと一方が他方を上書きするため。
     const dir = path.join(out, 'amber-win-x64' + (edition === 'full' ? '' : '-' + edition));
     fs.rmSync(dir, { recursive: true, force: true });
     copy(electron, dir);

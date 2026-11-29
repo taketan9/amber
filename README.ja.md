@@ -33,12 +33,12 @@ amber のノートは普通の Markdown ファイルです。フォルダの構�
 gui\run.bat         # Windows
 ```
 
-どちらのスクリプトも同じ処理を行います。エンジン（`amber-server`）をビルドし、初回だけ `npm install` と
-`node vendor.js` を実行してから、アプリを起動します。必要なものは **rustup と Node.js** の2つだけです。
+どちらのスクリプトも同じ処理を行います。エンジン（`amber-server`）をビルドし、`gui/node_modules` が無い場合は `npm install` を、
+`gui/vendor/monaco` が無い場合は `node vendor.js` を実行してから、アプリを起動します。必要なものは **rustup と Node.js** の2つだけです。
 
 **`gui/vendor/` は git に登録していません。** このフォルダには Monaco・vim・図の描画に使うライブラリを置きます。
 数 MB あり、内容が変わらないファイルを、リポジトリを複製するたびに配布する理由が無いためです。
-`run.sh` と `run.bat` は、`gui/vendor/` が無い場合のみ `node vendor.js` を実行します。
+そのため、`run.sh` と `run.bat` は、初回の起動時のように `gui/vendor/monaco` が無い場合のみ `node vendor.js` を実行します。
 
 ## 今ある機能
 
@@ -87,7 +87,7 @@ python3 scripts/shipped.py      # デスクトップ版に配布していない�
 **iPhone 版のビルドも `gui/vendor/` を参照します。** iPhone 版でも図は mermaid が描画するためです。
 `node gui/vendor.js` を実行していない作業ツリーからビルドすると、**図が表示されないアプリ**ができます。
 この場合、アプリは異常終了せず、図の部分はテキストのまま表示されます。
-Xcode の「図のツール」のビルド段階が、この状態を警告として表示します。
+Xcode の「図の道具」のビルド段階が、この状態を警告として表示します。
 
 **rustup は keg-only のため、PATH に含まれていません**（`/usr/local/opt/rustup/bin`）。
 ツールチェーン側の cargo を使わないと、Homebrew の rustc が使われ、「can't find crate for `core`」で止まります。

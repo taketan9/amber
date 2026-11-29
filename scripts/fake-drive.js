@@ -71,14 +71,14 @@ function start(port = 0) {
         const u = new URL(req.url, 'http://127.0.0.1');
         const json = (code, obj) => { res.writeHead(code, { 'content-type': 'application/json' }); res.end(JSON.stringify(obj)); };
         try {
-            // ── サインインの試験のための API ──
+            // サインインの試験のための API
             if (u.pathname === '/token') {
                 const form = Object.fromEntries(new URLSearchParams(body));
                 return json(200, { access_token: 'fake-' + (form.grant_type || ''), refresh_token: 'fake-refresh', expires_in: 3600, scope: 'drive.file' });
             }
             if (u.pathname === '/about') return json(200, { user: { displayName: '試し 太郎', emailAddress: 'taro@example.com' } });
 
-            // ── 別の端末の操作を再現する API ──
+            // 別の端末の操作を再現する API
             if (u.pathname === '/_reset') { files = new Map(); broken = false; return json(200, { ok: true }); }
             if (u.pathname === '/_break') { broken = !!JSON.parse(body || '{}').on; return json(200, { broken }); }
             if (u.pathname === '/_list') return json(200, [...files.values()].filter((f) => !f.trashed).map(meta));
@@ -118,7 +118,7 @@ function start(port = 0) {
                 return json(200, { ok: !!f });
             }
 
-            // ── Drive の API（amber が使うものだけ） ──
+            // Drive の API（amber が使うものだけ）
             // 接続できない状態では、応答せずに切断する（デスクトップ版には fetch failed として見える）。
             if (broken) { req.socket.destroy(); return; }
             if (req.method === 'GET' && u.pathname === '/drive/v3/files') {

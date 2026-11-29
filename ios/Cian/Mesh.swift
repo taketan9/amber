@@ -13,10 +13,10 @@ import WebKit
 /// `WKWebView` の `contenteditable` は、Chromium と動作が異なるためである（四章）。
 ///
 /// **実際の画面と同じ構成で作成する。** `Paper.page` を同じ構成（`Paper.Hand`・`amber://`）で
-/// 読み込み、ツールバーの操作（`window.mark`）・絵文字（`window.putFace`）・キーの処理
+/// 読み込み、書式のボタンの列の操作（`window.mark`）・絵文字（`window.putFace`）・キーの処理
 /// （`keydown`・`beforeinput`）を、iPhone 版が実際に使う経路で実行する。キーの入力そのものは
 /// 送れないため、標準の動作は `execCommand`（`insertText`・`delete`・
-/// `forwardDelete`・`insertParagraph`）で起こす。WebKit の標準の動作もこれと同じであるため。
+/// `forwardDelete`・`insertParagraph`）で起こす。WebKit がキーの入力に対して行う標準の動作は、これらの `execCommand` と同じである。
 ///
 /// 合否の判断は、画面の中のスクリプト（`script`）が返す。**正しい結果の表は、デスクトップ版の総当たりと同じ**
 /// （決まりをコピーしてある）。決まりの無い箇所は不合格にしない。
@@ -362,7 +362,7 @@ enum Mesh {
             return lt === want ? true : '一文字消えるはずが: ' + show(bt) + ' → ' + show(lt);
           }
           case 'Return': {
-            // iPhone の Return は改行である。チェックボックス・見出し・表・ブロックでは、デスクトップ版の Enter と同じ結果にする。
+            // iPhone の Return は改行である。表のセル・見出し・表・ブロックでは、デスクトップ版の Enter と同じ結果にする。
             if (kind === 'h') {
               if (where !== '行中') return stay('見出しの端で Return');
               return md.includes('# ' + text.slice(0, k) + '\n\n' + text.slice(k)) ? true : '前は見出し・後ろは段落のはずが: ' + diff(was, md);

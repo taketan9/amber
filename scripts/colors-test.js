@@ -63,8 +63,9 @@ const win = fromWindow();
 
 if (core && core.length === 0) no('core の表が空です');
 
-// **並び順まで確認する。** 色を指定していないタグに順に色を割り当てるときの並びでもあるため
-// （`LANE_COLORS`）、順が違うと2つ目のタグの色が端末によって変わる。
+// **並び順まで確認する。** 色を選択するメニューと丸のボタンは、この表の順に色を並べる。
+// 順が違うと、同じ位置の色が端末によって変わるため。
+// 自動で割り当てる5色（`LANE_COLORS`）は別の表で、下で確認する。
 for (const [who, got] of [['iPhone', phone], ['デスクトップ版', win]]) {
     if (!core || !got) continue;
     if (got.length !== core.length) {

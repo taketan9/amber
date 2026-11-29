@@ -187,7 +187,7 @@ mod tests {
         );
         assert_eq!(got.len(), 1);
         assert!(got[0].writable);
-        // 書き込める予定表があるため、「読むだけ」が表示されないことを確認する。
+        // 書き込める予定表があるため、「参照のみ」が表示されないことを確認する。
         assert_eq!(got[0].name, "予定（その他・iCloud）");
     }
 

@@ -24,7 +24,7 @@ const ok = (yes, what, why) => {
     if (!yes) { bad++; if (why) console.log('      ' + why); }
 };
 
-/* ── 1 ── 画面の側（renderer）に公開している関数の名前 ───────────────────
+/* 1. 画面の側（renderer）に公開している関数の名前
  *
  * crmaine はこのうちの一部を呼び出す。どれを呼び出しているかは crmaine 側で決まるので、
  * **公開している関数をすべて約束にする。** 使われていないと思って削除した関数を、
@@ -37,7 +37,7 @@ console.log('画面の側に公開している関数（window.amber）');
         'call', 'recall', 'remember', 'pickFolder', 'pickFile', 'pickFiles', 'saveAs',
         'openLink', 'fileBytes', 'onGuest', 'pathOf', 'trash', 'saveText',
         'savePDF', 'ring', 'clipboardImage', 'appVersion', 'watch', 'onChanged', 'scratch', 'welcome',
-        // クラウド（依頼 313・320）。保存先の名前を利用者に分かる言葉で返す関数、
+        // クラウド（依頼 313・320）。この端末にあるクラウドのフォルダの一覧を返す関数、
         // フォルダを Finder やエクスプローラーで開く関数、この端末の利用者名を返す関数。
         'clouds', 'reveal', 'userName',
     ];
@@ -54,7 +54,7 @@ console.log('画面の側に公開している関数（window.amber）');
     if (extra.length) console.log('  ・ 一覧に無い関数が増えています（一覧に追加するかを決めてください）: ' + extra.join(', '));
 }
 
-/* ── 2 ── エンジンは画面のファイルと同じフォルダにある ─────────────────────── */
+/* 2. エンジンは画面のファイルと同じフォルダにある */
 console.log('エンジンの探し方');
 {
     const src = read('gui/engine.js');
@@ -65,7 +65,7 @@ console.log('エンジンの探し方');
         '名前は amber-server / amber-server.exe');
 }
 
-/* ── 3 ── 画面が参照しているマークの画像 ──────────────────────────────── */
+/* 3. 画面が参照しているマークの画像 */
 console.log('マークの画像の場所');
 {
     ok(read('gui/renderer.js').includes('"../packaging/amber-mark.png"'),
@@ -76,7 +76,7 @@ console.log('マークの画像の場所');
         'python3 packaging/amber_icon.py で生成できます');
 }
 
-/* ── サンプルのノート ──────────────────────────────────────────
+/* サンプルのノート
  * 「サンプルのノートを入れる」は `<画面のフォルダ>/../packaging/welcome` をコピーする。
  * **同梱する側はサンプルのコピーを持たない**（持つと、amber を入れ替えたときに古い
  * サンプルが残るため）。このため、ここに無いサンプルは crmaine にも渡らず、
@@ -101,7 +101,7 @@ console.log('サンプルのノートの場所');
         'npm install では lock が変わり、同じタグから同じ配布物をビルドできなくなります');
 }
 
-/* ── 4 ── 画面の組み立て手順 ──────────────────────────────── */
+/* 4. 画面の組み立て手順 */
 console.log('画面の組み立て');
 {
     const vendor = read('gui/vendor.js');

@@ -253,7 +253,7 @@ final class Drive {
         }
         // **タイムゾーンを指定する**（依頼 706）。指定しないと、Google は UTC のカレンダーを作成する。
         // UTC のカレンダーに Google の画面から予定を追加すると、初期値の時刻が
-        // 日本時間から 9 時間ずれるためである。
+        // 日本時間から 9 時間ずれるためである。このため、端末のタイムゾーンを渡す。
         let body = try JSONSerialization.data(withJSONObject: [
             "summary": name, "timeZone": TimeZone.current.identifier,
         ])

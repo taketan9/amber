@@ -34,11 +34,9 @@ pub mod zipbox;
 
 use std::sync::atomic::{AtomicBool, Ordering};
 
-/// このビルドがデスクトップ版の機能を持つかを表す。**iPhone 版では false になる。**
+/// このビルドがデスクトップ版の機能（feature `desktop`）を持つかを表す。**iPhone 版では false になる。**
 ///
-/// 代表はゴミ箱である。`trash` クレートは Windows・macOS・Linux 向けで、iPhone には
-/// `NSFileManager trashItemAtURL` が無い。ゴミ箱が無い環境では「削除する」と表示する。
-/// ゴミ箱へ移したように見せて実際には削除すると、利用者が復元できると誤解するため。
+/// 現在、feature `desktop` で有効になるのは OneNote の取り込み（`onenote`・`amber-onenote`）だけである。
 /// cian-core にも同じ名前の定数があるが、cian 側の定数であり、**amber は cian に依存しない。**
 pub const DESKTOP: bool = cfg!(feature = "desktop");
 

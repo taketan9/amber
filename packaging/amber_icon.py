@@ -47,7 +47,7 @@ MAC_BODY = 824
 MAC_CANVAS = 1024
 
 
-# ── PNG の読み書き（stdlib だけ） ──────────────────────────────────────
+# PNG の読み書き（stdlib だけを使う）
 
 def png_read(path):
     """8bit・非インタレースの PNG を (w, h, RGBA) で返す。"""
@@ -134,7 +134,7 @@ def png_write(path, w, h, rgba, alpha=True):
     return blob
 
 
-# ── 大きさを変える ────────────────────────────────────────────────────
+# 大きさを変える
 #
 # **アルファを掛けた値で混ぜる。** 掛けずに混ぜると、透明な部分に残っている
 # 色が縁ににじむため。立方体の外は真っ白なので、白い縁として表示される。
@@ -242,7 +242,7 @@ def paste(canvas, cw, art, aw, x0, y0):
         canvas[d:d + aw * 4] = art[s:s + aw * 4]
 
 
-# ── .ico ──────────────────────────────────────────────────────────────
+# .ico
 
 def ico(pngs):
     """PNG を並べた .ico（全部 PNG、32bpp）。`amber.py` からコピーした。"""
@@ -260,7 +260,7 @@ def ico(pngs):
     return head + dirs + body
 
 
-# ── 元絵の画像から原本を起こす（--lift） ──────────────────────────────
+# 元絵の画像から原本を作成する（--lift）
 
 def lift(sheet, pick=None):
     """元絵から琥珀の四角を切り出し、外を透明にして原本にする。
@@ -303,7 +303,7 @@ def lift(sheet, pick=None):
         return px[o], px[o + 1], px[o + 2]
 
     EDGE = 120         # この値を超えたら本体とみなす。回り込んだ光は 100 までしか上がらない
-    # ── 濃い橙の列を数え、途切れた位置で領域に分ける
+    # 濃い橙の列を数え、途切れた位置で領域に分ける。
     cols = [0] * w
     for y in range(h):
         for x in range(w):
@@ -338,7 +338,7 @@ def lift(sheet, pick=None):
     print(f'採る: ({x0}, {y0}) から {bw}x{bh}')
 
 
-    # ── 形を測る。**画素の縁をそのまま輪郭にはしない。**
+    # 形を測る。**画素の縁をそのまま輪郭にはしない。**
     #
     # この画像の輪郭は、どの1つの基準でも正確に切り出せないため:
     #   * 橙み（赤-青）: 下の縁は影と区別できず、35 画素かけて少しずつ値が下がる。
@@ -392,7 +392,7 @@ def lift(sheet, pick=None):
         t = math.sqrt(R * R - d * d)
         return R - t, bw - R + t
 
-    # ── マスクを作る。縦に 4 回標本を取り、横は区間のまま画素に割り当てる（階調が式で求まる）
+    # マスクを作る。縦に 4 回標本を取り、横は区間のまま画素に割り当てる（階調が式で求まる）
     SS = 4
     cover = [[0.0] * bw for _ in range(bh)]
     for py in range(bh):
@@ -411,9 +411,9 @@ def lift(sheet, pick=None):
                 row[i] += 1.0 / SS
             row[i1] += (b - i1) / SS
 
-    # ── 色。型の内側は元の画素をそのまま使う。**型が画像より外に出る角だけ**、
-    #    最も近い内側の色で埋める。その部分は元の画像では回り込んだ光で、
-    #    そのまま使うと角に生成りの点が残るため。
+    # 色。型の内側は元の画素をそのまま使う。**型が画像より外に出る角だけ**、
+    # 最も近い内側の色で埋める。その部分は元の画像では回り込んだ光で、
+    # そのまま使うと角に生成りの点が残るため。
     rgba = bytearray(bw * bh * 4)
     for y in range(bh):
         lo, hi = body[y] if body[y] else (bw, -1)
@@ -442,7 +442,7 @@ def lift(sheet, pick=None):
             rgba[o], rgba[o + 1], rgba[o + 2] = r, g, b
             rgba[o + 3] = int(a * 255 + 0.5)
 
-    # ── 正方形にする。**詰めるだけで、伸ばさない**
+    # 正方形にする。**詰めるだけで、伸ばさない。**
     n = min(bw, bh)
     if (bw, bh) != (n, n):
         print(f'  正方形に詰めます: {bw}x{bh} → {n}x{n}')
@@ -450,8 +450,8 @@ def lift(sheet, pick=None):
     png_write(MASTER, n, n, bytes(rgba))
     print(f'{MASTER.relative_to(ROOT)}  {n}x{n} RGBA')
 
-    # ── 真四角の下地（iOS）。角の外は**縁より 8px 内側**の色で伸ばす。
-    #    縁そのものは光が回り込んで明るいため、それを引き伸ばすと角に明るい環が表示されるため。
+    # 真四角の下地（iOS）。角の外は**縁より 8px 内側**の色で伸ばす。
+    # 縁そのものは光が回り込んで明るく、それを引き伸ばすと角に明るい環が表示されるため。
     sq = bytearray(n * n * 4)
     w2, h2, m = n, n, rgba
     for y in range(h2):
@@ -480,7 +480,7 @@ def lift(sheet, pick=None):
     print(f'{MASTER_SQ.relative_to(ROOT)}  {n}x{n} RGB（角まで埋めた）')
 
 
-# ── 生成する ──────────────────────────────────────────────────────────
+# 生成する
 
 def bake():
     if not MASTER.exists():

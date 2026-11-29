@@ -32,7 +32,7 @@ cd "$(dirname "$0")/.."
 want="${1:-}"
 
 rows=$(python3 scripts/devices.py || true)
-echo "── 接続している実機 ──"
+echo "接続している実機:"
 if [ -z "$rows" ]; then
     echo "  ありません。"
     echo
@@ -55,7 +55,7 @@ while IFS=$'\t' read -r name ident udid model trouble; do
     if [ -n "$want" ] && [[ "$name" != *"$want"* ]]; then continue; fi
     hit=1
     echo
-    echo "── $name に入れる ──"
+    echo "$name に入れます:"
     # **端末が返した理由を、そのまま表示する。** こちらで推測した理由は表示しない。
     if [ -n "$trouble" ]; then echo "  $trouble"; continue; fi
     # **端末をプロビジョニングプロファイルに登録する**（`-allowProvisioningUpdates`・依頼 543）。

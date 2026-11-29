@@ -12,8 +12,8 @@ description = "amber の判断を C ABI で呼び出す入口。amber-server を
 crate-type = ["staticlib", "rlib"]
 
 [dependencies]
-# **デスクトップ版の機能（`desktop`）は有効にしない。** iPhone にはゴミ箱の API が無く、
-# `desktop` を有効にした core は iPhone 向けにビルドできないため。
+# **デスクトップ版の機能（`desktop`）は有効にしない。** `desktop` が有効にするのは OneNote の取り込み
+# （`amber-onenote`）で、iPhone のバンドルに含める理由が無いため（`amber-core` の Cargo.toml を参照）。
 amber-core = { workspace = true }
 anyhow = { workspace = true }
 serde_json = { workspace = true }
