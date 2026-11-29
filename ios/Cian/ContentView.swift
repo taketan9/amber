@@ -1201,10 +1201,8 @@ struct Waking: ViewModifier {
 
 /// ノートの検索欄。
 ///
-/// 探す欄を、**押したときだけ**出す方式は使っていない。現在は検索欄を常に表示する（利用者の指定）。
-/// `isPresented:` だけでは検索欄を非表示にできず、`.navigationBarDrawer` は
-/// 一覧の先頭に残り、`displayMode: .automatic` にしても**最上部までスクロールすると必ず
-/// 表示される**ため。
+/// **「ノートを探す」の入力欄は、一覧の上に常に表示する**（依頼 504）。
+/// 押下したときだけ表示する方式にすると、入力欄が小さく、利用者が見つけにくいため。
 struct Seeking: ViewModifier {
     @Binding var needle: String
     @Binding var on: Bool
