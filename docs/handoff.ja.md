@@ -45,7 +45,7 @@
   - 経緯を消して理由を一般化したコメントのうち、担当が推測で書いた箇所がある（`Writing.swift` の `paint`・`put`、
     `NotesStore.swift` の `notesAt` など、元が英語の切れ端だったもの）
   - 実機の iPhone には入れていない（`scripts/phone-install.sh`）。画面の文言を変えたので、次に入れる際に目で確認する
-- **どこで止まっています**: コミット済み・push していない。js の試験 20 本・`requests.py` 660 件・`cargo test --workspace` 395 件・clippy・
+- **どこで止まっています**: コミット・push 済み（`6df3e7d` まで）。js の試験 20 本・`requests.py` 660 件・`cargo test --workspace` 395 件・clippy・
   `onenote-test.py`・`contract.js`・`packaging/amber.py`（終了コード 1）・Swift の構文の確認・デスクトップ版の総ざらい（318 件）・総当たり（2755 件・落第 0 件・見たまま 868 件）・iPhone 版の総ざらい（960 件・シミュレータ）が通る。
   版番号は 3.5.3 のまま
 
