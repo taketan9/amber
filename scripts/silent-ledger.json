@@ -1,7 +1,7 @@
 {
  "メモ": "失敗を何も残さずに捨てる箇所の記録ファイル。増えた場合だけ node scripts/silent-test.js が失敗する。直して減らした後は --update で更新する",
  "件数": {
-  "js": 70,
+  "js": 69,
   "py": 4,
   "rs": 26,
   "swift": 29
@@ -371,12 +371,6 @@
    "ファイル": "gui/renderer.js",
    "関数": "outOfDress",
    "行の中身": "} catch { /* 解除できなくても、caret が書式の外にあることは変わらない */ }",
-   "番号": 1
-  },
-  {
-   "ファイル": "gui/renderer.js",
-   "関数": "pasteLines",
-   "行の中身": "try { document.execCommand('insertText', false, rows[0] || ''); } catch { /* 試験用の簡易な DOM には execCommand が無いため */ }",
    "番号": 1
   },
   {

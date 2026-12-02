@@ -453,7 +453,9 @@ struct Paper: UIViewRepresentable {
     /// 戻さないと、絵文字がノートの先頭に挿入されるため（依頼 461）。
     window.putFace = (ch) => {
       if (!caretBack(box)) box.focus();
-      document.execCommand('insertText', false, ch);
+      // 範囲を選択していた場合は、先に選択した範囲を削除する（デスクトップ版と同じ・`cutSpan`・依頼 770）。
+      cutSpan(box);
+      typeIn(ch);
     };
 
     /// ダイアログで選択された操作を、画面の側で実行する。
@@ -669,6 +671,13 @@ struct Paper: UIViewRepresentable {
     /// 変換の開始時に書式の外へ出す。変換中に選択範囲を動かすと、変換が壊れるため。
     box.addEventListener('beforeinput', (e) => {
       if (e.isComposing || e.inputType !== 'insertText' || e.data == null) return;
+      // 範囲を選択して入力した場合は、先に選択した範囲を削除する（デスクトップ版と同じ・`cutSpan`・依頼 770）。
+      if (cutSpan(box)) {
+        e.preventDefault();
+        typeIn(e.data);
+        box.dispatchEvent(new Event('input'));
+        return;
+      }
       if (!outOfDress()) return;
       e.preventDefault();
       document.execCommand('insertText', false, e.data);

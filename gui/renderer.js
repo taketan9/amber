@@ -4278,6 +4278,37 @@ function cutAcross(box, r, from, to) {
     return true;
 }
 
+/// caret の位置に文字を入れる。**入れ子の一覧だけを持つ空の項目では、文字を自分で項目に入れる。**
+///
+/// その位置で `execCommand('insertText')` を実行すると、ブラウザが caret を入れ子の項目の先頭へ移し、
+/// 文字が入れ子の項目に入るため。選択した範囲を削除して項目が空になった場合に、この位置になる（`cutLines`）。
+function typeIn(text) {
+    const sel = getSelection();
+    const r = sel && sel.rangeCount ? sel.getRangeAt(0) : null;
+    const node = r && r.collapsed ? r.startContainer : null;
+    const li = node ? (node.nodeType === 3 ? node.parentElement : node).closest('li') : null;
+    const subs = li ? [...li.children].filter((n) => ['UL', 'OL'].includes(n.tagName)) : [];
+    const own = li ? [...li.childNodes].filter((n) => !subs.includes(n)) : [];
+    // HTML の整形で入った改行だけの文字ノードは、文字として数えない。
+    if (subs.length && !own.some((n) => n.textContent.replace(/\n/g, '').length) && !subs.some((l) => l.contains(node))) {
+        // 空の文字ノードと `<br>` を外し、入れ子の一覧の前に文字を入れる。
+        for (const n of own) if (n.nodeType === 3 || n.nodeName === 'BR') n.remove();
+        const t = document.createTextNode(text);
+        li.insertBefore(t, subs[0]);
+        const at = document.createRange();
+        at.setStart(t, t.data.length);
+        at.collapse(true);
+        sel.removeAllRanges();
+        sel.addRange(at);
+        // `execCommand` と同じく input のイベントを出す。出さないと、絵文字のパネルから入れた場合に
+        // 変更が保存の処理に伝わらないため。
+        const box = li.closest('[contenteditable="true"]');
+        if (box) box.dispatchEvent(new InputEvent('input', { bubbles: true, inputType: 'insertText', data: text }));
+        return;
+    }
+    document.execCommand('insertText', false, text);
+}
+
 /// 範囲を選択した状態で、Backspace・Delete・文字の入力・貼り付け・絵文字・Enter を実行する前に、
 /// **選択した範囲を削除する**（依頼 770）。削除した場合は `true` を返し、caret は削除した位置に置く。
 ///
@@ -4371,6 +4402,25 @@ function cutLines(box, r) {
         }
     }
     if (a && a.isConnected && !a.textContent && !a.querySelector('br')) a.append(document.createElement('br'));
+    // **最初の行が入れ子の一覧だけを持つ空の項目になった場合は、入れ子の前に caret を置く。**
+    // `landBackIn` は入れ子の文字まで数えるため、入れ子の項目の先頭に caret が置かれ、
+    // 続けて入力した文字が入れ子の項目に入るため。
+    const subs = a && a.isConnected && a.tagName === 'LI'
+        ? [...a.children].filter((n) => ['UL', 'OL'].includes(n.tagName)) : [];
+    if (subs.length && ![...a.childNodes].some((n) => !subs.includes(n) && n.textContent.replace(/\n/g, '').length)) {
+        let br = [...a.childNodes].find((n) => n.nodeName === 'BR');
+        if (!br) {
+            br = document.createElement('br');
+            a.insertBefore(br, subs[0]);
+        }
+        const at = document.createRange();
+        at.setStartBefore(br);
+        at.collapse(true);
+        const sel = getSelection();
+        sel.removeAllRanges();
+        sel.addRange(at);
+        return;
+    }
     if (a && a.isConnected && keep >= 0) {
         landBackIn(a, keep);
         return;
@@ -4741,7 +4791,8 @@ function pasteLines(box, lines) {
     const line = lineAt(box);
     if (!line || line.tagName !== 'LI') return false;
     const rows = lines.filter((t, i) => i === 0 || t.trim());
-    try { document.execCommand('insertText', false, rows[0] || ''); } catch { /* 試験用の簡易な DOM には execCommand が無いため */ }
+    // 記録しない: 試験用の簡易な DOM には execCommand が無く、その場合は文字を入れずに続けるため。
+    try { typeIn(rows[0] || ''); } catch { /* 上の行のとおり */ }
     let at = line;
     const task = !!line.querySelector(':scope > .box');
     for (const t of rows.slice(1)) {
@@ -5219,7 +5270,7 @@ el('read').addEventListener('beforeinput', (e) => {
     // **範囲を選択して入力した場合は、先に選択した範囲を削除する**（依頼 770）。Backspace と同じ削除のしかたにするため。
     if (cutSpan(el('read'))) {
         e.preventDefault();
-        document.execCommand('insertText', false, e.data);
+        typeIn(e.data);
         readChanged();
         return;
     }
@@ -6198,7 +6249,7 @@ function putFace(ch) {
         if (!caretBack(el('read'))) el('read').focus();
         // 範囲を選択していた場合は、先に選択した範囲を削除する（依頼 770・Backspace と同じ削除のしかた）。
         cutSpan(el('read'));
-        document.execCommand('insertText', false, ch);
+        typeIn(ch);
     } else {
         put(ch);
     }

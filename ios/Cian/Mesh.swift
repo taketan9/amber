@@ -109,6 +109,23 @@ enum Mesh {
                 out.bad.append((name, "スクリプトでエラーが発生しました: " + why(error)))
             }
         }
+        // 項目を2つ選択して文字を入力する（依頼 770）。
+        let listMd = "- ひとつ\n- ふたつ\n  - 入れ子\n- みっつ\n"
+        let listHtml = (try? Cian.call("html", ["text": listMd]))?["html"] as? String ?? ""
+        for op in ["あ", "絵文字"] {
+            let name = "iPhone の総当たり：項目を2つ選択して / \(op)"
+            out.ran += 1
+            do {
+                let got = try await web.callAsyncJavaScript(
+                    "return await __mesh.runSel(html, md, op)",
+                    arguments: ["html": listHtml, "md": listMd, "op": op], contentWorld: .page)
+                if let bad = (got as? [String: Any])?["why"] as? [String], !bad.isEmpty {
+                    out.bad.append((name, bad.joined(separator: " / ")))
+                }
+            } catch {
+                out.bad.append((name, "スクリプトでエラーが発生しました: " + why(error)))
+            }
+        }
         // 行のどこで実行しても同じ結果かを確認する。
         for (key, byWhere) in seen where byWhere.count > 1 {
             out.ran += 1
@@ -474,7 +491,47 @@ enum Mesh {
         return { md: now, why };
       }
 
-      return { plan, run };
+      /// 項目を2つ選択して文字を入力する（依頼 770）。デスクトップ版の総当たりの「[選ぶ] 行をまたぐ」と同じ決まりで、
+      /// 選択した範囲を削除して項目を1つにし、入れ子を残し、入力した文字はその項目に入る。
+      /// 文字の入力は、iPhone 版が実際に受け取る `beforeinput` を送り、処理されなければ標準の動作を実行する。
+      async function runSel(html, md, op) {
+        errors = [];
+        window.show(html, md, false);
+        await pause(20);
+        const a = seek('ひとつ');
+        const b = seek('ふたつ');
+        if (!a || !b) return { md: '', why: ['画面に「ひとつ」「ふたつ」がありません'] };
+        const r = document.createRange();
+        r.setStart(a.node, a.at);
+        r.setEnd(b.node, b.at + 3);
+        box.focus();
+        const sel = getSelection();
+        sel.removeAllRanges();
+        sel.addRange(r);
+        // 実際の画面では、選択したときに caret の位置が記録される（`markCaret`）。絵文字はその位置に入るため。
+        document.dispatchEvent(new Event('selectionchange'));
+        await pause(20);
+        const why = [];
+        const t = op === '絵文字' ? '😀' : 'あ';
+        try {
+          if (op === '絵文字') window.putFace(t);
+          else {
+            const e = new InputEvent('beforeinput', { inputType: 'insertText', data: t, bubbles: true, cancelable: true });
+            box.dispatchEvent(e);
+            if (!e.defaultPrevented) document.execCommand('insertText', false, t);
+          }
+        } catch (e) { why.push('押したら落ちました: ' + e.message); }
+        await pause(40);
+        if (errors.length) why.push(...errors.map((e) => '例外: ' + e));
+        let now = null;
+        try { now = paperToMd(box, head); } catch (e) { why.push('文字に戻すとき落ちます: ' + e.message); }
+        if (now !== null && !('\n' + now).includes('\n- ' + t + '\n  - 入れ子\n- みっつ')) {
+          why.push('項目は1つになり、入れ子は残り、文字はその項目に入るはずが: ' + show(now));
+        }
+        return { md: now, why };
+      }
+
+      return { plan, run, runSel };
     })();
     """#
 }
