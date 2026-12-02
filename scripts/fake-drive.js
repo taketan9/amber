@@ -17,7 +17,8 @@
  *
  * ほかに、**別の端末の操作を再現する API**（Google には無い）がある:
  *
- *   POST /_put   { rel, text, by }   別の端末がファイルを 1 つ置いた（既にあれば上書き）
+ *   POST /_put   { rel, text, by, others }   別の端末がファイルを 1 つ置いた（既にあれば上書き）。
+ *                                    `others: true` は、ほかの利用者が所有するファイル（`ownedByMe: false`）として置く
  *   GET  /_get?rel=…                 今 Drive にあるファイルの中身
  *   GET  /_list                      すべてのファイル
  *   POST /_trash { rel }             別の端末で削除した
@@ -39,7 +40,8 @@ function start(port = 0) {
 
     const byRel = (rel) => [...files.values()].find((f) => f.appProperties && f.appProperties.rel === rel && !f.trashed);
     const meta = (f) => ({ id: f.id, name: f.name, mimeType: f.mimeType, parents: f.parents,
-        appProperties: f.appProperties, md5Checksum: f.md5, trashed: f.trashed, version: String(f.version || 1) });
+        appProperties: f.appProperties, md5Checksum: f.md5, trashed: f.trashed, version: String(f.version || 1),
+        ownedByMe: f.others !== true });
 
     /// multipart/related を、metadata（JSON）と中身に分ける。**中身はバイト列のまま扱う**（画像を壊さないため）。
     function parts(body, type) {
@@ -89,7 +91,7 @@ function start(port = 0) {
             }
             if (u.pathname === '/_put') {
                 // 中身は `text`（文字）か `b64`（画像）で受け取る。
-                const { rel, text, b64, by } = JSON.parse(body || '{}');
+                const { rel, text, b64, by, others } = JSON.parse(body || '{}');
                 const bytes = b64 ? Buffer.from(b64, 'base64') : null;
                 const content = bytes || Buffer.from(String(text || ''), 'utf8');
                 let f = byRel(rel);
@@ -97,7 +99,8 @@ function start(port = 0) {
                 if (f) { f.text = bytes ? '' : text; f.bytes = bytes; f.md5 = md5(content); f.version = (f.version || 1) + 1; f.appProperties = { ...f.appProperties, print, by: by || '太郎の iPhone' }; }
                 else {
                     f = { id: id(), name: rel.split('/').pop(), mimeType: bytes ? 'image/png' : 'text/markdown', parents: ['root'], version: 1,
-                          appProperties: { amber: 'note', rel, print, by: by || '太郎の iPhone' }, text: bytes ? '' : text, bytes, md5: md5(content), trashed: false };
+                          appProperties: { amber: 'note', rel, print, by: by || '太郎の iPhone' }, text: bytes ? '' : text, bytes, md5: md5(content), trashed: false,
+                          others: others === true };
                     files.set(f.id, f);
                 }
                 return json(200, meta(f));

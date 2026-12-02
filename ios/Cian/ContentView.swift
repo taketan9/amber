@@ -138,15 +138,18 @@ struct ContentView: View {
                 }
             }
         }
-        .alert("ゴミ箱へ入れますか", isPresented: Binding(
+        // **確認の題は「削除しますか」とし、元に戻せないことを表示する。** iPhone 版には
+        // ゴミ箱が無く、core の `delete` はファイルを削除するため。文の形はデスクトップ版の
+        // ゴミ箱が無い場合の確認（「〜を消しますか（…戻せません）」）とフォルダの削除の確認にそろえる。
+        .alert(dropping2.map { Self.dropTitle($0) } ?? "", isPresented: Binding(
             get: { dropping2 != nil }, set: { if !$0 { dropping2 = nil } }
         )) {
             Button("やめる", role: .cancel) {}
-            Button("入れる", role: .destructive) {
+            Button("削除", role: .destructive) {
                 if let n = dropping2 { remove(n) }
             }
         } message: {
-            Text(dropping2.map { "「\($0.shown)」" } ?? "")
+            Text(Self.dropWords)
         }
         .sheet(item: Binding(get: { sharing.map { Naming.Which(at: $0) } },
                              set: { if $0 == nil { sharing = nil } })) { w in
@@ -209,7 +212,8 @@ struct ContentView: View {
                 guard let old = moving,
                       let fresh = relocating.flatMap({ id in store.places.first { $0.id == id } }).flatMap(store.url(of:))
                 else { return }
-                do { moved = "\(try store.migrate(from: old, to: fresh)) 件を移しました。" }
+                // 表示する件数はノートの件数とし、画像と履歴も移したことを書く（デスクトップ版と同じ文）。
+                do { moved = "ノート \(try store.migrate(from: old, to: fresh)) 件を、画像と履歴ごと移しました。" }
                 catch { store.trouble = error.localizedDescription }
             }
         } message: {
@@ -396,6 +400,12 @@ struct ContentView: View {
 
     }
 
+    /// ノートを削除する前の確認の題。一覧の長押しとノートの「その他」のメニューで同じ文を使う。
+    static func dropTitle(_ note: Note) -> String { "「\(note.shown)」を削除しますか" }
+    /// ノートを削除する前の確認の本文。**元に戻せないことを表示する。** iPhone 版には
+    /// ゴミ箱が無いため。
+    static let dropWords = "iPhone 版にはゴミ箱が無いため、削除したノートは元に戻せません。"
+
     /// ノートを削除し、失敗した場合はエラーを表示する。ここで `try?` を使わない。
     /// 通知せずに失敗した削除は、利用者からは削除を実行しなかった場合と区別できず、
     /// 一覧の行が残ったままになるため。
@@ -563,8 +573,9 @@ struct ContentView: View {
                     // 「長押しのメニューに無い＝削除できない」と判断するため。
                     // デスクトップ版のメニューにもある項目である。
                     Divider()
+                    // 項目の名前は「削除」とする。iPhone 版にはゴミ箱が無く、元に戻せないため。
                     Button(role: .destructive) { dropping2 = note } label: {
-                        Label("ゴミ箱へ入れる", systemImage: "trash")
+                        Label("削除", systemImage: "trash")
                     }
                 }
     }

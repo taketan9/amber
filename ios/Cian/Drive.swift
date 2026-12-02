@@ -335,16 +335,23 @@ final class Drive {
     }
 
     /// Drive 上にあるノートと画像の一覧を返す。
+    ///
+    /// **利用者が所有するファイルだけを返す**（依頼 521・デスクトップ版の `gui/drive.js` と同じ）。
+    /// appProperties は、同じアプリであれば他の利用者のファイルからも参照できる。絞らないと、
+    /// グループの人が共有したノートまで同期の対象に含まれ、同じパスにダウンロードされる。
+    /// 一方でこの端末のアップロードは自分の ambər フォルダへ送られるため、同じノートが2つに分かれる。
     func list() async throws -> [Remote] {
         var out: [Remote] = []
         var pageToken = ""
         repeat {
             let got = try await json("/drive/v3/files?q=" + Self.q("appProperties has { key='amber' and value='note' } and trashed=false")
-                + "&fields=nextPageToken,files(id,name,md5Checksum,appProperties)&pageSize=1000"
+                + "&fields=nextPageToken,files(id,name,md5Checksum,appProperties,ownedByMe)&pageSize=1000"
                 + (pageToken.isEmpty ? "" : "&pageToken=" + Self.q(pageToken)))
             for f in got["files"] as? [[String: Any]] ?? [] {
                 let ap = f["appProperties"] as? [String: Any] ?? [:]
                 guard let rel = ap["rel"] as? String, let id = f["id"] as? String else { continue }
+                // `ownedByMe` が無い応答は、所有するファイルとして扱う（デスクトップ版の `=== false` と同じ判定）。
+                if (f["ownedByMe"] as? Bool) == false { continue }
                 out.append(Remote(rel: rel, id: id, tag: ap["print"] as? String ?? (f["md5Checksum"] as? String ?? ""),
                                   by: ap["by"] as? String ?? ""))
             }

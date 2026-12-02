@@ -1413,6 +1413,9 @@ pub fn call(method: &str, p: &serde_json::Value) -> anyhow::Result<serde_json::V
         }
         // 予定表の URL を、取得できる形式に変換する（依頼 725・`webcal://` → `https://`）。
         "icsurl" => Ok(serde_json::json!({ "url": crate::ics::feed_url(&arg(p, "url")) })),
+        // Web のページの URL を、取得できる形式に変換する（`https://` を補う）。
+        // 「Web からインポート」が使う。予定表の URL と同じ決まりで補う。
+        "weburl" => Ok(serde_json::json!({ "url": crate::ics::page_url(&arg(p, "url")) })),
         // **ほかのサービスの予定表（.ics）を読む**（依頼 456）。予定表を取得するのは呼び出し側である
         // （デスクトップ版は `fetchPage`、iPhone 版は `URLSession`）。core はネットワークに接続しない。
         // 返す形式は `month` と同じため、画面は両方の結果を混ぜて並べるだけでよい。
@@ -1881,6 +1884,16 @@ mod tests {
         .unwrap();
         std::fs::write(d.path().join("b.txt"), "not a note\n").unwrap();
         d
+    }
+
+    /// 「Web からインポート」の URL は、`https://` を省略しても受け付ける。
+    /// デスクトップ版は、この操作に問い合わせてからページを取得する。
+    #[test]
+    fn web_からインポートの_url_は_https_を補う() {
+        let got = call("weburl", &serde_json::json!({ "url": " example.com/a " })).unwrap();
+        assert_eq!(got["url"], "https://example.com/a");
+        let got = call("weburl", &serde_json::json!({ "url": "http://example.com/a" })).unwrap();
+        assert_eq!(got["url"], "http://example.com/a");
     }
 
     /// 同期しないフォルダのノートは、アップロードの手順にも削除の手順にも含まれない（依頼 655）。

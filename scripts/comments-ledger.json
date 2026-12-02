@@ -2,7 +2,7 @@
  "メモ": "8 行以上のコメントの塊の記録ファイル。増えた場合だけ node scripts/comments-test.js が失敗する。短くして減らした後は --update で更新する",
  "下限": 8,
  "件数": {
-  "js": 201,
+  "js": 197,
   "py": 1,
   "rs": 106,
   "sh": 17,
@@ -108,7 +108,7 @@
   "scripts/paint-test.js": 2,
   "scripts/paper-test.js": 1,
   "scripts/phone-install.sh": 1,
-  "scripts/plain-test.js": 5,
+  "scripts/plain-test.js": 1,
   "scripts/resign.sh": 1,
   "scripts/round-test.js": 2,
   "scripts/rules-test.js": 1,

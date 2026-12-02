@@ -211,7 +211,7 @@ struct NoteView: View {
     /// 「コード」画面は `UITextView` の選択範囲に挿入する。同じ文字を、それぞれの画面が
     /// 保持している位置に置く。
     private func putFace(_ ch: String) {
-        // **ブロックではなく、文字として挿入する。** `Marks.block` は新しい行に置く
+        // **ブロックではなく、文字として挿入する。** `Marks.block` はカーソルの前に文字があると改行する
         // ため、文の途中に絵文字を入れたい利用者には使えないため。
         if tab.reading { hand.put(ch) } else { put(Marks.insert(tab.text, tab.pick, ch)) }
     }
@@ -523,36 +523,21 @@ struct NoteView: View {
                         mark("絵文字", "face.smiling") { facing = true }
                         mark("斜体", "italic") { wrap("*") }
                         mark("取り消し線", "strikethrough") { wrap("~~") }
-                        // **`</>` のアイコンは画面の切り替えのボタンが使っている**（ナビゲーションバー）ため、
-                        // ここは波括弧にする。同じアイコンが2つの意味を持つと、
-                        // タップするまでどちらの機能か分からないため。
-                        mark("コード", "curlybraces") { wrap("`") }
                         Divider().frame(height: 20)
-                        mark("リンク", "link") { block("[](https://)\n", caret: 1) }
+                        mark("リンク", "link") { put(Marks.insert(tab.text, tab.pick, "[](https://)", caret: 1)) }
                         mark("表", "tablecells", act: table)
-                        mark("コード枠", "curlybraces") { block("```\n\n```\n", caret: 4) }
-                        mark("水平線", "minus") { block("---\n") }
+                        mark("水平線", "minus") { afterBlock("---") }
                         Divider().frame(height: 20)
                         mark("引用", "text.quote") { line("> ") }
                         mark("番号つき", "list.number") { line("1. ") }
-                        Divider().frame(height: 20)
-                        Menu {
-                            ForEach(Colouring.palette, id: \.0) { hex, name in
-                                Button {
-                                    paint(hex)
-                                } label: {
-                                    Label {
-                                        Text(name)
-                                    } icon: {
-                                        Image(uiImage: Colouring.dot(hex))
-                                    }
-                                }
-                            }
-                        } label: {
-                            Image(systemName: "paintpalette")
-                        }
-                        .buttonStyle(.bordered)
-                        .accessibilityLabel("文字色")
+                        // **「コードブロック」の名前とアイコンは、「表示」画面の書式のボタンの列と同じにする**
+                        // （デスクトップ版の依頼 618 と同じ名前）。行内の「コード」のボタンは置かない
+                        // （デスクトップ版の依頼 215）。「コード」画面の切り替えのボタンと同じ名前になり、
+                        // 同じ波括弧のアイコンのボタンが2つ並んで、タップするまで区別できなかったため。
+                        // `</>` のアイコンは、「コード」画面の表示中はナビゲーションバーで使われていない。
+                        mark("コードブロック", "chevron.left.forwardslash.chevron.right") { block("```\n\n```\n", caret: 4) }
+                        // 文字色のボタンは置かない（デスクトップ版の依頼 217）。Markdown に文字色の記法は無く、
+                        // `<span style>` は GitHub では色が付かないため。
                     }
                     .padding(.horizontal, 10)
                     .padding(.vertical, 6)
@@ -563,7 +548,10 @@ struct NoteView: View {
             // （# → ## → ### → 無し）。見出しの階層ごとにボタンを3つ置かず、1つのボタンにまとめる。
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 6) {
-                    mark("見出し", "number", on: heads > 0) { put(Marks.deepen(tab.text, tab.pick)) }
+                    mark("見出し", "number", on: heads > 0) {
+                        do { put(try Marks.deepen(tab.text, tab.pick)) }
+                        catch { trouble = "見出しにできません: " + error.localizedDescription }
+                    }
                     mark("箇条書き", "list.bullet") { line("- ") }
                     mark("チェック", "checklist") { line("- [ ] ") }
                     mark("太字", "bold") { wrap("**") }
@@ -620,24 +608,20 @@ struct NoteView: View {
         return row.prefix(while: { $0 == "#" }).count
     }
 
-    private func line(_ prefix: String) { put(Marks.line(tab.text, tab.pick, prefix)) }
-    private func wrap(_ mark: String) { put(Marks.wrap(tab.text, tab.pick, mark)) }
+    /// 書式のボタンの結果を core に訊いて入れる（`Marks.mark`）。core が断った場合は、理由を表示する。
+    /// 通知せずに何も起きないボタンは、押せるのに効かないボタンと区別できないため。
+    private func apply(_ kind: String, _ with: String = "") {
+        do { put(try Marks.mark(tab.text, tab.pick, kind, with)) }
+        catch { trouble = "書式を付けられません: " + error.localizedDescription }
+    }
+    private func line(_ prefix: String) { apply("line", prefix) }
+    private func wrap(_ mark: String) { apply("wrap", mark) }
     private func block(_ body: String, caret: Int? = nil) {
         put(Marks.block(tab.text, tab.pick, body, caret: caret))
     }
-
-    /// 選択範囲に色を付ける。
-    ///
-    /// 選択範囲が無い場合は、中身が空の色の指定を挿入し、カーソルをその中に置く。
-    /// 選択範囲が無い場合の太字のボタンと同じ動作である。
-    private func paint(_ hex: String) {
-        let s = tab.text as NSString
-        let inner = tab.pick.length > 0 ? s.substring(with: tab.pick) : ""
-        guard let out = try? store.painted(inner, hex) else { return }
-        let inside = (out as NSString).range(of: inner.isEmpty ? ">" : inner)
-        let at = tab.pick.location + inside.location + (inner.isEmpty ? 1 : 0)
-        put(Edit(at: tab.pick, with: out,
-                 then: NSRange(location: at, length: (inner as NSString).length)))
+    private func afterBlock(_ body: String, caret: Int? = nil) {
+        do { put(try Marks.afterBlock(tab.text, tab.pick, body, caret: caret)) }
+        catch { trouble = "入れられません: " + error.localizedDescription }
     }
 
     /// 編集はテキストビュー（`pen`）を経由して1回だけ行う。`Pen.apply` が、この編集を

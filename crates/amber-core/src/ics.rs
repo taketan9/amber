@@ -387,8 +387,19 @@ pub fn feed_url(text: &str) -> String {
             return format!("https://{}", &t[head.len()..]);
         }
     }
-    // **`https://` を省略した URL も受け付ける**（依頼 736）。「example.com/a.ics」と入力する人のためである。
-    // 両方の端末で同じ動作にするため、core で `https://` を補う。
+    // **`https://` を省略した URL も受け付ける**（依頼 736）。補う決まりは Web のページの URL と
+    // 同じため、`page_url` に任せる。
+    page_url(t)
+}
+
+/// 利用者が入力した Web のページの URL を、取得できる形に変換する。
+///
+/// **`https://` を省略した URL には `https://` を補う**（依頼 736）。「example.com/a」と入力する
+/// 利用者のためである。予定表の URL（`feed_url`）と、Web のページの取り込み（依頼 421）の
+/// 両方がこの関数を使う。端末ごと・機能ごとに書くと、同じ入力の結果が食い違うため。
+/// 先頭と末尾の空白は取り除く。`://` を含む URL は、そのまま返す（`http` を `https` に変換しない）。
+pub fn page_url(text: &str) -> String {
+    let t = text.trim();
     if !t.is_empty() && !t.contains("://") {
         return format!("https://{t}");
     }
@@ -508,6 +519,18 @@ RRULE:{rule}\nSUMMARY:x\nEND:VEVENT\nEND:VCALENDAR\n");
         assert_eq!(super::feed_url("http://example.com/a.ics"), "http://example.com/a.ics");
         assert_eq!(super::feed_url("https://calendar.google.com/x/basic.ics"),
                    "https://calendar.google.com/x/basic.ics");
+    }
+
+    /// **Web のページの URL も、`https://` を省略して入力できる**ことを確認する。
+    /// iPhone 版は以前から補っていたが、デスクトップ版は「URL の形になっていません」と表示していた。
+    #[test]
+    fn ページの_url_も_https_を補う() {
+        assert_eq!(super::page_url("example.com/a"), "https://example.com/a");
+        assert_eq!(super::page_url("  www.example.co.jp/記事?id=1 \n"), "https://www.example.co.jp/記事?id=1");
+        assert_eq!(super::page_url("http://example.com/a"), "http://example.com/a");
+        assert_eq!(super::page_url("https://example.com/a"), "https://example.com/a");
+        // 空の入力に `https://` だけを返さないことを確認する。
+        assert_eq!(super::page_url("   "), "");
     }
 
     /// **壊れた繰り返しでも処理が終わる**ことを確認する。`UNTIL` も `COUNT` も無い毎日の繰り返しを

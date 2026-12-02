@@ -472,5 +472,76 @@ console.log('左の列のフォルダ名が、パス全体にならないか');
     ok(leafOf(mixed) === 'サブ', '区切りが混ざっていても最後の要素だけを表示する', leafOf(mixed));
 }
 
-console.log(bad ? '\n' + bad + ' 件が失敗しました' : '\nすべて成功しました');
-process.exit(bad ? 1 : 0);
+// **保存ディレクトリを外したときは、その下のノートのタブを閉じる。** Windows では、core が返す
+// ノートのパスが `C:\\Users\\…\\amber\\仕事\\a.md` の形になる。`p.dir + '/'` だけで判定すると、
+// どのタブも「外の場所」と判定され、外した保存ディレクトリのノートのタブが残るため。
+// `placeDrop` は await を含むので、最後にまとめて実行する。
+async function dropTest() {
+    console.log('保存ディレクトリを外すと、その下のタブを閉じるか');
+    const cut = (head) => {
+        const at = src.indexOf(head);
+        if (at < 0) { console.error('gui/renderer.js から切り出せません: ' + head); process.exit(2); }
+        return src.slice(at, src.indexOf('\n}', at) + 2);
+    };
+    const dropSrc = cut('async function placeDrop(p) {');
+    const helpers = src.indexOf('function within(') < 0 ? '' : cut('function within(');
+    const run = async (places, paths, open, dest) => {
+        const box = {
+            state: { places: places.slice(), notes: [], open: open ? { path: open } : null, dest },
+            tabs: paths.map((path) => ({ path })),
+            askYes: async () => true, say: () => {}, shortPath: (x) => x,
+            rememberTabs: () => {}, applyView: () => {}, savePlaces: () => {},
+            rewatch: async () => {}, reload: async () => {},
+        };
+        const env = new Proxy(box, {
+            has: (t, k) => k in t,
+            get: (t, k) => t[k],
+            set: (t, k, v) => { t[k] = v; return true; },
+        });
+        // eslint-disable-next-line no-eval
+        const fn = (0, eval)('(function (box) { with (box) {\n' + helpers + '\n' + dropSrc
+            + '\nreturn placeDrop;\n} })')(env);
+        await fn(places[0]);
+        return box;
+    };
+
+    const work = 'C:\\Users\\t502960\\Documents\\amber';
+    const home = 'C:\\Users\\t502960\\Documents\\家';
+    const got = await run(
+        [{ name: '会社', dir: work }, { name: '家', dir: home }],
+        [work + '\\仕事\\週報.md', work + '/混在.md', home + '\\買い物.md', work + '2\\別.md'],
+        work + '\\仕事\\週報.md',
+        { kind: 'book', what: work + '\\仕事' });
+    const left = got.tabs.map((t) => t.path);
+    ok(!left.includes(work + '\\仕事\\週報.md'), 'Windows のパスのタブを閉じる', left);
+    ok(!left.includes(work + '/混在.md'), '区切りが混ざったパスのタブも閉じる', left);
+    ok(left.includes(home + '\\買い物.md'), 'ほかの保存ディレクトリのタブは残す', left);
+    // 名前の先頭が同じだけの別のフォルダ（`amber2`）は、中ではない。
+    ok(left.includes(work + '2\\別.md'), '名前の先頭が同じだけのフォルダのタブは残す', left);
+    ok(got.state.open === null, '開いていたノートを閉じる', got.state.open);
+    ok(got.state.dest.kind === 'all', '表示していたフォルダから、すべてのノートに戻る', got.state.dest);
+
+    const mac = await run(
+        [{ name: 'a', dir: '/Users/x/amber' }, { name: 'b', dir: '/Users/x/家' }],
+        ['/Users/x/amber/仕事/a.md', '/Users/x/家/b.md', '/Users/x/amber2/c.md'], null,
+        { kind: 'all', what: '' });
+    const macLeft = mac.tabs.map((t) => t.path);
+    ok(macLeft.join('|') === '/Users/x/家/b.md|/Users/x/amber2/c.md', 'Mac のパスでも同じ結果になる', macLeft);
+
+    // **保存ディレクトリを入れ子にしない判定**（`overlaps`）も、同じ区切りで判定する。
+    // `/` だけで判定すると、Windows では保存ディレクトリの中のフォルダを、別の保存ディレクトリとして追加できるため。
+    console.log('Windows のパスで、保存ディレクトリの入れ子を断るか');
+    // eslint-disable-next-line no-eval
+    const overlaps = (0, eval)('(function (state) {\n' + helpers + '\n' + cut('function overlaps(')
+        + '\nreturn overlaps;\n})')({ places: [{ dir: work }] });
+    ok(overlaps(work + '\\仕事'), '保存ディレクトリの中のフォルダは重なる');
+    ok(overlaps('C:\\Users\\t502960\\Documents'), '保存ディレクトリの外側のフォルダも重なる');
+    ok(overlaps(work), '同じフォルダは重なる');
+    ok(!overlaps(work + '2'), '名前の先頭が同じだけのフォルダは重ならない');
+    ok(!overlaps(home), '別のフォルダは重ならない');
+}
+
+dropTest().then(() => {
+    console.log(bad ? '\n' + bad + ' 件が失敗しました' : '\nすべて成功しました');
+    process.exit(bad ? 1 : 0);
+}, (e) => { console.error(e); process.exit(2); });

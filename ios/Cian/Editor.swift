@@ -102,97 +102,169 @@ struct Edit {
     let then: NSRange
 }
 
-/// 編集の処理を、(本文, 選択範囲) → 編集 という形の関数としてまとめる。
-///
-/// View から切り離してあるため、どれも (本文, 選択範囲) → 編集 の単純な
-/// 関数になる。Markdown のボタンが行う処理はこの形ですべて書けるうえ、
-/// 試験から呼び出せる形でもある。
+/// 「コード」画面の書式のボタンが行う編集を、(本文, 選択範囲) → 編集 という形の関数としてまとめる。
+/// **どの記号を付けるか・外すかは core が決める**（`mark`・`blockEnd`。デスクトップ版の `applyMark`・
+/// `putAfterBlock` と同じ操作）。ここで決めるのは、core に渡す範囲とカーソルの位置だけとする。
+/// 記号の判断を iPhone 版にも書くと、同じボタンでもデスクトップ版と結果が異なるため（依頼 791）。
+/// **core には位置ではなく文字列を渡す。** Swift の `NSRange` は UTF-16 の単位で数え、core は文字の単位で
+/// 数えるため、絵文字が含まれると境目がずれるため。
 enum Marks {
-    /// カーソルのある行を、`text` 上の範囲として返す。
+    /// カーソルのある行を、`text` 上の範囲として返す（末尾の改行を含む）。
     static func lineRange(_ text: String, _ pick: NSRange) -> NSRange {
         let s = text as NSString
         let at = min(max(0, pick.location), s.length)
         return s.lineRange(for: NSRange(location: at, length: 0))
     }
 
-    /// カーソルのある行に `prefix` を付ける。既に付いていれば外す。
-    /// 付け外しの切り替えにする。ボタンをタップし間違えた利用者は、
-    /// もう一度同じボタンをタップして戻そうとするためである。
-    static func line(_ text: String, _ pick: NSRange, _ prefix: String) -> Edit {
+    /// 選択範囲が掛かる行の全体を返す。最初の行の行頭から、最後の行の行末まで（末尾の改行は含めない）。
+    ///
+    /// 行頭の記号と見出しは、範囲を選択していなくてもカーソルのある行を対象とするため
+    /// （デスクトップ版の `applyMark` と同じ）。
+    static func linesRange(_ text: String, _ pick: NSRange) -> NSRange {
         let s = text as NSString
-        let r = lineRange(text, pick)
-        var row = s.substring(with: r)
-        let end = row.hasSuffix("\n") ? "\n" : ""
-        if !end.isEmpty { row.removeLast() }
-        let out: String
-        let shift: Int
-        if row.hasPrefix(prefix) {
-            out = String(row.dropFirst(prefix.count))
-            shift = -(prefix as NSString).length
+        let from = min(max(0, pick.location), s.length)
+        let to = min(from + max(0, pick.length), s.length)
+        let first = s.lineRange(for: NSRange(location: from, length: 0)).location
+        // 選択の末尾が行頭にある場合（前の行の改行まで選択した場合）は、その行を含めない。
+        let lastAt = to > from && to > 0 && s.character(at: to - 1) == 0x0A ? to - 1 : to
+        var end = NSMaxRange(s.lineRange(for: NSRange(location: lastAt, length: 0)))
+        if end > first, end <= s.length, s.character(at: end - 1) == 0x0A { end -= 1 }
+        return NSRange(location: first, length: max(0, end - first))
+    }
+
+    /// 本文を行に分け、各行の先頭の位置（UTF-16）を返す。
+    private static func lineStarts(_ text: String) -> (lines: [String], starts: [Int]) {
+        let lines = text.components(separatedBy: "\n")
+        var starts: [Int] = []
+        var at = 0
+        for l in lines {
+            starts.append(at)
+            at += (l as NSString).length + 1
+        }
+        return (lines, starts)
+    }
+
+    /// `pick` の位置が何行目か（0 から数える）を返す。
+    private static func lineIndex(_ text: String, _ at: Int) -> Int {
+        let s = text as NSString
+        let upto = s.substring(to: min(max(0, at), s.length))
+        return upto.reduce(0) { $1 == "\n" ? $0 + 1 : $0 }
+    }
+
+    /// 注記のラベルの行（`> [!NOTE]`）か。
+    private static func isLabel(_ l: String) -> Bool {
+        l.range(of: #"^\s*>\s*\[!(NOTE|TIP|IMPORTANT|WARNING|CAUTION)\]\s*$"#,
+                options: [.regularExpression, .caseInsensitive]) != nil
+    }
+
+    /// `from` 行目から `to` 行目（0 から数える）が注記の本文のすべてなら、ラベルの行の番号を返す（依頼 771）。
+    ///
+    /// 引用とチェックリストのボタンは注記を外す決まりで、本文の行だけを渡すと、中身の無い
+    /// ラベルが残るため。ラベルを外すかどうかは core が決める（デスクトップ版の `alertTop` と同じ）。
+    private static func alertTop(_ lines: [String], _ from: Int, _ to: Int) -> Int? {
+        let quoted = { (n: Int) -> Bool in
+            n >= 0 && n < lines.count && lines[n].range(of: #"^\s*>"#, options: .regularExpression) != nil
+        }
+        for n in from...to where !quoted(n) || isLabel(lines[n]) { return nil }
+        if quoted(to + 1) { return nil }
+        var n = from - 1
+        while quoted(n) && !isLabel(lines[n]) { n -= 1 }
+        return quoted(n) && isLabel(lines[n]) && n == from - 1 ? n : nil
+    }
+
+    /// 書式のボタンを1回タップした結果を、core の `mark` に訊いて編集にする。
+    ///
+    /// `kind` は core の `mark` と同じ（`wrap`・`line`・`heading`）。`wrap` は選択した文字だけを、
+    /// それ以外は選択範囲が掛かる行の全体を core に渡す。
+    static func mark(_ text: String, _ pick: NSRange, _ kind: String, _ with: String = "") throws -> Edit {
+        let s = text as NSString
+        var range = kind == "wrap" ? pick : linesRange(text, pick)
+        if kind != "wrap" {
+            let (lines, starts) = lineStarts(text)
+            let from = lineIndex(text, range.location)
+            let to = lineIndex(text, NSMaxRange(range))
+            if let top = alertTop(lines, from, to) {
+                range = NSRange(location: starts[top], length: NSMaxRange(range) - starts[top])
+            }
+        }
+        let before = s.substring(with: range)
+        let out = try Cian.call("mark", ["kind": kind, "with": with, "text": before])
+        let after = out["text"] as? String ?? before
+        let n = (after as NSString).length
+        let then: NSRange
+        if kind == "wrap" && pick.length == 0 {
+            // 範囲を選択せずに記号で挟んだ場合は、カーソルを記号のあいだに置く。利用者はそこに入力するため。
+            then = NSRange(location: range.location + (with as NSString).length, length: 0)
+        } else if pick.length == 0 {
+            // 選択していない場合は、行末からの距離を保ったまま、カーソルを置く。
+            // 行頭の記号が増減しても、カーソルが入力していた文字の位置に残るようにするため。
+            let back = NSMaxRange(range) - pick.location
+            then = NSRange(location: max(range.location, range.location + n - back), length: 0)
         } else {
-            out = prefix + row
-            shift = (prefix as NSString).length
+            // 選択していた場合は、置き換えた範囲を選択したままにする（デスクトップ版と同じ）。
+            // もう一度タップすると記号を外せるようにするため。
+            then = NSRange(location: range.location, length: n)
         }
-        return Edit(at: r, with: out + end,
-                    then: NSRange(location: max(r.location, pick.location + shift), length: 0))
+        return Edit(at: range, with: after, then: then)
     }
 
-    /// カーソルのある行の `#` を 1 つ深くする。3 つの次は無しに戻る。
-    static func deepen(_ text: String, _ pick: NSRange) -> Edit {
-        let s = text as NSString
-        let r = lineRange(text, pick)
-        var row = s.substring(with: r)
-        let end = row.hasSuffix("\n") ? "\n" : ""
-        if !end.isEmpty { row.removeLast() }
-        let had = row.prefix(while: { $0 == "#" }).count
-        var body = String(row.dropFirst(had))
-        if body.hasPrefix(" ") { body.removeFirst() }
-        let next = (had + 1) % 4
-        let out = next == 0 ? body : String(repeating: "#", count: next) + " " + body
-        let before = (row as NSString).length
-        let after = (out as NSString).length
-        return Edit(at: r, with: out + end,
-                    then: NSRange(location: max(r.location, pick.location + after - before), length: 0))
+    /// 「見出し」のボタン。タップするたびに `#` → `##` → `###` → 見出しなし、の順に変わる（依頼 81）。
+    /// 深さの決まりは core の `marks::deepen` にある。
+    static func deepen(_ text: String, _ pick: NSRange) throws -> Edit {
+        try mark(text, pick, "heading")
     }
 
-    /// 選択範囲を記号で囲む。選択が無ければ空の記号の対を置き、カーソルをその中に置く。
-    static func wrap(_ text: String, _ pick: NSRange, _ mark: String) -> Edit {
-        let s = text as NSString
-        let n = (mark as NSString).length
-        if pick.length > 0 {
-            let inner = s.substring(with: pick)
-            return Edit(at: pick, with: mark + inner + mark,
-                        then: NSRange(location: pick.location + n, length: pick.length))
+    /// 表と水平線を、カーソルのあるブロックの**後ろ**に入れる（依頼 772・デスクトップ版の `putAfterBlock` と同じ）。
+    ///
+    /// カーソルの位置に入れると、表は行の先頭から始まらないため表にならず、元の行も2つに分かれるため。
+    /// どのブロックの後ろかは core が決める（`blockEnd`）。前後には空行を入れる。段落のすぐ下の
+    /// `---` は、ほかのアプリでは前の行を見出しにするため。`caret` は `body` の先頭から数えた位置で、
+    /// 省いた場合は `body` の末尾にカーソルを置く。
+    static func afterBlock(_ text: String, _ pick: NSRange, _ body: String, caret: Int? = nil) throws -> Edit {
+        let (lines, starts) = lineStarts(text)
+        let line = lineIndex(text, pick.location)
+        let got = try Cian.call("blockEnd", ["text": text, "line": line])
+        let end = min(max(0, got["line"] as? Int ?? line), lines.count - 1)
+        let blank = { (n: Int) -> Bool in
+            n >= 0 && n < lines.count && lines[n].trimmingCharacters(in: .whitespaces).isEmpty
         }
-        return Edit(at: pick, with: mark + mark,
-                    then: NSRange(location: pick.location + n, length: 0))
+        let there = { (n: Int) -> Bool in n >= 0 && n < lines.count && !blank(n) }
+        let head: String
+        let at: Int
+        if blank(end) {
+            // カーソルが空行にある場合は、その空行に入れる。
+            head = there(end - 1) ? "\n" : ""
+            at = starts[end]
+        } else {
+            head = "\n\n"
+            at = starts[end] + (lines[end] as NSString).length
+        }
+        let tail = there(end + 1) ? "\n" : ""
+        let land = at + (head as NSString).length + (caret ?? (body as NSString).length)
+        return Edit(at: NSRange(location: at, length: 0), with: head + body + tail,
+                    then: NSRange(location: land, length: 0))
     }
 
-    /// カーソルのある行の下にブロックを挿入する。
+    /// ブロック（コードブロック・画像）をカーソルの位置に入れる（デスクトップ版の `putBlock` と同じ）。
     ///
-    /// `caret` は、挿入したブロックの中のどこにカーソルを置くかを表す。たとえばコードの
-    /// フェンスでは、後ろではなく中に置く。利用者はそこから入力を始めるためである。
-    ///
+    /// カーソルのある行のカーソルより前に文字がある場合は、先に改行する。` ``` ` は行の先頭に無いと
+    /// コードブロックが始まらず、次の行を取り込んでしまうため。`caret` は `body` の先頭から数えた位置で、
+    /// 省いた場合は `body` の末尾にカーソルを置く。
     static func block(_ text: String, _ pick: NSRange, _ body: String, caret: Int? = nil) -> Edit {
         let s = text as NSString
-        let r = lineRange(text, pick)
-        var at = min(r.location + r.length, s.length)
-        var insert = body
-        // 最終行が改行で終わっていないノートでは、先頭に改行を追加する。
-        // 追加しないと、ブロックがその行の末尾につながるためである。
-        if at > 0, s.substring(with: NSRange(location: at - 1, length: 1)) != "\n" {
-            insert = "\n" + insert
-        }
-        if at > s.length { at = s.length }
-        let landing = caret ?? (insert as NSString).length
-        return Edit(at: NSRange(location: at, length: 0), with: insert,
-                    then: NSRange(location: at + landing, length: 0))
+        let at = min(max(0, pick.location), s.length)
+        let start = s.lineRange(for: NSRange(location: at, length: 0)).location
+        let before = s.substring(with: NSRange(location: start, length: at - start))
+        let head = before.trimmingCharacters(in: .whitespaces).isEmpty ? "" : "\n"
+        let land = at + (head as NSString).length + (caret ?? (body as NSString).length)
+        return Edit(at: NSRange(location: at, length: min(pick.length, s.length - at)), with: head + body,
+                    then: NSRange(location: land, length: 0))
     }
 
-    /// カーソル位置に文字列を入れる。選択があれば置き換える。
-    static func insert(_ text: String, _ pick: NSRange, _ body: String) -> Edit {
+    /// カーソル位置に文字列を入れる。選択があれば置き換える。`caret` は `body` の先頭から数えた位置。
+    static func insert(_ text: String, _ pick: NSRange, _ body: String, caret: Int? = nil) -> Edit {
         Edit(at: pick, with: body,
-             then: NSRange(location: pick.location + (body as NSString).length, length: 0))
+             then: NSRange(location: pick.location + (caret ?? (body as NSString).length), length: 0))
     }
 }
 

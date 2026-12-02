@@ -387,6 +387,13 @@ enum Mesh {
             return undefined;
           }
           case '段落': {
+            // インデントした段落は、デスクトップ版の Enter と同じ決まり（依頼 779・786・C-2）。
+            // 先頭ではファイルは変わらず、途中と末尾では次の段落にも同じインデントを付けるため。
+            if (kind === 'pad') {
+              if (where === '行頭') return stay('インデントした段落の先頭で「新しい段落」');
+              if (where === '行末') return md.includes(bt + '\n\n　\n') ? true : '次の段落にインデントが付くはずが: ' + diff(was, md);
+              return md.includes(bt.slice(0, pos) + '\n\n　' + bt.slice(pos)) ? true : '後ろの段落にインデントが付くはずが: ' + diff(was, md);
+            }
             if (PARA.includes(kind)) {
               if (where !== '行中') return stay('段落の端で「新しい段落」');
               return md.includes(bt.slice(0, pos) + '\n\n' + bt.slice(pos)) ? true : '段落が二つに割れるはずが: ' + diff(was, md);

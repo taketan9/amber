@@ -75,12 +75,99 @@ console.log('会社向けのビルドでは、外部へ送信する命令が表�
     for (const id of ['cal', 'calset', 'team', 'teamoff', 'places', 'new', 'refresh']) {
         ok(office.includes(id), '会社向けのビルドにも「' + id + '」は残る', office);
     }
-    // 外すのは、外すと決めた命令だけ。
+    // 外すのは、外すと決めた命令だけ。上の5つに、外部のページを取得する「Web からインポート」
+    // （`clip`）を加えた6つである。
     const gone = full.filter((id) => !office.includes(id));
-    ok(gone.length === 5, '外した命令は5つだけ', gone);
+    ok(gone.length === 6 && gone.includes('clip'), '外した命令は6つだけ', gone);
 }
 
-console.log('会社向けのビルドの、ようこそ画面（依頼 654）');
+console.log('会社向けのビルドでは、Web からインポートを表示しない');
+{
+    // 「Web からインポート」は、利用者が入力した URL のページを外部から取得する。
+    // ノートは送信しないが、外部のネットワークに接続するため、会社向けのビルドでは表示しない。
+    ok(commands(false).includes('clip'), '通常のビルドには「Web からインポート」がある');
+    ok(!commands(true).includes('clip'), '会社向けのビルドに「Web からインポート」は無い');
+}
+
+console.log('会社向けのビルドでは、カレンダーの画面に「グループを作る」を表示しない');
+{
+    // **drawCal の実際の処理を切り出して実行する。** ボタンの表示を決める行だけを正規表現で
+    // 確認すると、条件の順番を変えただけで検査が誤りを検出しなくなるため。
+    const gbSrc = cutOut("const gb = box.querySelector('.groupbtn');", '\n    }\n');
+    const run = (office, groupCal, calSide) => {
+        const gb = { hidden: false, innerHTML: '', title: '' };
+        const box = { querySelector: () => gb };
+        (0, eval)('(function (box, OFFICE, groupCal, calSide, RAIL_MARKS) {\n' + gbSrc + '\n})')(
+            box, office, groupCal, calSide, { share: '' });
+        return gb;
+    };
+    const fullNone = run(false, null, 'me');
+    ok(!fullNone.hidden && /グループを作る/.test(fullNone.innerHTML),
+        '通常のビルドでは、グループが無い場合に「グループを作る」を表示する', fullNone);
+    ok(run(true, null, 'me').hidden, '会社向けのビルドでは「グループを作る」を表示しない');
+    ok(run(true, { id: 'g', name: '家族' }, 'group').hidden, '会社向けのビルドでは「招待」も表示しない');
+}
+
+console.log('会社向けのビルドでは、フォルダの右クリックのメニューに共有の項目を表示しない');
+{
+    const menuSrc = cutOut('function railMenu(kind, what, at) {', '\n}');
+    const names = (office, shared) => {
+        let got = [];
+        const state = {
+            places: [], locks: [],
+            shares: shared ? [{ at: '/n/仕事' }] : [],
+        };
+        (0, eval)('(function (box) { with (box) {\n' + menuSrc + '\nrailMenu("book", "/n/仕事", {});\n} })')(
+            new Proxy({
+                OFFICE: office, state,
+                popMenu: (items) => { got = items.map((i) => i.name); },
+                leafOf: (p) => p, SYNC_WORDS: {},
+            }, { has: () => true, get: (t, k) => (k in t ? t[k] : (k === Symbol.unscopables ? undefined : () => {})) }));
+        return got;
+    };
+    const share = ['グループと共有するフォルダにする', 'グループへ招待', 'グループとの共有をやめる'];
+    ok(names(false, false).includes('グループと共有するフォルダにする'),
+        '通常のビルドには「グループと共有するフォルダにする」がある', names(false, false));
+    ok(names(false, true).includes('グループへ招待'),
+        '通常のビルドの共有のフォルダには「グループへ招待」がある', names(false, true));
+    for (const shared of [false, true]) {
+        const got = names(true, shared);
+        ok(!got.some((n) => share.includes(n)),
+            '会社向けのビルドには共有の項目が無い（' + (shared ? '共有のフォルダ' : '通常のフォルダ') + '）', got);
+        // 共有の項目のほかは、通常のビルドと同じに残す。
+        ok(got.includes('この中にフォルダを作る') && got.includes('名前を変える'),
+            '会社向けのビルドにも、フォルダの通常の操作は残る', got);
+    }
+}
+
+// 保存ディレクトリの選択の画面は await を含むため、最後にまとめて実行する（`pickTest`）。
+async function pickTest() {
+    console.log('会社向けのビルドでは、保存ディレクトリの選択の画面にクラウドのフォルダを表示しない');
+    const pickSrc = cutOut('async function pickPlaceDir(current) {', '\n}');
+    const run = async (office) => {
+        const seen = { clouds: 0, picks: [], folder: 0 };
+        const amber = {
+            clouds: async () => { seen.clouds++; return [{ name: 'iCloud Drive', dir: '/c/iCloud' }]; },
+            pickFolder: async () => { seen.folder++; return '/x/選んだ'; },
+        };
+        const fn = (0, eval)('(function (window, OFFICE, askPick, ask, shortPath, say, why) {\n'
+            + pickSrc + '\nreturn pickPlaceDir;\n})')(
+            { amber }, office,
+            async (title, items, hint) => { seen.picks.push({ title, items: items.map((i) => i.name), hint }); return ' pick'; },
+            async () => ({}), (p) => p, () => {}, (e) => String(e));
+        seen.got = await fn('');
+        return seen;
+    };
+    const full = await run(false);
+    const office = await run(true);
+    ok(full.picks.length === 1 && full.picks[0].items.includes('iCloud Drive'),
+        '通常のビルドでは、クラウドのフォルダを並べる', full.picks);
+    ok(office.clouds === 0, '会社向けのビルドでは、クラウドのフォルダを探さない', office);
+    ok(!office.picks.some((p) => p.items.includes('iCloud Drive') || /クラウド/.test(p.hint || '')),
+        '会社向けのビルドでは、クラウドのフォルダと「クラウド」の案内を表示しない', office.picks);
+    ok(office.got === '/x/選んだ', '会社向けのビルドでも、フォルダを選択できる', office.got);
+}
+
 {
     // **renderer.js の実際の分岐を確認する。** 「OFFICE と書いてある」ことだけを確認する検査は、
     // コメントの中の文字に一致して、分岐が無くても成功するため。
@@ -186,5 +273,7 @@ console.log('版のラベルの読み方');
         '会社向けのビルドは、名前で見分けられる');
 }
 
-console.log(bad ? '\n' + bad + ' 件ちがいます' : '\nぜんぶ通りました');
-process.exit(bad ? 1 : 0);
+pickTest().then(() => {
+    console.log(bad ? '\n' + bad + ' 件ちがいます' : '\nぜんぶ通りました');
+    process.exit(bad ? 1 : 0);
+}, (e) => { console.error(e); process.exit(2); });

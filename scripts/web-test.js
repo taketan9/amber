@@ -192,10 +192,47 @@ for (const [name, html, want] of PARTS) {
     console.log('  結果: ' + JSON.stringify(got));
 }
 
-console.log('');
-if (bad) {
-    console.log((CASES.length + TITLES.length + PARTS.length)
-        + ' 件中 ' + bad + ' 件が期待と違います');
-    process.exit(1);
+// **「Web からインポート」は、入力した URL を core に渡し、core が返した URL を取得する。**
+// `https://` を省略した URL に `https://` を補う決まりは core（`weburl`）にあり、Rust の試験
+// （`ページの_url_も_https_を補う`）が確認する。ここでは、デスクトップ版の `cmdClip` が core に
+// 問い合わせ、その答えをそのまま取得に使うことを確認する。入力した文字をそのまま渡すと、
+// 「example.com/a」は「URL の形になっていません」で失敗するため。
+async function clipTest() {
+    const at = src.indexOf('async function cmdClip() {');
+    if (at < 0) { console.log('✗ gui/renderer.js から cmdClip を切り出せません'); return 1; }
+    const clipSrc = src.slice(at, src.indexOf('\n}', at) + 2);
+    const seen = { asked: [], fetched: [] };
+    const box = {
+        navigator: { clipboard: { readText: async () => '' } },
+        askText: async () => '  example.com/a  ',
+        // core の代わりに、受け取った URL に印を付けて返す。cmdClip が答えを使ったことを確かめるため。
+        ask: async (method, params) => { seen.asked.push([method, params]); return { url: 'core:' + params.url }; },
+        window: { amber: { fetchPage: async (url) => { seen.fetched.push(url); return { error: '試験' }; } } },
+        say: () => {},
+    };
+    // eslint-disable-next-line no-eval
+    const fn = (0, eval)('(function (box) { with (box) {\n' + clipSrc + '\nreturn cmdClip;\n} })')(box);
+    await fn();
+    const asked = seen.asked.find(([m]) => m === 'weburl');
+    let fail = 0;
+    if (!asked || asked[1].url.trim() !== 'example.com/a') {
+        fail += 1;
+        console.log('✗ Web からインポート：入力した URL を core（weburl）に渡していません ' + JSON.stringify(seen.asked));
+    }
+    if (seen.fetched.length !== 1 || !seen.fetched[0].startsWith('core:')) {
+        fail += 1;
+        console.log('✗ Web からインポート：core が返した URL を取得に使っていません ' + JSON.stringify(seen.fetched));
+    }
+    return fail;
 }
-console.log('ぜんぶ通りました');
+
+clipTest().then((fail) => {
+    bad += fail;
+    console.log('');
+    if (bad) {
+        console.log((CASES.length + TITLES.length + PARTS.length + 1)
+            + ' 件中 ' + bad + ' 件が期待と違います');
+        process.exit(1);
+    }
+    console.log('ぜんぶ通りました');
+}, (e) => { console.error(e); process.exit(2); });

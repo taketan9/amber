@@ -422,16 +422,18 @@ final class NotesStore: ObservableObject {
     }
 
     /// 今の保存場所にあるものすべてを、選択したばかりのフォルダへ移動する。
-    ///
-    /// **コピー → 確認 → 削除の順に実行する**（core の `migrate` を参照）。2つの
-    /// プロバイダをまたぐ移動は rename ではなく、途中でノートを失うことは
-    /// このアプリで起きうる最も重大な不具合のため。
+    /// **コピー → 確認 → 削除の順に実行する**（core の `migrate`）。2つのプロバイダをまたぐ移動は
+    /// rename ではなく、途中でノートを失うことは最も重大な不具合のため。
+    /// **戻り値は、移動したノートの件数とする**（依頼 314・793）。core の `migrate` が返すのは画像と
+    /// 履歴を含むファイルの数で、表示すると何の件数か分からないため。
+    /// 件数は移動する前に数える。移動したあとは元の場所にノートが無いため。
     func migrate(from old: URL, to fresh: URL) throws -> Int {
         let scoped = old.startAccessingSecurityScopedResource()
         defer { if scoped { old.stopAccessingSecurityScopedResource() } }
-        let out = try Cian.call("migrate", ["from": old.path, "to": fresh.path])
+        let had = notesAt(old)
+        _ = try Cian.call("migrate", ["from": old.path, "to": fresh.path])
         reload()
-        return out["moved"] as? Int ?? 0
+        return had
     }
 
     /// バックアップをノートのフォルダへ書き戻す。既にあるファイルは上書きせず、
@@ -1150,15 +1152,6 @@ final class NotesStore: ObservableObject {
     /// 何番目のチェックボックスかではなく、行番号で指定する（`note::set_check` を参照）。
     func checked(_ text: String, line: Int, done: Bool) throws -> String {
         let out = try Cian.call("check", ["text": text, "line": line, "done": done])
-        return out["text"] as? String ?? text
-    }
-
-    /// テキストに色を付けたもの。amber が書く形式と同じ形式で返す。
-    ///
-    /// ここで書式の文字列を組み立てず、core を呼び出す。記法を書く場所が
-    /// 2つあると、1回の編集で記法が2種類に分かれるため。
-    func painted(_ text: String, _ color: String) throws -> String {
-        let out = try Cian.call("paint", ["text": text, "color": color])
         return out["text"] as? String ?? text
     }
 

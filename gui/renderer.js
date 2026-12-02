@@ -265,6 +265,19 @@ function leafOf(path) {
     return at < 0 ? s : s.slice(at + 1);
 }
 
+/// `at` が `dir` そのものか、`dir` の中にあるかを返す。**区切りは `/` と `\\` の両方で判定する。**
+///
+/// Windows では、core が返すノートのパスは `C:\\Users\\…\\amber\\仕事\\a.md` の形になり、
+/// この画面が `/` で繋いだパスと混ざる。`dir + '/'` だけで判定すると、Windows のパスはどの
+/// フォルダの中にも無いと判定されるため。区切りの直前までで判定するので、名前の先頭が同じだけの
+/// 別のフォルダ（`amber` と `amber2`）は中と判定しない。
+function within(at, dir) {
+    const s = String(at || '');
+    const d = String(dir || '');
+    if (!d) return false;
+    return s === d || s.startsWith(d + '/') || s.startsWith(d + '\\');
+}
+
 /// OS の機能（ごみ箱・エクスプローラ）へ渡すパスの、区切りを揃える。
 ///
 /// **区切りが混ざったパスを、Windows のごみ箱は受け付けない。** この画面は
@@ -1000,8 +1013,11 @@ async function cmdClip() {
     } catch { /* 読めなくても、利用者が入力すればよい */ }
     const url = await askText('Web からインポート', seed, 'ページの URL を貼ってください');
     if (url === null || !url.trim()) return;
+    // **`https://` を省略した URL も受け付ける。** 補う処理は core が行う（`weburl`）。
+    // iPhone 版と予定表の URL（`icsurl`）と同じ決まりにするため、画面の側では判断しない。
+    const page = (await ask('weburl', { url })).url;
     say('取得しています');
-    const got = await window.amber.fetchPage(url.trim());
+    const got = await window.amber.fetchPage(page);
     if (!got || got.error) { say('インポートできません: ' + (got?.error || '応答がありません')); return; }
     let md = '';
     let title = '';
@@ -10018,7 +10034,8 @@ async function drawCal() {
         // グループを表示しているときのため。
         // **招待できるのは作成した人だけである。** 招待された側は Google 側の id を持たないので、
         // 共有設定の画面を開けないため（作成した人の端末から招待してもらう）。
-        gb.hidden = !!groupCal && (calSide !== 'group' || !groupCal.id);
+        // **会社向けのビルドでは、作成も招待も表示しない**（依頼 602）。外部のサービスで予定を共有する機能のため。
+        gb.hidden = OFFICE || (!!groupCal && (calSide !== 'group' || !groupCal.id));
         // **アイコンを添える。** 「＋ 予定を登録する」と同じく、アイコンで機能を示し、
         // 文字で確認できるようにする（依頼 288）。アイコンは左の列の共有と同じ二人の形にする。
         // 同じ機能には同じ形を使うため。
@@ -11831,7 +11848,8 @@ const CMDS = [
     { id: 'new', name: '新しいノート', key: '⌘N', run: () => cmdNewNote() },
     { id: 'tmpl', name: 'テンプレートから新しいノート', sub: '「' + TEMPLATES + '」フォルダの中身',
       run: cmdTemplate },
-    { id: 'clip', name: 'Web からインポート', sub: 'URL を渡すと、一件のノートに', run: cmdClip },
+    // 外部の Web のページを取得するため、会社向けのビルドでは表示しない（`net`）。
+    { id: 'clip', name: 'Web からインポート', sub: 'URL を渡すと、一件のノートに', net: true, run: cmdClip },
     { id: 'outside', name: 'ほかの場所のノートを開く', key: '⌘O', app: true,
       run: cmdOpenOutside },
     // **`⌘S` は「現状バージョン保存」に割り当てている**（処理する関数はキーの捕捉の段階にある）。
@@ -12392,17 +12410,21 @@ function railMenu(kind, what, at) {
             run: () => cmdLock(!shut, what),
         });
         const isShare = state.shares.some((sh) => sh.at === what);
-        if (isShare) {
+        // **会社向けのビルドでは、共有の項目を一つも表示しない**（依頼 602）。共有は、
+        // クラウドのサービスでほかの人とフォルダを共有する機能のため。
+        if (isShare && !OFFICE) {
             items.push({
                 name: 'グループへ招待',
                 sub: 'クラウドの画面が開きます',
                 run: () => revealAt(what),
             });
         }
-        items.push({
-            name: isShare ? 'グループとの共有をやめる' : 'グループと共有するフォルダにする',
-            run: () => cmdShare(what, isShare),
-        });
+        if (!OFFICE) {
+            items.push({
+                name: isShare ? 'グループとの共有をやめる' : 'グループと共有するフォルダにする',
+                run: () => cmdShare(what, isShare),
+            });
+        }
         // フォルダの過去バージョンは、**中のノートの過去の版をまとめて時系列で表示する。**
         // 利用者は、壊した時期は覚えていても、どのノートかは覚えていないことが多いため。
         items.push({ name: '過去バージョン', sub: 'この中のノートすべて',
@@ -15067,6 +15089,9 @@ async function placeRename(p) {
 /// この端末に入っているサービスだけを並べる。クラウドのフォルダの直下には置かない。
 /// 同期フォルダのルートにノートを置くと、ほかのファイルと混ざって分けられなくなるため。
 async function pickPlaceDir(current) {
+    // **会社向けのビルドでは、クラウドのフォルダを並べず、フォルダを選択する画面を直接開く**（依頼 602）。
+    // クラウドのフォルダは同期のための選択肢で、残る選択肢が「別の場所を選ぶ」の一つだけになるため。
+    if (OFFICE) return (await window.amber.pickFolder()) || null;
     let found = [];
     try { found = await window.amber.clouds(); } catch { /* クラウドのフォルダが一つも無い環境 */ }
     const here = current ? found.find((c) => current.startsWith(c.dir)) : null;
@@ -15096,8 +15121,7 @@ async function pickPlaceDir(current) {
 /// ほかの保存ディレクトリと重なるか（同じ・中・外）を判定する。**保存ディレクトリは入れ子にしない。**
 /// 同じノートが二つの保存ディレクトリから見えると、二度数えられ、二度同期されるため。
 function overlaps(dir, except) {
-    return state.places.some((x) => x !== except
-        && (x.dir === dir || dir.startsWith(x.dir + '/') || x.dir.startsWith(dir + '/')));
+    return state.places.some((x) => x !== except && (within(dir, x.dir) || within(x.dir, dir)));
 }
 
 async function addPlace() {
@@ -15138,7 +15162,7 @@ async function putPlace(dir) {
 async function placeMove(p) {
     const dir = await pickPlaceDir(p.dir);
     if (!dir || dir === p.dir) return;
-    if (overlaps(dir, p) || dir.startsWith(p.dir + '/')) {
+    if (overlaps(dir, p) || within(dir, p.dir)) {
         say('そこは、ほかの保存ディレクトリと重なります（入れ子にはできません）');
         return;
     }
@@ -15179,7 +15203,9 @@ async function placeDrop(p) {
     const ok = await askYes('「' + p.name + '」を ambər から外しますか（' + shortPath(p.dir)
         + ' と、中の ' + n + ' 件のノートはそのまま残ります）');
     if (!ok) return false;
-    const inside = (at) => at === p.dir || String(at || '').startsWith(p.dir + '/');
+    // 区切りは `/` と `\\` の両方で判定する（`within`）。Windows でも、外した保存ディレクトリの
+    // ノートのタブを閉じるため。
+    const inside = (at) => within(at, p.dir);
     state.places = state.places.filter((x) => x !== p);
     tabs = tabs.filter((t) => !inside(t.path));
     rememberTabs();

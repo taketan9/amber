@@ -701,7 +701,15 @@ struct DeskView: View {
                           let at = desk.tabs.firstIndex(where: { $0.id == id }) else { return }
                     var text = desk.tabs[at].text
                     var pick = desk.tabs[at].pick
-                    pen.apply(Marks.block(text, pick, body, caret: 2), to: &text, pick: &pick)
+                    // 表は、カーソルのあるブロックの後ろに入れる（依頼 772・デスクトップ版と同じ）。
+                    // どのブロックの後ろかは core が決める（`Marks.afterBlock`）。
+                    let rows = body.hasSuffix("\n") ? String(body.dropLast()) : body
+                    do {
+                        pen.apply(try Marks.afterBlock(text, pick, rows, caret: 2), to: &text, pick: &pick)
+                    } catch {
+                        trouble = error.localizedDescription
+                        return
+                    }
                     desk.tabs[at].text = text
                     desk.tabs[at].pick = pick
                 }
@@ -730,13 +738,14 @@ struct DeskView: View {
                     desk.jumping = line
                 }
             }
-            .alert("ゴミ箱へ入れますか", isPresented: Binding(
+            // 確認の文は、一覧の長押しの「削除」と同じものを使う（`ContentView.dropTitle`）。
+            .alert(dropping.map { ContentView.dropTitle($0) } ?? "", isPresented: Binding(
                 get: { dropping != nil }, set: { if !$0 { dropping = nil } }
             )) {
                 Button("やめる", role: .cancel) {}
-                Button("入れる", role: .destructive) { if let n = dropping { remove(n) } }
+                Button("削除", role: .destructive) { if let n = dropping { remove(n) } }
             } message: {
-                Text(dropping.map { "「\($0.shown)」" } ?? "")
+                Text(ContentView.dropWords)
             }
             .alert("残しました", isPresented: Binding(
                 get: { kept != nil }, set: { if !$0 { kept = nil } }
@@ -958,7 +967,7 @@ struct DeskView: View {
                 }
                 Divider()
                 Button(role: .destructive) { dropping = here?.note } label: {
-                    Label("ゴミ箱へ入れる", systemImage: "trash")
+                    Label("削除", systemImage: "trash")
                 }
             } label: {
                 Image(systemName: "ellipsis.circle")

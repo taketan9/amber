@@ -201,11 +201,83 @@ enum Walk {
             if !out.text.contains("こちらの行。") { return "こちらの行が消えました" }
             return nil
         }
-        step("ゴミ箱へ入れると、一覧から消える") {
+        // 確認の文に、元に戻せないことを表示する（iPhone 版にはゴミ箱が無いため）。
+        step("削除の確認の文が、元に戻せないことを表示する") {
+            let n = store.notes.first { $0.title == "総ざらい" }!
+            let title = ContentView.dropTitle(n)
+            if title.contains("ゴミ箱") { return "題がゴミ箱へ入れる操作に見えます: \(title)" }
+            if !title.contains("削除") { return "題に「削除」がありません: \(title)" }
+            return ContentView.dropWords.contains("元に戻せません") ? nil : "元に戻せないことが表示されません"
+        }
+        step("削除すると、一覧から消え、ファイルも残らない") {
             let n = store.notes.first { $0.title == "総ざらい" }!
             try store.remove(n)
+            if FileManager.default.fileExists(atPath: n.path) { return "ファイルが残っています" }
             return store.notes.contains { $0.path == n.path }
                 ? "まだ一覧にいます" : nil
+        }
+
+        // 保存ディレクトリの場所を変えたときに表示する件数は、ノートの件数とする（依頼 314・デスクトップ版と同じ）。
+        // core の `migrate` は画像も数えるため、ノート 2 件と画像 1 枚では 3 を返す。
+        step("保存ディレクトリを移すと、ノートの件数を返す（画像は数えない）") {
+            let base = FileManager.default.temporaryDirectory
+                .appendingPathComponent("移す-\(Int(Date().timeIntervalSince1970))", isDirectory: true)
+            let from = base.appendingPathComponent("元", isDirectory: true)
+            let to = base.appendingPathComponent("先", isDirectory: true)
+            // 記録しない: 試験の後片付けで、失敗しても試験の結果に影響しないため。
+            defer { try? FileManager.default.removeItem(at: base) }
+            try FileManager.default.createDirectory(at: from.appendingPathComponent("仕事"), withIntermediateDirectories: true)
+            try FileManager.default.createDirectory(at: from.appendingPathComponent("attachments"), withIntermediateDirectories: true)
+            try FileManager.default.createDirectory(at: to, withIntermediateDirectories: true)
+            try "# 一つ目\n".write(to: from.appendingPathComponent("一つ目.md"), atomically: true, encoding: .utf8)
+            try "# 二つ目\n".write(to: from.appendingPathComponent("仕事/二つ目.md"), atomically: true, encoding: .utf8)
+            try Data([0x89, 0x50, 0x4E, 0x47]).write(to: from.appendingPathComponent("attachments/絵.png"))
+            let n = try store.migrate(from: from, to: to)
+            if !FileManager.default.fileExists(atPath: to.appendingPathComponent("attachments/絵.png").path) {
+                return "画像が移っていません"
+            }
+            return n == 2 ? nil : "\(n) 件と数えました（ノートは 2 件）"
+        }
+
+        // 「コード」画面の書式のボタンは、デスクトップ版と同じく core の `mark`・`blockEnd` で結果を決める。
+        // 以前は Swift の処理で記号を入れており、次の4つがデスクトップ版と異なっていた。
+        step("コード画面：書式のボタンの結果がデスクトップ版と同じになる") {
+            func run(_ text: String, _ at: Int, _ len: Int, _ kind: String, _ with: String) throws -> String {
+                let e = try Marks.mark(text, NSRange(location: at, length: len), kind, with)
+                return (text as NSString).replacingCharacters(in: e.at, with: e.with)
+            }
+            let cases: [(String, Int, Int, String, String, String)] = [
+                ("- 買い物", 2, 0, "line", "> ", "> 買い物"),
+                ("| 掃除 | 片づけ |", 2, 0, "line", "- ", "| 掃除 | 片づけ |"),
+                ("# 見出し", 2, 0, "line", "- ", "- 見出し"),
+                ("- [x] やった", 2, 0, "line", "1. ", "1. [x] やった"),
+                ("**太字**", 0, 6, "wrap", "**", "太字"),
+                ("前\n一行目\n二行目\n後", 2, 7, "line", "- ", "前\n- 一行目\n- 二行目\n後"),
+                ("見出し😀", 3, 0, "heading", "", "# 見出し😀"),
+                ("> [!NOTE]\n> 中身", 12, 0, "line", "> ", "中身"),
+            ]
+            for (text, at, len, kind, with, want) in cases {
+                let got = try run(text, at, len, kind, with)
+                if got != want { return "\(kind)「\(with)」: \(text.debugDescription) → \(got.debugDescription)（\(want.debugDescription) のはず）" }
+            }
+            return nil
+        }
+        step("コード画面：選択せずに太字を押すと、カーソルが記号のあいだに入る") {
+            let e = try Marks.mark("あい", NSRange(location: 1, length: 0), "wrap", "**")
+            return e.with == "****" && e.then.location == 3 ? nil : "\(e.with) / \(e.then.location)"
+        }
+        step("コード画面：表と水平線は、カーソルのある段落を分けずに後ろへ入る") {
+            let text = "一行目の段落\n続きの行\n\n次の段落"
+            let e = try Marks.afterBlock(text, NSRange(location: 2, length: 0), "---")
+            let got = (text as NSString).replacingCharacters(in: e.at, with: e.with)
+            let want = "一行目の段落\n続きの行\n\n---\n\n次の段落"
+            return got == want ? nil : got.debugDescription
+        }
+        step("コード画面：コードブロックは、文の途中なら改行してから入る") {
+            let text = "あいう"
+            let e = Marks.block(text, NSRange(location: 3, length: 0), "```\n\n```\n", caret: 4)
+            let got = (text as NSString).replacingCharacters(in: e.at, with: e.with)
+            return got == "あいう\n```\n\n```\n" && e.then.location == 8 ? nil : "\(got.debugDescription) / \(e.then.location)"
         }
 
         // MARK: 三の二。使われていない画像（依頼 449）
@@ -402,6 +474,14 @@ enum Walk {
         }
 
         // MARK: 四。外部から取り込むもの
+        // `https://` を省いた URL に補う処理は core の `weburl` が行う（デスクトップ版と同じ）。
+        step("Web からインポート：https:// を省いた URL を補い、file: は断る") {
+            let got = Clipping.reach(" example.com/a ")?.absoluteString
+            if got != "https://example.com/a" { return "補った URL が \(got ?? "nil") です" }
+            if Clipping.reach("http://example.com/a")?.absoluteString != "http://example.com/a" { return "http が https に変わりました" }
+            if Clipping.reach("file:///etc/hosts") != nil { return "file: の URL を許可しました" }
+            return Clipping.reach("   ") == nil ? nil : "空の入力を URL にしました"
+        }
         if let site = ProcessInfo.processInfo.environment["SITE"],
            let url = Clipping.reach(site) {
             await step("Web からインポート") {
@@ -901,6 +981,13 @@ enum Walk {
             guard let r = await sync.now("手") else { return "同期を実行できませんでした" }
             if r.down != 1 { return "下りたのが \(r.down) 本" }
             return store.notes.contains { $0.title == "太郎から" } ? nil : "一覧に出ません"
+        }
+        // ほかの利用者が所有するファイルは、同期の対象にしない（依頼 521・デスクトップ版の `gui/drive.js` と同じ）。
+        _ = await talk("/_put", ["rel": "花子の共有.md", "text": "# 花子の共有\n\n共有された。\n", "by": "花子の Mac", "others": true])
+        await step("同期：ほかの利用者が所有するノートは、ダウンロードしない") {
+            guard let r = await sync.now("手") else { return "同期を実行できませんでした" }
+            if r.down != 0 { return "下りたのが \(r.down) 本" }
+            return store.notes.contains { $0.title == "花子の共有" } ? "一覧に出ています" : nil
         }
         await step("同期：この端末で修正すると、同期先にアップロードされる") {
             guard let note = store.notes.first(where: { $0.title == "太郎から" }) else { return "太郎から がありません" }

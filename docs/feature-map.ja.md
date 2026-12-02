@@ -75,7 +75,7 @@ iPhone 版は `ios/Cian/Bridge.swift` の `call` から、`amber-ffi` の `amber
 | 新しいフォルダを作る | `cmdMkBook` | `ios/Cian/NotesStore.swift` の `makeBook`, `ios/Cian/Booking.swift` の `Booking` | `mkbook` |
 | フォルダの名前を変更する | `railRename` | `ios/Cian/NotesStore.swift` の `rename` | `book`, `move`, `mkbook` |
 | フォルダを削除する | `railDrop` | `ios/Cian/NotesStore.swift` の `drop` | `book` |
-| フォルダに色をつける | `cmdColor`, `refreshShelfColors` | `ios/Cian/NotesStore.swift` の `color`, `painted` | `color`, `paint` |
+| フォルダに色をつける | `cmdColor`, `refreshShelfColors` | `ios/Cian/NotesStore.swift` の `color` | `color`, `paint` |
 | フォルダへ移動する | `cmdMove`, `moveOp` | `ios/Cian/NotesStore.swift` の `move` | `move` |
 | タグを設定する | `cmdTags`, `retagOne` | `ios/Cian/NotesStore.swift` の `tagged`, `ios/Cian/Tagging.swift` の `Tagging` | `settags` |
 | ブックマークに登録する | `cmdStar`, `newShelf`, `dropShelf` | `ios/Cian/NotesStore.swift` の `star`, `shelf`, `ios/Cian/Stars.swift` の `Stars` | `star`, `shelf` |

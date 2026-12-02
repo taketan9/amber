@@ -15,11 +15,13 @@ import WebKit
 final class Clipping: NSObject {
     /// 取得できる URL かを確認する。**`http`/`https` だけを許可する。** `file:` を許可すると、
     /// 入力した URL で端末の中のファイルを読み出せるためである（デスクトップ版と同じ）。
+    ///
+    /// 「example.com/…」のように `https://` を省いて入力した URL に `https://` を補う処理は、
+    /// core の `weburl` が行う（デスクトップ版と同じ操作）。補い方を iPhone 版にも書くと、
+    /// 同じ URL でも端末によって取得する先が変わりうるため。
     static func reach(_ text: String) -> URL? {
-        var t = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        if t.isEmpty { return nil }
-        // 「example.com/…」のように入力する利用者のために、`https://` が無ければ先頭に追加する。
-        if !t.contains("://") { t = "https://" + t }
+        guard let t = (try? Cian.call("weburl", ["url": text]))?["url"] as? String,
+              !t.isEmpty else { return nil }
         guard let u = URL(string: t), let s = u.scheme?.lowercased(),
               s == "http" || s == "https", u.host != nil else { return nil }
         return u
