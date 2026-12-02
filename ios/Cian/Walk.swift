@@ -790,6 +790,25 @@ enum Walk {
                 desk.closeOthers(id)
                 return desk.tabs.count == 1 ? nil : "ほかを閉じられません（\(desk.tabs.count)）"
             }
+            // **タブの上限はデスクトップ版と同じ 50 枚で、値と閉じる順は core の `tabtrim` が決める**（依頼 799）。
+            // 読み込んでいないタブは保存もファイル名の変更もしないため、存在しないパスのノートで確認できる。
+            step("タブ：50 枚を超えたら、古いものから閉じる（デスクトップ版と同じ上限）") {
+                let many = Desk()
+                func fake(_ i: Int) -> Note? { Note(["path": "/上限の試験/\(i).md"]) }
+                for i in 0..<52 { if let n = fake(i) { many.open(n) } }
+                if many.tabs.count != 50 { return "50 枚に戻っていません（\(many.tabs.count)）" }
+                if many.tabs.contains(where: { $0.id == "/上限の試験/0.md" || $0.id == "/上限の試験/1.md" }) { return "古いものから閉じていません" }
+                if many.showing != "/上限の試験/51.md" { return "表示中のタブが変わりました" }
+                return many.trimmed == nil ? "閉じたことを知らせていません" : nil
+            }
+            step("ツリー：選んだ状態を覚える（初期設定はオフ）") {
+                let was = store.tree
+                defer { store.tree = was }
+                store.tree = true
+                if !UserDefaults.standard.bool(forKey: "amber.tree") { return "オンにしたことを覚えていません" }
+                store.tree = false
+                return UserDefaults.standard.bool(forKey: "amber.tree") ? "オフにしたことを覚えていません" : nil
+            }
             // **ノートに書いてある時刻の予定は、ノートを開いたときに OS へ通知を登録する**（依頼 723）。
             // 「通知設定」の画面からしか登録しない作りでは、カレンダーから作成した予定と
             // 同期で受け取った予定のアラームが鳴らないため。過ぎた予定は登録しない。

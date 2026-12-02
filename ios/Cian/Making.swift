@@ -53,7 +53,7 @@ struct Making: View {
                                 Label("サンプルのテンプレートを入れる（週報・議事録・買い物リスト）", systemImage: "doc.on.doc")
                             }
                         }
-                        Text("「テンプレート」フォルダの中のノートが、ここに並びます。ノートを長押し →「テンプレートにする」でも増やせます。")
+                        Text("「テンプレート」フォルダの中のノートが、ここに並びます。ノートを長押し →「このノートをテンプレートにする」でも増やせます。")
                             .font(.caption).foregroundStyle(.secondary)
                     } else {
                         ForEach(stencils, id: \.path) { t in

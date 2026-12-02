@@ -2,7 +2,7 @@
  "メモ": "8 行以上のコメントの塊の記録ファイル。増えた場合だけ node scripts/comments-test.js が失敗する。短くして減らした後は --update で更新する",
  "下限": 8,
  "件数": {
-  "js": 197,
+  "js": 196,
   "py": 1,
   "rs": 106,
   "sh": 17,
@@ -41,7 +41,7 @@
   "gui/gcal.js": 2,
   "gui/main.js": 17,
   "gui/palettes.js": 1,
-  "gui/renderer.js": 126,
+  "gui/renderer.js": 125,
   "gui/run.sh": 1,
   "gui/vendor.js": 1,
   "ios/Cian/Away.swift": 1,

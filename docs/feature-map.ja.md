@@ -36,7 +36,7 @@ iPhone 版は `ios/Cian/Bridge.swift` の `call` から、`amber-ffi` の `amber
 | ゴミ箱へ入れる | `cmdDelete`, `manyDelete` | `ios/Cian/NotesStore.swift` の `remove` | `delete` |
 | ノートをロックする | `cmdLock`, `loadLock` | `ios/Cian/NotesStore.swift` の `setLock`, `lock`, `isLocked` | `lock`, `locked` |
 | 過去バージョンを表示する・保護する | `cmdHistory`, `cmdKeepNow` | `ios/Cian/Past.swift` の `load`, `open`, `revert`, `ios/Cian/NotesStore.swift` の `keepNow` | `history`, `oldtext`, `keep`, `keepmark` |
-| タブを開く・閉じる | `closeTab`, `cmdTabList` | `ios/Cian/Desk.swift` の `close`, `closeOthers`, `closeRight` | （なし） |
+| タブを開く・閉じる | `closeTab`, `cmdTabList`, `trimTabs` | `ios/Cian/Desk.swift` の `close`, `closeOthers`, `closeRight`, `trim` | `tabtrim` |
 | ほかの場所のノートを開く | `cmdOpenOutside`, `openGuest`, `guestAdopt` | `ios/Cian/NotesStore.swift` の `openOutside`, `ios/Cian/Guest.swift` の `take`, `adopt` | `note`, `adopt` |
 | 入力を1つ戻す・やり直す | `stepBack` | `ios/Cian/Desk.swift` の `stepBack`, `ios/Cian/Editor.swift` の `undo`, `redo` | （なし） |
 | 複数のノートをまとめて操作する | `eachPicked`, `manyTagOn`, `manyTagOff`, `manyStar`, `manyDelete` | （なし） | `settags`, `star`, `delete` |

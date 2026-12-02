@@ -115,6 +115,8 @@ final class Desk: ObservableObject {
     /// それ以降の添え字がすべてずれ、添え字で持った選択は通知せずに隣のノートを
     /// 指すようになるため。
     @Published var showing: String = ""
+    /// タブの上限で閉じたタブの枚数を知らせる文。表示したら `nil` に戻す。
+    @Published var trimmed: String?
 
     var current: Tab? { tabs.first { $0.id == showing } }
 
@@ -136,6 +138,26 @@ final class Desk: ObservableObject {
             if let now = tabs.firstIndex(where: { $0.id == showing }) { tabs.insert(t, at: now + 1) } else { tabs.append(t) }
         }
         showing = note.path
+        trim()
+    }
+
+    /// 最後に表示した順の番号（タブのパス → 番号）。タブの並び順は古さを表さないため、別に持つ。
+    private var seen: [String: UInt64] = [:]
+    private var tick: UInt64 = 0
+
+    /// タブの数が上限を超えたら、古いものから閉じる（依頼 556・799）。
+    ///
+    /// 上限の値と閉じるタブの決め方は core の `tabtrim` が持つ。デスクトップ版と同じ規則で閉じるためである。
+    /// 閉じた場合は、閉じた枚数を必ず表示する。押下していないのにタブが減ると、利用者には理由が分からないため。
+    private func trim() {
+        tick += 1
+        seen[showing] = tick
+        let list: [[String: Any]] = tabs.map { ["path": $0.id, "seen": seen[$0.id] ?? 0, "dirty": $0.dirty] }
+        guard let r = try? Cian.call("tabtrim", ["tabs": list, "showing": showing]),
+              let gone = r["close"] as? [String], !gone.isEmpty else { return } // 記録しない: core が答えない場合はタブを閉じないだけで、失われるものが無いため
+        for path in gone { close(path) }
+        let max = r["max"] as? Int ?? 0
+        trimmed = "タブが \(max) 枚を超えたので、古いものを \(gone.count) 枚閉じました"
     }
 
     /// このノートより右のものを閉じる。
@@ -772,6 +794,10 @@ struct DeskView: View {
                 "できません",
                 isPresented: Binding(get: { trouble != nil }, set: { if !$0 { trouble = nil } })
             ) { Button("閉じる") {} } message: { Text(trouble ?? "") }
+            .alert(
+                "タブを閉じました",
+                isPresented: Binding(get: { desk.trimmed != nil }, set: { if !$0 { desk.trimmed = nil } })
+            ) { Button("閉じる") {} } message: { Text(desk.trimmed ?? "") }
             .alert("保存していません", isPresented: $leaving) {
                 Button("保存する") { now() }
                 Button("そのままにする", role: .cancel) {}

@@ -1418,6 +1418,26 @@ pub fn call(method: &str, p: &serde_json::Value) -> anyhow::Result<serde_json::V
         // 「Web からインポート」が使う。予定表の URL と同じ決まりで補う。
         // フォルダとブックマークグループの1階層分の名前を返す。デスクトップ版と iPhone 版が、
         // 名前の入力欄の値をこの操作に通してから作成する（依頼 797）。
+        // タブの数の上限を超えたときに閉じるタブを返す（依頼 556）。デスクトップ版と iPhone 版が、
+        // タブを開いたあとに呼ぶ。`tabs` は `{path, seen, dirty}` の配列である。
+        "tabtrim" => {
+            let tabs: Vec<crate::tabs::TabInfo> = p["tabs"]
+                .as_array()
+                .map(|a| {
+                    a.iter()
+                        .map(|t| crate::tabs::TabInfo {
+                            path: t["path"].as_str().unwrap_or("").to_string(),
+                            seen: t["seen"].as_u64().unwrap_or(0),
+                            dirty: t["dirty"].as_bool().unwrap_or(false),
+                        })
+                        .collect()
+                })
+                .unwrap_or_default();
+            Ok(serde_json::json!({
+                "close": crate::tabs::overflow(&tabs, &arg(p, "showing")),
+                "max": crate::tabs::TABS_MAX,
+            }))
+        }
         "leafname" => Ok(serde_json::json!({ "name": crate::naming::leaf_name(&arg(p, "name")) })),
         "weburl" => Ok(serde_json::json!({ "url": crate::ics::page_url(&arg(p, "url")) })),
         // **ほかのサービスの予定表（.ics）を読む**（依頼 456）。予定表を取得するのは呼び出し側である

@@ -29,6 +29,7 @@ pub mod stamp;
 pub mod sync;
 pub mod text;
 pub mod survey;
+pub mod tabs;
 pub mod team;
 pub mod zipbox;
 

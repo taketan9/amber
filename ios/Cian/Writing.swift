@@ -63,10 +63,12 @@ struct NoteView: View {
             // **スクロールしない1行にする。** 入力している間ずっと使うものなので、
             // 横にスクロールする記号のボタンの行に混ぜると、スクロールした先に隠れてしまうため
             // （利用者は、書式のボタンの列が2行になってもよいと判断した）。
+            //
+            // **並びは vim の h j k l（左・下・上・右）にそろえる。** 利用者の手が覚えている順のためである。
             HStack(spacing: 2) {
                 arrow("chevron.left", "mv:left")
-                arrow("chevron.up", "mv:up")
                 arrow("chevron.down", "mv:down")
+                arrow("chevron.up", "mv:up")
                 arrow("chevron.right", "mv:right")
                 Spacer()
             }
