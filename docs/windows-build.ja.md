@@ -7,7 +7,7 @@ GitHub の Release には、会社の環境で作成できないものだけを�
 | 資材 | | |
 |---|---|---|
 | `amber-src.zip` | 10MB | **会社へ持ち込む一式。** ビルドに必要なものがすべて入っている |
-| `amber-dev.zip` | 40MB | 判断の処理（Rust）まで修正する場合に使う |
+| `amber-dev.zip` | 30MB | 判断の処理（Rust）まで修正する場合に使う |
 | `amber-gui.zip` | 4.5MB | 同梱する側（crmaine）が `vendor-amber\` に置く画面一式 |
 | `amber-server-win-x64.exe.zip` | 1.7MB | 同上。エンジンの実行ファイル |
 
@@ -83,7 +83,7 @@ node scripts/src-zip.js --engine dist/amber-server-win-x64.exe --out out/amber-s
 
 ## 修正までする方法：`amber-dev.zip`（依頼 640）
 
-判断の処理（Rust）まで会社で修正する場合は、Release の `amber-dev.zip`（**40MB**）と **Rust 本体**を持ち込みます。
+判断の処理（Rust）まで会社で修正する場合は、Release の `amber-dev.zip`（**30MB**）と **Rust 本体**を持ち込みます。
 
 ```
 amber-dev\
