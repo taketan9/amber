@@ -66,6 +66,14 @@ pub fn title_name(title: &str) -> Option<String> {
     Some(out)
 }
 
+/// フォルダとブックマークグループの1階層分の名前を作る。**区切りの `/` と `\` は全角に置き換える**（依頼 211・797）。
+///
+/// 「仕事/2026」と入力すると階層ができる方法は、その書き方を知っている人しか使えないため。
+/// 下の階層は、親のフォルダやグループを右クリックして作成する。前後の空白は取り除く。
+pub fn leaf_name(name: &str) -> String {
+    name.trim().replace('/', "／").replace('\\', "＼")
+}
+
 /// このノートの、タイトルから求めたファイル名の本体を返す。タイトルが空の場合は `None`（時刻の名前のまま）。
 pub fn wanted_stem(note: &Path) -> Option<String> {
     let n = crate::note::read(note, 60)?;
@@ -385,6 +393,12 @@ pub fn tidy_names(root: &Path) -> Vec<(PathBuf, PathBuf)> {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn 区切りの文字は全角にして1階層の名前にする() {
+        assert_eq!(super::leaf_name(" 仕事/2026 "), "仕事／2026");
+        assert_eq!(super::leaf_name("a\\b"), "a＼b");
+    }
+
     use super::*;
 
     #[test]

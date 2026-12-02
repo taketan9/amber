@@ -12355,18 +12355,8 @@ function head(name, plus) {
 
 async function railPlus(kind) {
     if (kind === 'book') { await cmdMkBook(); return; }
-    if (kind === 'star') {
-        const name = await askText('新しいブックマークグループの名前', '', '仕事/週次 と書けば階層になります');
-        if (name === null || !name.trim()) return;
-        try {
-            await ask('shelf', { path: state.root, name: name.trim() });
-            await reload({ quiet: true });
-            say('「' + name.trim() + '」を作りました');
-        } catch (e) {
-            say('作れません: ' + why(e));
-        }
-        return;
-    }
+    // 「/」は全角に置き換え、階層を作らない（依頼 211・797）。newShelf がその処理を行う。
+    if (kind === 'star') { await newShelf(); return; }
     if (kind === 'tag') {
         // **タグはノートに付けたときに作成される。** 空のタグを作成できるようにすると、
         // どのノートにも付いていないタグが左の列に並ぶため。
@@ -12452,12 +12442,17 @@ function underRail(kind, what) {
 }
 
 async function railRename(kind, what) {
-    // フォルダは絶対パスで渡される。入力欄には保存ディレクトリからの相対パスを表示する。
-    const shown = kind === 'book' ? relOf(what) : what;
-    const to = await askText('新しい名前', shown,
-        kind === 'book' ? '仕事/2026 と書けば階層になります' : '');
+    // フォルダとブックマークグループは、最下層の名前だけを変更する。入力した「/」は全角に置き換え、
+    // 階層を移動しない（依頼 211・797）。フォルダは絶対パスで渡されるため、保存ディレクトリからの相対パスにする。
+    // タグには階層が無いため、入力したとおりの名前にする。
+    const full = kind === 'book' ? relOf(what) : what;
+    const cut = kind === 'tag' ? -1 : full.lastIndexOf('/');
+    const parent = cut < 0 ? '' : full.slice(0, cut + 1);
+    const shown = full.slice(cut + 1);
+    const to = await askText('新しい名前', shown, '');
     if (to === null || !to.trim() || to.trim() === shown) return;
-    const name = to.trim();
+    const name = parent + (kind === 'tag' ? to.trim() : (await ask('leafname', { name: to })).name);
+    if (name === full) return;
     const hit = underRail(kind, what);
     const root = kind === 'book' ? rootOf(what) : state.root;
     try {
@@ -12895,10 +12890,10 @@ async function cmdStar() {
 /// **「/」を入力させない。** 階層は親のグループを右クリックして作成する。一行にすべて書かせる
 /// 方法は、その書き方を知っている人しか使えないため。
 async function newShelf(under) {
-    const name = await askText(under ? '「' + under + '」の下に作る名前' : '新しい保存場所の名前',
-        '', under ? '' : '下の階層は、保存場所を右クリックして作れます');
+    const name = await askText(under ? '「' + under + '」の下に作る名前' : '新しいブックマークグループの名前',
+        '', under ? '' : '下の階層は、ブックマークグループを右クリックして作れます');
     if (name === null || !name.trim()) return null;
-    const leaf = name.trim().replace(/\//g, '／');
+    const leaf = (await ask('leafname', { name })).name;
     const full = under ? under + '/' + leaf : leaf;
     try {
         await ask('shelf', { path: state.root, name: full });
@@ -13466,7 +13461,7 @@ async function cmdMkBook(under) {
         : top ? '新しいフォルダの名前' : '「' + bookName(under) + '」の下に作る名前';
     const name = await askText(where, '', top ? '下の階層は、フォルダを右クリックして作れます' : '');
     if (name === null || !name.trim()) return null;
-    const leaf = name.trim().replace(/\//g, '／');
+    const leaf = (await ask('leafname', { name })).name;
     const full = base + '/' + leaf;
     try {
         await ask('mkbook', { dir: full });

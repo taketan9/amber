@@ -913,7 +913,7 @@ final class NotesStore: ObservableObject {
         _ = try Cian.call("book", ["path": root.path, "book": book, "name": name])
         // 開いているタブに新しいパスを伝える（依頼 730）。フォルダの中のノートは、すべてパスが変わるため。
         let parent = (book as NSString).deletingLastPathComponent
-        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        let trimmed = try NotesStore.leaf(name)
         let fresh = parent.isEmpty ? trimmed : parent + "/" + trimmed
         relink?(root.appendingPathComponent(book).path, root.appendingPathComponent(fresh).path)
         // 名前を変更したフォルダの中にいる場合は、古いパスは存在しない
@@ -1504,10 +1504,17 @@ final class NotesStore: ObservableObject {
         return link
     }
 
+    /// フォルダとブックマークグループの1階層分の名前を、core に作らせる（依頼 797）。
+    /// 「/」を全角に置き換える決まりを、デスクトップ版と同じ1か所で判断するため。
+    static func leaf(_ name: String) throws -> String {
+        try Cian.call("leafname", ["name": name])["name"] as? String ?? ""
+    }
+
     /// 開いているフォルダの中に、フォルダを作成する。
     func makeBook(_ name: String, under: String? = nil) throws {
         guard let root else { return }
-        let clean = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        // 名前の「/」は全角に置き換え、階層を作らない（依頼 211・797）。下の階層は親のフォルダから作成する。
+        let clean = try NotesStore.leaf(name)
         guard !clean.isEmpty else { return }
         let dir = root.appendingPathComponent(under ?? at).appendingPathComponent(clean)
         _ = try Cian.call("mkbook", ["dir": dir.path])

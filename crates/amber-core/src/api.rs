@@ -1113,9 +1113,10 @@ pub fn call(method: &str, p: &serde_json::Value) -> anyhow::Result<serde_json::V
                 std::fs::remove_dir_all(&from)?;
                 return Ok(serde_json::json!({ "gone": n }));
             }
-            let name = arg(p, "name");
-            let name = name.trim();
-            if name.is_empty() || name.contains('/') || name.contains('\\') {
+            // 名前の `/` は全角に置き換え、階層を作らない（依頼 797）。
+            let name = crate::naming::leaf_name(&arg(p, "name"));
+            let name = name.as_str();
+            if name.is_empty() || name == "." || name == ".." {
                 anyhow::bail!("フォルダの名前に使えません");
             }
             let to = from
@@ -1415,6 +1416,9 @@ pub fn call(method: &str, p: &serde_json::Value) -> anyhow::Result<serde_json::V
         "icsurl" => Ok(serde_json::json!({ "url": crate::ics::feed_url(&arg(p, "url")) })),
         // Web のページの URL を、取得できる形式に変換する（`https://` を補う）。
         // 「Web からインポート」が使う。予定表の URL と同じ決まりで補う。
+        // フォルダとブックマークグループの1階層分の名前を返す。デスクトップ版と iPhone 版が、
+        // 名前の入力欄の値をこの操作に通してから作成する（依頼 797）。
+        "leafname" => Ok(serde_json::json!({ "name": crate::naming::leaf_name(&arg(p, "name")) })),
         "weburl" => Ok(serde_json::json!({ "url": crate::ics::page_url(&arg(p, "url")) })),
         // **ほかのサービスの予定表（.ics）を読む**（依頼 456）。予定表を取得するのは呼び出し側である
         // （デスクトップ版は `fetchPage`、iPhone 版は `URLSession`）。core はネットワークに接続しない。
@@ -3036,9 +3040,15 @@ mod tests {
         assert!(call("book", &serde_json::json!({ "path": at, "book": "../よそ", "drop": true })).is_err()
             || d.path().join("よそ").is_dir());
 
-        // フォルダの名前に使えない文字を含む名前。
-        assert!(call("book", &serde_json::json!({ "path": at, "book": "しごと", "name": "a/b" })).is_err());
-        assert!(call("book", &serde_json::json!({ "path": at, "book": "しごと", "name": "  " })).is_err());
+        // 名前の `/` は全角に置き換え、階層を作らない（依頼 797）。
+        call("book", &serde_json::json!({ "path": at, "book": "しごと", "name": "a/b" })).unwrap();
+        assert!(root.join("a／b").is_dir());
+        assert!(!root.join("a").exists());
+        call("book", &serde_json::json!({ "path": at, "book": "a／b", "name": "しごと" })).unwrap();
+        // 空の名前と、`.`・`..` は名前にできない。
+        for name in ["  ", ".", ".."] {
+            assert!(call("book", &serde_json::json!({ "path": at, "book": "しごと", "name": name })).is_err());
+        }
 
         // **保存ディレクトリそのものは削除できない**（依頼 714）。
         // 削除の処理は `remove_dir_all` のため、空の `book` で実行するとすべてのノートが削除される。

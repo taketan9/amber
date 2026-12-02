@@ -94,10 +94,12 @@ struct Stars: View {
             TextField("名前", text: $name)
             Button("やめる", role: .cancel) {}
             Button("作成") {
-                let n = name.trimmingCharacters(in: .whitespaces)
-                guard !n.isEmpty else { return }
-                do { try store.shelf(at.isEmpty ? n : "\(at)/\(n)") }
-                catch { store.trouble = error.localizedDescription }
+                do {
+                    // 名前の「/」は全角に置き換え、階層を作らない（依頼 211・797）。
+                    let n = try NotesStore.leaf(name)
+                    guard !n.isEmpty else { return }
+                    try store.shelf(at.isEmpty ? n : "\(at)/\(n)")
+                } catch { store.trouble = error.localizedDescription }
             }
         } message: {
             Text(at.isEmpty ? "ブックマークの中に作ります" : "「\(at)」の中に作ります")
@@ -148,9 +150,9 @@ struct Shelving: View {
                 TextField("名前", text: $name)
                 Button("やめる", role: .cancel) {}
                 Button("作成") {
-                    let n = name.trimmingCharacters(in: .whitespaces)
-                    guard !n.isEmpty else { return }
                     do {
+                        let n = try NotesStore.leaf(name)
+                        guard !n.isEmpty else { return }
                         try store.shelf(n)
                         try store.star(note, on: n)
                         dismiss()

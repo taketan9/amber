@@ -868,6 +868,28 @@ enum Walk {
                 let text = try String(contentsOfFile: new, encoding: .utf8)
                 return text.contains("移したあとの一行") ? nil : "新しい場所に編集が入っていません"
             }
+            // **フォルダの作成と名前の変更では、「/」を全角に置き換え、階層を作らない**（依頼 211・797）。
+            // デスクトップ版と同じく、下の階層は親のフォルダから作成するため。
+            step("フォルダ：名前の「/」は全角になり、階層を作らない（作成・名前の変更）") {
+                guard let p = store.places.first(where: { $0.id == store.placeId }),
+                      let root = store.url(of: p) else { return "保存ディレクトリが無い" }
+                let fm = FileManager.default
+                let made = root.appendingPathComponent("区切り／作成")
+                let renamed = root.appendingPathComponent("区切り／変更")
+                defer {
+                    // 記録しない: 試験の後片付けで、無いファイルを消せなくても試験の結果は変わらないため。
+                    for u in [made, renamed, root.appendingPathComponent("区切り")] { try? fm.removeItem(at: u) }
+                    store.reload()
+                }
+                let was = store.at
+                store.at = ""
+                defer { store.at = was }
+                try store.makeBook("区切り/作成")
+                if !fm.fileExists(atPath: made.path) { return "「区切り/作成」が1つの名前のフォルダになりません" }
+                if fm.fileExists(atPath: root.appendingPathComponent("区切り").path) { return "「/」で階層ができました" }
+                try store.rename("区切り／作成", to: "区切り/変更")
+                return fm.fileExists(atPath: renamed.path) ? nil : "名前の変更で「/」が全角になりません"
+            }
             // **一覧から移動しても・フォルダの名前を変えても、開いているタブが新しい場所を指すことを確認する**
             // （依頼 730）。一覧の「移す」・ドラッグでの移動・共有・フォルダの名前の変更は、
             // いずれも開いているタブに変更を伝える必要があるため。削除したノートのタブは閉じる。

@@ -821,6 +821,33 @@ await step('命令：家族と共有する', answering(
 await step('命令：共有をやめる', answering(
     `const was = state.open.title; cmdToShare();`,
     `return !state.notes.some((n) => n.title === was && n.shared);`), true);
+// **フォルダとブックマークグループの名前の「/」は全角になり、階層を作らない**（依頼 211・797）。
+// 作成・名前の変更・左の列の「＋」のどれから入力しても同じ結果になることを確認する。
+// 下の階層は親を右クリックして作成する決まりで、「/」で階層ができる操作が1つでも残ると、決まりが崩れるため。
+await step('フォルダ：名前の「/」は全角になり、階層を作らない（作成・名前の変更・グループ）', `
+    const pause = () => new Promise((g) => setTimeout(g, 450));
+    const root = state.root;
+    const made = cmdMkBook(root);
+    await pause(); closeSheet('区切り/作成');
+    const full = await made;
+    if (full !== root + '/区切り／作成') return 'フォルダの作成: ' + full;
+    const ren = railRename('book', full);
+    await pause(); closeSheet('区切り/変更');
+    await ren;
+    const now = root + '/区切り／変更';
+    if (state.dest.what !== now) return 'フォルダの名前の変更: ' + state.dest.what;
+    let there = false;
+    try { await ask('mkbook', { dir: now }); } catch { there = true; }
+    await toBin(now);
+    if (!there) return '名前を変えたフォルダがありません';
+    const shelf = railPlus('star');
+    await pause(); closeSheet('区切り/週次');
+    await shelf;
+    await reload({ quiet: true });
+    const ok = state.stars.includes('区切り／週次') && !state.stars.includes('区切り');
+    await dropShelf('区切り／週次');
+    await reload({ quiet: true });
+    return ok ? true : 'ブックマークグループ: ' + state.stars.join(' / ');`, true);
 // **ノートを移したあと、そのタブから保存できるかを確認する。**
 // 共有に入れる・外す・フォルダへ移す の操作は、ノートのパスを変える。タブが保存しているノートだけが
 // 古いパスのまま残ると、そのタブへ戻ったときに保存が「No such file」で失敗する。

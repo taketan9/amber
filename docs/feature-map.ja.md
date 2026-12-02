@@ -73,7 +73,7 @@ iPhone 版は `ios/Cian/Bridge.swift` の `call` から、`amber-ffi` の `amber
 | --- | --- | --- | --- |
 | 左の列（フォルダ・ブックマーク）を表示する | `drawRail`, `toggleRail` | `ios/Cian/Nest.swift` の `Nest` | `shelf` |
 | 新しいフォルダを作る | `cmdMkBook` | `ios/Cian/NotesStore.swift` の `makeBook`, `ios/Cian/Booking.swift` の `Booking` | `mkbook` |
-| フォルダの名前を変更する | `railRename` | `ios/Cian/NotesStore.swift` の `rename` | `book`, `move`, `mkbook` |
+| フォルダの名前を変更する | `railRename` | `ios/Cian/NotesStore.swift` の `rename` | `book`, `move`, `mkbook`, `leafname` |
 | フォルダを削除する | `railDrop` | `ios/Cian/NotesStore.swift` の `drop` | `book` |
 | フォルダに色をつける | `cmdColor`, `refreshShelfColors` | `ios/Cian/NotesStore.swift` の `color` | `color`, `paint` |
 | フォルダへ移動する | `cmdMove`, `moveOp` | `ios/Cian/NotesStore.swift` の `move` | `move` |
