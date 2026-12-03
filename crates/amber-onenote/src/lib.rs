@@ -4,7 +4,7 @@
 //!
 //! 読み込みは [`onenote_parser`]（MPL-2.0）が担う。`.onepkg`（CAB）も、公開仕様の
 //! `.one` も、SharePoint／OneDrive からダウンロードした FSSHTTP 形式の `.one` も読み込める。
-//! 自前のパーサー（`scripts/onestore.py`）は公開仕様の形式しか読み込めず、実際のデータからは
+//! Python で書いた自前のパーサー（削除済み）は公開仕様の形式しか読み込めず、実際のデータからは
 //! 1 ページも読み込めなかったため、外部クレートを使う。
 //!
 //! テキストランの区切り方とリンクの取り出し方は [one2html](https://github.com/msiemens/one2html)

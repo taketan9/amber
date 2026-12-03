@@ -60,7 +60,7 @@ amber を実際に動かして、不具合を出し切るための計画です�
 | --- | --- |
 | `cargo test --workspace`・`cargo clippy` | 数分 |
 | node の試験 19 本・`scripts/contract.js`・`scripts/requests.py`・`scripts/plain-test.js` | 数分 |
-| `scripts/onenote-test.py`・`scripts/onenote-mutate.sh`・`packaging/amber.py` | 数分 |
+| `packaging/amber.py` | 数分 |
 | `./scripts/walk.sh`（デスクトップ版の総ざらい） | 300 件・約4分 |
 | `./scripts/first-run.sh`（初回起動） | 数分 |
 | `./scripts/walk.sh grid`（表示画面の総当たり） | 2755 件・約50分 |

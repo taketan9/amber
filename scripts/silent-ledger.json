@@ -2,7 +2,7 @@
  "メモ": "失敗を何も残さずに捨てる箇所の記録ファイル。増えた場合だけ node scripts/silent-test.js が失敗する。直して減らした後は --update で更新する",
  "件数": {
   "js": 69,
-  "py": 4,
+  "py": 2,
   "rs": 26,
   "swift": 29
  },
@@ -755,18 +755,6 @@
    "ファイル": "scripts/devices.py",
    "関数": "main",
    "行の中身": "except Exception:",
-   "番号": 1
-  },
-  {
-   "ファイル": "scripts/onestore.py",
-   "関数": "text_of",
-   "行の中身": "except Exception:",
-   "番号": 1
-  },
-  {
-   "ファイル": "scripts/onestore.py",
-   "関数": "_str",
-   "行の中身": "except Exception: # noqa",
    "番号": 1
   },
   {

@@ -2,7 +2,6 @@
  "メモ": "日本語の識別子の記録ファイル。増えた場合だけ node scripts/idents-test.js が失敗する。英語の名前に変えて減らした後は --update で更新する。Rust の試験関数の名前は数えない",
  "件数": {
   "js": 14,
-  "py": 2,
   "rs": 3,
   "swift": 2
  },
@@ -24,10 +23,6 @@
   ],
   "scripts/office-test.js": [
    "札"
-  ],
-  "scripts/onenote-test.py": [
-   "そと",
-   "まぎれ"
   ],
   "scripts/round-test.js": [
    "行",

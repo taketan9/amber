@@ -102,8 +102,6 @@ node scripts/plain-test.js           # 普通の日本語
 
 ```bash
 node scripts/contract.js             # crmaine との取り決め
-python3 scripts/onenote-test.py
-bash scripts/onenote-mutate.sh
 python3 packaging/amber.py           # アイコンの葉の形（終了コード 1 が合格）
 ```
 

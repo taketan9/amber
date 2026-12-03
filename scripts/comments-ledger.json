@@ -3,7 +3,6 @@
  "下限": 8,
  "件数": {
   "js": 196,
-  "py": 1,
   "rs": 106,
   "sh": 17,
   "swift": 85
@@ -102,7 +101,6 @@
   "scripts/mutate.sh": 1,
   "scripts/office-test.js": 1,
   "scripts/offline-kit.js": 1,
-  "scripts/onenote2md.py": 1,
   "scripts/order-test.js": 1,
   "scripts/pack.js": 3,
   "scripts/paint-test.js": 2,

@@ -8,7 +8,7 @@ license.workspace = true
 description = "OneNote が書き出したものを、ambər の読める Markdown に"
 
 # **OneNote の読み込みは外部クレートで行う**（依頼 621・本人「自前で全部実装するより先人の知恵を
-# 拝借したい」）。自前の読み込み（`scripts/onestore.py`）は公開仕様の形式しか読めず、
+# 拝借したい」）。Python で書いた自前の読み込み（削除済み）は公開仕様の形式しか読めず、
 # 実際のサンプルからは 1 ページも読み込めなかったため。`onenote_parser` は FSSHTTP 形式も
 # `.onepkg`（CAB）も読み込める。**Markdown への書き出しだけを自前で実装する**（Markdown と ambər の決まりに合わせるため）。
 #
