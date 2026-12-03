@@ -366,6 +366,18 @@ function makeWindow() {
             spellcheck: false,
         },
     });
+    // **表示画面の文字を保存できない状態で閉じる場合は、確認する**（PAPER.ja.md 六章の戊）。
+    // 描画プロセスが `beforeunload` で閉じるのを止めたときに呼ばれる。閉じると画面にだけある文字が失われるため。
+    win.webContents.on('will-prevent-unload', (e) => {
+        const r = dialog.showMessageBoxSync(win, {
+            type: 'warning',
+            buttons: ['閉じる', 'やめる'],
+            defaultId: 1,
+            cancelId: 1,
+            message: '閉じると、入力した文字が失われます。文字をコピーしましたか。',
+        });
+        if (r === 0) e.preventDefault();
+    });
     // **描画プロセスの警告と例外を、ターミナルにも出力する。**
     //
     // この処理が無いと、読み込みの途中で例外が発生した場合にウィンドウが真っ白になるだけで、

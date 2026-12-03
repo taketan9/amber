@@ -36,6 +36,8 @@ struct NoteView: View {
     @State private var facing = false
     /// 画像の大きさを確認しているか（依頼 420）。
     @State private var sizing = false
+    /// 画像の説明文を入力している間の文字（依頼 806）。`nil` の間はダイアログを表示しない。
+    @State private var altering: String?
     /// 原寸で表示している画像（依頼 637）。
     @State private var peeking: URL?
     /// 「表示」画面でタップされた、直接編集できないブロック・リンク（依頼 403）。
@@ -189,6 +191,16 @@ struct NoteView: View {
     /// その種類のダイアログが表示されているか。閉じたら `tapped` も空にする。
     private func showing(_ kind: String) -> Binding<Bool> {
         Binding(get: { tapped?.kind == kind }, set: { if !$0 { tapped = nil } })
+    }
+
+    /// 画像の説明文を書き換える（依頼 806）。大きさの指定は core が残す。
+    private func describe(_ alt: String) {
+        guard let was = held?.at, !was.isEmpty else { return }
+        do {
+            let now = try store.setPictureAlt(was, alt)
+            guard now != was else { return }
+            tab.text = tab.text.replacingOccurrences(of: was, with: now)
+        } catch { trouble = error.localizedDescription }
     }
 
     /// 選ばれた大きさを、**ノートの文字に書く**（依頼 420）。
@@ -397,6 +409,11 @@ struct NoteView: View {
                           came: tab.came, both: tab.both,
                           palette: chosen?.vars ?? [:],
                           onFix: { fixingText = Fixing(md: $0) },
+                          onStuck: { now in
+                              // 戻せなくなった時点で1回だけ知らせる（PAPER.ja.md 六章の戊）。
+                              if now && !tab.stuck { desk.stuckSaid = true }
+                              tab.stuck = now
+                          },
                           onMenu: {
                               let t = Tapped(kind: $0, at: $1, line: $2)
                               held = t
@@ -447,9 +464,18 @@ struct NoteView: View {
                     Button("原寸で見る") { peeking = picURL(held?.at ?? "") }
                     // **画像の大きさは、タップして選択できる**（依頼 420）。記法を
                     // 覚えていない利用者が、最も変更したい項目であるため。
+                    // **説明文はタップして直せる**（依頼 806）。画像を表示できないときと読み上げのときに使われる。
+                    Button("説明を直す") { altering = (try? store.pictureAlt(held?.at ?? "")) ?? "" } // 記録しない: 読めない場合は空の欄から入力させるため
                     Button("大きさを指定") { sizing = true }
                     Button("消す", role: .destructive) { hand.did("drop") }
                     Button("やめる", role: .cancel) {}
+                }
+                .alert("画像の説明文", isPresented: Binding(get: { altering != nil }, set: { if !$0 { altering = nil } })) {
+                    TextField("説明文", text: Binding(get: { altering ?? "" }, set: { altering = $0 }))
+                    Button("やめる", role: .cancel) {}
+                    Button("直す") { if let a = altering { describe(a) } }
+                } message: {
+                    Text("画像を表示できないときと、読み上げのときに使われます")
                 }
                 .confirmationDialog("画像の大きさ", isPresented: $sizing,
                                     titleVisibility: .visible) {

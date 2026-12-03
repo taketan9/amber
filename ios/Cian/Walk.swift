@@ -801,6 +801,24 @@ enum Walk {
                 if many.showing != "/上限の試験/51.md" { return "表示中のタブが変わりました" }
                 return many.trimmed == nil ? "閉じたことを知らせていません" : nil
             }
+            // **表示画面の文字を保存できない状態なら、切り替える前に確認する**（PAPER.ja.md 六章の戊・依頼 804）。
+            step("表示画面：保存できない状態では、切り替える前に確認する") {
+                let d = Desk()
+                guard let a = Note(["path": "/戊の試験/a.md"]), let b = Note(["path": "/戊の試験/b.md"]) else { return "ノートを作れません" }
+                d.open(a)
+                d.open(b)
+                var went = false
+                d.leave { went = true }
+                if !went || d.leaving != nil { return "保存できる状態なのに確認しました" }
+                guard let n = d.tabs.firstIndex(where: { $0.id == b.path }) else { return "タブが無い" }
+                d.tabs[n].stuck = true
+                went = false
+                d.leave { went = true }
+                if went { return "確認せずに切り替えました" }
+                guard let go = d.leaving else { return "確認を表示していません" }
+                go()
+                return went ? nil : "「切り替える」で切り替わりません"
+            }
             step("ツリー：選んだ状態を覚える（初期設定はオフ）") {
                 let was = store.tree
                 defer { store.tree = was }

@@ -1547,6 +1547,16 @@ final class NotesStore: ObservableObject {
     /// 画像の行に、大きさの指定を書き込む／削除する（依頼 420）。**判断するのは core** である。
     /// デスクトップ版と iPhone 版が別々に文字列を書き換えると、片方で付けた大きさをもう片方が
     /// 読めない形になるため。
+    /// 画像の行の説明文を返す（依頼 806）。画像の行でなければ空を返す。
+    func pictureAlt(_ line: String) throws -> String {
+        try Cian.call("imgalt", ["line": line])["alt"] as? String ?? ""
+    }
+
+    /// 画像の行の説明文を書き換えた行を返す。大きさの指定は残す（依頼 806）。
+    func setPictureAlt(_ line: String, _ alt: String) throws -> String {
+        try Cian.call("imgalt", ["line": line, "alt": alt])["line"] as? String ?? line
+    }
+
     func sized(_ line: String, width: String?) throws -> String {
         var p: [String: Any] = ["line": line]
         if let width { p["width"] = width }

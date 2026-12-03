@@ -56,6 +56,9 @@ iPhone 版は `ios/Cian/Bridge.swift` の `call` から、`amber-ffi` の `amber
 | 図（mermaid）を編集する | `cmdDiagram` | `ios/Cian/Studio.swift` の `Studio`, `ios/Cian/Drawing.swift` の `Drawing` | （なし） |
 | 注記（備忘・ヒント・注意など）を入れる | `cmdAlert` | （なし） | （なし） |
 | 画像を貼り付ける・大きさを変える | `attach`, `askSize` | `ios/Cian/NotesStore.swift` の `attach`, `sized` | `image`, `imgsize` |
+| 画像の説明文を直す | `askAlt` | `ios/Cian/NotesStore.swift` の `pictureAlt`, `setPictureAlt` | `imgalt` |
+| 表示画面で `# ` と `- [ ] ` をその場で形にする | `shapeNow` | `ios/Cian/Paper.swift`（共有する範囲の関数を呼ぶ） | （なし） |
+| 表示画面の文字を保存できないときの確認 | `mayLeaveRead` | `ios/Cian/Desk.swift` の `leave` | （なし） |
 | 絵文字を入れる | `openEmoji` | `ios/Cian/Faces.swift` の `Faces`, `load` | `emoji` |
 | 目次を表示する | `toggleToc`, `drawToc` | `ios/Cian/Touring.swift` の `Touring` | `blocks` |
 | テーマを変更する | `cmdTheme`, `setTheme`, `loadPalette`, `gui/palettes.js` の `amberVarsOf` | `ios/Cian/Palettes.swift` の `Palettes`, `ios/Cian/CianApp.swift` の `Look` | `palette` |

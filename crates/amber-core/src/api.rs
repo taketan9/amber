@@ -1250,6 +1250,14 @@ pub fn call(method: &str, p: &serde_json::Value) -> anyhow::Result<serde_json::V
         // 画像の大きさを、押下して選択した大きさに書き換える（依頼 420）。
         // **書き方を決めるのは core の 1 か所である。** デスクトップ版と iPhone 版が別々に文字列を
         // 書き換えると、片方で付けた大きさを、もう片方が読めない形式になるため。
+        // 画像の説明文を返す。`alt` を渡した場合は、説明文を書き換えた行も返す（依頼 806）。
+        "imgalt" => {
+            let line = arg(p, "line");
+            Ok(serde_json::json!({
+                "alt": crate::markdown::picture_alt(&line),
+                "line": p["alt"].as_str().map(|a| crate::markdown::set_picture_alt(&line, a)).unwrap_or(line.clone()),
+            }))
+        }
         "imgsize" => {
             let width = p["width"].as_str();
             Ok(serde_json::json!({

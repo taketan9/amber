@@ -330,6 +330,76 @@ await step('選びを解く', `unpickAll(); return state.picked.size;`, 0);
 
 // 五。表示画面で書く（書式のボタンの列のボタンをすべて押下する）
 await step('よくばりを開き直す', `await openNote(${path('よくばり.md')}); setView('read'); return view;`, 'read');
+// **表示画面の文字を文字に戻せない場合は、1回だけ知らせ、切り替える前に確認する**（PAPER.ja.md 六章の戊・依頼 804）。
+// 通常の操作では起きないため、図かコードブロックの元の文字（`data-md`）を外して起こす。
+// **段落の先頭の `# ` と `- [ ] ` は、入力した時点で形になる**（PAPER.ja.md 六章の己・依頼 805）。
+// ノートを書き換えないよう、末尾に足した段落で確かめ、書き戻しを取り消して画面を描き直す。
+await step('表示画面：段落の先頭の「# 」と「- [ ] 」は、入力した時点で形になる', `
+    const box = el('read');
+    const dirty = state.dirty;
+    const label = el('state').textContent;
+    const got = [];
+    for (const mark of ['#', '###', '- [ ]', '-']) {
+        const p = document.createElement('p');
+        p.textContent = mark;
+        box.append(p);
+        box.focus();
+        const r = document.createRange();
+        r.setStart(p.firstChild, mark.length);
+        r.collapse(true);
+        getSelection().removeAllRanges();
+        getSelection().addRange(r);
+        const e = new InputEvent('beforeinput', { inputType: 'insertText', data: ' ', bubbles: true, cancelable: true });
+        box.dispatchEvent(e);
+        clearTimeout(readTimer);
+        const last = box.lastElementChild;
+        got.push(e.defaultPrevented ? last.tagName + (last.querySelector('.box') ? '+box' : '') : 'そのまま');
+        // 画面をノートの文字から描き直す。足した段落が前の一覧につながった場合も、元の画面に戻すため。
+        armRead();
+    }
+    clearTimeout(readTimer);
+    state.dirty = dirty;
+    el('state').textContent = label;
+    const want = ['H1', 'H3', 'UL+box', 'そのまま'];
+    return got.join(',') === want.join(',') ? true : got.join(',');`, true);
+// **画像の説明文は、画像のメニューから直せる**（PAPER.ja.md 六章の甲・依頼 806）。大きさの指定は残る。
+await step('表示画面：画像の説明文を直しても、大きさの指定は残る', `
+    const r = await ask('imgalt', { line: '![猫 w:200px](a.png)', alt: '黒い猫' });
+    const now = await ask('imgalt', { line: r.line });
+    if (r.line !== '![黒い猫 w:200px](a.png)') return r.line;
+    if (now.alt !== '黒い猫') return '説明文: ' + now.alt;
+    if (!document.querySelector('#lensbar [data-do="alt"]')) return '原寸のウィンドウに「説明を直す」がありません';
+    return true;`, true);
+await step('表示画面：文字に戻せないときは知らせ、切り替える前に確認する', `
+    await new Promise((g) => setTimeout(g, 300));
+    const rich = [...el('read').children].find((n) => richBlock(n) && n.dataset.md !== undefined);
+    if (!rich) return '図かコードブロックがありません';
+    const md = rich.dataset.md;
+    delete rich.dataset.md;
+    const said = [];
+    const was = say;
+    say = (m) => { said.push(m); };
+    await syncRead();
+    await syncRead();
+    say = was;
+    const label = el('state').textContent;
+    const p = setView('write');
+    await new Promise((g) => setTimeout(g, 300));
+    const head = document.querySelector('#veil #sheet .hd');
+    const title = head ? head.textContent : '';
+    const stop = [...document.querySelectorAll('#veil #sheet .items .it')].find((x) => x.textContent.includes('やめる'));
+    if (stop) stop.click(); else closeSheet(null);
+    await p;
+    const after = view;
+    rich.dataset.md = md;
+    await syncRead();
+    if (label !== '保存できません') return '状態の表示欄: ' + label;
+    if (said.length !== 1) return '知らせた回数: ' + said.length;
+    if (!said[0].includes('画面にだけ表示されています')) return '文言: ' + said[0];
+    if (!title.includes('入力した文字が失われます')) return '確認のタイトル: ' + title;
+    if (after !== 'read') return '「やめる」でも切り替わりました: ' + after;
+    if (readStuck) return '戻せるようになっても、保存できない状態のままです';
+    return true;`, true);
 for (const [name] of JSON.parse(process.env.MARKS || '[]')) {
     // 書式のボタンの列のボタンは、下でまとめて押下する（ボタンの名前はウィンドウから取得する）
     void name;

@@ -1841,6 +1841,7 @@ async function trimTabs() {
 async function closeTab(path) {
     const at = tabs.findIndex((t) => t.path === path);
     if (at < 0) return;
+    if (path === showing && !(await mayLeaveRead())) return;
     if (path === showing) {
         clearTimeout(readTimer);
         await syncRead(true);
@@ -1988,6 +1989,8 @@ function rememberTabs() {
 }
 
 async function openNote(path, opts) {
+    // 表示画面の文字を保存できない状態なら、ほかのノートへ移る前に確認する（PAPER.ja.md 六章の戊）。
+    if (state.open && state.open.path !== path && !(await mayLeaveRead())) return;
     // **ノートを開いた場合は、カレンダーを閉じる**（依頼 478）。カレンダーとノートは同じ場所を
     // 使うので、開いたノートがカレンダーの裏に隠れるため。
     calOn = false;
@@ -2849,7 +2852,12 @@ function paperToMd(box, head) {
             // 元の文字を持っていないブロックが1つでもあれば、**書き戻さない**。
             // 空を返すと、そのブロックが何も通知されずに消えるため。消えたことに
             // 気づけるのは、たいてい何回か保存したあとになる。
-            if (node.dataset.md === undefined) return null;
+            if (node.dataset.md === undefined) {
+                // どのブロックかを記録する（PAPER.ja.md 六章の戊）。文字に戻せない形が増えたことに
+                // 気付く方法は、数えることしか無いため。
+                console.warn('文字に戻せないブロック', node.tagName, node.className, node.dataset.line);
+                return null;
+            }
             out.push(node.dataset.md);
             continue;
         }
@@ -4267,6 +4275,35 @@ function cutAcross(box, r, from, to) {
     return true;
 }
 
+/// 段落の先頭で `#`〜`######` か `- [ ]` のあとに空白を入力したら、その場で見出しとチェック項目の形にする
+/// （PAPER.ja.md 六章の己・依頼 805）。形にした場合は `true` を返す。
+///
+/// 対象はこの2つだけとする。`- ` や `**` も形にすると、`2*3` のように記号を文字として書く人の入力が変わるため。
+/// 見出しとチェック項目は、書式のボタンと同じ関数（`blockAs`・`checkLine`）で作る。
+function shapeNow(box, ch) {
+    if (ch !== ' ') return false;
+    const sel = getSelection();
+    if (!sel || !sel.rangeCount || !sel.isCollapsed) return false;
+    const n = sel.anchorNode;
+    const at = n && n.nodeType === 3 ? n.parentElement : n;
+    const p = at && at.closest ? at.closest('p') : null;
+    if (!p || p.parentElement !== box) return false;
+    const r = sel.getRangeAt(0).cloneRange();
+    r.setStart(p, 0);
+    const mark = r.toString();
+    const head = /^#{1,6}$/.test(mark) ? mark.length : 0;
+    if (!head && mark !== '- [ ]') return false;
+    r.deleteContents();
+    if (!p.textContent.length && !p.querySelector('br')) p.append(document.createElement('br'));
+    const c = document.createRange();
+    c.setStart(p, 0);
+    c.collapse(true);
+    sel.removeAllRanges();
+    sel.addRange(c);
+    if (head) blockAs(box, 'h' + head); else checkLine(box);
+    return true;
+}
+
 /// caret の位置に文字を入れる。**入れ子の一覧だけを持つ空の項目では、文字を自分で項目に入れる。**
 ///
 /// その位置で `execCommand('insertText')` を実行すると、ブラウザが caret を入れ子の項目の先頭へ移し、
@@ -5170,6 +5207,18 @@ function readToMd() {
     return paperToMd(el('read'), state.head);
 }
 
+/// 表示画面の文字を Markdown に戻せない状態かどうか（PAPER.ja.md 六章の戊）。
+let readStuck = false;
+
+/// 画面・ノート・タブを切り替えてよいかを返す（PAPER.ja.md 六章の戊）。
+///
+/// 表示画面の文字を Markdown に戻せない場合は、切り替える前に確認する。切り替えると
+/// 表示画面を作り直すため、画面にだけある文字が失われる。通知せずに失わないためである。
+async function mayLeaveRead() {
+    if (view === 'write' || !readCurrent() || readToMd() !== null) return true;
+    return askYes('切り替えると、入力した文字が失われます。文字をコピーしましたか。');
+}
+
 /// 二つの文字が同じノートとみなせるかを返す。**末尾の空行の数だけは比較しない。**
 /// 末尾の空行の数は表示画面が自動で決めている（`tailStop`）ため、その差は
 /// 利用者が書き換えた結果ではない。
@@ -5260,6 +5309,11 @@ el('read').addEventListener('beforeinput', (e) => {
     if (cutSpan(el('read'))) {
         e.preventDefault();
         typeIn(e.data);
+        readChanged();
+        return;
+    }
+    if (shapeNow(el('read'), e.data)) {
+        e.preventDefault();
         readChanged();
         return;
     }
@@ -5432,12 +5486,18 @@ async function syncRead(leaving) {
     const body = readToMd();
     if (body === null) {
         // **何も通知せずに止めない。** 入力した文字が消えたように見えるのが、いちばん悪いため。
-        say('保存できません。図かコードブロックの元の文字を取得できません。'
-            + '「コード」で編集してください');
+        // 表示は1回だけにする（PAPER.ja.md 六章の戊）。書き戻しは 700ms ごとに試すため、毎回表示すると
+        // 入力の邪魔になる。状態の表示欄は、次に保存できるまで「保存できません」のままにする。
+        if (!readStuck) {
+            readStuck = true;
+            say('保存できません。入力した文字は画面にだけ表示されています。'
+                + '文字を選択してコピーしてから、「コード」画面で直してください。');
+        }
         el('state').textContent = '保存できません';
         drawSaveNow();
         return;
     }
+    readStuck = false;
     // **末尾の空行の数だけが異なる場合は、変更とみなさない。**
     //
     // 表示画面は末尾に常に空の段落を一つ置く（`tailStop`）。表や罫線で
@@ -6451,6 +6511,7 @@ async function setView(v) {
         say('表示できるのは Markdown だけです（このファイルはそのまま直せます）');
         return;
     }
+    if (v !== view && !(await mayLeaveRead())) return;
     // **画面を切り替える前に、表示していた位置を記録する。** 画面を切り替えたあとでは、
     // 前の画面の caret もスクロール位置も残っていないため。
     const at = whereAmI();
@@ -8011,6 +8072,7 @@ el('lens').onclick = (e) => {
     closeLens();
     if (!fig) return;
     if (what === 'size') askSize(fig);
+    else if (what === 'alt') askAlt(fig);
     else if (what === 'drop') dropBlock(fig);
 };
 
@@ -8035,6 +8097,16 @@ async function askSize(fig) {
         const r = await ask('imgsize', { line: md, width: px || null });
         return r.line;
     }, fig);
+}
+
+/// 画像の説明文（代替テキスト）を入力させ、**結果をノートの本文に書く**（PAPER.ja.md 六章の甲・依頼 806）。
+///
+/// 説明文は、画像を表示できないときと読み上げのときに使われる。大きさの指定（`w:200px`）は残す。
+async function askAlt(fig) {
+    const now = (await ask('imgalt', { line: fig.dataset.md || '' })).alt || '';
+    const text = await askText('画像の説明文', now, '画像を表示できないときと、読み上げのときに使われます');
+    if (text === null) return;
+    await readSourceEdit(async (md) => (await ask('imgalt', { line: md, alt: text })).line, fig);
 }
 
 /// 表示画面で直接編集できないブロックについて、編集画面のその行へ移動する。
@@ -15793,5 +15865,9 @@ const escapeAttr = escapeHtml;
     });
 
     // **未保存の変更がある場合は、閉じる前に保存する。**
-    window.addEventListener('beforeunload', () => { if (state.dirty) save(); });
+    window.addEventListener('beforeunload', (e) => {
+        if (state.dirty) save();
+        // 表示画面の文字を保存できない場合は、閉じる前に main.js が確認する（PAPER.ja.md 六章の戊）。
+        if (view !== 'write' && readCurrent() && readToMd() === null) e.returnValue = false;
+    });
 })();

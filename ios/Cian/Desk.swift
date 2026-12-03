@@ -63,6 +63,9 @@ final class Desk: ObservableObject {
         var forwards: [String] = []
         /// 最後に履歴に追加した内容。空の場合は「まだ何も追加していない」。
         var lastSaved = ""
+        /// 表示画面の文字を Markdown に戻せない状態かどうか（PAPER.ja.md 六章の戊）。
+        /// 真の間は、入力した文字が画面にだけあり、画面やタブを切り替えると失われる。
+        var stuck = false
         /// カーソルの位置（UTF-16 単位）。本文と一緒にこのクラスが持つ。カーソルの位置は、
         /// 画面ではなくノートに属する値であるため。スワイプでほかのタブへ移動して
         /// 戻っても、カーソルは移動前の位置にある。
@@ -115,6 +118,18 @@ final class Desk: ObservableObject {
     /// それ以降の添え字がすべてずれ、添え字で持った選択は通知せずに隣のノートを
     /// 指すようになるため。
     @Published var showing: String = ""
+    /// 表示画面の文字を保存できなくなったことを、利用者に知らせるかどうか。
+    @Published var stuckSaid = false
+    /// 保存できない文字を捨てて切り替えてよいかを確認している間の、切り替えの処理。
+    @Published var leaving: (() -> Void)?
+
+    /// 画面・タブを切り替える。表示中のタブの文字が保存できない状態なら、切り替える前に確認する。
+    ///
+    /// 切り替えると画面を作り直すため、画面にだけある文字は失われる。通知せずに失わないためである。
+    func leave(_ go: @escaping () -> Void) {
+        if current?.stuck == true { leaving = go } else { go() }
+    }
+
     /// タブの上限で閉じたタブの枚数を知らせる文。表示したら `nil` に戻す。
     @Published var trimmed: String?
 
@@ -794,6 +809,16 @@ struct DeskView: View {
                 "できません",
                 isPresented: Binding(get: { trouble != nil }, set: { if !$0 { trouble = nil } })
             ) { Button("閉じる") {} } message: { Text(trouble ?? "") }
+            .alert("保存できません", isPresented: $desk.stuckSaid) {
+                Button("閉じる") {}
+            } message: {
+                Text("入力した文字は画面にだけ表示されています。文字を選択してコピーしてから、「コード」画面で直してください。")
+            }
+            .alert("切り替えると、入力した文字が失われます。文字をコピーしましたか。",
+                   isPresented: Binding(get: { desk.leaving != nil }, set: { if !$0 { desk.leaving = nil } })) {
+                Button("切り替える", role: .destructive) { desk.leaving?(); desk.leaving = nil }
+                Button("やめる", role: .cancel) {}
+            }
             .alert(
                 "タブを閉じました",
                 isPresented: Binding(get: { desk.trimmed != nil }, set: { if !$0 { desk.trimmed = nil } })
@@ -880,17 +905,20 @@ struct DeskView: View {
         ToolbarItem(id: "read", placement: .topBarTrailing) {
             Button {
                 guard let id = here?.id else { return }
-                if here?.reading == false { desk.redraw(id, store) }
-                guard let n = desk.tabs.firstIndex(where: { $0.id == id }) else { return }
-                // **切り替える前に、現在の位置を保存する。** 切り替えたあとでは、
-                // 前の画面の caret もスクロールの位置も残っていないため。切り替えるたびに
-                // 先頭へ移動すると、利用者はそのつど位置を探し直すことになる（デスクトップ版と同じ
-                // 処理・依頼 346）。移動先を持つのは desk、移動を実行するのは画面とする。
-                let line = desk.tabs[n].reading
-                    ? desk.tabs[n].at
-                    : desk.tabs[n].lineOfCaret
-                desk.tabs[n].reading.toggle()
-                if line >= 0 { desk.jumping = line }
+                // 表示画面の文字を保存できない状態なら、切り替える前に確認する（PAPER.ja.md 六章の戊）。
+                desk.leave {
+                    if here?.reading == false { desk.redraw(id, store) }
+                    guard let n = desk.tabs.firstIndex(where: { $0.id == id }) else { return }
+                    // **切り替える前に、現在の位置を保存する。** 切り替えたあとでは、
+                    // 前の画面の caret もスクロールの位置も残っていないため。切り替えるたびに
+                    // 先頭へ移動すると、利用者はそのつど位置を探し直すことになる（デスクトップ版と同じ
+                    // 処理・依頼 346）。移動先を持つのは desk、移動を実行するのは画面とする。
+                    let line = desk.tabs[n].reading
+                        ? desk.tabs[n].at
+                        : desk.tabs[n].lineOfCaret
+                    desk.tabs[n].reading.toggle()
+                    if line >= 0 { desk.jumping = line }
+                }
             } label: {
                 // **アイコンで、タップすると何に切り替わるかを表す。**
                 //
@@ -1212,7 +1240,7 @@ struct DeskView: View {
             }
             Text(tab.note.shown).lineLimit(1).font(.subheadline)
             Button {
-                desk.close(tab.id)
+                if tab.id == desk.showing { desk.leave { desk.close(tab.id) } } else { desk.close(tab.id) }
             } label: {
                 Image(systemName: "xmark").font(.caption)
             }
@@ -1225,7 +1253,7 @@ struct DeskView: View {
         .background(on ? Color.accentColor.opacity(0.18) : Color.secondary.opacity(0.12),
                     in: Capsule())
         .foregroundStyle(on ? Color.accentColor : Color.primary)
-        .onTapGesture { desk.showing = tab.id }
+        .onTapGesture { desk.leave { desk.showing = tab.id } }
         .contextMenu {
             // 文言は利用者が決めた。
             Button { desk.close(tab.id) } label: { Label("このノートを閉じる", systemImage: "xmark") }

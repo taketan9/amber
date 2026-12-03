@@ -109,6 +109,23 @@ enum Mesh {
                 out.bad.append((name, "スクリプトでエラーが発生しました: " + why(error)))
             }
         }
+        // 段落の先頭の `# ` と `- [ ] ` を、入力した時点で形にする（依頼 805）。
+        let shapeMd = "上の段落。\n\nあ\n"
+        let shapeHtml = (try? Cian.call("html", ["text": shapeMd]))?["html"] as? String ?? ""
+        for (mark, want) in [("#", "# "), ("##", "## "), ("- [ ]", "- [ ] ")] {
+            let name = "iPhone の総当たり：段落の先頭で「\(mark)」のあとに空白を入力する"
+            out.ran += 1
+            do {
+                let got = try await web.callAsyncJavaScript(
+                    "return await __mesh.runShape(html, md, mark, want)",
+                    arguments: ["html": shapeHtml, "md": shapeMd, "mark": mark, "want": want], contentWorld: .page)
+                if let bad = (got as? [String: Any])?["why"] as? [String], !bad.isEmpty {
+                    out.bad.append((name, bad.joined(separator: " / ")))
+                }
+            } catch {
+                out.bad.append((name, "スクリプトでエラーが発生しました: " + why(error)))
+            }
+        }
         // 項目を2つ選択して文字を入力する（依頼 770）。
         let listMd = "- ひとつ\n- ふたつ\n  - 入れ子\n- みっつ\n"
         let listHtml = (try? Cian.call("html", ["text": listMd]))?["html"] as? String ?? ""
@@ -531,7 +548,33 @@ enum Mesh {
         return { md: now, why };
       }
 
-      return { plan, run, runSel };
+      /// 段落の先頭に記号を入力し、空白を入力する（依頼 805）。`# ` と `- [ ] ` は、その時点で形になる。
+      async function runShape(html, md, mark, want) {
+        errors = [];
+        window.show(html, md, false);
+        await pause(20);
+        const p = [...box.querySelectorAll('p')].find((x) => x.textContent === 'あ');
+        if (!p) return { why: ['画面に「あ」の段落がありません'] };
+        p.textContent = mark;
+        box.focus();
+        const r = document.createRange();
+        r.setStart(p.firstChild, mark.length);
+        r.collapse(true);
+        getSelection().removeAllRanges();
+        getSelection().addRange(r);
+        const why = [];
+        const e = new InputEvent('beforeinput', { inputType: 'insertText', data: ' ', bubbles: true, cancelable: true });
+        box.dispatchEvent(e);
+        if (!e.defaultPrevented) document.execCommand('insertText', false, ' ');
+        document.execCommand('insertText', false, 'い');
+        await pause(40);
+        if (errors.length) why.push(...errors.map((x) => '例外: ' + x));
+        const now = paperToMd(box, head);
+        if (now === null || !now.includes('\n' + want + 'い\n')) why.push(want + 'い になるはずが: ' + show(now || ''));
+        return { why };
+      }
+
+      return { plan, run, runSel, runShape };
     })();
     """#
 }

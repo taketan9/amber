@@ -1502,9 +1502,56 @@ pub fn set_picture_size(line: &str, width: Option<&str>) -> String {
     format!("![{}]({link})", words.join(" "))
 }
 
+/// 代替テキストの1語が、大きさの指定（`w:200px` など）かどうかを返す。
+fn size_word(w: &str) -> bool {
+    matches!(w.split_once(':'), Some(("width" | "w" | "height" | "h", v)) if length(v).is_some())
+}
+
+/// 画像の行の説明文（代替テキストから大きさの指定を除いたもの）を返す。画像の行でなければ `None` を返す。
+pub fn picture_alt(line: &str) -> Option<String> {
+    let Some(crate::note::Block::Image { alt, .. }) = crate::note::lone_image(line.trim()) else {
+        return None;
+    };
+    Some(alt.split(' ').filter(|w| !w.is_empty() && !size_word(w)).collect::<Vec<_>>().join(" "))
+}
+
+/// 画像の行の説明文を書き換える（PAPER.ja.md 六章の甲・依頼 806）。大きさの指定はそのまま残す。
+///
+/// 改行は空白に、`[` `]` は全角に置き換える。そのまま書くと画像の記法が閉じ、画像が文字として表示されるためである。
+/// 画像の行でない場合は、何も変えない。
+pub fn set_picture_alt(line: &str, text: &str) -> String {
+    let Some(crate::note::Block::Image { alt, link }) = crate::note::lone_image(line.trim()) else {
+        return line.to_string();
+    };
+    let clean = text.replace(['\n', '\r'], " ").replace('[', "［").replace(']', "］");
+    let clean = clean.trim();
+    let mut words: Vec<&str> = Vec::new();
+    if !clean.is_empty() {
+        words.push(clean);
+    }
+    words.extend(alt.split(' ').filter(|w| size_word(w)));
+    format!("![{}]({link})", words.join(" "))
+}
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn 画像の説明文を直しても_大きさの指定は残る() {
+        let set = super::set_picture_alt;
+        assert_eq!(set("![猫 w:200px](a.png)", "黒い猫"), "![黒い猫 w:200px](a.png)");
+        assert_eq!(set("![](a.png)", "猫"), "![猫](a.png)");
+        assert_eq!(set("![猫 w:200px](a.png)", ""), "![w:200px](a.png)");
+        // 記法を閉じる文字と改行は、そのまま書かない。
+        assert_eq!(set("![](a.png)", "a]b\nc"), "![a］b c](a.png)");
+        // 画像の行でないものは、変えない。
+        assert_eq!(set("ただの本文", "猫"), "ただの本文");
+        assert_eq!(super::picture_alt("![黒い猫 w:200px](a.png)").as_deref(), Some("黒い猫"));
+        assert_eq!(super::picture_alt("ただの本文"), None);
+        // 書き込んだ文字列を、もう一度読み取れる。
+        let out = super::to_html(&[set("![猫 w:200px](a.png)", "黒い猫")]);
+        assert!(out.contains(r#"alt="黒い猫""#), "{out}");
+    }
+
     #[test]
     fn 画像サイズの設定は_人が打つのと同じ形で書く() {
         let one = |line: &str, w: Option<&str>| super::set_picture_size(line, w);

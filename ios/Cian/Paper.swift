@@ -56,6 +56,8 @@ struct Paper: UIViewRepresentable {
     var palette: [String: String] = [:]
     /// 図が長押しされた際に呼ぶ関数（図の編集画面を開く）。
     var onFix: ((String) -> Void)?
+    /// 表示画面の文字を Markdown に戻せなくなった（`true`）、または戻せるようになった（`false`）ときに呼ぶ。
+    var onStuck: ((Bool) -> Void)?
     /// 直接編集できないブロックやリンクをタップした際に、操作を選択させるダイアログを表示する関数。
     var onMenu: ((String, String, Int) -> Void)?
     /// 書式のボタンの列からの指示を受け取るオブジェクト。
@@ -73,6 +75,7 @@ struct Paper: UIViewRepresentable {
         config.userContentController.add(context.coordinator, name: "fix")
         config.userContentController.add(context.coordinator, name: "menu")
         config.userContentController.add(context.coordinator, name: "trouble")
+        config.userContentController.add(context.coordinator, name: "stuck")
         // **表示中の位置を受け取る。** 画面を切り替えた際に、同じ位置を表示するために必要である。
         // 切り替えた後に問い合わせると、前の画面が既に無いため。
         config.userContentController.add(context.coordinator, name: "at")
@@ -208,6 +211,8 @@ struct Paper: UIViewRepresentable {
     let head = '';
     let quiet = false;
     let hold = null;
+    /// 文字に戻せない状態かどうか（PAPER.ja.md 六章の戊）。状態が変わったときだけ Swift に知らせる。
+    let stuck = false;
     /// IME の変換中かどうか。**確定するまで、画面を変更しない**（デスクトップ版と同じ規則）。
     let composing = false;
     /// 変換中に届いた画面の作り直しの指示を、確定するまで保留する。
@@ -294,7 +299,12 @@ struct Paper: UIViewRepresentable {
         const md = paperToMd(box, head);
         // **書き戻せない場合は渡さない。** 空を渡すと、そのブロックが通知されずに
         // 消え、利用者が気づくのは何回か保存した後になるため。
-        if (md === null) return;
+        // 渡せないことは1回だけ Swift に知らせ、Swift が利用者に表示する（PAPER.ja.md 六章の戊）。
+        if (md === null) {
+          if (!stuck) { stuck = true; window.webkit.messageHandlers.stuck.postMessage(true); }
+          return;
+        }
+        if (stuck) { stuck = false; window.webkit.messageHandlers.stuck.postMessage(false); }
         window.webkit.messageHandlers.wrote.postMessage(md);
       };
       hold = setTimeout(send, 500);
@@ -678,6 +688,12 @@ struct Paper: UIViewRepresentable {
         box.dispatchEvent(new Event('input'));
         return;
       }
+      // `# ` と `- [ ] ` は入力した時点で形にする（デスクトップ版と同じ `shapeNow`・依頼 805）。
+      if (shapeNow(box, e.data)) {
+        e.preventDefault();
+        box.dispatchEvent(new Event('input'));
+        return;
+      }
       if (!outOfDress()) return;
       e.preventDefault();
       document.execCommand('insertText', false, e.data);
@@ -826,6 +842,8 @@ struct Paper: UIViewRepresentable {
                 parent.onCheck?(line, done)
             case "fix":
                 if let md = m.body as? String { parent.onFix?(md) }
+            case "stuck":
+                parent.onStuck?((m.body as? Bool) ?? false)
             // **画面の中で発生したエラーは、ここでログに出力する。** 出力しないと、`window.onerror`
             // の送信先が無く、`paper.js` のエラーを誰も確認できないため。
             case "trouble":
