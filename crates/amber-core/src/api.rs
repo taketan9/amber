@@ -946,12 +946,15 @@ pub fn call(method: &str, p: &serde_json::Value) -> anyhow::Result<serde_json::V
             for (i, e) in p["events"].as_array().map(|a| a.as_slice()).unwrap_or(&[]).iter().enumerate() {
                 let Some(start) = day(&e["start"]) else { continue };
                 let end = day(&e["end"]).unwrap_or(start);
-                for (d, at) in crate::month::spread(start, clock(&e["at"]), end, clock(&e["endAt"]),
-                                                    e["allDay"].as_bool().unwrap_or(false), from, to) {
+                let all_day = e["allDay"].as_bool().unwrap_or(false);
+                let (start_at, end_at) = (clock(&e["at"]), clock(&e["endAt"]));
+                for (d, at) in crate::month::spread(start, start_at, end, end_at, all_day, from, to) {
                     slots.push(serde_json::json!({
                         "i": i,
                         "day": d.format("%Y-%m-%d").to_string(),
                         "at": at.map(|t| t.format("%H:%M").to_string()),
+                        // 週と日の表で描く終わりの時刻（依頼 807）。両方の版がこの値をそのまま使う。
+                        "to": crate::month::slot_end(start, start_at, end, end_at, all_day, d),
                     }));
                 }
             }
@@ -1467,7 +1470,7 @@ pub fn call(method: &str, p: &serde_json::Value) -> anyhow::Result<serde_json::V
                 "days": got.iter().map(|e| serde_json::json!({
                     "day": e.day.to_string(),
                     "at": e.at.map(|t| t.format("%H:%M").to_string()),
-                    "to": e.to.map(|t| t.format("%H:%M").to_string()),
+                    "to": e.to.map(crate::ics::end_text),
                     "title": e.title,
                     "place": e.place,
                     "kind": "away",
@@ -2423,6 +2426,15 @@ mod tests {
         let got: Vec<String> = out["slots"].as_array().unwrap().iter().map(|s| format!("{} {} {}",
             s["i"], s["day"].as_str().unwrap(), s["at"].as_str().unwrap_or("-"))).collect();
         assert_eq!(got, ["0 2026-11-28 09:00", "0 2026-11-29 -", "0 2026-11-30 10:00", "1 2026-11-03 -"]);
+        // 日をまたぐ予定の始まりの日は、その日の終わりまで描く（依頼 807・C-024）。ほかの日は描く長さを持たない。
+        let ends: Vec<String> = out["slots"].as_array().unwrap().iter()
+            .map(|s| s["to"].as_str().unwrap_or("-").to_string()).collect();
+        assert_eq!(ends, ["24:00", "-", "-", "-"]);
+        let one = call("calspread", &serde_json::json!({
+            "from": "2026-11-01", "to": "2026-11-30",
+            "events": [{ "start": "2026-11-05", "at": "09:00", "end": "2026-11-05", "endAt": "10:30" }],
+        })).unwrap();
+        assert_eq!(one["slots"][0]["to"], "10:30");
         assert!(call("calspread", &serde_json::json!({ "from": "x", "to": "2026-11-30" })).is_err());
     }
 

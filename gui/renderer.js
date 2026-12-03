@@ -11261,6 +11261,11 @@ async function hereEdit(id, day) {
          // 色を選ぶ方法が無い**ため。
          { name: '色を変える', value: 'color',
            sub: one && one.color ? 'いまは「' + one.color + '」' : '予定表の色で塗っています' },
+         // **登録先をあとから変える**（依頼 808・PLANS.ja.md の「予定を登録するとき」）。
+         // グループの予定表が無い場合は表示しない。選択させてから断らないため。
+         ...(groupCal && one ? [inGroup(one)
+             ? { name: '自分だけにする', value: 'mine', sub: 'グループの画面から、この予定が消えます' }
+             : { name: 'グループと共有する', value: 'share', sub: '「' + groupCal.name + '」へ移します' }] : []),
          { name: '予定を削除する', value: 'drop' }],
         one ? one.title : '', true);
     if (pick === null) return;
@@ -11308,6 +11313,13 @@ async function hereEdit(id, day) {
         const text = (made && made.notes) || '';
         const wrote = await window.amber.cal(['notes', id, text, occ]);
         if (!wrote || wrote.error) { say('色を書けません: ' + (wrote?.error || '応答がありません')); return; }
+    } else if (pick === 'mine' || pick === 'share') {
+        if (!one || !groupCal) { say('その予定は、もうありません'); return; }
+        // **自分だけにする前に確認する。** グループの全員の画面から予定が消えるため。
+        if (pick === 'mine' && !await askYes('自分だけにすると、グループの画面からこの予定が消えます。よろしいですか')) return;
+        const got = await window.amber.cal(['move', id, occ, pick === 'share' ? groupCal.name : '']);
+        if (!got || got.error) { say('移せません: ' + (got?.error || '応答がありません')); return; }
+        say('「' + one.title + '」を' + (pick === 'share' ? 'グループと共有しました' : '自分だけの予定にしました'));
     } else {
         if (!await askYes('この予定を削除しますか')) return;
         const got = await window.amber.cal(['drop', id, occ]);

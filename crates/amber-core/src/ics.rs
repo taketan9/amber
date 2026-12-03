@@ -31,11 +31,23 @@ pub struct Event {
     /// 終日の予定の場合は `None`。
     pub at: Option<NaiveTime>,
     /// 終わりの時刻。**週と日の表で高さになる**（予定の枠の高さに使う）。値が無い場合は、呼び出し側が
-    /// 高さを決める（現在は 30 分の高さにしている）。
+    /// 高さを決める（現在は 30 分の高さにしている）。日をまたぐ予定の始まりの日は `DAY_END` を持ち、
+    /// 画面へ渡すときに `24:00` にする（依頼 807）。
     pub to: Option<NaiveTime>,
     pub title: String,
     /// 場所（`LOCATION`）。無い場合は空。
     pub place: String,
+}
+
+/// その日の終わりまで描く予定の `to`（依頼 807）。`NaiveTime` は `24:00` を持てないため、この値で表す。
+pub const DAY_END: NaiveTime = match NaiveTime::from_hms_opt(23, 59, 59) {
+    Some(t) => t,
+    None => NaiveTime::MIN,
+};
+
+/// 終わりの時刻を、画面へ渡す `HH:MM` にする。`DAY_END` は `24:00` にする。
+pub fn end_text(t: NaiveTime) -> String {
+    if t == DAY_END { "24:00".to_string() } else { t.format("%H:%M").to_string() }
 }
 
 /// 折り返された行をつなぎ、`名前;引数:中身` の行に分ける。
@@ -300,14 +312,15 @@ pub fn month(text: &str, year: i32, want: u32) -> Vec<Event> {
             // **時刻つきで日をまたぐ予定も、終わりの日まで表示する**（依頼 718 と同じ考え方）。
             // 並べ方は端末の予定表と同じ決まり（`month::spread`）とする。始まりの日は
             // 始まりの時刻、あいだの日は時刻なし、終わりの日は終わりの時刻で表示する。
-            // 日ごとの「終わりの時刻」は持たない（その日の中では終わらないため）。
+            // 始まりの日は、その日の終わりまで描く（`month::slot_end`・依頼 807）。
             if let (Some(_), None, Some(last)) = (at, &rrule, till_day) {
                 if last > day {
-                    for (d, at) in crate::month::spread(day, at, last, till, false, from, to) {
+                    for (d, at2) in crate::month::spread(day, at, last, till, false, from, to) {
                         if skip.contains(&d) {
                             continue;
                         }
-                        out.push(Event { day: d, at, to: None, title: name.clone(), place: place.clone() });
+                        let end = crate::month::slot_end(day, at, last, till, false, d).map(|_| DAY_END);
+                        out.push(Event { day: d, at: at2, to: end, title: name.clone(), place: place.clone() });
                     }
                     continue;
                 }
@@ -481,8 +494,10 @@ END:VCALENDAR\n";
                 e.at.map(|a| a.format("%H:%M").to_string()).unwrap_or("-".into()),
                 e.to.map(|a| a.format("%H:%M").to_string()).unwrap_or("-".into())))
             .collect::<Vec<_>>();
-        assert_eq!(show("研修"), vec!["2026-12-01 09:00 -", "2026-12-02 - -", "2026-12-03 17:00 -"]);
-        assert_eq!(show("夜勤"), vec!["2026-12-05 22:00 -", "2026-12-06 02:00 -"]);
+        // 始まりの日は、その日の終わりまで描く（依頼 807・C-024）。
+        assert_eq!(show("研修"), vec!["2026-12-01 09:00 23:59", "2026-12-02 - -", "2026-12-03 17:00 -"]);
+        assert_eq!(show("夜勤"), vec!["2026-12-05 22:00 23:59", "2026-12-06 02:00 -"]);
+        assert_eq!(super::end_text(super::DAY_END), "24:00");
         // 1 日で終わる予定は、従来どおり終わりの時刻を持つことを確認する。
         assert_eq!(show("打ち合わせ"), vec!["2026-12-10 10:00 11:30"]);
     }

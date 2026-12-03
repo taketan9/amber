@@ -109,6 +109,7 @@ iPhone 版は `ios/Cian/Bridge.swift` の `call` から、`amber-ffi` の `amber
 | カレンダーを表示する | `cmdCalendar`, `drawCal` | `ios/Cian/Calendaring.swift` の `Calendaring`, `gather` | `month`, `calspread` |
 | 予定を登録する | `calAdd`, `askEvent` | `ios/Cian/Calendaring.swift` の `add`, `ios/Cian/Phone.swift` の `add` | `evcheck`, `alarmwords`, `alarmmin`, `caltagset`, `setfield` |
 | 予定を修正する | `hereEdit` | `ios/Cian/EventEdit.swift` の `EventEdit`, `ios/Cian/Calendaring.swift` の `revise`, `ios/Cian/Phone.swift` の `update` | `caltagset` |
+| 予定の登録先を変える（自分だけ・グループ） | `hereEdit`, `mac/amber-cal.swift` の `move` | `ios/Cian/Calendaring.swift` の `moveTo`, `ios/Cian/Phone.swift` の `move` | （なし） |
 | この端末の予定表（Mac・iPhone）を参照する | `hereSlots`, `gui/main.js` の `calPath`, `mac/amber-cal.swift` の `shelves`, `ask` | `ios/Cian/Phone.swift` の `month`, `ask` | `calspread` |
 | ほかの予定表（iCal の URL）を購読する | `cmdSubscribe`, `cmdUnsubscribe`, `awayFor` | `ios/Cian/Away.swift` の `add`, `check`, `month` | `ics`, `icsurl` |
 | カレンダー表示設定 | `cmdCalSettings`, `calShelves` | `ios/Cian/CalPrefs.swift` の `CalSettings`, `shelfRows` | `callist` |

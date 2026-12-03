@@ -140,10 +140,10 @@ enum Phone {
         for r in rows {
             guard let i = r["i"] as? Int, i < events.count, let d = r["day"] as? String else { continue }
             var s = slot(events[i], d, r["at"] as? String)
-            // **予定がその日のうちに終わる場合は、終わりの時刻も設定する**（依頼 751）。
+            // **週と日の表で描く終わりの時刻は core が決める**（`month::slot_end`・依頼 751・807）。
+            // 日をまたぐ予定の始まりの日は、その日の終わり（`24:00`）まで描く。
             let e = events[i]
-            if !e.isAllDay, let a = e.startDate, let b = e.endDate,
-               day.string(from: a) == day.string(from: b) { s.to = clock.string(from: b) }
+            s.to = r["to"] as? String
             // **予定そのものの始まりと終わりを設定する**（依頼 754）。この値は修正画面の
             // 初期値に使う。`first` は、繰り返しの予定のどの回かを指す日としても使う。
             s.span = Calendaring.Span(first: asks[i]["start"] as? String ?? d,
@@ -319,6 +319,19 @@ enum Phone {
     static func drop(_ id: String, day: String = "") throws {
         guard let e = find(id, day) else { throw Trouble.gone }
         try store.remove(e, span: .thisEvent)
+    }
+
+    /// 予定を別の予定表へ移す（依頼 808）。`into` が空の場合は、既定の予定表（登録するときの「自分だけ」）へ移す。
+    ///
+    /// 繰り返しの予定は、その回から先をまとめて移す。iOS は1回分だけを別の予定表へ移せないため
+    /// （デスクトップ版の `amber-cal move` と同じ）。
+    static func move(_ id: String, day: String, into: String) throws {
+        guard let e = find(id, day) else { throw Trouble.gone }
+        let to = into.isEmpty ? store.defaultCalendarForNewEvents
+            : store.calendars(for: .event).first { $0.title == into }
+        guard let to, to.allowsContentModifications else { throw Trouble.gone }
+        e.calendar = to
+        try store.save(e, span: e.hasRecurrenceRules ? .futureEvents : .thisEvent)
     }
 
     /// 予定のタイトルを修正する。

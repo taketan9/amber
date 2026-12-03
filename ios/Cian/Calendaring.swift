@@ -254,7 +254,7 @@ struct Calendaring: View {
             newUntil: $newUntil, newAlarm: $newAlarm, newAlarmFor: $newAlarmFor,
             newColor: $newColor,
             day: spoken(picked), toPhone: Phone.allowed, groupName: groupName,
-            add: add, revise: revise, drop: drop, recolor: recolor))
+            add: add, revise: revise, drop: drop, recolor: recolor, move: moveTo))
     }
 
     /// 見出しと、前後の月へ移動する矢印（依頼 670）。**ボタンを右上の角に集めない。**
@@ -755,6 +755,16 @@ struct Calendaring: View {
         }
     }
 
+    /// 予定を別の予定表へ移す（依頼 808）。`into` が空の場合は「自分だけ」（既定の予定表）へ移す。
+    private func moveTo(_ s: Slot, _ into: String) {
+        do {
+            try Phone.move(s.path, day: s.span?.first ?? s.day, into: into)
+            count()
+        } catch {
+            fail("移せません", error.localizedDescription)
+        }
+    }
+
     /// 予定を削除する。**繰り返しの予定は、その回の日付で指定する**（依頼 754）。識別子だけで
     /// 指定すると、iOS は最初の回を返すため。
     private func drop(_ e: Slot) {
@@ -1103,6 +1113,8 @@ private struct Asking: ViewModifier {
     /// 削除してよいかを確認している予定（依頼 743）。「予定を修正する」は閉じると
     /// `editing` を空にするため、タップした時点で予定を保存しておく。
     @State private var doomed: Calendaring.Slot?
+    /// 「自分だけにする」を確認している予定（依頼 808）。グループの画面から消えるため、移す前に確認する。
+    @State private var unsharing: Calendaring.Slot?
     @Binding var adding: Bool
     @Binding var editing: Calendaring.Slot?
     /// 色を選択させている予定（依頼 712）。
@@ -1126,6 +1138,8 @@ private struct Asking: ViewModifier {
     let drop: (Calendaring.Slot) -> Void
     /// その予定だけの色を書き換える（依頼 712）。空の場合は、色の指定を解除する。
     let recolor: (String) -> Void
+    /// 予定を別の予定表へ移す（依頼 808）。空の名前は「自分だけ」（既定の予定表）を表す。
+    let move: (Calendaring.Slot, String) -> Void
 
     func body(content: Content) -> some View {
         content
@@ -1162,11 +1176,26 @@ private struct Asking: ViewModifier {
                 //
                 // 八色の一覧は、このアラートには並べず、別のダイアログ（`confirmationDialog`）に表示する。
                 Button("色を変える") { coloring = editing }
+                // **登録先をあとから変える**（依頼 808・PLANS.ja.md の「予定を登録するとき」）。
+                // グループの予定表が無い場合は表示しない。選択させてから断らないため。
+                if let e = editing, !groupName.isEmpty {
+                    if e.from == groupName {
+                        Button("自分だけにする") { unsharing = e }
+                    } else {
+                        Button("グループと共有する") { move(e, groupName) }
+                    }
+                }
                 Button("削除する", role: .destructive) { doomed = editing }
                 Button("やめる", role: .cancel) {}
             } message: {
                 Text("この iPhone の予定表のものです。")
             }
+            .alert("自分だけにしますか", isPresented: Binding(
+                get: { unsharing != nil }, set: { if !$0 { unsharing = nil } })
+            ) {
+                Button("自分だけにする") { if let u = unsharing { move(u, "") } }
+                Button("やめる", role: .cancel) {}
+            } message: { Text("自分だけにすると、グループの画面からこの予定が消えます。") }
             .sheet(item: $revising) { s in
                 EventEdit(slot: s, groupName: groupName) { c in revise(s, c) }
                     .presentationDetents([.large])

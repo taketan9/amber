@@ -136,6 +136,23 @@ pub fn spread(start: chrono::NaiveDate, start_at: Option<chrono::NaiveTime>,
     out
 }
 
+/// 週と日の表で、その日の予定をどこまで描くか（`HH:MM`）を返す（依頼 751・807・C-024）。
+///
+/// 時刻つきで日をまたぐ予定の始まりの日は、その日の終わり（`24:00`）まで描く。その日のうちに終わりが
+/// 無い予定を30分で描くと、短い予定に見えるためである。その日のうちに終わる予定は終わりの時刻を返す。
+/// 終日の予定と、始まりの日以外の日は `None` を返す（描く高さは呼び出し側の初期値になる）。
+pub fn slot_end(start: chrono::NaiveDate, start_at: Option<chrono::NaiveTime>,
+                end: chrono::NaiveDate, end_at: Option<chrono::NaiveTime>, all_day: bool,
+                day: chrono::NaiveDate) -> Option<String> {
+    if all_day || start_at.is_none() || day != start {
+        return None;
+    }
+    if end > start {
+        return Some("24:00".to_string());
+    }
+    end_at.map(|t| t.format("%H:%M").to_string())
+}
+
 /// 予定を登録してよいかを確認する（依頼 728・753）。登録できない場合は、画面に表示する文を返す。
 ///
 /// 日付は `YYYY-MM-DD`、時刻は `HH:MM` の文字列のまま比較する（どちらも桁が

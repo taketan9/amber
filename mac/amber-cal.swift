@@ -10,6 +10,7 @@
 //     amber-cal update <id> <その回の日> タイトル 日 [開始] [終了] [いつまで] [メモ]
 //                                       タイトルと日時を変更する（時刻を省くと終日）。
 //                                       メモを渡した場合のみ、メモ欄も入れ替える
+//     amber-cal move <id> <その回の日> [予定表名]   予定を別の予定表へ移す（名前を省くと既定の予定表）
 //
 // 「その回の日」は、繰り返しの予定のどの回を対象にするかを、`YYYY-MM-DD` で指定する。
 //
@@ -277,6 +278,27 @@ case "update":
     // その回を探し、見つからないため。
     if args.count >= 9 { e.notes = args[8].isEmpty ? nil : args[8] }
     do { try store.save(e, span: .thisEvent) } catch { no(error.localizedDescription) }
+    out(["ok": true])
+
+// **予定を別の予定表へ移す**（依頼 808）。「グループと共有する」「自分だけにする」で使う。
+// 予定表の名前を省くと、既定の予定表（予定を登録するときの「自分だけ」と同じ予定表）へ移す。
+// 繰り返しの予定は、その回から先をまとめて移す。EventKit は1回分だけを別の予定表へ移せないため。
+case "move":
+    need()
+    guard args.count >= 3, let e = find(args[1], args[2]) else {
+        no("その予定は、もうありません")
+    }
+    guardOnly(e)
+    let wantCal: String? = args.count >= 4 && !args[3].isEmpty ? args[3] : only
+    if let only, wantCal != only { no("試験のあいだは「\(only)」の予定表にしか書き込みません") }
+    var into: EKCalendar? = store.defaultCalendarForNewEvents
+    if let w = wantCal {
+        into = store.calendars(for: .event).first { $0.title == w }
+        if into == nil { no("「\(w)」という予定表が、この Mac にありません") }
+    }
+    guard let into, into.allowsContentModifications else { no("移す先の予定表に書き込めません") }
+    e.calendar = into
+    do { try store.save(e, span: e.hasRecurrenceRules ? .futureEvents : .thisEvent) } catch { no(error.localizedDescription) }
     out(["ok": true])
 
 // **試験の予定表を作成・削除する**（`shelf make` / `shelf drop`）。試験のとき（`AMBER_CAL_ONLY`）だけ動作する。
