@@ -48,13 +48,11 @@ jobs:
           - os: windows-latest
             name: amber-server-win-x64.exe
             from: target/release/amber-server.exe
-          # mac は 2 つのアーキテクチャを 1 つにまとめる（universal）。runner は
-          # Apple シリコンなので、そのままビルドすると arm64 だけのバイナリになり、
-          # Intel Mac では動作しないため。`lipo` でまとめれば、どちらの Mac でも動作する。
+          # mac のエンジンはリリースに置かない。mac の runner は、下の往復の試験と
+          # 予定表のツール（`amber-cal`）のビルドのために使う。
           - os: macos-latest
-            name: amber-server-mac-universal
-            from: target/universal/amber-server
-            lipo: "yes"
+            name: amber-server-mac-arm64
+            from: target/release/amber-server
           - os: ubuntu-latest
             name: amber-server-linux-x64
             from: target/release/amber-server
@@ -74,26 +72,9 @@ jobs:
       # runner には再頒布可能パッケージが入っているため、実行するだけの確認では
       # この問題を検出できない。下の DLL の検査で検出する。
       - name: ビルドする
-        if: matrix.lipo != 'yes'
         run: cargo build --release -p amber-server
         env:
           RUSTFLAGS: ${{ runner.os == 'Windows' && '-C target-feature=+crt-static' || '' }}
-
-      - name: 2 つビルドして 1 つにまとめる（mac）
-        if: matrix.lipo == 'yes'
-        run: |
-          rustup target add aarch64-apple-darwin x86_64-apple-darwin
-          cargo build --release -p amber-server --target aarch64-apple-darwin
-          cargo build --release -p amber-server --target x86_64-apple-darwin
-          mkdir -p target/universal
-          lipo -create -output target/universal/amber-server \
-            target/aarch64-apple-darwin/release/amber-server \
-            target/x86_64-apple-darwin/release/amber-server
-          # 2 つのアーキテクチャが入っていることを確認する。片方しか入っていないバイナリは、
-          # ダウンロードした利用者の環境でしか問題が分からないため。
-          lipo -info target/universal/amber-server
-          lipo -info target/universal/amber-server | grep -q arm64
-          lipo -info target/universal/amber-server | grep -q x86_64
 
       # **判断の試験を、Windows の上でも実行する。**
       #

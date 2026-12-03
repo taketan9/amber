@@ -189,7 +189,7 @@ amber は、処理時間の目標値を、総ざらい（RQ-F-TST-04）の上限
 | 208 | 2026-09-06 | crmaine に同梱するので、Windows 用の `amber-server.exe` が要る（配布先はネットに出られない社内端末） | RQ-F-DST-04 | `.github/workflows/release.yml ~ amber-server-win-x64.exe` |
 | 209 | 2026-09-06 | 落として置くだけで動くこと（DLL を連れていないこと） | RQ-F-DST-04 | `.github/workflows/release.yml ~ crt-static` |
 | 242 | 2026-09-06 | crmaine が握っている amber 側の約束を、黙って変えないこと | RQ-F-DST-06 | `scripts/contract.js ~ 同梱する側との約束` |
-| 243 | 2026-09-06 | Release の mac が arm64 だけで、Intel の Mac で動かない | RQ-F-DST-05 | `.github/workflows/release.yml ~ amber-server-mac-universal` |
+| 243 | 2026-09-06 | Release の mac が arm64 だけで、Intel の Mac で動かない | RQ-F-DST-05 | REQUESTS.withdrawn.ja.md へ移した（universal の処理を削除） |
 | 244 | 2026-09-06 | Release に画面の zip がほしい（同梱する側が Monaco を自分で積まなくて済むように） | RQ-F-DST-05 | `.github/workflows/release.yml ~ amber-gui.zip` |
 | 323 | 2026-09-07 | 電話に反映するときは窓の資材も上げる、を決まりにして再発防止したい | RQ-F-DST-11 | `scripts/shipped.py ~ \*\*手順として覚えておく決まりにしない。\*\*` |
 | 330 | 2026-09-07 | 版を上げただけの回を、エンジンの鮮度検査が見逃していた | RQ-F-DST-10 | `scripts/ios-fresh.sh ~ \*\*版の数字も見る。\*\*` |
@@ -273,10 +273,10 @@ amber は、処理時間の目標値を、総ざらい（RQ-F-TST-04）の上限
 | 論点 | 提起 | 状態 |
 | --- | --- | --- |
 | 「確認状況が不明」の要件を、実機で確認済みとしてよいか | 設計書の作成時。総ざらいや CI で確認している項目はありますが、要件ごとの確認の記録がありません | 決定済み（2026-12-03）。本人の決定は「開発者が動かして確認する」です。開発者がアプリとシミュレータを動かして要件ごとに確認し、確認の方法を書いて状態を更新します |
-| 検査の道具そのもの（`requests.py`・`plain-test.js`・`contract.js` など）を実行して確認した要件を、「実装済み」としてよいか | 設計書の作成時。writing-rules.md の「実装済み」は、本物のアプリかシミュレータを動かして確認したものです。試験の仕組み（TST）の要件では、道具を実行することが本物の動作の確認にあたります。設計書の作成時に、`requests.py`・`plain-test.js`・`contract.js`・`home-test.js`・`win-test.js`・`rules-test.js`・`feature-test.js` が成功することを確認しました | 本人に確認します |
-| 会社の Windows の端末でしか確認できない要件の状態 | 設計書の作成時。writing-rules.md の「本人の実機で確認が必要」は、iPhone の実機を例にしています。会社の Windows の端末も開発者が動かせないため、RQ-N-ENV-02・RQ-F-DST-03 と RQ-05 の RQ-F-CMN-12 に同じ状態を付けました | 本人に確認します |
+| 検査の道具そのもの（`requests.py`・`plain-test.js`・`contract.js` など）を実行して確認した要件を、「実装済み」としてよいか | 設計書の作成時。writing-rules.md の「実装済み」は、本物のアプリかシミュレータを動かして確認したものです。試験の仕組み（TST）の要件では、道具を実行することが本物の動作の確認にあたります。設計書の作成時に、`requests.py`・`plain-test.js`・`contract.js`・`home-test.js`・`win-test.js`・`rules-test.js`・`feature-test.js` が成功することを確認しました | 決定済み（2026-12-03）。本人の決定は「実行して成功したら実装済み」です。状態には、確認した日と実行したコマンドを書きます |
+| 会社の Windows の端末でしか確認できない要件の状態 | 設計書の作成時。writing-rules.md の「本人の実機で確認が必要」は、iPhone の実機を例にしています。会社の Windows の端末も開発者が動かせないため、RQ-N-ENV-02・RQ-F-DST-03 と RQ-05 の RQ-F-CMN-12 に同じ状態を付けました | 決定済み（2026-12-03）。本人の決定は「本人の実機で確認が必要」です。本人が会社で確認したら、確認した日を書いて「実装済み」にします |
 | `docs/windows-build.ja.md` の資材の大きさ | 設計書の作成時。文書では `amber-dev.zip` を 40MB としていますが、v3.5.4 の Release では約 30MB です | 決定済み。v3.5.4 の Release の実物（約 30MB）に合わせて、文書を直しました |
-| Mac のエンジンを2つのアーキテクチャをまとめた形（universal）で作成する処理（依頼 243） | 設計書の作成時。CI は今も作成していますが、依頼 641 で Mac のエンジンは Release に置かなくなりました。依頼の検査は、CI の処理が残っていることを確認しています | 本人に確認します |
+| Mac のエンジンを2つのアーキテクチャをまとめた形（universal）で作成する処理（依頼 243） | 設計書の作成時。CI は今も作成していますが、依頼 641 で Mac のエンジンは Release に置かなくなりました。依頼の検査は、CI の処理が残っていることを確認しています | 決定済み（2026-12-03）。本人の決定は「削除する」です。CI から universal の処理を削除し、依頼 243 を REQUESTS.withdrawn.ja.md へ移しました |
 | 依頼 550・557 の領域 | 領域の分類の際。会社の Windows でビルドする依頼（550）は配布（DST）に、会社の Windows での確認項目（557）は試験の仕組み（TST）に入れました。どちらも会社向けの版（OFC）に関係します | 本人に確認します |
 | 依頼 551・552 の領域 | 領域の分類の際。Windows の CI で試験が失敗した件で、試験の仕組み（TST）とも読めますが、RQ-02-CAL に入っているためカレンダー（CAL）に入れました | 本人に確認します |
 | 依頼 757・760 の領域 | 領域の分類の際。試験の際に Mac の予定表を読み書きする範囲の依頼で、カレンダーの試験のため、試験の仕組み（TST）に入れました | 本人に確認します |
