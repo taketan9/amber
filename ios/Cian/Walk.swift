@@ -205,8 +205,8 @@ enum Walk {
         step("削除の確認の文が、元に戻せないことを表示する") {
             let n = store.notes.first { $0.title == "総ざらい" }!
             let title = ContentView.dropTitle(n)
-            if title.contains("ゴミ箱") { return "題がゴミ箱へ入れる操作に見えます: \(title)" }
-            if !title.contains("削除") { return "題に「削除」がありません: \(title)" }
+            if title.contains("ゴミ箱") { return "タイトルがゴミ箱へ入れる操作に見えます: \(title)" }
+            if !title.contains("削除") { return "タイトルに「削除」がありません: \(title)" }
             return ContentView.dropWords.contains("元に戻せません") ? nil : "元に戻せないことが表示されません"
         }
         step("削除すると、一覧から消え、ファイルも残らない") {

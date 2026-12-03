@@ -43,7 +43,7 @@ onenote2md.py: OneNote が書き出したファイルを Markdown に変換し�
 
 繰り返し実行するための決まり
   1. **同じページは同じファイルに書く。** 同じ親フォルダで同じ名前のページは、同じファイルに書く。
-     題が重複した場合は `名前 (2).md` に変える（上書きすると本文が消えるため）。
+     タイトルが重複した場合は `名前 (2).md` に変える（上書きすると本文が消えるため）。
   2. **改行は LF とする。** Windows の `write_text` は CRLF で書くため、`newline="\\n"` を指定する。
   3. **名前は SharePoint と WebDAV でも使えるものにする。** `\\ / : * ? " < > |` に加えて
      `# % & ~ { }` と先頭の `_vti_`、末尾の `.` と空白を避ける。1 階層の名前は 120 文字まで、
@@ -539,7 +539,7 @@ def from_files(where, args, out_root):
             title = (pg["title"] or "").strip() or "Untitled"
             level = max(1, pg["level"])
             parent = levels.get(level - 1, sec_dir) if level > 1 else sec_dir
-            # **同じ題のページが 2 つある場合は、2 つ目を `名前 (2).md` にする。**
+            # **同じタイトルのページが 2 つある場合は、2 つ目を `名前 (2).md` にする。**
             # 同じファイルに書くと、上書きで先のページの本文が消えるため。
             base = sanitize(title)
             n = 1
@@ -829,7 +829,7 @@ def sanitize(name, fallback="untitled"):
     if re.fullmatch(r"(?i)(con|prn|aux|nul|com[1-9]|lpt[1-9])", name):
         name = name + "_"
     # **60 文字で切る。** ambər の `file_stem` が 60 文字で切るため。120 文字のままにすると、
-    # **長い題のページだけ、画像の名前の本体が ambər と食い違い**、そのノートの名前を変更・移動した
+    # **長いタイトルのページだけ、画像の名前の本体が ambər と食い違い**、そのノートの名前を変更・移動した
     # ときに画像が一緒に移動しない。
     return name[:60] or fallback
 

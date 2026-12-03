@@ -183,7 +183,7 @@ mod tests {
         assert!(text.contains("locked: true"), "{text}");
         // **本文は変更しないことを確認する。**
         assert!(text.ends_with("本文\n"), "{text}");
-        assert!(text.contains("title: a"), "題を落とした: {text}");
+        assert!(text.contains("title: a"), "タイトルを落とした: {text}");
         assert_eq!(of(&a), Some(Why::Note));
         set_note(&a, false).unwrap();
         let text = std::fs::read_to_string(&a).unwrap();

@@ -274,7 +274,7 @@ pub fn month(text: &str, year: i32, want: u32) -> Vec<Event> {
         if upper.starts_with("END:VEVENT") {
             inside = false;
             let Some((day, at)) = start else { continue };
-            let name = if title.is_empty() { "（題なし）".to_string() } else { title.clone() };
+            let name = if title.is_empty() { "（タイトルなし）".to_string() } else { title.clone() };
             let mut days: Vec<NaiveDate> = Vec::new();
             if let Some(r) = &rrule {
                 days = repeats(day, r, from, to);
@@ -421,7 +421,7 @@ BEGIN:VEVENT\r\nDTSTART;VALUE=DATE:20260921\r\nDTEND;VALUE=DATE:20260924\r\n\
 SUMMARY:出張\r\nEND:VEVENT\r\n\
 BEGIN:VEVENT\r\nDTSTART;TZID=Asia/Tokyo:20260902T090000\r\nRRULE:FREQ=WEEKLY;BYDAY=WE\r\n\
 SUMMARY:朝会\r\nEXDATE;TZID=Asia/Tokyo:20260916T090000\r\nEND:VEVENT\r\n\
-BEGIN:VEVENT\r\nDTSTART:20260910T000000Z\r\nSUMMARY:長い題は折り返され\r\n て届く\r\n\
+BEGIN:VEVENT\r\nDTSTART:20260910T000000Z\r\nSUMMARY:長いタイトルは折り返され\r\n て届く\r\n\
 END:VEVENT\r\nEND:VCALENDAR\r\n";
 
     #[test]
@@ -449,7 +449,7 @@ END:VEVENT\r\nEND:VCALENDAR\r\n";
         assert_eq!(am, vec!["2026-09-02", "2026-09-09", "2026-09-23", "2026-09-30"]);
 
         // 折り返されたタイトルがつながっていることを確認する。
-        assert!(got.iter().any(|e| e.title == "長い題は折り返されて届く"),
+        assert!(got.iter().any(|e| e.title == "長いタイトルは折り返されて届く"),
             "{:?}", got.iter().map(|e| &e.title).collect::<Vec<_>>());
     }
 

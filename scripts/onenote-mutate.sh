@@ -131,7 +131,7 @@ mutate "先頭にも - を置く" "先頭にハイフンを置かない" \
     'if gap and out:' 'if gap:'
 mutate "予約名を確認しない" "予約名は避ける" \
     'return f"_{got}" if head in _RESERVED else got' 'return got'
-mutate "同じ題を上書きする" "同じ題は上書きせず、ずらす" \
+mutate "同じタイトルを上書きする" "同じタイトルは上書きせず、ずらす" \
     'if md_path.resolve() not in written:
                     break' 'break'
 mutate "サブページを親の下に置かない" "サブページは親の下へ" \
@@ -170,7 +170,7 @@ mutate "日付の行も本文に混ぜる" "0x1CB5 の行は本文に混ぜな�
     'if p.get(P_IS_DATE) or p.get(P_IS_TIME) or p.get(P_IS_BOILER):
         return None' 'if False:
         return None'
-mutate "題の行も本文に混ぜる" "0x1CB4 の行は本文に混ぜない" \
+mutate "タイトルの行も本文に混ぜる" "0x1CB4 の行は本文に混ぜない" \
     'if p.get(P_IS_TITLE):
         return None' 'if False:
         return None'
@@ -233,10 +233,10 @@ mutate "改訂を新しい順に重ねる" "同じ OID は新しいほうを採�
     'for n in sorted(revs):' 'for n in sorted(revs, reverse=True):'
 mutate "本文が空でも前の改訂から取得し直さない" "前の改訂の本文を取得する" \
     'if not _has_body(pg):' 'if False:'
-mutate "題を本文の代わりに数える" "前の改訂の本文を取得する" \
+mutate "タイトルを本文の代わりに数える" "前の改訂の本文を取得する" \
     'return bool(pg["lines"] or pg["tables"] or pg["images"])' \
     'return bool(pg["lines"] or pg["tables"] or pg["images"] or pg["title"])'
-mutate "前書きを古いほうから採る" "題はいちばん新しいものを採る" \
+mutate "前書きを古いほうから採る" "タイトルはいちばん新しいものを採る" \
     'meta = None
     for o in objs:
         if o["jcid"] == JC_PAGEMETA:

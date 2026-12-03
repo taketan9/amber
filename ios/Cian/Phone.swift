@@ -321,17 +321,17 @@ enum Phone {
         try store.remove(e, span: .thisEvent)
     }
 
-    /// 予定の題名を修正する。
+    /// 予定のタイトルを修正する。
     static func rename(_ id: String, to title: String, day: String = "") throws {
         guard let e = find(id, day) else { throw Trouble.gone }
         e.title = title
         try store.save(e, span: .thisEvent)
     }
 
-    /// **予定の題名と日時を修正する**（依頼 754）。
+    /// **予定のタイトルと日時を修正する**（依頼 754）。
     /// 引数は `amber-cal update` と同じ形である。`at` が `nil` の場合は終日、`until` は
     /// 日をまたぐ予定の最後の日を表す。`notes` を渡した場合のみ、メモ欄も入れ替える
-    /// （タグを修正した場合に使い、題名・日時と同じ 1 回の保存で書き込む）。
+    /// （タグを修正した場合に使い、タイトル・日時と同じ 1 回の保存で書き込む）。
     ///
     /// 登録してよいかどうかは、呼び出す側が事前に core で判定している（`evcheck`）。
     static func update(_ id: String, occurrence: String, title: String, day: String,

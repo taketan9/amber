@@ -983,7 +983,7 @@ final class NotesStore: ObservableObject {
 
     /// 絞り込みの1語。**どれが項目名でどれが検索語かは `note::terms` が決める。**
     ///
-    /// `tag:定型` `book:仕事` `title:週報`（`タグ:` `フォルダ:` `題:` も同じ）と、
+    /// `tag:定型` `book:仕事` `title:週報`（`タグ:` `フォルダ:` `タイトル:` も同じ）と、
     /// `-` による否定を扱う。iPhone 版が自分で `:` を解釈すると、デスクトップ版と別のノートが
     /// 見つかる検索になるため。
     private struct Term {

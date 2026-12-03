@@ -767,7 +767,7 @@ mod tests {
 
     /// 実際のデータ（FSSHTTP 形式）を読み込む。自前のパーサーでは 1 ページも読み込めなかった形式である。
     #[test]
-    fn fsshttp_のサンプルから_題_見出し_表_画像_数式が出る() {
+    fn fsshttp_のサンプルから_タイトル_見出し_表_画像_数式が出る() {
         let got = open(&sample("fsshttp/New Section 1.one")).expect("開けない");
         assert_eq!(got.units.len(), 1);
         let pages = &got.units[0].pages;

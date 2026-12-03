@@ -6,7 +6,7 @@
 
 amb**ə**r は **Advanced Markdown Browser & Editor for Readability** の略です。
 ノートは普通の Markdown ファイルで、**独自の形式や隠れたデータベースは持ちません。**
-題とタグは front matter に書き、フォルダの構成がそのまま索引になります。
+タイトルとタグは front matter に書き、フォルダの構成がそのまま索引になります。
 対象の利用者は、iPhone を好むような一般の利用者です。重視するのは**書きやすさ・使いやすさ・美しさ**です。
 
 | 場所 | 役割 |

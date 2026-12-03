@@ -92,7 +92,7 @@ await step('並び順を回す', `
     if (seen.size !== ORDERS.length) return '同じ並びを二度通りました: ' + [...seen].join(' / ');
     return [order, asc].join() === was ? true : '元の並びに戻りません: ' + order + ' ' + asc;`, true);
 // **本文の中の、1本のノートにしか無い言葉で検索する。** 件数で確認するためである。
-// 「買い物」で検索すると題が「買い物」と「買い物リスト」の2本に一致する（部分一致としては正しい）。
+// 「買い物」で検索するとタイトルが「買い物」と「買い物リスト」の2本に一致する（部分一致としては正しい）。
 // 「牛乳」は競合コピーのファイルにも入っているため、件数で確認できない。
 await step('言葉で探す', `
     el('find').value = 'パン';
@@ -172,7 +172,7 @@ await step('タブ：待っているあいだにタブの一覧が変わって�
 // 一度に消える量が大きい。
 await step('変換の途中で移っても、打った文字が残る', `
     // **この項目専用のノートを作成して使う。** 既存の試験用のノートを書き換えると、
-    // **題が1行目から決まる**ためファイル名が変わり、後続の項目に影響するため。
+    // **タイトルが1行目から決まる**ためファイル名が変わり、後続の項目に影響するため。
     const made = await window.amber.call('new', { dir: state.root, title: '変換の試し', tags: [], text: '' });
     const at = made.path || (made.note && made.note.path);
     await reload({ quiet: true });
@@ -520,7 +520,7 @@ await step('ブラウザから貼る', `
 
 // 九。ノートの操作
 await step('新しいノート', `const at = await newNote(); return !!at;`, true);
-// 新しいノートのダイアログ（依頼 513・iPhone 版と同じ形）。題とタグを入力して作成する場合と、何も入力せずに作成する場合を確認する。
+// 新しいノートのダイアログ（依頼 513・iPhone 版と同じ形）。タイトルとタグを入力して作成する場合と、何も入力せずに作成する場合を確認する。
 await step('新しいノートのダイアログ：タイトルとタグを入れて作成', `
     const p = cmdNewNote();
     await new Promise((g) => setTimeout(g, 300));
@@ -532,7 +532,7 @@ await step('新しいノートのダイアログ：タイトルとタグを入�
     if (!at) return 'ノートを作成できませんでした';
     await new Promise((g) => setTimeout(g, 500));
     const n = state.notes.find((x) => x.path === at);
-    if (!n || n.title !== 'ダイアログから作ったノート') return '題が ' + (n && n.title);
+    if (!n || n.title !== 'ダイアログから作ったノート') return 'タイトルが ' + (n && n.title);
     if (!(n.tags || []).includes('ダイアログ')) return 'タグが付いていません: ' + JSON.stringify(n && n.tags);
     return true;`, true);
 await step('最大化・最小化の印：押すとノートだけになり、もう一度で戻る', `
@@ -570,17 +570,17 @@ await step('自動保存：切ると打っても書かれず、「保存」を�
     if (!el('savenow').hidden) return '自動保存を戻したのに「保存」が残っています';
     return true;`, true);
 await step('複製', `await cmdDup(); return state.notes.length > 0;`, true);
-await step('題を直す', `
+await step('タイトルを直す', `
     await openNote(${path('買い物.md')});
     el('title').textContent = '買い物（直した）';
     await titleDone(true);
     return whole().includes('title: 買い物（直した）');`, true);
-await step('題を戻す', `
+await step('タイトルを戻す', `
     el('title').textContent = '買い物';
     await titleDone(true);
     return whole().includes('title: 買い物');`, true);
-// 九の二。**ファイル名を題に合わせる**（依頼 492）。題の欄から出た瞬間・ノートから離れたとき・同じ題の場合を確認する。
-await step('名前：題の欄から出た瞬間に、ファイル名が題になる', `
+// 九の二。**ファイル名をタイトルに合わせる**（依頼 492）。タイトルの欄から出た瞬間・ノートから離れたとき・同じタイトルの場合を確認する。
+await step('名前：タイトルの欄から出た瞬間に、ファイル名がタイトルになる', `
     nameAuto = true;
     try {
         await openNote(${path('買い物.md')});
@@ -596,16 +596,16 @@ if (NOTES) {
     tally.ran += 1;
     try { readFileSync(NOTES + '/買い物.md', 'utf8'); } catch (e) { bad.push({ name: '名前：ファイルも戻っている', why: [e.message] }); }
 }
-await step('名前：一行目で題が決まるノートは、離れたときに名前が揃う', `
+await step('名前：一行目でタイトルが決まるノートは、離れたときに名前が揃う', `
     nameAuto = true;
     try {
         await openNote(${path('改名.md')});
         await openNote(${path('よくばり.md')});
         const n = state.notes.find((x) => x.path.endsWith('/名前は一行目から.md'));
-        if (!n) return 'ファイル名が題と一致していません: ' + state.notes.filter((x) => /改名|一行目/.test(x.path)).map((x) => x.path.split('/').pop()).join(' / ');
+        if (!n) return 'ファイル名がタイトルと一致していません: ' + state.notes.filter((x) => /改名|一行目/.test(x.path)).map((x) => x.path.split('/').pop()).join(' / ');
         return state.notes.some((x) => x.path.endsWith('/改名.md')) ? '古い名前が残っています' : true;
     } finally { nameAuto = false; }`, true);
-await step('名前：同じ題は .2 になる', `
+await step('名前：同じタイトルは .2 になる', `
     nameAuto = true;
     try {
         await openNote(${path('二本目.md')});
@@ -694,7 +694,7 @@ const RIGHT = [
     ['一覧の行', `el('list').querySelector('.row')`],
     ['一覧の空きどころ', `el('list')`],
     ['左の列の空きどころ', `el('rail')`],
-    ['上部のバーの題', `el('title')`],
+    ['上部のバーのタイトル', `el('title')`],
     ['表示画面の文字の上', `[...el('read').children].find((n) => n.tagName === 'P')`],
     ['表示画面の表の上', `el('read').querySelector('td')`],
     ['表示画面のセルの上', `el('read').querySelector('.box')`],
@@ -1078,7 +1078,7 @@ await step('上部のバー：押下できる要素が、ウィンドウをド�
     // OS が先にクリックを受け取る。その結果、onclick が一度も呼び出されない。
     //
     // **スクリプトから送ったクリックでは、この不具合を検出できない。** el.click() は OS を通らないため、
-    // 題を入力できない状態でも試験が通る。そのため、クリックの処理ではなく**ドラッグの領域の指定**を確認する。
+    // タイトルを入力できない状態でも試験が通る。そのため、クリックの処理ではなく**ドラッグの領域の指定**を確認する。
     const region = (x) => getComputedStyle(x).webkitAppRegion;
     const stuck = [];
     for (const x of document.querySelectorAll(

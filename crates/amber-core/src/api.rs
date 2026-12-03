@@ -364,8 +364,8 @@ pub fn call(method: &str, p: &serde_json::Value) -> anyhow::Result<serde_json::V
         // ファイルを 1 つだけ、ノートとして読む。
         //
         // `notes` はフォルダを走査する操作のため、**amber の保存ディレクトリの外にあるファイル**には
-        // 使えない。一方で、画面の側が題を自分で決めると、そのファイルだけ別の規則の題になるため。
-        // 題の規則（`title:` → 最初の見出し → 本文の 1 行目 → ファイル名）は `note::read` の 1 か所にある。
+        // 使えない。一方で、画面の側がタイトルを自分で決めると、そのファイルだけ別の規則のタイトルになるため。
+        // タイトルの規則（`title:` → 最初の見出し → 本文の 1 行目 → ファイル名）は `note::read` の 1 か所にある。
         "note" => {
             let path = std::path::PathBuf::from(arg(p, "path"));
             let Some(n) = crate::note::read(&path, 40) else {
@@ -544,8 +544,8 @@ pub fn call(method: &str, p: &serde_json::Value) -> anyhow::Result<serde_json::V
             Ok(serde_json::json!({ "steps": steps }))
         }
 
-        // **題に合わせてファイル名を変更する**（依頼 492）。変更した場合は新しいパスを返す。
-        // いつ呼ぶかは呼び出し側が決める（題の欄から離れた場合・ノートから離れた場合）。
+        // **タイトルに合わせてファイル名を変更する**（依頼 492）。変更した場合は新しいパスを返す。
+        // いつ呼ぶかは呼び出し側が決める（タイトルの欄から離れた場合・ノートから離れた場合）。
         "settle" => {
             let root = std::path::PathBuf::from(arg(p, "path"));
             let note = std::path::PathBuf::from(arg(p, "note"));
@@ -588,7 +588,7 @@ pub fn call(method: &str, p: &serde_json::Value) -> anyhow::Result<serde_json::V
             Ok(serde_json::json!({ "path": to.display().to_string(), "rel": rel, "deviated": deviated, "rewrote": rewrote }))
         }
 
-        // 作成時刻の名前のまま残っているノートを、一度だけ題の名前にそろえる（決めごと 7）。
+        // 作成時刻の名前のまま残っているノートを、一度だけタイトルの名前にそろえる（決めごと 7）。
         "tidynames" => {
             let root = std::path::PathBuf::from(arg(p, "path"));
             let done: Vec<serde_json::Value> = crate::naming::tidy_names(&root)
@@ -1135,7 +1135,7 @@ pub fn call(method: &str, p: &serde_json::Value) -> anyhow::Result<serde_json::V
         // ノートごとではなく、クエリごとに 1 回問い合わせる。クエリの意味は決まりごとであり、core で決めるため。
         // iPhone 版のメモリ上にある一覧に対して照合する処理は、iPhone 版が行う。
         "terms" => {
-            // 画面の側は **項目ごとに探し分ける**（題だけ・タグだけ・フォルダだけ）。
+            // 画面の側は **項目ごとに探し分ける**（タイトルだけ・タグだけ・フォルダだけ）。
             // そのため項目の情報（`field`）も返す。文字列だけを渡すと、`tag:定型` と入力しても
             // 「tag:定型」という文字列を本文から探すことになるため。
             let groups: Vec<serde_json::Value> = crate::note::terms(&arg(p, "q"))
@@ -1156,7 +1156,7 @@ pub fn call(method: &str, p: &serde_json::Value) -> anyhow::Result<serde_json::V
         // ノートを front matter と本文に分ける。
         //
         // **編集画面が本文だけを表示できるようにするため。** front matter は amber の管理情報
-        // （題・日付・設定画面から設定したタグ）であり、front matter を入力していない利用者が、
+        // （タイトル・日付・設定画面から設定したタグ）であり、front matter を入力していない利用者が、
         // 本文の 1 行目に移動するためにスクロールする必要は無い。
         // front matter がどこで終わるかは `note::front` が決め、表示画面もデスクトップ版も
         // 同じ結果を使う。
@@ -1192,7 +1192,7 @@ pub fn call(method: &str, p: &serde_json::Value) -> anyhow::Result<serde_json::V
 
         // 一覧が既に持っている情報だけでなく、ノートの本文の全体を検索する。
         //
-        // 一覧はノートごとに 1 行の情報（題・タグ・先頭 100 文字）を持ち、検索欄はそれに対して
+        // 一覧はノートごとに 1 行の情報（タイトル・タグ・先頭 100 文字）を持ち、検索欄はそれに対して
         // すぐに絞り込む。ただし、利用者が覚えている文は、たいてい本文のもっと下にあるため、
         // この操作でファイルを走査して検索する。
         "find" => {
@@ -2950,8 +2950,8 @@ mod tests {
         let out = call("notes", &root).unwrap();
         assert_eq!(out["shares"][0]["at"], "共有");
         assert_eq!(out["shares"][0]["by"], "Taketan");
-        // **題ではなくパスで確認する。** 題は本文の 1 行目から決まるため、
-        // `- [ ] 牛乳` で始まるノートの題は「牛乳」になる（題の決まりは、この試験の対象ではない）。
+        // **タイトルではなくパスで確認する。** タイトルは本文の 1 行目から決まるため、
+        // `- [ ] 牛乳` で始まるノートのタイトルは「牛乳」になる（タイトルの決まりは、この試験の対象ではない）。
         let shared: Vec<&str> = out["notes"]
             .as_array()
             .unwrap()

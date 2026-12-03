@@ -237,8 +237,8 @@ const FIXTURES = [
       targets: QUICK ? NORMAL_TARGETS.filter((t) => QUICK_TARGETS.includes(t[0])) : NORMAL_TARGETS },
     { name: '一行だけ', note: '総当たり.md', md: 'たった一行のノート。',
       targets: [['その一行', 'たった一行のノート。', 'one']] },
-    { name: '見出しだけ', note: '総当たり.md', md: '# 題だけ',
-      targets: [['その見出し', '題だけ', 'h1only']] },
+    { name: '見出しだけ', note: '総当たり.md', md: '# タイトルだけ',
+      targets: [['その見出し', 'タイトルだけ', 'h1only']] },
     { name: '枠にはさまれた', note: '総当たり.md',
       md: '```\nコード\n```\n\n真ん中の段落。\n\n```\nコード\n```',
       targets: [['真ん中の段落', '真ん中の段落。', 'between']] },
@@ -1048,7 +1048,7 @@ const t0 = Date.now();
             await new Promise((g) => setTimeout(g, 250));
         }
         if (!state.notes.length) return { bad: 'ノートを1本も読み込めません' };
-        // 総当たりは固定の名前でノートを開き直すため、題に合わせた自動の改名を止める（依頼 492）。
+        // 総当たりは固定の名前でノートを開き直すため、タイトルに合わせた自動の改名を止める（依頼 492）。
         nameAuto = false;
         await openNote(${note('総当たり.md')});
         for (let i = 0; i < 40 && !editor; i += 1) await new Promise((g) => setTimeout(g, 100));

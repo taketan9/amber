@@ -2,13 +2,13 @@
 //
 //     amber-cal ask                     予定表への許可を確認する
 //     amber-cal month 2026 9            1か月分の予定を返す（JSON）
-//     amber-cal add 題 2026-09-11 11:00 [終了] [メモ] [予定表名] [いつまで] [何分前]
+//     amber-cal add タイトル 2026-09-11 11:00 [終了] [メモ] [予定表名] [いつまで] [何分前]
 //                                       予定を追加する（時刻を省くと終日）
-//     amber-cal rename <id> 新しい題 [その回の日]   題を変更する
+//     amber-cal rename <id> 新しいタイトル [その回の日]   タイトルを変更する
 //     amber-cal drop <id> [その回の日]              予定を削除する
 //     amber-cal notes <id> <メモ> [その回の日]      メモ欄を書き換える（タグの置き場所）
-//     amber-cal update <id> <その回の日> 題 日 [開始] [終了] [いつまで] [メモ]
-//                                       題と日時を変更する（時刻を省くと終日）。
+//     amber-cal update <id> <その回の日> タイトル 日 [開始] [終了] [いつまで] [メモ]
+//                                       タイトルと日時を変更する（時刻を省くと終日）。
 //                                       メモを渡した場合のみ、メモ欄も入れ替える
 //
 // 「その回の日」は、繰り返しの予定のどの回を対象にするかを、`YYYY-MM-DD` で指定する。
@@ -156,7 +156,7 @@ case "month":
 
 case "add":
     need()
-    guard args.count >= 3 else { no("題と日付を指定してください") }
+    guard args.count >= 3 else { no("タイトルと日付を指定してください") }
     // **書き込む予定表は、名前で指定する**（依頼 544）。グループカレンダーは端末に同期された
     // データで、Google 側の id は端末の EventKit の id と一致しないため。
     // 予定表が指定されない場合は、既定の予定表に書き込む。
@@ -210,7 +210,7 @@ case "add":
         e.addAlarm(EKAlarm(relativeOffset: -TimeInterval(min * 60)))
     }
     // メモ（依頼 523）。予定を追加する時点でタグを書き込めるようにする。
-    // 引数の最後に置くのは、既存の引数（題・日・開始・終了）の位置を変えないため。
+    // 引数の最後に置くのは、既存の引数（タイトル・日・開始・終了）の位置を変えないため。
     if args.count >= 6 && !args[5].isEmpty { e.notes = args[5] }
     do { try store.save(e, span: .thisEvent) } catch { no(error.localizedDescription) }
     out(["ok": true, "id": e.eventIdentifier ?? ""])
@@ -247,9 +247,9 @@ case "drop":
     do { try store.remove(e, span: .thisEvent) } catch { no(error.localizedDescription) }
     out(["ok": true])
 
-// **題と日時を変更する**（依頼 754）。時刻を誤った予定を、削除せずに修正できるようにするため。
+// **タイトルと日時を変更する**（依頼 754）。時刻を誤った予定を、削除せずに修正できるようにするため。
 //
-// 引数は `add` と同じ並び（題・日・開始・終了・いつまで）とする。開始を空にすると終日になる。
+// 引数は `add` と同じ並び（タイトル・日・開始・終了・いつまで）とする。開始を空にすると終日になる。
 // **登録してよいかの判定は、呼び出し側が core（`evcheck`）で済ませている。**
 // このコマンドは、読み取れない日付だけをエラーにする。
 case "update":
@@ -286,7 +286,7 @@ case "shelf":
     need()
     guard let only else { no("この操作は試験のときだけ使えます") }
     let have = store.calendars(for: .event).filter { $0.title == only }
-    // 毎週の予定を1件登録する（`shelf weekly 題 日 時刻`）。繰り返しの予定の特定の回を修正・削除する試験に使う。
+    // 毎週の予定を1件登録する（`shelf weekly タイトル 日 時刻`）。繰り返しの予定の特定の回を修正・削除する試験に使う。
     // amber の画面からは、繰り返しの予定を作成できないため。
     if args.count >= 5 && args[1] == "weekly" {
         guard let c = have.first else { no("先に「\(only)」を作成してください") }
@@ -378,7 +378,7 @@ func one(_ e: EKEvent, _ day: String, _ at: String?, _ to: String?) -> [String: 
         "day": day,
         "at": at as Any,
         "to": to as Any,
-        "title": e.title ?? "（題なし）",
+        "title": e.title ?? "（タイトルなし）",
         "id": e.eventIdentifier ?? "",
         "place": e.location ?? "",
         "from": e.calendar?.title ?? "",

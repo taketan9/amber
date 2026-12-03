@@ -233,7 +233,7 @@ export async function syncWalk() {
         return out;`, true);
 
     // こちらで改名すると、Drive 側のファイルも改名される（ID は変わらない・依頼 492）。
-    await step('同期：こちらで題を直すと、向こうのファイル名も変わる', `
+    await step('同期：こちらでタイトルを直すと、向こうのファイル名も変わる', `
         nameAuto = true;
         try {
             await openNote(state.root + '/買い物.md');
@@ -252,7 +252,7 @@ export async function syncWalk() {
         const one = await drive('/_get?rel=買いもの.md');
         if (!one.text || !one.text.includes('十個')) bad.push({ name: '同期：改名しても中身は同じ', why: [String(JSON.stringify(one.text)).slice(0, 120)] });
     }
-    await step('同期：題を戻すと、向こうも戻る', `
+    await step('同期：タイトルを戻すと、向こうも戻る', `
         nameAuto = true;
         try {
             el('title').textContent = '買い物';
@@ -265,7 +265,7 @@ export async function syncWalk() {
     // フォルダへ移すと、Drive 側も同じ ID のままパスが変わる（依頼 496）。
     await step('同期：フォルダへ移すと、同期先でも同じ ID のままパスが変わる', `
         // 総ざらいの途中では、このノートが別のフォルダにある場合や、買い物.3.md という名前の場合がある
-        // （同じ題のノートが増えると番号が加算されるため）。そのため、開いているノート（題が 買い物）を使う。
+        // （同じタイトルのノートが増えると番号が加算されるため）。そのため、開いているノート（タイトルが 買い物）を使う。
         const note = state.open;
         if (!note || note.title !== '買い物') return '買い物のノートが開いていません: ' + (note && note.title);
         const rel0 = note.path.slice(state.root.length + 1);

@@ -1017,7 +1017,7 @@ pub fn to_html(lines: &[String]) -> String {
 fn render(lines: &[String], stamp: bool) -> String {
     let mut out = String::new();
     // front matter があれば取り除く。front matter はノート自身の情報であり本文ではなく、
-    // 題とタグは表示画面に既に表示されているため。先頭の `---` が front matter か水平線かは
+    // タイトルとタグは表示画面に既に表示されているため。先頭の `---` が front matter か水平線かは
     // `note::front` が判断する。判断が 1 か所のため、iPhone 版とデスクトップ版で、
     // 本文の開始位置の解釈が一致する。
     let mut i = crate::note::front(lines).lines;
@@ -1535,7 +1535,7 @@ mod tests {
 
         let out = one("![width:200px](猫.png)");
         assert!(out.contains(r#"style="width:200px;height:auto""#), "{out}");
-        assert!(out.contains(r#"alt="""#), "題まで残っている: {out}");
+        assert!(out.contains(r#"alt="""#), "説明文まで残っている: {out}");
 
         // 短い書き方と、代替テキストを一緒に書いた場合。
         let out = one("![猫 w:200](猫.png)");

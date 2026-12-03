@@ -81,7 +81,7 @@ def t_names(tmp):
     check("空なら fallback", o2m.sanitize("   ") == "untitled")
     check("日本語は削られない", o2m.sanitize("九月の定例") == "九月の定例")
     # **ページの名前も 60 文字で切る。** amber の `file_stem` が 60 文字で切るため。
-    # 120 文字のままだと、**長い題のページだけ画像のファイル名の基になる部分がずれ**、
+    # 120 文字のままだと、**長いタイトルのページだけ画像のファイル名の基になる部分がずれ**、
     # 改名・移動の際に画像が一緒に移動しない。
     check("ページの名前も 60 文字で切る", len(o2m.sanitize("あ" * 100)) == 60,
           len(o2m.sanitize("あ" * 100)))
@@ -305,7 +305,7 @@ def t_from_files(tmp):
     out = tmp / "fromfiles"
     keep = ost.pages
     try:
-        # **同じ題のページを2つ用意する。** 上書きすると内容が失われるため、2つめの名前を変える。
+        # **同じタイトルのページを2つ用意する。** 上書きすると内容が失われるため、2つめの名前を変える。
         ost.pages = lambda d: [
             {"title": "9月の定例", "level": 1,
              "lines": [{"text": "決めたこと", "indent": 0},
@@ -319,7 +319,7 @@ def t_from_files(tmp):
         got = sorted(str(q.relative_to(out)) for q in out.rglob("*.md"))
         check("セクション＝フォルダ、ページ＝.md",
               "書き出し/議事録/9月の定例.md" in got, got)
-        check("同じ題は上書きせず、ずらす",
+        check("同じタイトルは上書きせず、ずらす",
               "書き出し/議事録/9月の定例 (2).md" in got, got)
         # **サブページは、親ページの名前のフォルダに入れる。**
         check("サブページは親の下へ",
@@ -328,7 +328,7 @@ def t_from_files(tmp):
         body = (out / "書き出し" / "議事録" / "9月の定例.md").read_bytes()
         check("改行は LF", b"\r\n" not in body)
         text = body.decode("utf-8")
-        check("前書きに題", 'title: "9月の定例"' in text, text[:120])
+        check("前書きにタイトル", 'title: "9月の定例"' in text, text[:120])
         check("本文が入る", "決めたこと" in text and "宿題" in text, text)
         # **何番目のセクションを処理中かを数字で表示する**（依頼 617）。ウィンドウ
         # （onenote_ui.py）がこの行を読み取り、進み具合として表示するため。
@@ -779,7 +779,7 @@ def t_empty_space(tmp):
     spec.loader.exec_module(ost)
     keep_sp, keep_rp = ost.spaces, ost.read_props
     try:
-        # **セクション自身の空間**（題は持つが `Page` が無い）と、
+        # **セクション自身の空間**（タイトルは持つが `Page` が無い）と、
         # **本物のページ**（`Page` がある）を並べる。
         sec = [{"oid": 0, "jcid": ost.JC_PAGEMETA, "stp": 0, "cb": 0}]
         page = [{"oid": 1, "jcid": ost.JC_PAGE, "stp": 0, "cb": 0},
@@ -821,7 +821,7 @@ def t_revisions(tmp):
         first = [obj(1, ost.JC_PAGE), obj(2, ost.JC_PAGEMETA), obj(3, ost.JC_TEXT)]
         later = [obj(4, ost.JC_PAGEMETA)]
         body = {3: "本文だ"}
-        titles = {2: "むかしの題", 4: "いまの題"}
+        titles = {2: "むかしのタイトル", 4: "いまのタイトル"}
 
         def props(d, o):
             if o["oid"] in titles:
@@ -837,7 +837,7 @@ def t_revisions(tmp):
         if got:
             check("前の改訂の本文を取得する",
                   [l["text"] for l in got[0]["lines"]] == ["本文だ"], got[0]["lines"])
-            check("題はいちばん新しいものを採る", got[0]["title"] == "いまの題", got[0])
+            check("タイトルはいちばん新しいものを採る", got[0]["title"] == "いまのタイトル", got[0])
 
         # **同じ位置の同じ文字は1つにまとめる。** 改訂を重ねて読み取ると、同じ行が2つ並ぶことがあるため。
         ost.spaces = lambda d: [("a", {1: [obj(1, ost.JC_PAGE), obj(3, ost.JC_TEXT),
@@ -848,10 +848,10 @@ def t_revisions(tmp):
         check("同じ場所の同じ文字は一つにまとめる",
               got and [l["text"] for l in got[0]["lines"]] == ["おなじ"], got)
 
-        # **本文も題も無い空間は、ノートにしない。**
+        # **本文もタイトルも無い空間は、ノートにしない。**
         ost.spaces = lambda d: [("a", {1: [obj(1, ost.JC_PAGE)]})]
         ost.read_props = lambda d, o: {}
-        check("題も本文も無ければ、ノートを作らない", ost.pages(b"") == [], ost.pages(b""))
+        check("タイトルも本文も無ければ、ノートを作らない", ost.pages(b"") == [], ost.pages(b""))
     finally:
         ost.spaces, ost.read_props = keep_sp, keep_rp
 

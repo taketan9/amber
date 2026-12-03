@@ -402,7 +402,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn 題が_そのまま名前になる() {
+    fn タイトルが_そのまま名前になる() {
         assert_eq!(title_name("買い物"), Some("買い物".into()));
         assert_eq!(title_name("  牛乳 と  パン \n"), Some("牛乳 と パン".into()));
         assert_eq!(title_name(""), None);
@@ -425,7 +425,7 @@ mod tests {
     }
 
     #[test]
-    fn 題を付けたノートは_その名前になる() {
+    fn タイトルを付けたノートは_その名前になる() {
         let d = root();
         let at = d.path().join("2026-09-06 19-18-30.md");
         std::fs::write(&at, "---\ntitle: 買い物\n---\n\n- 牛乳\n").unwrap();
@@ -450,7 +450,7 @@ mod tests {
     }
 
     #[test]
-    fn 同じ題は_番号を加算する() {
+    fn 同じタイトルは_番号を加算する() {
         let d = root();
         std::fs::write(d.path().join("買い物.md"), "# 買い物\n").unwrap();
         let two = d.path().join("a.md");
@@ -622,7 +622,7 @@ mod tests {
         std::fs::write(r.join("2026-09-06 19-18-30.md"), "めそぽたみあ\n").unwrap();
         std::fs::write(r.join("2026-09-10 14-27-58.md"), "---\ncreated: 2026-09-10\n---\n\n").unwrap();
         // 人が名前を付けたファイルは、タイトルと違っていても変更しない。
-        std::fs::write(r.join("memo.md"), "# 別の題\n").unwrap();
+        std::fs::write(r.join("memo.md"), "# 別のタイトル\n").unwrap();
         let done = tidy_names(r);
         assert_eq!(done.len(), 1);
         assert!(r.join("めそぽたみあ.md").exists());

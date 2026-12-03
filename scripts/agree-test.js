@@ -147,17 +147,17 @@ const call = (method, params) => new Promise((go) => {
 /// 試験に使うノート。**画像のあるノート**を多めにする。2つのつなぎの処理（`findPictures` と
 /// `Paper.swift` の画像を囲む処理）が扱うのは画像のため。
 const CASES = [
-    '![題](attachments/あ.png)',
+    '![説明](attachments/あ.png)',
     '![](attachments/あ.png)',
     '![width:200px](attachments/あ.png)',
     '![猫 w:200 h:80%](attachments/あ.png)',
-    '本文の前\n\n![題](attachments/あ.png)\n\n本文のあと',
+    '本文の前\n\n![説明](attachments/あ.png)\n\n本文のあと',
     '![外の画像](https://example.com/a.png)',
-    '# 見出し\n\n段落。\n\n![題](attachments/あ.png)\n\n- 一つ\n- 二つ',
-    '| 朝 | 夕 |\n| --- | --- |\n| 掃除 | 片づけ |\n\n![題](attachments/あ.png)',
-    '```rust\nfn main() {}\n```\n\n![題](attachments/あ.png)',
-    '> 引用\n\n![題](attachments/あ.png)\n\n---',
-    '- [ ] やること\n- [x] やった\n\n![題](attachments/あ.png)',
+    '# 見出し\n\n段落。\n\n![説明](attachments/あ.png)\n\n- 一つ\n- 二つ',
+    '| 朝 | 夕 |\n| --- | --- |\n| 掃除 | 片づけ |\n\n![説明](attachments/あ.png)',
+    '```rust\nfn main() {}\n```\n\n![説明](attachments/あ.png)',
+    '> 引用\n\n![説明](attachments/あ.png)\n\n---',
+    '- [ ] やること\n- [x] やった\n\n![説明](attachments/あ.png)',
 ];
 
 (async () => {

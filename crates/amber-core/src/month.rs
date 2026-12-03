@@ -582,8 +582,8 @@ mod tests {
             "---\ntitle: 面談い\ncreated: 2026-09-01\nremind: 2026-09-11 10:00\n---\n\n# 面談い\n",
         ).unwrap();
         let then = super::of(&walk(d.path()), 2026, 9);
-        assert!(then.iter().any(|s| s.title == "面談い"), "直した題で出る");
-        assert!(!then.iter().any(|s| s.title == "面談あ"), "古い題は残らない");
+        assert!(then.iter().any(|s| s.title == "面談い"), "直したタイトルで出る");
+        assert!(!then.iter().any(|s| s.title == "面談あ"), "古いタイトルは残らない");
         let moved = then
             .iter()
             .find(|s| s.title == "面談い" && s.kind == super::Kind::Once)
@@ -626,7 +626,7 @@ mod tests {
         );
 
         let then = super::of(&walk(d.path()), 2026, 9);
-        assert!(then.iter().any(|s| s.title == "面談い"), "直した題で出る");
-        assert!(!then.iter().any(|s| s.title == "面談あ"), "古い題は残らない");
+        assert!(then.iter().any(|s| s.title == "面談い"), "直したタイトルで出る");
+        assert!(!then.iter().any(|s| s.title == "面談あ"), "古いタイトルは残らない");
     }
 }
