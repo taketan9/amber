@@ -1204,7 +1204,7 @@ struct DeskView: View {
             Section("開いているノート（\(desk.tabs.count) 件）") {
                 ForEach(desk.tabs) { tab in
                     Button {
-                        desk.showing = tab.id
+                        desk.leave { desk.showing = tab.id }
                     } label: {
                         if tab.id == desk.showing {
                             Label(tab.note.shown, systemImage: "checkmark")

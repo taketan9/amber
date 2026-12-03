@@ -334,6 +334,16 @@ await step('よくばりを開き直す', `await openNote(${path('よくばり.m
 // 通常の操作では起きないため、図かコードブロックの元の文字（`data-md`）を外して起こす。
 // **段落の先頭の `# ` と `- [ ] ` は、入力した時点で形になる**（PAPER.ja.md 六章の己・依頼 805）。
 // ノートを書き換えないよう、末尾に足した段落で確かめ、書き戻しを取り消して画面を描き直す。
+// **時刻つきで日をまたぐ予定の始まりの日は、その日の終わりまで描く**（依頼 807・C-024）。描く長さは core が決める。
+await step('カレンダー：日をまたぐ予定の始まりの日は、その日の終わりまで描く', `
+    const rows = [
+        { day: '2026-11-28', at: '09:00', end: '2026-11-30', to: '10:00', title: '研修', id: 'a', allDay: false },
+        { day: '2026-11-05', at: '09:00', end: '2026-11-05', to: '10:30', title: '会議', id: 'b', allDay: false },
+    ];
+    const got = await hereSlots(rows, 2026, 11);
+    const show = got.map((s) => s.title + ' ' + s.day + ' ' + (s.to || '-')).join(' / ');
+    const want = '研修 2026-11-28 24:00 / 研修 2026-11-29 - / 研修 2026-11-30 - / 会議 2026-11-05 10:30';
+    return show === want ? true : show;`, true);
 await step('表示画面：段落の先頭の「# 」と「- [ ] 」は、入力した時点で形になる', `
     const box = el('read');
     const dirty = state.dirty;

@@ -11919,11 +11919,10 @@ async function hereSlots(rows, y, m) {
     try { got = await ask('calspread', { from, to, events }); } catch { return []; }
     return (got.slots || []).map((s) => {
         const r = rows[s.i];
-        // 一日で終わる予定だけ、終了時刻から表示の高さを決める。
-        // 日をまたぐ予定は、その日の中での終了時刻が決まらないため、高さを付けない（ノートの予定と同じ）。
-        const oneDay = (r.end || r.day) === r.day;
+        // 週と日の表で描く終わりの時刻は core が決める（`month::slot_end`・依頼 807）。
+        // 日をまたぐ予定の始まりの日は、その日の終わり（`24:00`）まで描く。
         return {
-            day: s.day, at: s.at || null, to: oneDay ? (r.to || null) : null, title: r.title,
+            day: s.day, at: s.at || null, to: s.to || null, title: r.title,
             // **パスの代わりに、OS が付けた予定の識別子を保持する。** 予定を修正する際に必要なため。
             path: r.id, kind: 'here', place: r.place, from: r.from, notes: r.notes || '',
             // **予定そのものの開始と終了を保持する**（依頼 754）。
