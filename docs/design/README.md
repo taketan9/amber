@@ -22,26 +22,24 @@ amber の要件定義・基本設計・詳細設計です。
 | --- | --- |
 | amber を初めて知る方 | RQ-01 システムの概要を読んだあと、関心のある領域の RQ-02 を読みます |
 | 機能を追加・変更する方 | 該当する領域の RQ-02 で要件と対象外とする事項を確認し、BD-03 と DD を読みます |
-| 試験を追加する方 | 該当する DD の「対応する試験」を読みます。試験の仕組みは TST の領域を読みます |
+| 試験を追加する方 | 該当する DD の「対応する試験」を読みます。試験の仕組みは開発（DEV）の領域を読みます |
 
-> **補足** 要件定義は、[00-intro/ids.md](00-intro/ids.md) の 12 の領域すべてで記載済みです（2026-11-29）。基本設計と詳細設計は、カレンダー（CAL）のみ記載済みです。
-> 本人と決めたことの表の「11 の領域」は、決めた時点の数です。その後、ids.md に画面（UI）の領域が加わり、12 の領域になっています。
+> **補足** 要件定義は、[00-intro/ids.md](00-intro/ids.md) の 8 の領域すべてで記載済みです（2026-12-03 に 12 の領域から組み直し）。基本設計と詳細設計は、カレンダー（CAL）のみ記載済みです。
+> 以前の ID（RQ-F-PAP など）と現在の ID の対応は、ids.md の4章にあります。
 
 ### 要件定義の一覧
 
 | ファイル | 領域 |
 | --- | --- |
-| [RQ-02-CAL-calendar.md](10-requirements/RQ-02-CAL-calendar.md) | カレンダー（CAL） |
-| [RQ-02-PAP-paper.md](10-requirements/RQ-02-PAP-paper.md) | 表示画面（PAP）。図（mermaid）を含みます |
-| [RQ-02-UI-screen.md](10-requirements/RQ-02-UI-screen.md) | 画面（UI） |
+| [RQ-02-WRT-writing.md](10-requirements/RQ-02-WRT-writing.md) | 書く（WRT）。コードの画面・表示画面・図（mermaid） |
 | [RQ-02-NTE-note.md](10-requirements/RQ-02-NTE-note.md) | ノート（NTE） |
-| [RQ-02-LST-list.md](10-requirements/RQ-02-LST-list.md) | 一覧（LST） |
-| [RQ-02-EDT-editing.md](10-requirements/RQ-02-EDT-editing.md) | 編集（EDT） |
-| [RQ-02-IMP-import-export.md](10-requirements/RQ-02-IMP-import-export.md) | 取り込み・書き出し（IMP） |
+| [RQ-02-LST-list.md](10-requirements/RQ-02-LST-list.md) | 一覧と検索（LST） |
+| [RQ-02-CAL-calendar.md](10-requirements/RQ-02-CAL-calendar.md) | カレンダー（CAL） |
 | [RQ-02-SYN-sync.md](10-requirements/RQ-02-SYN-sync.md) | 同期・共有（SYN） |
-| [RQ-02-OFC-office.md](10-requirements/RQ-02-OFC-office.md) | 会社向けの版（OFC） |
-| [RQ-03-nonfunctional.md](10-requirements/RQ-03-nonfunctional.md) | 非機能要件。共通（CMN）の性能・文字コード・Windows のパス、配布（DST）、試験の仕組み（TST） |
-| [RQ-05-common.md](10-requirements/RQ-05-common.md) | 共通の機能と前提・制約（CMN） |
+| [RQ-02-IMP-import-export.md](10-requirements/RQ-02-IMP-import-export.md) | 取り込み・書き出し（IMP） |
+| [RQ-02-UI-screen.md](10-requirements/RQ-02-UI-screen.md) | 画面と設定（UI）。保存ディレクトリ・起動・core の呼び出しを含みます |
+| [RQ-03-nonfunctional.md](10-requirements/RQ-03-nonfunctional.md) | 非機能要件と、開発（DEV）の配布・試験の仕組み |
+| [RQ-05-common.md](10-requirements/RQ-05-common.md) | 全体の前提・制約と、会社向けの版の決まり |
 
 ## 3. 進め方
 
@@ -49,7 +47,7 @@ amber の要件定義・基本設計・詳細設計です。
 | --- | --- | --- |
 | 1 | 書き方、ID、用語集、様式を作成する | 完了 |
 | 2 | カレンダー（CAL）を要件定義・基本設計・詳細設計の3層で記載し、様式を確定する | 実施中（3層とも記載済み。詳細設計の一部は「記載中」） |
-| 2.5 | 12 の領域すべての要件定義を記載する | 完了（2026-11-29。要件の状態は、ほとんどが「確認状況が不明」） |
+| 2.5 | すべての領域の要件定義を記載する | 完了（2026-11-29。2026-12-03 に 8 の領域へ組み直し。要件の状態は、ほとんどが「確認状況が不明」） |
 | 3 | 依頼の記録ファイル（`REQUESTS.ja.md`）を全領域の要件定義へ移し、その検査（`scripts/requests.py`）が設計書を読むように切り替える | 未着手 |
 | 4 | 基本設計を、全体と領域ごとに記載する | 未着手 |
 | 5 | 詳細設計を領域ごとに記載し、コードとの突き合わせの試験と、一覧の生成を作成する | 未着手 |
@@ -72,6 +70,7 @@ amber の要件定義・基本設計・詳細設計です。
 | 基本設計の様式 | BD-03-CAL の体裁と粒度（構成図、処理の流れ、方式の選定の表、設定の保存先の対応表。関数の中身と引数は詳細設計に記載）で確定します | 2026-11-28 |
 | 詳細設計の様式 | DD-CAL-01 の体裁と粒度（入口の表、端末ごとの処理の手順、core の操作ごとの入出力の表、エラーの表、守る事項ごとの試験）で確定します。カレンダーは機能ごとに9本に分けます | 2026-11-28 |
 | 総ざらいとの順番 | 設計書の要件定義を 11 の領域すべてで記載してから、稼働確認の総ざらい（[../sweep-plan.ja.md](../sweep-plan.ja.md)）を始めます | 2026-11-28 |
+| 領域の分け方 | 利用者の作業の1つの基準で、8 の領域（WRT・NTE・LST・CAL・SYN・IMP・UI・DEV）に分けます。会社向けの版は領域にせず、「対象」の列で書き分けます | 2026-12-03 |
 
 ### 既存の文書の移行先
 
@@ -91,6 +90,6 @@ amber の要件定義・基本設計・詳細設計です。
 
 | 論点 | 提起 | 状態 |
 | --- | --- | --- |
-| 図（mermaid）を、表示画面（PAP）とは別の領域にするか | 要件定義の作成時（2026-11-29）。ids.md に図の領域が無いため、RQ-02-PAP の 3.2 節に記載しました | 本人に確認します |
+| 図（mermaid）を、表示画面（PAP）とは別の領域にするか | 要件定義の作成時（2026-11-29）。ids.md に図の領域が無いため、RQ-02-WRT の 3.2 節に記載しました | 決定済み（2026-12-03）。領域を8つに組み直し、図は書く（WRT）の領域の 3.3 節に記載しました |
 | 要件の状態を「実装済み」にする確認の方法 | 要件定義の作成時（2026-11-29）。どの担当もアプリを動かして確認していないため、ほとんどの要件が「確認状況が不明」です | 稼働確認の総ざらいで確認します |
 | コードとの突き合わせの試験の作り | 様式の検討時。crmaine は Python の試験で確認しています。amber の検査は node と Rust です | 段階5で決めます |
