@@ -5215,8 +5215,13 @@ let readStuck = false;
 /// 表示画面の文字を Markdown に戻せない場合は、切り替える前に確認する。切り替えると
 /// 表示画面を作り直すため、画面にだけある文字が失われる。通知せずに失わないためである。
 async function mayLeaveRead() {
-    if (view === 'write' || !readCurrent() || readToMd() !== null) return true;
+    if (!leaveLoses()) return true;
     return askYes('切り替えると、入力した文字が失われます。文字をコピーしましたか。');
+}
+
+/// 今切り替えると、表示画面にだけある文字が失われるかを返す。
+function leaveLoses() {
+    return !(view === 'write' || !readCurrent() || readToMd() !== null);
 }
 
 /// 二つの文字が同じノートとみなせるかを返す。**末尾の空行の数だけは比較しない。**
@@ -6511,7 +6516,9 @@ async function setView(v) {
         say('表示できるのは Markdown だけです（このファイルはそのまま直せます）');
         return;
     }
-    if (v !== view && !(await mayLeaveRead())) return;
+    // **失われる文字が無い場合は、待たずにその場で切り替える。** 呼び出した側は、この関数を
+    // 待たずに次の行で `view` やエディタを使うため（`toSource`・`toggleRead`）。確認するときだけ待つ。
+    if (v !== view && leaveLoses() && !(await mayLeaveRead())) return;
     // **画面を切り替える前に、表示していた位置を記録する。** 画面を切り替えたあとでは、
     // 前の画面の caret もスクロール位置も残っていないため。
     const at = whereAmI();
@@ -14362,22 +14369,22 @@ async function syncNow(reason) {
         const all = snap.mine || [];
         let touched = false;
         let openTouched = false;
-        const add = (name, one) => {
+        // `key` は保存ディレクトリごとの件数の名前、`head` は問題の文の先頭に付ける名前である。
+        const add = (key, head, one) => {
             for (const k of ['up', 'down', 'gone', 'clash', 'moved', 'eyes']) report[k] += one[k];
-            for (const t of one.trouble) report.trouble.push(name + t);
-            report.places[name || '共有フォルダ'] = one;
+            for (const t of one.trouble) report.trouble.push(head + t);
+            report.places[key] = one;
             touched = touched || one.touched;
             openTouched = openTouched || one.openTouched;
         };
         for (const place of targets) {
             const one = await syncPlace(place, remoteOf(all, place));
-            add(manyPlaces() ? place.name + ' › ' : '', one);
-            report.places[place.name] = one;
+            add(place.name, manyPlaces() ? place.name + ' › ' : '', one);
         }
         // **ほかの人から受け取った共有フォルダを同期する**（RQ-F-SYN-23）。利用者には選択させない。
         if (snap.inbox) {
             const one = await syncInbox(snap.inbox, targets);
-            if (one) add('共有フォルダ › ', one);
+            if (one) add('共有フォルダ', '共有フォルダ › ', one);
         }
         if (touched) await reload({ quiet: true });
         // 開いているノートをダウンロードした場合。入力中でなければ、ダウンロードした内容で開き直す
