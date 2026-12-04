@@ -1164,6 +1164,36 @@ enum Walk {
             if r.gone != 1 { return "消えたのが \(r.gone) 本" }
             return (await rels()).contains("ストラテジーパターン.md") ? "同期先に残っています" : nil
         }
+        // 受け取る側の共有フォルダ（RQ-F-SYN-23）。花子が共有フォルダを作り、こちらを招待した。
+        let share = await talk("/_share", ["rel": "花子のおつかい"])
+        let shareId = share["id"] as? String ?? ""
+        _ = await talk("/_put", ["rel": "花子のおつかい/卵.md", "text": "# 卵\n\n- 6個\n", "by": "花子の iPhone",
+                                 "others": true, "parent": shareId])
+        let inbox = store.rootPath + "/花子のおつかい"
+        await step("共有の受け取り：花子の共有フォルダを受け取り、移動の操作を表示しない") {
+            guard let r = await sync.now("手") else { return "同期を実行できませんでした" }
+            if let t = r.trouble.first { return "困りごと: " + t }
+            store.reload()
+            guard store.shares.contains(where: { $0.at == "花子のおつかい" && $0.received }) else { return "受け取った共有フォルダがありません" }
+            guard let n = store.notes.first(where: { $0.path == inbox + "/卵.md" }) else { return "ノートがありません" }
+            if !n.received || !n.shared { return "受け取ったノートの印がありません" }
+            if (try? Cian.call("move", ["path": n.path, "dir": store.rootPath])) != nil { return "自分のフォルダへ移動できました" }
+            return nil
+        }
+        await step("共有の受け取り：共有フォルダに書いたノートは、相手のフォルダへ届き、自分の同期には入らない") {
+            _ = try Cian.call("write", ["path": inbox + "/返事.md", "text": "# 返事\n\n了解\n", "force": true])
+            guard let r = await sync.now("手") else { return "同期を実行できませんでした" }
+            if r.up != 1 { return "アップロードが \(r.up) 件（\(r.trouble.joined(separator: " / "))）" }
+            let list = (await talk("/_list"))["list"] as? [[String: Any]] ?? []
+            let reply = list.first { ($0["appProperties"] as? [String: Any])?["rel"] as? String == "花子のおつかい/返事.md" }
+            if (reply?["parents"] as? [String])?.first != shareId { return "返事が花子のフォルダにありません" }
+            guard let again = await sync.now("手") else { return "同期を実行できませんでした" }
+            return again.up == 0 && again.down == 0 ? nil : "二度目も転送しています（\(again.up)/\(again.down)）"
+        }
+        // 後の項目の件数を変えないため、受け取ったフォルダを片付ける。
+        _ = await talk("/_trash", ["rel": "花子のおつかい"])
+        try? FileManager.default.removeItem(atPath: inbox)  // 記録しない: 試験の片付けで、残っても次の起動で作り直すため
+        store.reload()
         sync.auto = true
     }
 

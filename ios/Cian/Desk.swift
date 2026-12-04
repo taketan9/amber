@@ -964,13 +964,16 @@ struct DeskView: View {
                 Button { tags = here?.note.tags ?? []; tagging = true } label: {
                     Label("タグ設定", systemImage: "tag")
                 }
-                Menu {
-                    Button("（トップページ）") { moveHere(nil) }
-                    ForEach(store.allBooks, id: \.self) { b in
-                        Button(b) { moveHere(b) }
+                // **受け取った共有フォルダのノートには表示しない**（RQ-F-SYN-23）。移動すると相手から見えなくなるため。
+                if here?.note.received != true {
+                    Menu {
+                        Button("（トップページ）") { moveHere(nil) }
+                        ForEach(store.allBooks, id: \.self) { b in
+                            Button(b) { moveHere(b) }
+                        }
+                    } label: {
+                        Label("フォルダへ移動", systemImage: "folder")
                     }
-                } label: {
-                    Label("フォルダへ移動", systemImage: "folder")
                 }
                 if let note = here?.note {
                     // デスクトップ版と同じ3つの形式（依頼 516）。Markdown はそのまま、HTML は1ファイルで完結し、PDF は印刷用の形式。

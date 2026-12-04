@@ -100,6 +100,7 @@ iPhone 版は `ios/Cian/Bridge.swift` の `call` から、`amber-ffi` の `amber
 | 同期の競合を選択する | `mergeIn`, `chooseField`, `putWhole` | `ios/Cian/Choosing.swift` の `Choosing`, `ios/Cian/Desk.swift` の `chooseField`, `putWhole` | `merge`, `syncplan`, `crates/amber-core/src/merge.rs` の `merge` |
 | 初めての同期で、同期しないフォルダを選択する | `firstSyncSheet` | （なし） | `skip`, `skipset` |
 | グループとノートを共有する | `cmdToShare`, `cmdShare`, `moveNote` | `ios/Cian/NotesStore.swift` の `setShare`, `share`, `unshare` | `share`, `came` |
+| ほかの人が共有したノートを受け取る・共有フォルダに招待する | `syncInbox`, `cmdInvite`, `gui/drive.js` の `snapshot`, `invite` | `ios/Cian/Syncing.swift` の `carryAt`, `ios/Cian/Drive.swift` の `snapshot`, `invite` | `receive`, `crates/amber-core/src/notebook.rs` の `received` |
 | グループカレンダーを作成・削除する | `cmdMakeGroup`, `cmdDropGroup`, `cmdInvite`, `gui/gcal.js` の `createCal` | `ios/Cian/Drive.swift` の `makeGroupCalendar`, `dropGroupCalendar`, `ios/Cian/Calendaring.swift` の `makeGroup` | （なし） |
 
 ## カレンダー

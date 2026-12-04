@@ -26,6 +26,26 @@ fn keep_out(p: &serde_json::Value, path: &std::path::Path) -> anyhow::Result<()>
     crate::lock::keep_out(path, p["unlock"].as_bool().unwrap_or(false))
 }
 
+/// **受け取った共有フォルダのノートを、そのフォルダの外へ移動させない**（RQ-F-SYN-23）。
+///
+/// 移動した時点で、共有した相手からそのノートが見えなくなるためである。利用者が決めたのは
+/// 「その操作を最初から用意しない」であり、画面はメニューを表示しない。この検査は、画面の
+/// 抜けがあってもノートが相手から消えないようにするためにある。
+fn refuse_leaving(note: &std::path::Path, dir: &std::path::Path) -> anyhow::Result<()> {
+    let Some(inbox) = note
+        .ancestors()
+        .skip(1)
+        .take(8)
+        .find(|d| crate::notebook::share_mark(d).is_some_and(|m| !m.from.is_empty()))
+    else {
+        return Ok(());
+    };
+    if dir.starts_with(inbox) {
+        return Ok(());
+    }
+    anyhow::bail!("ほかの人から受け取った共有フォルダのノートは、自分のフォルダへ移動できません")
+}
+
 /// 操作の名前と引数を受け取り、結果を返す。
 ///
 /// `extern "C"` の関数とは別の関数にする。下の試験はポインタの操作ではなくこの関数を
@@ -62,6 +82,7 @@ pub fn call(method: &str, p: &serde_json::Value) -> anyhow::Result<serde_json::V
             // **共有かどうかは、フォルダの中の印で判断する。** 設定に書くと、共有した相手の amber には
             // 伝わらず、受け取った利用者が自分で設定し直す必要があるため（`notebook::SHARE_MARK` のコメント）。
             let shares = crate::notebook::shares(&dir, &walk.rows);
+            let inbox = crate::notebook::received(&dir).map(|(rel, _)| rel);
             // お気に入りのフォルダを集める。ノートが実際に入っているフォルダに加えて、作成しただけで
             // まだ空のフォルダも含める。空のフォルダを含めないと、最後のノートを外した時点で
             // フォルダが一覧から消え、amber がフォルダを失ったように見えるため。
@@ -106,6 +127,9 @@ pub fn call(method: &str, p: &serde_json::Value) -> anyhow::Result<serde_json::V
                             &shares,
                             f.rel.rsplit_once('/').map(|(d, _)| d).unwrap_or(""),
                         ),
+                        // **ほかの人から受け取った共有フォルダのノートかどうか**（RQ-F-SYN-23）。
+                        // 画面は、このノートに「移動」と「共有をやめる」を表示しない。
+                        "received": inbox.as_ref().is_some_and(|d| crate::notebook::inside(&f.rel, d)),
                         // **クラウドの同期が作った競合のコピーであれば、その情報を返す。**
                         // 一覧からは除かない。除くと、利用者が中身を取り戻す手段が無くなるため。
                         // 一覧に表示したうえで、目印を付ける。
@@ -157,6 +181,8 @@ pub fn call(method: &str, p: &serde_json::Value) -> anyhow::Result<serde_json::V
                     "at": s,
                     "by": crate::notebook::share_mark(&dir.join(s))
                         .map(|m| m.by).unwrap_or_default(),
+                    // ほかの人から受け取ったフォルダか。受け取ったフォルダには、招待の操作を表示しない。
+                    "received": inbox.as_deref() == Some(s.as_str()),
                 })).collect::<Vec<_>>(),
                 "waiting": waiting,
                 "books": books,
@@ -484,6 +510,11 @@ pub fn call(method: &str, p: &serde_json::Value) -> anyhow::Result<serde_json::V
             // ノートが家族の端末から削除される。本人が決めたのは
             // 「これから同期しないだけで、同期先のものは削除しない」である。
             let skip = crate::notebook::read(&root).skip;
+            // **ほかの人から受け取った共有フォルダも、存在しないものとして扱う**（RQ-F-SYN-23）。
+            // そのフォルダの中身は相手の Drive にあり、別の同期（`path` にそのフォルダを渡す）で扱うためである。
+            // 除かないと、相手のノートを自分の Drive にもう 1 つアップロードし、同じノートが 2 つに分かれる。
+            let away = crate::notebook::received(&root).map(|(rel, _)| rel).unwrap_or_default();
+            here.retain(|h| !crate::notebook::inside(&h.rel, &away));
             if !skip.is_empty() {
                 here.retain(|h| !crate::notebook::skipped(&h.rel, &skip));
             }
@@ -501,10 +532,12 @@ pub fn call(method: &str, p: &serde_json::Value) -> anyhow::Result<serde_json::V
                         .collect()
                 })
                 .unwrap_or_default();
+            there.retain(|t| !crate::notebook::inside(&t.rel, &away));
             if !skip.is_empty() {
                 there.retain(|t| !crate::notebook::skipped(&t.rel, &skip));
             }
             let mut was = crate::sync::recall(&root, who);
+            was.retain(|w| !crate::notebook::inside(&w.rel, &away));
             if !skip.is_empty() {
                 was.retain(|w| !crate::notebook::skipped(&w.rel, &skip));
             }
@@ -1546,6 +1579,7 @@ pub fn call(method: &str, p: &serde_json::Value) -> anyhow::Result<serde_json::V
             let dir = std::path::PathBuf::from(arg(p, "dir"));
             keep_out(p, &note)?;
             keep_out(p, &dir.join(note.file_name().map(std::ffi::OsString::from).unwrap_or_default()))?;
+            refuse_leaving(&note, &dir)?;
             let at = crate::note::move_to(&note, &dir)?;
             if let Some(root) = p["root"].as_str().filter(|r| !r.is_empty()) {
                 let root = std::path::PathBuf::from(root);
@@ -1554,6 +1588,15 @@ pub fn call(method: &str, p: &serde_json::Value) -> anyhow::Result<serde_json::V
                 }
             }
             Ok(serde_json::json!({ "path": at.display().to_string() }))
+        }
+
+        // **ほかの人から受け取った共有フォルダを、ルートの直下に用意する**（RQ-F-SYN-23）。
+        // 同期先で共有フォルダを見つけた画面が呼ぶ。フォルダの名前を決めるのは core である。
+        // 利用者には選択させない（対象の利用者に、アプリをまたいだ操作をさせないため）。
+        "receive" => {
+            let root = std::path::PathBuf::from(arg(p, "path"));
+            let rel = crate::notebook::receive(&root, &arg(p, "id"), &arg(p, "name"), &arg(p, "by"), &arg(p, "today"))?;
+            Ok(serde_json::json!({ "rel": rel, "path": root.join(&rel).display().to_string() }))
         }
 
         // 共有フォルダへ入れたノートの、**移動前のフォルダ**を記録する、または記録を削除する。
@@ -2938,6 +2981,68 @@ mod tests {
             .clone();
         assert_eq!(up["do"], "up");
         assert_eq!(up["id"], "id1", "同期先の ID を記録しているので、作り直さない");
+    }
+
+    #[test]
+    fn 受け取った共有フォルダは_自分の同期に含めず_外へ移動させない() {
+        let d = tempfile::tempdir().unwrap();
+        let root = d.path().to_string_lossy().to_string();
+        std::fs::create_dir_all(d.path().join("グループ")).unwrap();
+        std::fs::write(d.path().join("グループ").join("自分の.md"), "本文\n").unwrap();
+        std::fs::write(d.path().join("メモ.md"), "本文\n").unwrap();
+
+        // **自分のフォルダと同じ名前なら、「（共有）」を付けた名前にする。** 自分のノートを相手のフォルダとして扱わないため。
+        let got = call("receive", &serde_json::json!({
+            "path": root, "id": "F1", "name": "グループ", "by": "花子", "today": "2026-12-04",
+        })).unwrap();
+        assert_eq!(got["rel"], "グループ（共有）");
+        // 同じ ID で呼び直しても、同じフォルダを返す（同期のたびに呼ぶため）。
+        let again = call("receive", &serde_json::json!({
+            "path": root, "id": "F1", "name": "グループ", "by": "花子", "today": "2026-12-05",
+        })).unwrap();
+        assert_eq!(again["rel"], "グループ（共有）");
+        let inbox = d.path().join("グループ（共有）");
+        std::fs::write(inbox.join("買い物.md"), "- 牛乳\n").unwrap();
+
+        // 一覧では、受け取ったノートと受け取ったフォルダが分かる。
+        let out = call("notes", &serde_json::json!({ "path": root })).unwrap();
+        let note = out["notes"].as_array().unwrap().iter().find(|n| n["rel"] == "グループ（共有）/買い物.md").unwrap().clone();
+        assert_eq!(note["received"], true);
+        assert_eq!(note["shared"], true, "受け取ったノートも「共有」と表示する");
+        let mine = out["notes"].as_array().unwrap().iter().find(|n| n["rel"] == "メモ.md").unwrap().clone();
+        assert_eq!(mine["received"], false);
+        let share = out["shares"].as_array().unwrap().iter().find(|s| s["at"] == "グループ（共有）").unwrap().clone();
+        assert_eq!(share["received"], true);
+        assert_eq!(share["by"], "花子");
+
+        // **自分の同期の手順に、受け取ったフォルダのノートを含めない。** 含めると、相手のノートを自分の Drive にも置くため。
+        let plan = call("syncplan", &serde_json::json!({ "path": root, "who": "drive", "remote": [
+            { "rel": "グループ（共有）/古い.md", "id": "X", "tag": "t" },
+        ] })).unwrap();
+        let rels: Vec<String> = plan["steps"].as_array().unwrap().iter()
+            .map(|s| s["rel"].as_str().unwrap().to_string()).collect();
+        assert!(rels.contains(&"メモ.md".to_string()), "{rels:?}");
+        assert!(rels.contains(&"グループ/自分の.md".to_string()), "{rels:?}");
+        assert!(!rels.iter().any(|r| r.starts_with("グループ（共有）/")), "{rels:?}");
+
+        // 受け取ったフォルダ自身を同期する場合は、中のノートが対象になる。
+        let plan = call("syncplan", &serde_json::json!({
+            "path": inbox.to_string_lossy(), "who": "drive", "remote": [],
+        })).unwrap();
+        assert_eq!(plan["steps"][0]["rel"], "買い物.md");
+        assert_eq!(plan["steps"][0]["do"], "up");
+
+        // **受け取ったノートは、自分のフォルダへ移動できない。** 移動すると相手から見えなくなるため。
+        let err = call("move", &serde_json::json!({
+            "path": inbox.join("買い物.md").to_string_lossy(), "dir": root,
+        })).unwrap_err();
+        assert!(err.to_string().contains("移動できません"), "{err}");
+        assert!(inbox.join("買い物.md").is_file());
+        // 自分のノートを受け取ったフォルダへ入れること（相手と共有すること）はできる。
+        call("move", &serde_json::json!({
+            "path": d.path().join("メモ.md").to_string_lossy(), "dir": inbox.to_string_lossy(),
+        })).unwrap();
+        assert!(inbox.join("メモ.md").is_file());
     }
 
     #[test]

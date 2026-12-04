@@ -85,6 +85,10 @@ pub struct Shelf {
     pub by: String,
     /// 共有を始めた日。`YYYY-MM-DD` の形。
     pub since: String,
+    /// **ほかの人から受け取った共有フォルダの場合は、同期先のフォルダの ID。** 自分が共有を始めた
+    /// フォルダでは空である。受け取ったフォルダは相手の Drive にあるため、自分の同期先へは
+    /// アップロードせず、ノートを自分のフォルダへ移動させない（RQ-F-SYN-23）。
+    pub from: String,
 }
 
 /// このフォルダが共有フォルダかを判定する。共有フォルダを示すファイルを読み込む。
@@ -94,7 +98,69 @@ pub fn share_mark(dir: &Path) -> Option<Shelf> {
     Some(Shelf {
         by: v.get("by").and_then(|s| s.as_str()).unwrap_or("").to_string(),
         since: v.get("since").and_then(|s| s.as_str()).unwrap_or("").to_string(),
+        from: v.get("from").and_then(|s| s.as_str()).unwrap_or("").to_string(),
     })
+}
+
+/// ほかの人から受け取った共有フォルダを返す（ルートからの相対パスと、同期先のフォルダの ID）。
+///
+/// 受け取るフォルダは、ルートの直下に 1 つだけ置く。2 つ目の共有フォルダは扱わないと
+/// 利用者が決めたためである（`PLANS.ja.md` 二章「受け取る側」）。
+pub fn received(root: &Path) -> Option<(String, String)> {
+    let mut found: Vec<(String, String)> = std::fs::read_dir(root)
+        .ok()?
+        .flatten()
+        .filter(|e| e.path().is_dir())
+        .filter_map(|e| {
+            let name = e.file_name().to_str()?.to_string();
+            if name.starts_with('.') {
+                return None;
+            }
+            let mark = share_mark(&e.path())?;
+            (!mark.from.is_empty()).then_some((name, mark.from))
+        })
+        .collect();
+    found.sort();
+    found.into_iter().next()
+}
+
+/// このパス（ルートからの相対）が、受け取った共有フォルダの中にあるかを判定する。
+pub fn inside(rel: &str, dir: &str) -> bool {
+    !dir.is_empty() && rel.starts_with(&format!("{dir}/"))
+}
+
+/// ほかの人から受け取った共有フォルダを、ルートの直下に用意する。用意したフォルダの相対パスを返す。
+///
+/// 同じ ID のフォルダが既にあれば、そのまま返す。**自分のフォルダと同じ名前の場合は、
+/// 「（共有）」を付けた名前にする。** 自分のノートが入ったフォルダを、相手のフォルダとして
+/// 扱わないためである。
+pub fn receive(root: &Path, from: &str, name: &str, by: &str, today: &str) -> anyhow::Result<String> {
+    if from.is_empty() {
+        anyhow::bail!("受け取る共有フォルダの ID がありません");
+    }
+    if let Some((rel, id)) = received(root) {
+        if id == from {
+            return Ok(rel);
+        }
+    }
+    let base = crate::naming::leaf_name(name.trim());
+    let base = if base.is_empty() { "共有フォルダ".to_string() } else { base };
+    let mut pick = base.clone();
+    for n in 1..100 {
+        let dir = root.join(&pick);
+        if !dir.exists() {
+            break;
+        }
+        if share_mark(&dir).is_some_and(|m| m.from == from) {
+            return Ok(pick);
+        }
+        pick = if n == 1 { format!("{base}（共有）") } else { format!("{base}（共有 {n}）") };
+    }
+    let dir = root.join(&pick);
+    std::fs::create_dir_all(&dir)?;
+    let v = serde_json::json!({ "by": by, "since": today, "from": from });
+    std::fs::write(dir.join(SHARE_MARK), serde_json::to_string_pretty(&v)?)?;
+    Ok(pick)
 }
 
 /// 共有フォルダを示すファイルを置く。**既にある場合は変更しない。** 相手が置いたファイルの

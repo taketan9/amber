@@ -324,6 +324,43 @@ export async function syncWalk() {
         const there = await drive('/_list');
         if (there.some((f) => f.appProperties.rel === 'からっぽ.md')) bad.push({ name: '同期：向こうからも消える', why: ['Drive 側に残っています'] });
     }
+
+    // 受け取る側の共有フォルダ（RQ-F-SYN-23）。花子が共有フォルダを作り、こちらを招待した。
+    const share = await drive('/_share', { rel: '花子の共有' });
+    await drive('/_put', { rel: '花子の共有/おつかい.md', text: '# おつかい\n\n- 卵\n', others: true, parent: share.id, by: '花子の iPhone' });
+    await step('共有の受け取り：花子の共有フォルダが、左の列の共有に表示される', `
+        const r = await syncNow('手');
+        if (!r || r.trouble.length) return JSON.stringify(r);
+        await reload({ quiet: true });
+        const sh = state.shares.find((x) => x.at === state.root + '/花子の共有');
+        if (!sh || !sh.received) return '受け取った共有フォルダがありません: ' + JSON.stringify(state.shares);
+        const n = state.notes.find((x) => x.path === state.root + '/花子の共有/おつかい.md');
+        return n && n.received && n.shared ? true : 'ノートがありません';`, true);
+    await step('共有の受け取り：受け取ったノートには「移動」と「共有をやめる」を表示しない', `
+        await openNote(state.root + '/花子の共有/おつかい.md');
+        const ids = CMDS.filter((c) => c.menu && canRun(c)).map((c) => c.id);
+        if (ids.includes('move') || ids.includes('toshare')) return '表示されています: ' + ids.join(',');
+        try { await ask('move', { path: state.open.path, dir: state.root }); return '自分のフォルダへ移動できました'; }
+        catch (e) { return String(e.message || e).includes('移動できません') ? true : String(e); }`, true);
+    await step('共有の受け取り：共有フォルダに書いたノートは、相手のフォルダへ届き、自分の同期には入らない', `
+        await ask('write', { path: state.root + '/花子の共有/返事.md', text: '# 返事\\n\\n了解\\n', force: true });
+        const r = await syncNow('手');
+        if (!r || r.up !== 1 || r.trouble.length) return JSON.stringify(r);
+        const again = await syncNow('手');
+        return again && again.up === 0 && again.down === 0 ? true : '二度目も転送しています: ' + JSON.stringify(again);`, true);
+    tally.ran += 1;
+    {
+        const there = (await drive('/_list')).filter((f) => String(f.appProperties.rel || '').startsWith('花子の共有/'));
+        const reply = there.find((f) => f.appProperties.rel === '花子の共有/返事.md');
+        if (!reply || reply.parents[0] !== share.id) bad.push({ name: '共有の受け取り：返事は花子のフォルダにある', why: [JSON.stringify(there.map((f) => [f.appProperties.rel, f.parents]))] });
+        if (there.some((f) => f.parents[0] !== share.id && f.mimeType !== 'application/vnd.google-apps.folder')) bad.push({ name: '共有の受け取り：自分の Drive に複製しない', why: [JSON.stringify(there.map((f) => [f.appProperties.rel, f.parents]))] });
+    }
+    // 後の項目の件数を変えないため、受け取ったフォルダを片付ける（相手が共有をやめた形にする）。
+    await drive('/_trash', { rel: '花子の共有' });
+    await step('共有の受け取り：片付け', `
+        await window.amber.trash(state.root + '/花子の共有');
+        await reload({ quiet: true });
+        return state.notes.some((x) => x.path.includes('/花子の共有/')) ? '残っています' : true;`, true);
 }
 
 

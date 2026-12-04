@@ -325,6 +325,43 @@ const ok = (yes, what, got) => {
         ok(raw2.mimeType === 'image/png' && raw2.appProperties.rel === 'attachments/画像.png', '画像の種類とパスがプロパティに入る', raw2 && raw2.mimeType);
         const got = await fetch(fd.url + '/_get?rel=' + encodeURIComponent('家族/買いもの.md')).then((r) => r.json());
         ok(got.text === '# 買い物\n\n- 牛乳 2本\n', '別の端末の代わりをする URL からも、同じ文字を取得できる');
+
+        // 受け取る側の共有フォルダ（RQ-F-SYN-23）。花子が共有フォルダを作り、こちらを招待した。
+        const post = (p, body) => fetch(fd.url + p, { method: 'POST', body: JSON.stringify(body) }).then((r) => r.json());
+        const share = await post('/_share', { rel: '花子の共有' });
+        await post('/_put', { rel: '花子の共有/おつかい.md', text: '- 卵\n', others: true, parent: share.id });
+        await post('/_put', { rel: '花子のひみつ.md', text: '見えない\n', others: true });
+        let snap = await d3.snapshot();
+        ok(snap.inbox && snap.inbox.id === share.id && snap.inbox.name === '花子の共有' && snap.inbox.by === '花子',
+            '受け取った共有フォルダを見つける（名前と共有した人）', snap.inbox);
+        ok(snap.inbox && snap.inbox.files.length === 1 && snap.inbox.files[0].rel === 'おつかい.md',
+            '共有フォルダのノートは、共有フォルダからの相対パスで返す', snap.inbox && snap.inbox.files);
+        ok(!snap.mine.some((x) => x.rel.startsWith('花子')), '相手のノートは、自分の保存ディレクトリの一覧に入れない', snap.mine.map((x) => x.rel));
+        // こちらが共有フォルダに書いたノートは、相手のフォルダへアップロードし、共有フォルダの側に入る。
+        const reply = await d3.upload({ rel: '花子の共有/返事.md', text: '了解\n', print: 'p10', parent: share.id });
+        ok(fd.files().get(reply.id).parents[0] === share.id, '共有フォルダに書いたノートは、相手のフォルダへアップロードする');
+        snap = await d3.snapshot();
+        ok(snap.inbox.files.some((x) => x.rel === '返事.md') && !snap.mine.some((x) => x.id === reply.id),
+            '自分が共有フォルダに書いたノートも、共有フォルダの側に入る', snap.inbox.files);
+        // 自分の「家族」フォルダに、相手が書いたノートは自分の一覧に入る（招待した側から見た場合）。
+        await post('/_put', { rel: '家族/花子から.md', text: 'こんにちは\n', others: true, parent: famDir.id });
+        snap = await d3.snapshot();
+        ok(snap.mine.some((x) => x.rel === '家族/花子から.md'), '自分のフォルダに相手が書いたノートは、自分の一覧に入る', snap.mine.map((x) => x.rel));
+        // 自分のフォルダを作る処理が、相手のフォルダを使わない（同じ名前でも）。**新しい接続で確認する。**
+        // フォルダの一覧は最初の1回だけ読み込むため、共有フォルダができる前の接続では確認にならない。
+        const d4 = createDrive({ open: async () => {}, vault: { ...vault, dir: fs.mkdtempSync(path.join(os.tmpdir(), 'amber-drive4-')) },
+            apiUrl: fd.url, fakeToken: 'fake', by: '試しの Mac' });
+        await d4.upload({ rel: '家族/ほか.md', text: '他\n', print: 'p12' });
+        const mineThere = await d4.upload({ rel: '花子の共有/自分の.md', text: '自分\n', print: 'p11' });
+        ok(fd.files().get(mineThere.id).parents[0] !== share.id, '同じ名前でも、自分のノートを相手のフォルダへアップロードしない');
+        // 招待（常に「編集できる」権限）。
+        await d3.invite({ rel: '家族', email: 'hanako@example.com' });
+        const fam2 = fd.files().get(famDir.id);
+        ok(fam2.appProperties.share === '1' && fam2.permissions.length === 1 && fam2.permissions[0].role === 'writer'
+            && fam2.permissions[0].emailAddress === 'hanako@example.com', '招待すると、フォルダに印を付け、編集できる権限を与える', fam2.permissions);
+        let refused = '';
+        try { await d3.invite({ rel: '家族', email: 'まちがい' }); } catch (e) { refused = e.message; }
+        ok(refused.includes('メールアドレス'), 'メールアドレスの形でなければ招待しない', refused);
         fd.close();
     }
 

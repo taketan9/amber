@@ -496,7 +496,7 @@ final class NotesStore: ObservableObject {
                 cameBy[url.path] = answer["came"] as? [String: String] ?? [:]
                 sharesBy[url.path] = (answer["shares"] as? [[String: Any]] ?? []).compactMap {
                     guard let at = $0["at"] as? String else { return nil }
-                    return Shelf(at: at, by: $0["by"] as? String ?? "")
+                    return Shelf(at: at, by: $0["by"] as? String ?? "", received: $0["received"] as? Bool ?? false)
                 }
                 waiting += (answer["waiting"] as? [[String: Any]] ?? []).compactMap { $0["of"] as? String }
                 fetchRows += answer["waiting"] as? [[String: Any]] ?? []
@@ -536,7 +536,7 @@ final class NotesStore: ObservableObject {
         else { return reload() }
         let now = notes[at]
         var o: [String: Any] = [
-            "path": now.path, "book": now.book, "shared": now.shared, "root": now.root, "place": now.place,
+            "path": now.path, "book": now.book, "shared": now.shared, "received": now.received, "root": now.root, "place": now.place,
             "title": now.title, "excerpt": now.excerpt, "tags": now.tags,
             "updated": now.updated, "created": now.created, "search": now.search,
         ]
@@ -563,6 +563,8 @@ final class NotesStore: ObservableObject {
     struct Shelf: Identifiable, Equatable {
         let at: String
         let by: String
+        /// ほかの人から受け取った共有フォルダか（RQ-F-SYN-23）。受け取ったフォルダには、招待と「共有をやめる」を表示しない。
+        var received = false
         var id: String { at }
         var name: String { at.split(separator: "/").last.map(String.init) ?? "すべて" }
     }

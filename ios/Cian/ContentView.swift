@@ -64,6 +64,8 @@ struct ContentView: View {
     @State private var sifting: Sifting.Which?
     /// これから共有フォルダにするフォルダ（利用者の名前を確認している間だけ保持する）。
     @State private var sharing: String?
+    /// 招待する共有フォルダの、Drive 上のパス（RQ-F-SYN-23）。値があるあいだ、メールアドレスを入力するダイアログを表示する。
+    @State private var inviting: String?
     /// 利用者の名前（共有で使う）。**設定画面には置かない。** 一度しか使わない項目を、
     /// 毎日使う画面に置く必要は無いため。必要になった時点で一度だけ確認して保存する。
     @AppStorage("cian.me") private var me = ""
@@ -161,6 +163,9 @@ struct ContentView: View {
         .sheet(item: $past) { w in
             Past(store: store, at: w.at, isBook: w.book)
         }
+        // 共有フォルダへの招待（RQ-F-SYN-23）。**アラートではなくシートにする。** 同じ画面に `.alert` を
+        // 2 つ置くと片方が動作しないため（下の「できません」のコメント）。
+        .modifier(InviteSheet(inviting: $inviting))
         // **ようこそ画面は、最も手前に表示する**（依頼 654）。閉じるまでほかの操作をさせない
         // ため `fullScreenCover` を使う。下の一覧が見えていると、利用者が読まずに一覧をタップするため。
         .fullScreenCover(isPresented: $greeting) {
@@ -540,10 +545,13 @@ struct ContentView: View {
                         Label(note.star == nil ? "ブックマークに登録する" : "ブックマークグループを変える", systemImage: "star")
                     }
                     // このノートと同じ階層だけでなく、すべてのフォルダを表示する。
-                    Menu("フォルダへ移動") {
-                        Button("（トップページ）") { moveTo(note, nil) }
-                        ForEach(store.allBooks, id: \.self) { b in
-                            Button(b) { moveTo(note, b) }
+                    // **受け取った共有フォルダのノートには表示しない**（RQ-F-SYN-23）。移動すると相手から見えなくなるため。
+                    if !note.received {
+                        Menu("フォルダへ移動") {
+                            Button("（トップページ）") { moveTo(note, nil) }
+                            ForEach(store.allBooks, id: \.self) { b in
+                                Button(b) { moveTo(note, b) }
+                            }
                         }
                     }
                     // ノート1件を、ファイル・Drive・Dropbox・メールなどへ送る。OS の共有シートが処理する。
@@ -553,16 +561,18 @@ struct ContentView: View {
                     // ノートを共有フォルダへ移動する、または共有フォルダから戻す。**移動以外のことは
                     // しない。** 前書きに書き込むと、共有を解除した日にすべての
                     // ノートを書き換えることになり、同期先ですべてのノートが差分になるため。
-                    Button {
-                        // 共有を解除するときは、**元のフォルダへ戻す**（デスクトップ版と
-                        // 同じ）。最上位へ戻すと、フォルダで整理している利用者ほど
-                        // ノートの場所が分からなくなるため。
-                        if note.shared { unshare(note) }
-                        else if let sh = store.shares.first { share(note, sh.at) }
-                        else { sharing = "グループ" }   // 共有フォルダが無い場合は、作成から始める
-                    } label: {
-                        Label(note.shared ? unshareWords(note) : "グループと共有する",
-                              systemImage: "person.2")
+                    if !note.received {
+                        Button {
+                            // 共有を解除するときは、**元のフォルダへ戻す**（デスクトップ版と
+                            // 同じ）。最上位へ戻すと、フォルダで整理している利用者ほど
+                            // ノートの場所が分からなくなるため。
+                            if note.shared { unshare(note) }
+                            else if let sh = store.shares.first { share(note, sh.at) }
+                            else { sharing = "グループ" }   // 共有フォルダが無い場合は、作成から始める
+                        } label: {
+                            Label(note.shared ? unshareWords(note) : "グループと共有する",
+                                  systemImage: "person.2")
+                        }
                     }
                     // **長押しのメニューから履歴を開く。** デスクトップ版は右クリックで開く。iPhone には
                     // 右クリックが無いため、同じ役割の長押しに割り当てる。
@@ -626,6 +636,10 @@ struct ContentView: View {
 
     /// 共有フォルダを「ファイル」アプリで開く。クラウド側でグループと共有する設定は、利用者が行う。
     private func invite(_ book: String) {
+        if let place = store.place, place.sync == "drive", Syncing.shared.signedIn {
+            inviting = (place.at.isEmpty ? "" : place.at + "/") + book
+            return
+        }
         let at = URL(fileURLWithPath: store.rootPath).appendingPathComponent(book).path
         guard let enc = at.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed),
               let url = URL(string: "shareddocuments://" + enc) else { return }
@@ -1011,8 +1025,12 @@ struct ContentView: View {
                                 Label("このフォルダをロックする", systemImage: "lock")
                             }
                         }
-                        if store.shares.contains(where: { $0.at == b.path }) {
-                            // 共有の設定はクラウドが行うため、「ファイル」アプリでそのフォルダを開く。
+                        // **受け取った共有フォルダには、招待と「共有するフォルダにする」を表示しない**（RQ-F-SYN-23）。
+                        // 招待できるのはフォルダを作った人だけのためである。
+                        let gotIt = store.shares.contains(where: { $0.at == b.path && $0.received })
+                        if !gotIt, store.shares.contains(where: { $0.at == b.path }) {
+                            // Drive と同期している場合は amber の中で招待する（利用者の決定）。そうでない場合は、
+                            // 共有の設定をクラウドが行うため、「ファイル」アプリでそのフォルダを開く。
                             Button { invite(b.path) } label: {
                                 Label("グループへ招待", systemImage: "person.badge.plus")
                             }
@@ -1020,10 +1038,12 @@ struct ContentView: View {
                         // **共有の設定はクラウドが行う。** amber が保存するのは
                         // 「どのフォルダが共有フォルダか」だけである。そのうえで、
                         // 利用者がクラウド側でこのフォルダをグループの人と共有する。
-                        Button {
-                            sharing = b.path
-                        } label: {
-                            Label("グループと共有するフォルダにする", systemImage: "person.2")
+                        if !gotIt {
+                            Button {
+                                sharing = b.path
+                            } label: {
+                                Label("グループと共有するフォルダにする", systemImage: "person.2")
+                            }
                         }
                         // フォルダの履歴は、**中のノートの過去の内容をまとめて**表示する。
                         // 利用者は、どのノートを壊したかを覚えていないことが多いため。
@@ -1295,6 +1315,69 @@ struct SyncLine: View {
                 Circle().fill(sync.busy ? Color("AccentColor") : Color(red: 0.25, green: 0.49, blue: 0.32)).frame(width: 7, height: 7)
                 Text(sync.line).font(.footnote).foregroundStyle(.secondary).lineLimit(1)
             }
+        }
+    }
+}
+
+/// 招待の画面を表示する。本体の式に直接書くと、`body` の型の確認が時間内に終わらないため、分けている。
+private struct InviteSheet: ViewModifier {
+    @Binding var inviting: String?
+    func body(content: Content) -> some View {
+        content.sheet(item: Binding(get: { inviting.map { Naming.Which(at: $0) } },
+                                    set: { if $0 == nil { inviting = nil } })) { w in
+            Inviting(rel: w.at)
+        }
+    }
+}
+
+/// 共有フォルダに人を招待する画面（RQ-F-SYN-23・デスクトップ版の `cmdInvite` と同じ）。
+/// 権限は常に「編集できる」にする（利用者の決定）。`rel` は Drive 上のフォルダのパスである。
+private struct Inviting: View {
+    let rel: String
+    @Environment(\.dismiss) private var dismiss
+    @State private var mail = ""
+    @State private var said = ""
+    @State private var busy = false
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section {
+                    TextField("Google のアカウントのメールアドレス", text: $mail)
+                        .keyboardType(.emailAddress)
+                        .textInputAutocapitalization(.never)
+                        .autocorrectionDisabled()
+                } footer: {
+                    Text("招待された人は、「\(name)」のノートを読み書きできます")
+                }
+                if !said.isEmpty { Section { Text(said) } }
+            }
+            .navigationTitle("グループへ招待")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("閉じる") { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("招待する") { Task { await send() } }
+                        .disabled(busy || mail.trimmingCharacters(in: .whitespaces).isEmpty)
+                }
+            }
+        }
+    }
+
+    private var name: String { rel.split(separator: "/").last.map(String.init) ?? rel }
+
+    private func send() async {
+        busy = true
+        defer { busy = false }
+        let to = mail.trimmingCharacters(in: .whitespaces)
+        // 招待する前に同期する。フォルダがまだ Drive に無いと、空のフォルダに招待することになるため。
+        await Syncing.shared.now("手")
+        do {
+            try await Drive.shared.invite(rel: rel, email: to)
+            said = "\(to) を招待しました"
+            mail = ""
+        } catch {
+            said = "招待できません: " + error.localizedDescription
         }
     }
 }

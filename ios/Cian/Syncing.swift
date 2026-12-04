@@ -110,14 +110,36 @@ final class Syncing: ObservableObject {
         defer { busy = false }
         var report = Report(reason: reason)
         do {
-            let all = try await Drive.shared.list()
-            for place in targets {
-                let one = await carry(place, Self.remoteOf(all, place, store.places), store)
+            let snap = try await Drive.shared.snapshot()
+            let all = snap.mine
+            func add(_ one: Report, _ name: String, _ head: String) {
                 report.up += one.up; report.down += one.down; report.gone += one.gone
                 report.clash += one.clash; report.moved += one.moved; report.eyes += one.eyes
-                report.trouble += one.trouble.map { (store.many ? place.name + " › " : "") + $0 }
+                report.trouble += one.trouble.map { head + $0 }
                 report.touched.formUnion(one.touched)
-                report.places[place.name] = one
+                report.places[name] = one
+            }
+            for place in targets {
+                let one = await carry(place, Self.remoteOf(all, place, store.places), store)
+                add(one, place.name, store.many ? place.name + " › " : "")
+            }
+            // **ほかの人から受け取った共有フォルダを同期する**（RQ-F-SYN-23・デスクトップ版の `syncInbox` と同じ）。
+            // 受け取るフォルダは、1 つ目の保存ディレクトリの直下に置く。名前は core（`receive`）が決める。
+            if let inbox = snap.inbox,
+               let place = targets.first(where: { $0.at.isEmpty }) ?? targets.first,
+               let root = store.url(of: place)?.path {
+                do {
+                    let got = try Cian.call("receive", ["path": root, "id": inbox.id, "name": inbox.name,
+                                                        "by": inbox.by, "today": Self.today()])
+                    let dir = got["path"] as? String ?? ""
+                    let fresh = !FileManager.default.fileExists(atPath: dir + "/.amber")
+                    var one = await carryAt(dir, pre: inbox.rel + "/", into: inbox.id, inbox.files, store, name: "共有フォルダ")
+                    // 初めて受け取った場合は、一覧に共有フォルダを表示するため、一覧を読み直す。
+                    if fresh { one.touched.insert(dir) }
+                    add(one, "共有フォルダ", "共有フォルダ › ")
+                } catch {
+                    report.trouble.append("共有フォルダ › " + error.localizedDescription)
+                }
             }
             if !report.touched.isEmpty || report.gone > 0 {
                 store.reload()
@@ -147,9 +169,15 @@ final class Syncing: ObservableObject {
     /// 同期の記録（`.amber/sync.json`）も、その保存ディレクトリの中にある。
     /// このため、Drive 上のパスにだけ、先頭に `pre` を付ける。
     private func carry(_ place: NotesStore.Place, _ remote: [Drive.Remote], _ store: NotesStore) async -> Report {
-        var report = Report(reason: place.name)
-        guard let root = store.url(of: place)?.path else { return report }
-        let pre = place.at.isEmpty ? "" : place.at + "/"
+        guard let root = store.url(of: place)?.path else { return Report(reason: place.name) }
+        return await carryAt(root, pre: place.at.isEmpty ? "" : place.at + "/", into: nil, remote, store, name: place.name)
+    }
+
+    /// 1 つのフォルダを同期する。`into` は、受け取った共有フォルダの Drive 上の ID である（RQ-F-SYN-23）。
+    /// `into` がある場合は、アップロードと改名をそのフォルダの中で行う。
+    private func carryAt(_ root: String, pre: String, into: String?, _ remote: [Drive.Remote], _ store: NotesStore,
+                         name: String) async -> Report {
+        var report = Report(reason: name)
         do {
             let plan = try Cian.call("syncplan", [
                 "path": root, "who": "drive",
@@ -171,10 +199,10 @@ final class Syncing: ObservableObject {
                         let newId: String
                         if bin {
                             newId = try await Drive.shared.upload(rel: pre + rel, bytes: try Data(contentsOf: URL(fileURLWithPath: at)),
-                                                                  print: print, id: id.isEmpty ? nil : id)
+                                                                  print: print, id: id.isEmpty ? nil : id, into: into)
                         } else {
                             let text = Self.asFiled(try Cian.call("read", ["path": at]))
-                            newId = try await Drive.shared.upload(rel: pre + rel, text: text, print: print, id: id.isEmpty ? nil : id)
+                            newId = try await Drive.shared.upload(rel: pre + rel, text: text, print: print, id: id.isEmpty ? nil : id, into: into)
                         }
                         // アップロードした内容のハッシュを渡す（依頼 675・デスクトップ版と同じ）。渡さないと、
                         // 同期の途中で入力した文字までアップロード済みとして記録され、
@@ -205,7 +233,7 @@ final class Syncing: ObservableObject {
                         gone.append(rel)
                         report.gone += 1
                     case "movethere":
-                        try await Drive.shared.rename(id, rel: pre + rel)
+                        try await Drive.shared.rename(id, rel: pre + rel, into: into)
                         done.append(["rel": rel, "id": id, "tag": there?.tag ?? ""])
                         moved.append(rel)
                         report.moved += 1
@@ -224,7 +252,7 @@ final class Syncing: ObservableObject {
                         while FileManager.default.fileExists(atPath: beside) && n < 100 { beside = Self.numbered(at, n); n += 1 }
                         try Self.put(try await Drive.shared.downloadBytes(id), at: beside)
                         let print = try Cian.call("syncprint", ["path": at])["print"] as? String ?? ""
-                        let newId = try await Drive.shared.upload(rel: pre + rel, bytes: try Data(contentsOf: URL(fileURLWithPath: at)), print: print, id: id)
+                        let newId = try await Drive.shared.upload(rel: pre + rel, bytes: try Data(contentsOf: URL(fileURLWithPath: at)), print: print, id: id, into: into)
                         done.append(["rel": rel, "id": newId, "tag": print, "hash": print])
                         report.up += 1
                         report.down += 1
@@ -239,9 +267,10 @@ final class Syncing: ObservableObject {
                         }
                         let got = try Cian.call("merge", ["was": base, "ours": ours, "theirs": theirs])
                         let text = got["text"] as? String ?? ours
+                        // 記録しない: 履歴を保存できなくてもマージは続ける（デスクトップ版の syncPlace と同じ）
                         _ = try? Cian.call("keep", ["root": root, "path": at, "text": ours, "gap": 0, "force": true])
                         let print = try Cian.call("syncdown", ["path": at, "text": text])["print"] as? String ?? ""
-                        let newId = try await Drive.shared.upload(rel: pre + rel, text: text, print: print, id: id)
+                        let newId = try await Drive.shared.upload(rel: pre + rel, text: text, print: print, id: id, into: into)
                         done.append(["rel": rel, "id": newId, "tag": print, "hash": print])
                         let merged = NotesStore.Merged.from(got, text: text)
                         desk?.incoming(at, merged, who: (there?.by.isEmpty == false ? there!.by : "ほかの端末"), store)
@@ -262,6 +291,15 @@ final class Syncing: ObservableObject {
             report.trouble.append(error.localizedDescription)
         }
         return report
+    }
+
+    /// 今日の日付（`YYYY-MM-DD`）。受け取った共有フォルダの印に、受け取った日として書く。
+    private static func today() -> String {
+        let f = DateFormatter()
+        f.calendar = Calendar(identifier: .gregorian)
+        f.locale = Locale(identifier: "en_US_POSIX")
+        f.dateFormat = "yyyy-MM-dd"
+        return f.string(from: Date())
     }
 
     /// 同期の直後に表示する文字列。保存ディレクトリが 2 つ以上ある場合は、先頭に保存ディレクトリの名前を付ける（依頼 511）。

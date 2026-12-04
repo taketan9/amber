@@ -69,6 +69,10 @@ contextBridge.exposeInMainWorld('amber', {
     driveAccount: () => ipcRenderer.invoke('amber:driveAccount'),
     /// 同期の転送。一覧の取得・アップロード・ダウンロード・Drive 上の削除を行う。何を転送するかは core（`syncplan`）が決める。
     driveList: () => ipcRenderer.invoke('amber:driveList'),
+    /// 自分のノートと、ほかの人から受け取った共有フォルダのノートを、分けて返す（RQ-F-SYN-23）。
+    driveSnapshot: () => ipcRenderer.invoke('amber:driveSnapshot'),
+    /// 共有フォルダに人を招待する（常に「編集できる」権限）。
+    driveInvite: (args) => ipcRenderer.invoke('amber:driveInvite', args),
     driveUpload: (args) => ipcRenderer.invoke('amber:driveUpload', args),
     driveDownload: (id) => ipcRenderer.invoke('amber:driveDownload', id),
     driveUploadFile: (args) => ipcRenderer.invoke('amber:driveUploadFile', args),

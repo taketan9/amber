@@ -126,6 +126,9 @@ struct Note: Identifiable, Hashable {
     /// グループと共有しているフォルダの中のノートかどうか。**判断は core だけが行う。**
     /// デスクトップ版と iPhone 版の両方に判断を書くと、片方だけに「共有」のマークが表示されるノートができるため。
     let shared: Bool
+    /// ほかの人から受け取った共有フォルダのノートかどうか（RQ-F-SYN-23）。**判断は core が行う。**
+    /// 受け取ったノートには「フォルダへ移動」と「共有をやめる」を表示しない。移動すると相手から見えなくなるためである。
+    let received: Bool
 
     struct Clash: Equatable, Hashable {
         let of: String
@@ -148,6 +151,7 @@ struct Note: Identifiable, Hashable {
         star = o["star"] as? String
         search = o["search"] as? String ?? ""
         shared = o["shared"] as? Bool ?? false
+        received = o["received"] as? Bool ?? false
         if let c = o["clash"] as? [String: Any] {
             clash = Clash(of: c["of"] as? String ?? "", by: c["by"] as? String ?? "")
         } else {

@@ -384,8 +384,10 @@ function createDrive(opts) {
         if (dirIds.has(relDir)) return dirIds.get(relDir);
         if (!dirIds.size) {
             // 最初の1回だけ、amber が作成したフォルダをすべて読み込む。
-            const got = await api('/drive/v3/files?q=' + q(`appProperties has { key='amber' and value='dir' } and trashed=false`) + '&fields=files(id,appProperties)&pageSize=1000');
-            for (const f of got.files || []) if (f.appProperties && f.appProperties.rel) dirIds.set(f.appProperties.rel, f.id);
+            const got = await api('/drive/v3/files?q=' + q(`appProperties has { key='amber' and value='dir' } and trashed=false`) + '&fields=files(id,appProperties,ownedByMe)&pageSize=1000');
+            // **ほかの人のフォルダは含めない。** 共有されたフォルダも同じ印を持つため、含めると自分のノートを
+            // 相手のフォルダへアップロードするためである（RQ-F-SYN-23）。
+            for (const f of got.files || []) if (f.ownedByMe !== false && f.appProperties && f.appProperties.rel) dirIds.set(f.appProperties.rel, f.id);
             if (dirIds.has(relDir)) return dirIds.get(relDir);
         }
         const up = relDir.includes('/') ? relDir.slice(0, relDir.lastIndexOf('/')) : '';
@@ -399,29 +401,76 @@ function createDrive(opts) {
         return made.id;
     }
 
-    /// Drive にあるノートの一覧を返す。形式は `[{ rel, id, tag, by }]`。
-    /// `tag` はアップロードした端末が付けたハッシュ（無い場合は Drive の md5）。
-    async function list() {
-        const out = [];
+    /// Drive にあるノートの一覧を、自分の保存ディレクトリの分（`mine`）と、ほかの人から受け取った共有フォルダの分
+    /// （`inbox`）に分けて返す（RQ-F-SYN-23）。分け方は、ノートが入っている Drive のフォルダの所有者で決める。
+    /// ノートの所有者で分けると、共有フォルダに相手が書いたノートが、どちらの同期にも入らないためである。
+    /// `tag` はアップロードした端末が付けたハッシュ（無い場合は Drive の md5）。`inbox` の形式は
+    /// `{ id, name, rel, by, files }` で、`files` の `rel` は共有フォルダからの相対パスである。
+    async function snapshot() {
+        const dirs = [];
         let pageToken = '';
         do {
+            const got = await api('/drive/v3/files?q=' + q(`appProperties has { key='amber' and value='dir' } and trashed=false`)
+                + '&fields=nextPageToken,files(id,name,appProperties,ownedByMe,owners(displayName))&pageSize=1000'
+                + (pageToken ? '&pageToken=' + q(pageToken) : ''));
+            dirs.push(...(got.files || []));
+            pageToken = got.nextPageToken || '';
+        } while (pageToken);
+        const theirs = new Set(dirs.filter((d) => d.ownedByMe === false).map((d) => d.id));
+        const ours = new Set(dirs.filter((d) => d.ownedByMe !== false).map((d) => d.id));
+        if (homeId) ours.add(homeId);
+        // **受け取る共有フォルダは 1 つだけにする。** 2 つ目の共有フォルダは扱わないと利用者が決めたためである。
+        const share = dirs.filter((d) => d.ownedByMe === false && (d.appProperties || {}).share === '1')
+            .sort((a, b) => String(a.id).localeCompare(String(b.id)))[0];
+        const shareRel = share ? String((share.appProperties || {}).rel || share.name || '') : '';
+        const inbox = share ? { id: share.id, name: share.name || shareRel.split('/').pop(), rel: shareRel,
+                                by: ((share.owners || [])[0] || {}).displayName || '', files: [] } : null;
+        const mine = [];
+        pageToken = '';
+        do {
             const got = await api('/drive/v3/files?q=' + q(`appProperties has { key='amber' and value='note' } and trashed=false`)
-                + '&fields=nextPageToken,files(id,name,md5Checksum,appProperties,ownedByMe)&pageSize=1000'
+                + '&fields=nextPageToken,files(id,name,md5Checksum,appProperties,ownedByMe,parents)&pageSize=1000'
                 + (pageToken ? '&pageToken=' + q(pageToken) : ''));
             for (const f of got.files || []) {
                 const ap = f.appProperties || {};
                 if (!ap.rel) continue;
-                // **自分が所有するファイルだけを対象にする。** appProperties は、同じアプリであれば
-                // 他の利用者のファイルからも参照できる。対象を絞らないと、グループの人が共有したノートまで
-                // 同期の対象に含まれ、同じパスにダウンロードされる。一方こちらのアップロードは自分の ambər
-                // フォルダへ送られるため、同じノートが2つに分かれる。グループとの共有は別の方法で行う
-                // （共有フォルダを保存ディレクトリにする・依頼 521）。
-                if (f.ownedByMe === false) continue;
-                out.push({ rel: ap.rel, id: f.id, tag: ap.print || f.md5Checksum || '', by: ap.by || '' });
+                const row = { rel: ap.rel, id: f.id, tag: ap.print || f.md5Checksum || '', by: ap.by || '' };
+                const parents = f.parents || [];
+                // ほかの人のフォルダのノートは、受け取った共有フォルダの分にする（自分が書いたノートも同じ）。
+                if (parents.some((p) => theirs.has(p))) {
+                    if (!inbox) continue;
+                    // 共有フォルダの外（相手のほかのフォルダ）のノートは、受け取らない。
+                    const rel = ap.rel.startsWith(shareRel + '/') ? ap.rel.slice(shareRel.length + 1) : '';
+                    if (rel) inbox.files.push({ ...row, rel });
+                    continue;
+                }
+                // **自分が所有するファイルか、自分のフォルダに相手が置いたファイルだけを対象にする**（依頼 521）。
+                if (f.ownedByMe === false && !parents.some((p) => ours.has(p))) continue;
+                mine.push(row);
             }
             pageToken = got.nextPageToken || '';
         } while (pageToken);
-        return out;
+        return { mine, inbox };
+    }
+
+    /// 自分の保存ディレクトリのノートの一覧を返す（`snapshot` の `mine`）。
+    async function list() {
+        return (await snapshot()).mine;
+    }
+
+    /// 共有フォルダに人を招待する（RQ-F-SYN-23）。**常に「編集できる」権限で招待する**（利用者の決定）。
+    /// `rel` は Drive 上のフォルダのパス（保存ディレクトリの接頭辞を含む）。
+    /// フォルダに `share: '1'` の印を付ける。招待された人の amber は、この印で共有フォルダを見つける。
+    async function invite({ rel, email }) {
+        const mail = String(email || '').trim();
+        if (!/^[^@\s]+@[^@\s]+$/.test(mail)) throw new Error('メールアドレスの形ではありません');
+        const id = await dir(String(rel || ''));
+        await api('/drive/v3/files/' + q(id) + '?fields=id', { method: 'PATCH',
+            headers: { 'content-type': 'application/json' }, body: JSON.stringify({ appProperties: { share: '1' } }) });
+        await api('/drive/v3/files/' + q(id) + '/permissions?sendNotificationEmail=true&fields=id', { method: 'POST',
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify({ type: 'user', role: 'writer', emailAddress: mail }) });
+        return { ok: true };
     }
 
     /// 画像の MIME タイプを拡張子から返す。知らない拡張子の場合は octet-stream。
@@ -432,9 +481,10 @@ function createDrive(opts) {
     }
 
     /// ファイルを1件アップロードする（`id` がある場合は上書き）。文字（`text`）か画像（`bytes`・依頼 497）。返す値は `{ id, tag }`。
-    async function upload({ rel, text, bytes, print, id }) {
+    /// `parent` がある場合は、そのフォルダへアップロードする（受け取った共有フォルダ・RQ-F-SYN-23）。
+    async function upload({ rel, text, bytes, print, id, parent: into }) {
         const relDir = rel.includes('/') ? rel.slice(0, rel.lastIndexOf('/')) : '';
-        const parent = id ? null : await dir(relDir);
+        const parent = id ? null : (into || await dir(relDir));
         const mime = bytes ? mimeOf(rel) : 'text/markdown';
         const meta = { name: rel.split('/').pop(), mimeType: mime,
                        appProperties: { amber: 'note', rel, print, by } };
@@ -463,11 +513,12 @@ function createDrive(opts) {
 
     /// Drive 上のファイルの名前を変更する（依頼 492）。中身は転送しない。フォルダが変わる
     /// 場合は親フォルダも変更する。**ID は変わらない**ため、履歴と Drive 上の版はそのまま残る。
-    async function rename({ id, rel }) {
+    /// `parent` がある場合は、フォルダを変えない（受け取った共有フォルダの中での改名・RQ-F-SYN-23）。
+    async function rename({ id, rel, parent: into }) {
         const name = rel.split('/').pop();
         const relDir = rel.includes('/') ? rel.slice(0, rel.lastIndexOf('/')) : '';
         const now = await api('/drive/v3/files/' + q(id) + '?fields=parents');
-        const want = await dir(relDir);
+        const want = into || await dir(relDir);
         const had = (now && now.parents) || [];
         let query = '';
         if (want && !had.includes(want)) {
@@ -487,7 +538,7 @@ function createDrive(opts) {
     }
 
     return { signIn, signOut, account, token, whoAmI, grants, tokenFile, secretFile,
-             list, upload, download, downloadBytes, rename, trash, home, by };
+             list, snapshot, invite, upload, download, downloadBytes, rename, trash, home, by };
 }
 
 module.exports = { createDrive, pkce, authUrl, landing, CLIENT_ID, SCOPE, CAL_SCOPE };

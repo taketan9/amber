@@ -9273,7 +9273,7 @@ async function reload(opts) {
             // を表示するのに使う。** メニューを開くたびに問い合わせると、押下する前に時間がかかるため。
             for (const [k, v] of Object.entries(r.came || {})) came[abs(k)] = abs(v);
             for (const w of r.waiting || []) waiting.push(w);
-            for (const s of r.shares || []) shares.push({ at: abs(s.at), by: s.by });
+            for (const s of r.shares || []) shares.push({ at: abs(s.at), by: s.by, received: !!s.received });
         }
         state.placeTrouble = trouble;
         if (places.length && Object.keys(trouble).length === places.length) throw firstErr;
@@ -12012,8 +12012,10 @@ const CMDS = [
     // このノートに対する操作（⋯ のメニューと、ノートの右クリック）
     { id: 'star', name: 'ブックマークに登録する', key: '⌘D', need: 'note', menu: true, run: cmdStar },
     { id: 'tags', name: 'タグ設定', need: 'note', menu: true, run: cmdTags },
-    { id: 'move', name: 'フォルダへ移動', need: 'note', menu: true, run: cmdMove },
-    { id: 'toshare', name: 'グループと共有する', need: 'note', menu: true, net: true, run: cmdToShare },
+    // **ほかの人から受け取った共有フォルダのノートには、「移動」と「共有をやめる」を表示しない**（RQ-F-SYN-23）。
+    // 移動した時点で相手から見えなくなるためである。core の `move` も断る。
+    { id: 'move', name: 'フォルダへ移動', need: 'mine', menu: true, run: cmdMove },
+    { id: 'toshare', name: 'グループと共有する', need: 'mine', menu: true, net: true, run: cmdToShare },
     // **「通知設定」はメニューに表示しない。** 上部のバーのベルのアイコンを押下すると、同じダイアログが表示される。
     // 同じ操作の入口が二つあると、片方を修正したときにもう片方が
     // 古いまま残るため。表には残す（⌘⇧P から名前で検索できる）。
@@ -12152,6 +12154,7 @@ async function cmdKeys() {
 }
 
 const canRun = (c) => (c.need !== 'note' || !!state.open)
+    && (c.need !== 'mine' || !!(state.open && !state.open.received))
     // グループを持っていない人には「削除」を表示しない（依頼 535）。
     // 「削除」はグループの作成者だけが実行できる。招待された人は削除できない。
     && (c.need !== 'group' || !!(groupCal && groupCal.id))
@@ -12523,16 +12526,22 @@ function railMenu(kind, what, at) {
             run: () => cmdLock(!shut, what),
         });
         const isShare = state.shares.some((sh) => sh.at === what);
+        // **ほかの人から受け取った共有フォルダには、招待と「共有をやめる」を表示しない**（RQ-F-SYN-23）。
+        // 招待できるのはフォルダを作った人だけで、印を外すと相手のノートを自分の Drive へアップロードするためである。
+        const gotIt = state.shares.some((sh) => sh.at === what && sh.received);
         // **会社向けのビルドでは、共有の項目を一つも表示しない**（依頼 602）。共有は、
         // クラウドのサービスでほかの人とフォルダを共有する機能のため。
-        if (isShare && !OFFICE) {
+        if (isShare && !gotIt && !OFFICE) {
+            const drive = driveRelOf(what);
             items.push({
                 name: 'グループへ招待',
-                sub: 'クラウドの画面が開きます',
-                run: () => revealAt(what),
+                // Drive と同期している場合は、amber の中で招待する（利用者の決定）。そうでない場合は、
+                // クラウドのサービスのフォルダを開く（招待はそのサービスの画面で行う）。
+                sub: drive !== null ? 'メールアドレスを入力します' : 'クラウドの画面が開きます',
+                run: () => (drive !== null ? cmdInvite(what, drive) : revealAt(what)),
             });
         }
-        if (!OFFICE) {
+        if (!OFFICE && !gotIt) {
             items.push({
                 name: isShare ? 'グループとの共有をやめる' : 'グループと共有するフォルダにする',
                 run: () => cmdShare(what, isShare),
@@ -13396,6 +13405,28 @@ function closeFind() {
     state.groups = [];
     drawDrawers();
     drawList();
+}
+
+/// フォルダの、Drive 上のパスを返す（保存ディレクトリの接頭辞を含む）。Drive と同期していない場合や、
+/// サインインしていない場合は null を返す。
+function driveRelOf(dir) {
+    const place = placeOf(dir);
+    if (!place || place.sync !== 'drive' || !syncAccount.signedIn) return null;
+    const rel = dir === place.dir ? '' : dir.slice(place.dir.length + 1);
+    return (place.at ? place.at + (rel ? '/' : '') : '') + rel;
+}
+
+/// 共有フォルダに人を招待する（RQ-F-SYN-23）。**招待は amber の中で完結させ、権限は常に「編集できる」にする**
+/// （利用者の決定）。招待された人の amber は、次の同期で共有フォルダを見つけ、左の列に表示する。
+async function cmdInvite(dir, rel) {
+    const mail = await askText('招待する人のメールアドレス（Google のアカウント）', '',
+        '招待された人は、このフォルダのノートを読み書きできます');
+    if (mail === null || !mail.trim()) return;
+    // 招待する前に同期する。フォルダがまだ Drive に無いと、空のフォルダに招待することになるため。
+    await syncNow('手');
+    const got = await window.amber.driveInvite({ rel, email: mail.trim() });
+    if (got && got.error) { say('招待できません: ' + got.error); return; }
+    say('「' + leafOf(dir) + '」に ' + mail.trim() + ' を招待しました');
 }
 
 /// フォルダを共有のフォルダにする（`off` が真なら、共有をやめる）。
@@ -14327,16 +14358,26 @@ async function syncNow(reason) {
     drawSyncState();
     const report = { reason, up: 0, down: 0, gone: 0, clash: 0, moved: 0, eyes: 0, trouble: [], places: {} };
     try {
-        const all = await window.amber.driveList();
+        const snap = await window.amber.driveSnapshot();
+        const all = snap.mine || [];
         let touched = false;
         let openTouched = false;
-        for (const place of targets) {
-            const one = await syncPlace(place, remoteOf(all, place));
+        const add = (name, one) => {
             for (const k of ['up', 'down', 'gone', 'clash', 'moved', 'eyes']) report[k] += one[k];
-            for (const t of one.trouble) report.trouble.push((manyPlaces() ? place.name + ' › ' : '') + t);
-            report.places[place.name] = one;
+            for (const t of one.trouble) report.trouble.push(name + t);
+            report.places[name || '共有フォルダ'] = one;
             touched = touched || one.touched;
             openTouched = openTouched || one.openTouched;
+        };
+        for (const place of targets) {
+            const one = await syncPlace(place, remoteOf(all, place));
+            add(manyPlaces() ? place.name + ' › ' : '', one);
+            report.places[place.name] = one;
+        }
+        // **ほかの人から受け取った共有フォルダを同期する**（RQ-F-SYN-23）。利用者には選択させない。
+        if (snap.inbox) {
+            const one = await syncInbox(snap.inbox, targets);
+            if (one) add('共有フォルダ › ', one);
         }
         if (touched) await reload({ quiet: true });
         // 開いているノートをダウンロードした場合。入力中でなければ、ダウンロードした内容で開き直す
@@ -14375,9 +14416,12 @@ const asFiled = (r) => (r.text || '') + (r.trailing_eol ? '\n' : '');
 ///
 /// core（`syncplan`・`synced`）は保存ディレクトリ一つの中だけを扱う。同期の記録
 /// （`.amber/sync.json`）も保存ディレクトリの中にある。Drive 上のパスにだけ、`pre` を先頭に付ける。
+/// 受け取った共有フォルダを同期する場合は、`place` に `{ dir, pre, parent }` を渡す。`pre` は Drive 上の
+/// 共有フォルダのパス、`parent` はそのフォルダの ID である。アップロードと改名は、そのフォルダの中で行う。
 async function syncPlace(place, remote) {
     const root = place.dir;
-    const pre = place.at ? place.at + '/' : '';
+    const pre = place.pre !== undefined ? place.pre : place.at ? place.at + '/' : '';
+    const parent = place.parent || undefined;
     const one = { up: 0, down: 0, gone: 0, clash: 0, moved: 0, eyes: 0, trouble: [], touched: false, openTouched: false };
     const plan = await ask('syncplan', { path: root, who: 'drive', remote });
     const done = [];
@@ -14395,8 +14439,8 @@ async function syncPlace(place, remote) {
                 const print = (await ask('syncprint', { path: at })).print;
                 // 画像はバイト列のまま送る（画面の側を通さない・依頼 497）。
                 const r = s.bin
-                    ? await window.amber.driveUploadFile({ rel: pre + s.rel, file: at, print, id: s.id || undefined })
-                    : await window.amber.driveUpload({ rel: pre + s.rel, text: asFiled(await ask('read', { path: at })), print, id: s.id || undefined });
+                    ? await window.amber.driveUploadFile({ rel: pre + s.rel, file: at, print, id: s.id || undefined, parent })
+                    : await window.amber.driveUpload({ rel: pre + s.rel, text: asFiled(await ask('read', { path: at })), print, id: s.id || undefined, parent });
                 // **アップロードした内容のハッシュを渡す**（依頼 675）。渡さないと、同期の途中で入力した文字まで
                 // アップロード済みとして記録される。その文字はアップロードされないまま、同期先の変更で上書きされるため。
                 done.push({ rel: s.rel, id: r.id, tag: r.tag, hash: print });
@@ -14442,7 +14486,7 @@ async function syncPlace(place, remote) {
                 one.gone += 1;
             } else if (s.do === 'movethere') {
                 // この端末で改名した場合は、同期先も改名する（ID は変えない・依頼 492）。
-                await window.amber.driveRename({ id: s.id, rel: pre + s.rel });
+                await window.amber.driveRename({ id: s.id, rel: pre + s.rel, parent });
                 const there = remote.find((x) => x.id === s.id);
                 done.push({ rel: s.rel, id: s.id, tag: there ? there.tag : '' });
                 moved.push(s.rel);
@@ -14483,6 +14527,27 @@ async function syncPlace(place, remote) {
         }
     }
     if (done.length || gone.length) await ask('synced', { path: root, who: 'drive', done, gone, moved });
+    return one;
+}
+
+/// ほかの人から受け取った共有フォルダを同期する（RQ-F-SYN-23）。
+///
+/// 受け取るフォルダは、1 つ目の保存ディレクトリの直下に置く。フォルダの名前は core（`receive`）が決める。
+/// 自分の保存ディレクトリの同期は、このフォルダを含めない（core の `syncplan` が除く）。
+/// 中のノートは相手の Drive のフォルダへアップロードするため、相手とこちらの両方から見える。
+async function syncInbox(inbox, targets) {
+    const place = targets.find((p) => !p.at) || targets[0];
+    if (!place) return null;
+    let got;
+    try {
+        got = await ask('receive', { path: place.dir, id: inbox.id, name: inbox.name, by: inbox.by || '', today: today() });
+    } catch (e) {
+        return { up: 0, down: 0, gone: 0, clash: 0, moved: 0, eyes: 0, trouble: [why(e)], touched: false, openTouched: false };
+    }
+    const fresh = !state.shares.some((sh) => sh.at === got.path);
+    const one = await syncPlace({ dir: got.path, pre: inbox.rel + '/', parent: inbox.id }, inbox.files || []);
+    // 初めて受け取った場合は、左の列に共有フォルダを表示するため、一覧を読み直す。
+    if (fresh) one.touched = true;
     return one;
 }
 

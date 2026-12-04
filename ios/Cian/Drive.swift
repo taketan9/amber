@@ -316,8 +316,11 @@ final class Drive {
         if relDir.isEmpty { return try await home() }
         if let id = dirIds[relDir] { return id }
         if dirIds.isEmpty {
-            let got = try await json("/drive/v3/files?q=" + Self.q("appProperties has { key='amber' and value='dir' } and trashed=false") + "&fields=files(id,appProperties)&pageSize=1000")
+            let got = try await json("/drive/v3/files?q=" + Self.q("appProperties has { key='amber' and value='dir' } and trashed=false") + "&fields=files(id,appProperties,ownedByMe)&pageSize=1000")
             for f in got["files"] as? [[String: Any]] ?? [] {
+                // **ほかの人のフォルダは含めない**（RQ-F-SYN-23・`gui/drive.js` の `dir` と同じ）。共有されたフォルダも
+                // 同じ印を持つため、含めると自分のノートを相手のフォルダへアップロードするためである。
+                if (f["ownedByMe"] as? Bool) == false { continue }
                 if let ap = f["appProperties"] as? [String: Any], let rel = ap["rel"] as? String, let id = f["id"] as? String { dirIds[rel] = id }
             }
             if let id = dirIds[relDir] { return id }
@@ -334,30 +337,85 @@ final class Drive {
         return id
     }
 
-    /// Drive 上にあるノートと画像の一覧を返す。
+    /// ほかの人から受け取った共有フォルダ（RQ-F-SYN-23）。`files` の `rel` は、共有フォルダからの相対パスである。
+    struct Inbox { let id: String; let name: String; let rel: String; let by: String; var files: [Remote] }
+
+    /// Drive 上にあるノートと画像の一覧を、自分の保存ディレクトリのものと、受け取った共有フォルダのものに分けて返す。
     ///
-    /// **利用者が所有するファイルだけを返す**（依頼 521・デスクトップ版の `gui/drive.js` と同じ）。
-    /// appProperties は、同じアプリであれば他の利用者のファイルからも参照できる。絞らないと、
-    /// グループの人が共有したノートまで同期の対象に含まれ、同じパスにダウンロードされる。
-    /// 一方でこの端末のアップロードは自分の ambər フォルダへ送られるため、同じノートが2つに分かれる。
-    func list() async throws -> [Remote] {
-        var out: [Remote] = []
+    /// 分け方は `gui/drive.js` の `snapshot` と同じで、ノートが入っている Drive のフォルダの所有者で決める。
+    /// - ほかの人のフォルダに入っているノートは `inbox` に入れる。自分がそのフォルダに書いたノートも同じである
+    /// - 自分のフォルダに入っているノートは `mine` に入れる。共有した相手が書いたノートも同じである
+    /// - どちらのフォルダにも入っていない、ほかの人のノートは対象にしない（依頼 521）
+    func snapshot() async throws -> (mine: [Remote], inbox: Inbox?) {
+        var dirs: [[String: Any]] = []
         var pageToken = ""
         repeat {
+            let got = try await json("/drive/v3/files?q=" + Self.q("appProperties has { key='amber' and value='dir' } and trashed=false")
+                + "&fields=nextPageToken,files(id,name,appProperties,ownedByMe,owners(displayName))&pageSize=1000"
+                + (pageToken.isEmpty ? "" : "&pageToken=" + Self.q(pageToken)))
+            dirs += got["files"] as? [[String: Any]] ?? []
+            pageToken = got["nextPageToken"] as? String ?? ""
+        } while !pageToken.isEmpty
+        let isTheirs = { (f: [String: Any]) in (f["ownedByMe"] as? Bool) == false }
+        let theirs = Set(dirs.filter(isTheirs).compactMap { $0["id"] as? String })
+        var ours = Set(dirs.filter { !isTheirs($0) }.compactMap { $0["id"] as? String })
+        if let homeId { ours.insert(homeId) }
+        // 受け取る共有フォルダは 1 つだけにする。2 つ目の共有フォルダは扱わないと利用者が決めたためである。
+        let share = dirs.filter { isTheirs($0) && (($0["appProperties"] as? [String: Any])?["share"] as? String) == "1" }
+            .sorted { ($0["id"] as? String ?? "") < ($1["id"] as? String ?? "") }.first
+        var inbox: Inbox?
+        if let share, let sid = share["id"] as? String {
+            let ap = share["appProperties"] as? [String: Any] ?? [:]
+            let rel = ap["rel"] as? String ?? (share["name"] as? String ?? "")
+            let owner = (share["owners"] as? [[String: Any]])?.first?["displayName"] as? String ?? ""
+            inbox = Inbox(id: sid, name: share["name"] as? String ?? (rel.split(separator: "/").last.map(String.init) ?? rel),
+                          rel: rel, by: owner, files: [])
+        }
+        var mine: [Remote] = []
+        pageToken = ""
+        repeat {
             let got = try await json("/drive/v3/files?q=" + Self.q("appProperties has { key='amber' and value='note' } and trashed=false")
-                + "&fields=nextPageToken,files(id,name,md5Checksum,appProperties,ownedByMe)&pageSize=1000"
+                + "&fields=nextPageToken,files(id,name,md5Checksum,appProperties,ownedByMe,parents)&pageSize=1000"
                 + (pageToken.isEmpty ? "" : "&pageToken=" + Self.q(pageToken)))
             for f in got["files"] as? [[String: Any]] ?? [] {
                 let ap = f["appProperties"] as? [String: Any] ?? [:]
                 guard let rel = ap["rel"] as? String, let id = f["id"] as? String else { continue }
+                let row = Remote(rel: rel, id: id, tag: ap["print"] as? String ?? (f["md5Checksum"] as? String ?? ""),
+                                 by: ap["by"] as? String ?? "")
+                let parents = f["parents"] as? [String] ?? []
+                if parents.contains(where: theirs.contains) {
+                    guard let box = inbox, rel.hasPrefix(box.rel + "/") else { continue }
+                    inbox?.files.append(Remote(rel: String(rel.dropFirst(box.rel.count + 1)), id: id, tag: row.tag, by: row.by))
+                    continue
+                }
+                // 自分が所有するファイルか、自分のフォルダに相手が置いたファイルだけを対象にする（依頼 521）。
                 // `ownedByMe` が無い応答は、所有するファイルとして扱う（デスクトップ版の `=== false` と同じ判定）。
-                if (f["ownedByMe"] as? Bool) == false { continue }
-                out.append(Remote(rel: rel, id: id, tag: ap["print"] as? String ?? (f["md5Checksum"] as? String ?? ""),
-                                  by: ap["by"] as? String ?? ""))
+                if (f["ownedByMe"] as? Bool) == false, !parents.contains(where: ours.contains) { continue }
+                mine.append(row)
             }
             pageToken = got["nextPageToken"] as? String ?? ""
         } while !pageToken.isEmpty
-        return out
+        return (mine, inbox)
+    }
+
+    /// 自分の保存ディレクトリのノートと画像の一覧を返す（`snapshot` の `mine`）。
+    func list() async throws -> [Remote] {
+        try await snapshot().mine
+    }
+
+    /// 共有フォルダに人を招待する（RQ-F-SYN-23）。常に「編集できる」権限で招待する（利用者の決定）。
+    /// フォルダに `share: "1"` の印を付ける。招待された人の amber は、この印で共有フォルダを見つける。
+    func invite(rel: String, email: String) async throws {
+        let mail = email.trimmingCharacters(in: .whitespaces)
+        guard mail.range(of: "^[^@\\s]+@[^@\\s]+$", options: .regularExpression) != nil else {
+            throw NSError(domain: "amber", code: 1, userInfo: [NSLocalizedDescriptionKey: "メールアドレスの形ではありません"])
+        }
+        let id = try await dir(rel)
+        _ = try await json("/drive/v3/files/" + Self.q(id) + "?fields=id", method: "PATCH",
+                           body: try JSONSerialization.data(withJSONObject: ["appProperties": ["share": "1"]]), contentType: "application/json")
+        _ = try await json("/drive/v3/files/" + Self.q(id) + "/permissions?sendNotificationEmail=true&fields=id", method: "POST",
+                           body: try JSONSerialization.data(withJSONObject: ["type": "user", "role": "writer", "emailAddress": mail]),
+                           contentType: "application/json")
     }
 
     private static func mimeOf(_ name: String) -> String {
@@ -367,9 +425,11 @@ final class Drive {
     }
 
     /// 1 件のファイルをアップロードする（`id` があれば上書きする）。対象は文字列か画像で、戻り値は新しい id である。
-    func upload(rel: String, text: String? = nil, bytes: Data? = nil, print: String, id: String?) async throws -> String {
+    /// `into` がある場合は、そのフォルダへアップロードする（受け取った共有フォルダ・RQ-F-SYN-23）。
+    func upload(rel: String, text: String? = nil, bytes: Data? = nil, print: String, id: String?, into: String? = nil) async throws -> String {
         let relDir = rel.contains("/") ? String(rel[..<rel.lastIndex(of: "/")!]) : ""
-        let parent = id == nil ? try await dir(relDir) : nil
+        let parent: String?
+        if id != nil { parent = nil } else if let into { parent = into } else { parent = try await dir(relDir) }
         let mime = bytes != nil ? Self.mimeOf(rel) : "text/markdown"
         var meta: [String: Any] = ["name": rel.split(separator: "/").last.map(String.init) ?? rel, "mimeType": mime,
                                    "appProperties": ["amber": "note", "rel": rel, "print": print, "by": by]]
@@ -403,11 +463,13 @@ final class Drive {
                            body: try JSONSerialization.data(withJSONObject: ["trashed": true]), contentType: "application/json")
     }
     /// Drive 上のファイルの名前（と親のフォルダ）を変更する。ID は変わらない。
-    func rename(_ id: String, rel: String) async throws {
+    /// `into` がある場合は、フォルダを変えない（受け取った共有フォルダの中での改名・RQ-F-SYN-23）。
+    func rename(_ id: String, rel: String, into: String? = nil) async throws {
         let name = rel.split(separator: "/").last.map(String.init) ?? rel
         let relDir = rel.contains("/") ? String(rel[..<rel.lastIndex(of: "/")!]) : ""
         let now = try await json("/drive/v3/files/" + Self.q(id) + "?fields=parents")
-        let want = try await dir(relDir)
+        let want: String
+        if let into { want = into } else { want = try await dir(relDir) }
         let had = now["parents"] as? [String] ?? []
         var query = ""
         if !want.isEmpty, !had.contains(want) {

@@ -23,6 +23,8 @@
  *   GET  /_list                      すべてのファイル
  *   POST /_trash { rel }             別の端末で削除した
  *   POST /_move  { rel, to }         別の端末で名前を変えた（ID はそのまま）
+ *   POST /_share { rel }             ほかの利用者（花子）が共有フォルダを作り、こちらを招待した（RQ-F-SYN-23）。
+ *                                    `/_put` に `parent`（返した id）を付けると、そのフォルダにファイルを置く
  *   POST /_reset                     空の状態に戻す
  *   POST /_break { on }              接続できない状態にする（Drive の API だけ、応答せずに切断する）
  *
@@ -41,7 +43,8 @@ function start(port = 0) {
     const byRel = (rel) => [...files.values()].find((f) => f.appProperties && f.appProperties.rel === rel && !f.trashed);
     const meta = (f) => ({ id: f.id, name: f.name, mimeType: f.mimeType, parents: f.parents,
         appProperties: f.appProperties, md5Checksum: f.md5, trashed: f.trashed, version: String(f.version || 1),
-        ownedByMe: f.others !== true });
+        ownedByMe: f.others !== true, owners: [{ displayName: f.others === true ? '花子' : '試し 太郎' }],
+        permissions: f.permissions || [] });
 
     /// multipart/related を、metadata（JSON）と中身に分ける。**中身はバイト列のまま扱う**（画像を壊さないため）。
     function parts(body, type) {
@@ -91,18 +94,25 @@ function start(port = 0) {
             }
             if (u.pathname === '/_put') {
                 // 中身は `text`（文字）か `b64`（画像）で受け取る。
-                const { rel, text, b64, by, others } = JSON.parse(body || '{}');
+                const { rel, text, b64, by, others, parent } = JSON.parse(body || '{}');
                 const bytes = b64 ? Buffer.from(b64, 'base64') : null;
                 const content = bytes || Buffer.from(String(text || ''), 'utf8');
                 let f = byRel(rel);
                 const print = 'x' + md5(content);
                 if (f) { f.text = bytes ? '' : text; f.bytes = bytes; f.md5 = md5(content); f.version = (f.version || 1) + 1; f.appProperties = { ...f.appProperties, print, by: by || '太郎の iPhone' }; }
                 else {
-                    f = { id: id(), name: rel.split('/').pop(), mimeType: bytes ? 'image/png' : 'text/markdown', parents: ['root'], version: 1,
+                    f = { id: id(), name: rel.split('/').pop(), mimeType: bytes ? 'image/png' : 'text/markdown', parents: [parent || 'root'], version: 1,
                           appProperties: { amber: 'note', rel, print, by: by || '太郎の iPhone' }, text: bytes ? '' : text, bytes, md5: md5(content), trashed: false,
                           others: others === true };
                     files.set(f.id, f);
                 }
+                return json(200, meta(f));
+            }
+            if (u.pathname === '/_share') {
+                const { rel } = JSON.parse(body || '{}');
+                const f = { id: id(), name: rel.split('/').pop(), mimeType: 'application/vnd.google-apps.folder', parents: ['root'],
+                            appProperties: { amber: 'dir', rel, share: '1' }, text: '', md5: '', trashed: false, version: 1, others: true };
+                files.set(f.id, f);
                 return json(200, meta(f));
             }
             if (u.pathname === '/_move') {
@@ -163,6 +173,14 @@ function start(port = 0) {
                 f.md5 = md5(bytes || text);
                 f.version = (f.version || 0) + 1;
                 return json(200, meta(f));
+            }
+            const perm = /^\/drive\/v3\/files\/([^/?]+)\/permissions$/.exec(u.pathname);
+            if (perm && req.method === 'POST') {
+                const f = files.get(perm[1]);
+                if (!f) return json(404, { error: { message: 'ありません' } });
+                const m = JSON.parse(body || '{}');
+                f.permissions = [...(f.permissions || []), { type: m.type, role: m.role, emailAddress: m.emailAddress }];
+                return json(200, { id: 'p' + f.permissions.length });
             }
             const one = /^\/drive\/v3\/files\/([^/?]+)$/.exec(u.pathname);
             if (one) {

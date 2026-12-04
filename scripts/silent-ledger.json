@@ -4,7 +4,7 @@
   "js": 69,
   "py": 2,
   "rs": 26,
-  "swift": 29
+  "swift": 28
  },
  "箇所": [
   {
@@ -647,12 +647,6 @@
    "ファイル": "ios/Cian/Syncing.swift",
    "関数": "now",
    "行の中身": "try? await Task.sleep(nanoseconds: 6_000_000_000)",
-   "番号": 1
-  },
-  {
-   "ファイル": "ios/Cian/Syncing.swift",
-   "関数": "carry",
-   "行の中身": "_ = try? Cian.call(\"keep\", [\"root\": root, \"path\": at, \"text\": ours, \"gap\": 0, \"force\": true])",
    "番号": 1
   },
   {

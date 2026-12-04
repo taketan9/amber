@@ -671,6 +671,10 @@ app.whenReady().then(() => {
     ipcMain.handle('amber:driveSignOut', () => drive.signOut());
     ipcMain.handle('amber:driveAccount', () => drive.account());
     ipcMain.handle('amber:driveList', () => drive.list());
+    ipcMain.handle('amber:driveSnapshot', () => drive.snapshot());
+    ipcMain.handle('amber:driveInvite', async (_e, args) => {
+        try { return await drive.invite(args || {}); } catch (e) { return { error: e.message }; }
+    });
     ipcMain.handle('amber:driveUpload', (_e, args) => drive.upload(args));
     ipcMain.handle('amber:driveDownload', (_e, id) => drive.download(id));
     // 画像（依頼 497）。画像のデータは描画プロセスを通さず、メインプロセスで読み込んでアップロード・ダウンロードする。
