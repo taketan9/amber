@@ -20,7 +20,13 @@
 const fs = require('fs');
 const path = require('path');
 
-const src = fs.readFileSync(path.join(__dirname, '..', 'gui', 'renderer.js'), 'utf8');
+/** ソースを読み込み、改行を LF にそろえる。Windows の CI は作業ツリーを CRLF で取り出すため、
+ *  `'\n    }\n'` のような終わりの文字で切り出す処理が、Windows でだけ失敗する。 */
+function readSource(...parts) {
+    return fs.readFileSync(path.join(__dirname, '..', ...parts), 'utf8').replace(/\r\n/g, '\n');
+}
+
+const src = readSource('gui', 'renderer.js');
 
 let bad = 0;
 const ok = (yes, what, got) => {
@@ -232,7 +238,7 @@ console.log('会社向けのビルドの、初回の同期の確認画面（依�
 
 console.log('会社向けのビルドは、描画に GPU を使わない');
 {
-    const main = fs.readFileSync(path.join(__dirname, '..', 'gui', 'main.js'), 'utf8');
+    const main = readSource('gui', 'main.js');
     const at = main.indexOf("if (edition() === 'office') app.disableHardwareAcceleration();");
     ok(at >= 0, '会社向けのときだけ、GPU を使わない設定をする');
     // **呼び出す位置を確認する。** `whenReady` のあとで呼び出すと効かないため。
@@ -245,7 +251,7 @@ console.log('版のラベルの読み方');
 {
     // `main.js` は、同じフォルダの `edition.json` を読む。**環境変数を優先する**
     // （開発の端末で両方の版を見比べるため）。
-    const main = fs.readFileSync(path.join(__dirname, '..', 'gui', 'main.js'), 'utf8');
+    const main = readSource('gui', 'main.js');
     // **`main.js` の実際の `edition()` を実行する。** 文字があることだけを確認する検査は、
     // コメントの中の `AMBER_EDITION` に一致して、処理が無くても成功するため。
     const cut = main.indexOf('function edition()');
@@ -264,10 +270,10 @@ console.log('版のラベルの読み方');
         'edition.json より環境変数を優先する');
     ok(editionWith({}, 'こわれている') === 'full', 'edition.json が壊れていても例外にならない');
     ok(/ipcMain\.handle\('amber:edition'/.test(main), '画面の側（renderer）から版を問い合わせられる');
-    const pre = fs.readFileSync(path.join(__dirname, '..', 'gui', 'preload.js'), 'utf8');
+    const pre = readSource('gui', 'preload.js');
     ok(/amber:edition/.test(pre), 'preload.js からも問い合わせられる');
     // **ビルドするスクリプトが edition.json を書く。** 書かない場合、配布物は通常の版になるため。
-    const pack = fs.readFileSync(path.join(__dirname, '..', 'scripts', 'pack.js'), 'utf8');
+    const pack = readSource('scripts', 'pack.js');
     ok(/edition\.json/.test(pack), 'ビルドするスクリプトが edition.json を置く');
     ok(/'amber-win-x64' \+ \(edition === 'full' \? '' : '-' \+ edition\)/.test(pack),
         '会社向けのビルドは、名前で見分けられる');
