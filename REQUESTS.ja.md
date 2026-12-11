@@ -739,6 +739,7 @@ Taketan が頼んだことが、いまも満たされているか。`python3 scr
 | 813 | 2026-12-04 | （本人「今回の作業に入れる」）ほかの人が共有したノートを、受け取る側の amber が共有フォルダとして自動で受け取る（RQ-F-SYN-23） | Drive のノートを、入っているフォルダの所有者で「自分の分」と「受け取った共有フォルダの分」に分ける。受け取ったフォルダは1つ目の保存ディレクトリの直下に置き、印（`.amber-share.json` の `from`）を付ける。自分の同期からは core が除き、中のノートは相手のフォルダへアップロードする。利用者には選択させない | `gui/drive.js ~ (?s)\A(?=.*async function snapshot\(\))(?=.*parents\.some\(\(p\) => theirs\.has\(p\)\))(?=.*f\.ownedByMe !== false && f\.appProperties)` |
 | 814 | 2026-12-04 | （同じく）受け取ったノートは、自分のフォルダへ移動できないようにする | 画面は「フォルダへ移動」と「共有をやめる」を表示せず、core の `move` も断る。移動した時点で相手から見えなくなるため | `crates/amber-core/src/api.rs ~ (?s)\A(?=.*fn refuse_leaving\()(?=.*refuse_leaving\(&note, &dir\)\?;)` |
 | 815 | 2026-12-04 | （同じく）招待は amber の中で完結させ、権限は常に「編集できる」にする | Drive と同期している共有フォルダの「グループへ招待」で、メールアドレスを入力する。フォルダに `share: '1'` の印を付け、`writer` の権限を与える。受け取ったフォルダには招待を表示しない | `gui/drive.js ~ (?s)\A(?=.*appProperties: \{ share: '1' \})(?=.*role: 'writer')` |
+| 816 | 2026-12-11 | 利用者の Mac に入れた共通の hook と skill を CLAUDE.md に書く。`git add -A` の検査の欄を hook に直し、`/finish` と pre-commit のコメントの点検も書く | このリポジトリで作業する Claude が、hook に止められた理由を CLAUDE.md で確認できるようにするため。仕組みはリポジトリの外（`~/.claude/`）にあるため、書かないと知る手段が無い | `CLAUDE.md ~ (?s)\A(?=.*hooks/guard\.py)(?=.*\.git/hooks/pre-commit)(?=.*skill の `/finish`)` |
 
 ## 増やすとき
 

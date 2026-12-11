@@ -15,6 +15,22 @@
 
 ---
 
+## 2026-12-11：共通の hook と skill を CLAUDE.md に書いた（デスクトップアプリ・Opus 5.5）
+
+**利用者の依頼**: 利用者の Mac に入れた共通の hook と skill を CLAUDE.md に書き、設定と skill の amber の列を確認する（依頼 816）。
+
+- **何をしました**: CLAUDE.md の「開発のルール」で、すべてを追加する git の操作の検査の欄を `guard.py` に直し、pre-commit と
+  `/finish` の行と、hook の一覧の表を追加した。`plain-test.js` に、共通の指示で使わないと決めた6語（「途切れずに」「合わせる」と言い換える語など）を追加した。
+  `~/.claude/skills/comment-review/comment_diff.py` が amber の `PLAIN` の表を読むようにした（読まない版では、PLAIN の表の語を含むコメントの
+  コミットが通っていた）。`finish` の amber の列に `rules-test.js` と `design-rules.ja.md` を、`upload` の amber の列に
+  「資材はタグの push でだけ CI が作る」ことと CI の確認を追加した。`projects.json` の amber の行は正しかったため変更していない。
+- **確認したこと**: `git add .` は hook が止めた。README に新しく追加した6語を書くと、編集の直後に止まった。
+  PLAIN の表の語を含むコメントのコミットは、直したあとの pre-commit が止めた。`guard.py` は、コミットのメッセージの中の
+  同じ文字列にも反応する。メッセージにその文字列を書く場合は、`git commit -F ファイル` で渡す。
+- **何が残っています**: コメントの点検は「2行を超える」「太字」を指摘するが、`comments-test.js` の基準は8行以上で、
+  amber のコメントは太字を多く使う。どちらに合わせるかを本人に確認している。
+- **どこで止まっています**: コミット済み・push はしていない。
+
 ## 2026-12-05：3.5.5 をリリースした（デスクトップアプリ・Opus 5.5）
 
 **利用者の依頼**: コミットと push を行い、版を1つ上げて GitHub のリリースの Assets に置く。

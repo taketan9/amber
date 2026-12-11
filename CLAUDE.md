@@ -48,10 +48,28 @@ Mac と iPhone で異なる不具合が、1回の編集で生じるためです�
 | **機能を追加したら [docs/feature-map.ja.md](docs/feature-map.ja.md) に1行書く** | `node scripts/feature-test.js`（書いた関数とファイルの実在） |
 | **報告された不具合は、自分で再現してから直す。** 人の報告も、自分の推測も同じ | （手順） |
 | **版番号とタグは本人が決める。** `Cargo.toml` の version は自分から変更しない | （手順） |
-| **`git add -A` を使わない。** 同じ作業ツリーで2つのセッションが作業していることがあるため | （手順） |
+| **`git add -A` を使わない。** 同じ作業ツリーで2つのセッションが作業していることがあるため | `~/.claude/hooks/guard.py`（`git add -A`・`git add .`・`git add --all` と、Electron を広く終了させる `pkill`・`killall` を、実行する前に止める） |
+| **コミットする前に、足したコメントを点検する。** 長さ・AI 的な言い回し・経緯・日付・文末を確認する | `.git/hooks/pre-commit`（疑いがあればコミットを止める。意図して残す場合は、理由をコミットのメッセージに書いて `--no-verify` で通す）・skill の `/comment-review` |
+| **作業を報告する前に、skill の `/finish` で点検する。** テスト・検査・総ざらい・コメント・文書・引き継ぎを確認し、結果を表で報告する | `~/.claude/hooks/stop_check.py`（コードを変更した後に `cargo test` と `node scripts/plain-test.js` を実行していない場合と、返事が英語の場合は、返事を終えさせない） |
 | **修正する前に [docs/design-rules.ja.md](docs/design-rules.ja.md)（設計の約束）を読む。** 不具合を直した際に、同じ種類の約束が無い場合は、表に1行追加し、その約束を破ると失敗する試験も追加する | `node scripts/rules-test.js`（書いた試験の実在） |
 | **利用者に見える変更は、同じコミットで [CHANGELOG.ja.md](CHANGELOG.ja.md) の「Unreleased」の節に書く** | （手順） |
 | **作業を終えるときは、[docs/handoff.ja.md](docs/handoff.ja.md) の一番上に節を追加する**（何をしました・何が残っています・どこで止まっています） | （手順） |
+
+### 利用者の Mac に入っている共通の hook と skill
+
+次の仕組みは、このリポジトリの外（`~/.claude/`）にあり、`~/.claude/hooks/projects.json` の amber の行を読んで動きます。
+作業が止められた場合は、この表で理由を確認します。
+
+| 仕組み | 動く時点 | 動き |
+| --- | --- | --- |
+| `hooks/guard.py` | Bash を実行する前 | `git add -A`・`git add .`・`git add --all` と、Electron を広く終了させる `pkill`・`killall` を止める |
+| `hooks/session_start.py` | セッションの開始時 | 作業ツリー・未 push のコミット・未コミットの変更・引き継ぎの先頭の節を表示する |
+| `hooks/test_marker.py`・`hooks/stop_check.py` | Bash の後・返事を終える前 | コードを変更した後に `cargo test` と `node scripts/plain-test.js` を実行していなければ、作業を続けさせる。返事が英語の場合は書き直させる |
+| `hooks/wording_hook.py` | Edit・Write の後 | `node scripts/plain-test.js`（約1秒）を実行し、失敗したら直させる |
+| `skills/comment-review/hook.py` | Edit・Write の後 | 足したコメントを点検する。使わない語は `scripts/plain-test.js` の `PLAIN` の表から読む |
+| `.git/hooks/pre-commit` | コミットの前 | 足したコメントを点検し、疑いがあればコミットを止める |
+| skill の `/finish` | 作業を報告する前 | 点検を行い、結果を表で報告する |
+| skill の `/upload` | 「push して」「資材を上げて」と言われたとき | push と資材の確認を行う。版番号は本人が決める |
 
 ---
 
