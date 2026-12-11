@@ -866,7 +866,9 @@ async function press(md, where, at, hit) {
     say('引用の中のブロックのあいだに、空の行を入れる（依頼 778）');
     {
         await draw('> - 項目\n> 段落');
-        ok(paperToMd(box, '') === '> - 項目\n>\n> 段落\n', '一覧のすぐ下の段落の前に、空の行を入れる', paperToMd(box, ''));
+        ok(paperToMd(box, '') === '> - 項目\n> 段落\n', '触っていない引用は、元の文字のまま返す', paperToMd(box, ''));
+        find('段落').textContent = '段落を直した';
+        ok(paperToMd(box, '') === '> - 項目\n>\n> 段落を直した\n', '直した引用では、一覧のすぐ下の段落の前に、空の行を入れる', paperToMd(box, ''));
         await draw('> 一つ目の段落\n>\n> 二つ目の段落');
         ok(paperToMd(box, '') === '> 一つ目の段落\n>\n> 二つ目の段落\n', '2つの段落は、1つにつながらない', paperToMd(box, ''));
         await draw('> 一行目\n> 二行目');

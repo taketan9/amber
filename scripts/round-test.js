@@ -198,6 +198,10 @@ const ONE = {
     // 中身が空のセルは描画する側によっては消え、セルの消えた表は作成に失敗したように
     // 見えるため。**決まりとしての変換**のため、期待値は変換後の文字で書く。
     '表 空のセル': '| 名前 | 値 |\n| --- | --- |\n| あ | 　 |',
+    // 触っていない表と箇条書きは、元の文字のまま戻す。開いただけのノートを書き換えないため。
+    '表 詰めた区切り': '| a | b |\n|---|---|\n| 1 | 2 |',
+    '表 空の見出し': '| | a |\n|---|---|\n| 1 | 2 |',
+    '箇条書き 続きの行': '- あ\n  続きの行\n- い',
     '表 三行': '| a | b |\n| --- | --- |\n| 1 | 2 |\n| 3 | 4 |',
     'コードブロック 言語なし': '```\nそのままの文字\n```',
     'コードブロック 言語あり': '```rust\nfn main() {}\n```',
@@ -323,14 +327,27 @@ async function run(name, md) {
     }
 }
 
+/// 初回起動で入るサンプルのノート（`packaging/welcome`）を、front matter を除いて返す。
+function samples() {
+    const dir = path.join(root, 'packaging', 'welcome');
+    const out = {};
+    for (const f of fs.readdirSync(dir).filter((n) => n.endsWith('.md'))) {
+        let t = fs.readFileSync(path.join(dir, f), 'utf8').replace(/\r\n/g, '\n');
+        if (t.startsWith('---\n')) t = t.slice(t.indexOf('\n---\n', 4) + 5).replace(/^\n+/, '');
+        out['サンプル ' + f] = t;
+    }
+    return out;
+}
+
 (async () => {
-    const sets = [['一つずつ', ONE], ['組み合わせ', MIX], ['末尾', TAIL]];
+    const SAMPLE = samples();
+    const sets = [['一つずつ', ONE], ['組み合わせ', MIX], ['末尾', TAIL], ['サンプル', SAMPLE]];
     for (const [, table] of sets) {
         for (const [name, md] of Object.entries(table)) await run(name, md);
     }
     child.stdin.end();
 
-    const 全部 = Object.keys(ONE).length + Object.keys(MIX).length + Object.keys(TAIL).length;
+    const 全部 = sets.reduce((n, [, t]) => n + Object.keys(t).length, 0);
     console.log('テキスト → 画面 → テキスト（' + 全部 + ' 通り）');
     console.log('  強い一致  ' + 強い);
     console.log('  弱い一致  ' + 弱い.length + '（末尾の空行の数だけが異なる。成功として扱う）');

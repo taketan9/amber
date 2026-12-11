@@ -71,6 +71,7 @@ global.readSeq = 0;
 // IME で変換中は組み直さない（依頼 404）。この試験では変換していないため false のまま。
 global.composing = false;
 global.drawAfter = false;
+global.readBase = null;
 global.writes = [];
 global.told = [];
 global.say = (s) => told.push(s);
@@ -103,7 +104,8 @@ global.ask = async (method, params) => {
     // `drawRead` は組み立てたあと、先頭が編集できないブロック（`richBlock`）なら、caret を置ける行を1行追加する
     // （`headStop`・依頼 402）。この関数は実際の関数を渡す。試験の側にコピーすると、直したときにコピーだけが古くなるため。
     + cut('function richBlock(') + cut('function headStop(') + cut('function fillAlerts(')
-    + cut('async function syncRead(') + cut('async function drawRead('));
+    + cut('async function syncRead(') + cut('async function drawRead(') + cut('async function caretToNew('));
+global.getSelection = () => dom.window.getSelection();
 
 let bad = 0;
 const ok = (yes, what, got) => {
@@ -177,6 +179,39 @@ function fresh() {
         ok(writes.length === 1 && writes[0].path === B.path, 'B に1回書き込む', writes);
         ok(writes.length === 1 && writes[0].text === B.head + 'B を画面で直した', '書き込むのは直した文字', writes[0]);
         ok(editor.getValue() === 'B を画面で直した', 'エディタも直した文字', editor.getValue());
+    }
+
+    console.log('開いただけのノートを、表示画面の書き戻しで書き換えないか');
+    {
+        fresh();
+        // 表示画面から戻した文字は、元の文字と細部が異なることがある（表の区切りの行など）。
+        const real = global.readToMd;
+        global.readToMd = () => el('read').textContent.replace('|---|', '| --- |');
+        const T = { path: '/notes/表.md', head: '', body: '| a |\n|---|\n| 1 |\n' };
+        open(T);
+        await drawRead();
+        await syncRead(true);
+        ok(writes.length === 0, '画面を変えていなければ、何も書かない', writes);
+        el('read').querySelector('p').textContent = T.body + '足した行';
+        await syncRead(true);
+        ok(writes.length === 1, '画面で入力したら、書き戻す', writes);
+        global.readToMd = real;
+    }
+
+    console.log('新しいノートを作成したあと、表示画面の本文に入力位置を置くか');
+    {
+        fresh();
+        let coded = 0;
+        editor.focus = () => { coded++; };
+        open(C);
+        el('read').contentEditable = 'true';
+        await caretToNew();
+        const at = getSelection().anchorNode;
+        ok(!!at && el('read').contains(at), '入力位置は表示画面の中', at && at.nodeName);
+        ok(coded === 0, '隠れているコード画面のエディタには置かない', coded);
+        view = 'write';
+        await caretToNew();
+        ok(coded === 1, 'コード画面では、エディタに置く', coded);
     }
 
     console.log('遅れて返ってきた前のノートの文字を、今のノートの文字として扱わないか');

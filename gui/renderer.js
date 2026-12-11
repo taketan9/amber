@@ -2727,6 +2727,23 @@ function keepMark(from, to) {
 /// 保存される**ため。失われるのはたいてい表とセルと図で、気づくのは何回か保存
 /// したあとになる。`scripts/paper-test.js` が往復の試験をしているので、iPhone 版が使うのは
 /// 試験に合格したコードそのものになる。
+/// 次のブロックの行番号を返す。次のブロックが無い場合は、文書の行数を返す。
+function blockEnd(node, src) {
+    for (let x = node.nextElementSibling; x; x = x.nextElementSibling) {
+        const n = Number(x.dataset.line);
+        if (x.dataset.line !== undefined && !Number.isNaN(n)) return n;
+    }
+    return src.length;
+}
+
+/// ブロックの元の文字を返す。範囲は自分の行から次のブロックの行の手前までで、末尾の空行は除く。
+/// 箇条書きの `data-span` は1つめの項目の行数しか持たないため、次のブロックの行番号で区切る。
+function blockSource(node, src, at) {
+    const lines = src.slice(at, Math.max(at, blockEnd(node, src)));
+    while (lines.length && !lines[lines.length - 1].trim()) lines.pop();
+    return lines.join('\n');
+}
+
 function armPaper(box, text, open) {
     box.contentEditable = open ? 'true' : 'false';
     box.spellcheck = false;
@@ -2748,6 +2765,12 @@ function armPaper(box, text, open) {
         // ので、既に持っている場合はその文字が正しい。
         if (node.dataset.md === undefined && !Number.isNaN(at)) {
             node.dataset.md = src.slice(at, at + span).join('\n');
+            // 描いた直後の形と元の文字を控える。`paperToMd` が、触っていないブロックを元の文字のまま返すため。
+            if (!richBlock(node)) {
+                node.dataset.drawn = blockToMd(node) ?? '';
+                node.dataset.src = blockSource(node, src, at);
+                node.dataset.end = String(blockEnd(node, src));
+            }
         }
         if (richBlock(node)) {
             node.contentEditable = 'false';
@@ -2827,6 +2850,8 @@ function codeOf(pre) {
 /// DOM を Markdown に戻す。
 function paperToMd(box, head) {
     const out = [];
+    // 元の文字のまま返したブロックの行の範囲（`out` と同じ添字）。隣どうしなら、元の空行の数でつなぐ。
+    const kept = [];
     for (const node of box.childNodes) {
         // **ブロックの外に、何にも囲まれていない文字がある場合がある。**
         //
@@ -2862,12 +2887,37 @@ function paperToMd(box, head) {
             continue;
         }
         const md = blockToMd(node);
+        // 描いた直後と同じ形のブロックは、元の文字を返す。表の区切りの行や箇条書きの続きの行を書き換えないため。
+        if (md !== null && md === node.dataset.drawn && node.dataset.src !== undefined) {
+            out.push(node.dataset.src);
+            kept[out.length - 1] = {
+                at: Number(node.dataset.line),
+                end: Number(node.dataset.end),
+                lines: node.dataset.src.split('\n').length,
+            };
+            continue;
+        }
         if (md !== null) out.push(md);
     }
     // front matter の後ろに空行を1行入れる。新しいノートがその形で作成されるので、
     // ここで詰めると、開いただけのノートが**同期先で差分**になるため。
-    const body = out.filter((s) => s !== '').join('\n\n') + '\n';
+    let body = '';
+    let prev = -1;
+    for (let k = 0; k < out.length; k++) {
+        if (out[k] === '') continue;
+        if (prev >= 0) body += joint(kept[prev], kept[k]);
+        body += out[k];
+        prev = k;
+    }
+    body += '\n';
     return head ? '\n' + body : body;
+}
+
+/// 2つのブロックのあいだの改行を返す。どちらも元の文字のままで、元の文書でも隣どうしなら、元の空行の数を保つ。
+/// 箇条書きの続きの行（`- あ` の次の `  続き`）のように、空行なしで並んでいた行を離さないため。
+function joint(a, b) {
+    if (!a || !b || b.at !== a.end) return '\n\n';
+    return '\n'.repeat(Math.max(1, a.end - a.at - a.lines + 1));
 }
 
 /// コードブロックの中の文字を、画面の表示から読み取る（依頼 644）。
@@ -3219,6 +3269,9 @@ function quitEnter(node) {
         const more = box.cloneNode(false);
         more.removeAttribute('data-line');
         more.removeAttribute('data-md');
+        more.removeAttribute('data-drawn');
+        more.removeAttribute('data-src');
+        more.removeAttribute('data-end');
         // 注記は種類の見出しから始まるので、分けた後ろのブロックにも同じ見出しを付ける。
         const label = box.querySelector(':scope > .alert-h');
         if (label) more.append(label.cloneNode(true));
@@ -3840,6 +3893,9 @@ function outOf(wrap, top) {
         const more = wrap.cloneNode(false);
         more.removeAttribute('data-line');
         more.removeAttribute('data-md');
+        more.removeAttribute('data-drawn');
+        more.removeAttribute('data-src');
+        more.removeAttribute('data-end');
         const label = wrap.querySelector(':scope > .alert-h');
         if (label) more.append(label.cloneNode(true));
         more.append(...rest);
@@ -5210,6 +5266,9 @@ function readToMd() {
 /// 表示画面の文字を Markdown に戻せない状態かどうか（PAPER.ja.md 六章の戊）。
 let readStuck = false;
 
+/// 表示画面を描いた直後（または最後に保存した時点）の文字。`of` はそのノートのパス。
+let readBase = null;
+
 /// 画面・ノート・タブを切り替えてよいかを返す（PAPER.ja.md 六章の戊）。
 ///
 /// 表示画面の文字を Markdown に戻せない場合は、切り替える前に確認する。切り替えると
@@ -5503,6 +5562,8 @@ async function syncRead(leaving) {
         return;
     }
     readStuck = false;
+    // 描いた直後から画面が変わっていない場合は保存しない。開いただけのノートを書き換えないため。
+    if (readBase && readBase.of === state.open.path && readBase.md === body) return;
     // **末尾の空行の数だけが異なる場合は、変更とみなさない。**
     //
     // 表示画面は末尾に常に空の段落を一つ置く（`tailStop`）。表や罫線で
@@ -5521,6 +5582,7 @@ async function syncRead(leaving) {
         loading = false;
         state.dirty = true;
         await save();
+        readBase = { of: state.open.path, md: body };
         // 元の文字（`data-md`）をまだ持たないブロックに持たせる（`armPaper`）。再描画はしない。
         armRead();
         drawCount();
@@ -6704,6 +6766,8 @@ async function drawRead() {
     // 保存が何も通知せずに止まるため。
     armRead();
     findPictures();
+    // 描いた直後の文字を控える。`syncRead` が、画面が変わっていないノートを保存しないため。
+    readBase = { of, md: readToMd() };
     // **コードブロックの色付けを先に行い、図の描画はそのあとに行う。** 図の読み込みは `define` を一時的に
     // 隠す処理を含み、Monaco はそのあいだに言語の定義を読み込むことがある
     // （`rust.js` は `define` を呼ぶ）。処理が重なると、コードブロックと図の両方があるノートで
@@ -9083,6 +9147,23 @@ async function save() {
     }
 }
 
+/// 作成したノートの本文に入力位置を置く。表示画面では描き終えてから本文の末尾に置き、コード画面ではエディタに置く。
+/// 表示画面のまま隠れたエディタに置くと、入力した文字が失われ、`n` が別のノートを作るため。
+async function caretToNew() {
+    if (view === 'write' || !state.open) { if (editor) editor.focus(); return; }
+    await drawRead();
+    const box = el('read');
+    if (!readCurrent() || box.contentEditable !== 'true') return;
+    const last = box.lastElementChild || box;
+    box.focus();
+    const r = document.createRange();
+    r.selectNodeContents(last);
+    r.collapse(!last.textContent.trim());
+    const sel = getSelection();
+    sel.removeAllRanges();
+    sel.addRange(r);
+}
+
 /// 新しいノートを作る。`title` を渡すと、そのタイトルで作る（Web から取り込むときに使う。
 /// **ページのタイトルがそのままファイル名になる**ほうが、あとで探しやすいため）。
 async function newNote(title) {
@@ -9093,7 +9174,7 @@ async function newNote(title) {
         const r = await ask('new', { dir, title: title || '' });
         await reload({ quiet: true });
         await openNote(r.path);
-        if (editor) editor.focus();
+        await caretToNew();
         // **作成したノートのパスを返す。** 貼り付けてノートを作る処理（`cmdPasteNote`）が、
         // 作成できたかどうかを判断するのに使うため。
         return r.path;
