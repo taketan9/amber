@@ -549,7 +549,7 @@ enum Walk {
             }
             // 色を選択した場合は、その色になる。
             if CalPrefs.colorToWrite(chosen: "シアン") != "シアン" {
-                return "選んだ色が効いていません: \(CalPrefs.colorToWrite(chosen: "シアン"))"
+                return "選んだ色が反映されていません: \(CalPrefs.colorToWrite(chosen: "シアン"))"
             }
             // **「自分の色」も設定していない場合は、何も書き込まない。** 既定の色を書き込むと、
             // 色を選択していない利用者の予定にまで色の名前が入るため（依頼 702）。
@@ -606,7 +606,7 @@ enum Walk {
             else { return "予定表を一つも読めていないので、確かめられません" }
             CalPrefs.shelfColors = [title: "#8e5cb3"]
             if CalPrefs.shelfHex(title) != "#8e5cb3" {
-                return "選んだ色が効いていません: \(CalPrefs.shelfHex(title))"
+                return "選んだ色が反映されていません: \(CalPrefs.shelfHex(title))"
             }
             // **端末の色に戻せることを確認する。**
             CalPrefs.shelfColors = [:]

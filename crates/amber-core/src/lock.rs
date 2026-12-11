@@ -155,7 +155,7 @@ mod tests {
     }
 
     #[test]
-    fn フォルダの目印は下ぜんぶに効く() {
+    fn フォルダのロックはサブフォルダの中まで適用される() {
         let t = tempfile::tempdir().unwrap();
         let dir = t.path().join("仕事");
         let deep = dir.join("2026").join("議事録.md");

@@ -527,7 +527,7 @@ jobs:
           url="https://static.rust-lang.org/dist/rust-$v-x86_64-pc-windows-gnu.msi"
           echo "$url"
           # curl をパイプに通さない。`curl | awk` だと終了コードは awk のものに
-          # なり、404 でも 0 が返るため。`-f` も `set -e` も効かなくなる。
+          # なり、404 でも 0 が返るため。`-f` を付けても `set -e` を書いても、失敗を検知できない。
           # 先に応答を受け取り、取得できたかをこのスクリプトで確認する。
           head=$(curl -fsS -I "$url") || { echo "ダウンロードできません（404 など）: $url"; exit 1; }
           n=$(printf '%s' "$head" | tr -d '\r' | awk 'tolower($1) == "content-length:" { print $2 }')

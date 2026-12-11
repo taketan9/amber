@@ -1018,7 +1018,7 @@ await step('鍵：同じキーを、二つの命令が名乗っていない', `
 // 押下するため、初期設定の待ち時間では足りず、時間切れで失敗するため。
 const patience = process.env.PATIENCE;
 process.env.PATIENCE = '60000';
-await step('鍵：表に載っているキーが、ぜんぶ効く', `
+await step('鍵：表に載っているキーが、すべて動作する', `
     // 開いたノートの履歴を作っておく。履歴が無いと、前へ戻るキーは正しい動作として何もしないため。
     for (const n of state.notes.slice(0, 2)) {
         await openNote(n.path);
@@ -1069,8 +1069,8 @@ await step('鍵：表に載っているキーが、ぜんぶ効く', `
         if (document.activeElement === el('find')) el('find').blur();
         el('say').classList.remove('on');
     };
-    // **押下する前に、キーが効く状態にしておく。** 押下しても状態が変わらないのは、
-    // 「キーが効いていない」場合と「既にその状態になっている」場合の2通りがある。
+    // 押下する前に、キーが動作する状態にしておく。押下しても状態が変わらないのは、
+    // 「キーが動作していない」場合と「既にその状態になっている」場合の2通りがある。
     // 後者を失敗として報告すると、この検査の結果を信頼できなくなるため。
     const pause = (ms) => new Promise((g) => setTimeout(g, ms));
     const NOTE = ${path('よくばり.md')};
@@ -1394,7 +1394,7 @@ await step('カレンダー：予定表ごとに色が分かれる', `
         // **試験の環境では、この Mac のカレンダーを参照できない**（許可が無い）ため、
         // 利用者が選んだ色の設定だけを使う。確認したいのは「予定表ごとに違う色になるか」である。
         calShelfColors = { 自宅: '#1fa3a3', 妻: '#c0392b' };
-        if (shelfHex('自宅') !== '#1fa3a3') return '選んだ色が効いていません: ' + shelfHex('自宅');
+        if (shelfHex('自宅') !== '#1fa3a3') return '選んだ色が反映されていません: ' + shelfHex('自宅');
         if (shelfHex('妻') === shelfHex('自宅')) return '別の予定表でも同じ色です';
         if (shelfHex('知らない予定表') !== '') return '知らない予定表に色を付けています';
         // 色を決める順序は core（caltint）が持つ。予定を読み込むときに色を決め、予定に記録する。
@@ -2399,7 +2399,7 @@ await step('途中に書く：絵文字が、caret のところに入る', `
     return true;
 `, true);
 
-await step('途中に書く：記号も、caret のところに効く', `
+await step('途中に書く：記号も、caret のところに付く', `
     await openNote(${path('途中.md')});
     ${midway}
     // 途中の3文字を選択してから太字にする。**書式のボタンの列のボタンはフォーカスを奪わない**

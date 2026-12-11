@@ -241,8 +241,8 @@ console.log('会社向けのビルドは、描画に GPU を使わない');
     const main = readSource('gui', 'main.js');
     const at = main.indexOf("if (edition() === 'office') app.disableHardwareAcceleration();");
     ok(at >= 0, '会社向けのときだけ、GPU を使わない設定をする');
-    // **呼び出す位置を確認する。** `whenReady` のあとで呼び出すと効かないため。
-    // 文字があることだけを確認する検査では、呼び出す位置を動かしたときに、効かなくなったことを検出できない。
+    // 呼び出す位置を確認する。`whenReady` のあとで呼び出すと設定が適用されないため。
+    // 文字があることだけを確認する検査では、呼び出す位置を動かしたときに、設定が適用されなくなったことを検出できない。
     const ready = main.indexOf('app.whenReady().then(() => {');
     ok(at >= 0 && ready >= 0 && at < ready, 'GPU を使わない設定は、起動の完了より前に行う');
 }
