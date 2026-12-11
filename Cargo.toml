@@ -12,7 +12,7 @@ members = [
 [workspace.package]
 # **版番号は本人が決める。** Claude は自分から変更しない。
 # 版番号は cian とは別に管理する（cian から分かれた時点では、どちらも 2.1.0 だった）。
-version = "3.5.5"
+version = "3.5.6"
 edition = "2021"
 rust-version = "1.75"
 license = "MIT"
