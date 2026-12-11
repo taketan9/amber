@@ -541,6 +541,15 @@ async function dropTest() {
     ok(!overlaps(home), '別のフォルダは重ならない');
 }
 
+console.log('build-win.js の --out に絶対パスを渡したとき、そのフォルダに書き出すか');
+{
+    const { outDirOf } = require('./build-win.js');
+    const got = outDirOf('C:\\amber\\dist', 'C:\\amber\\src', path.win32);
+    ok(got === 'C:\\amber\\dist', '絶対パスは、実行したフォルダの下につながない', got);
+    const rel = outDirOf('dist', 'C:\\amber\\src', path.win32);
+    ok(rel === 'C:\\amber\\src\\dist', '相対パスは、実行したフォルダから数える', rel);
+}
+
 dropTest().then(() => {
     console.log(bad ? '\n' + bad + ' 件が失敗しました' : '\nすべて成功しました');
     process.exit(bad ? 1 : 0);

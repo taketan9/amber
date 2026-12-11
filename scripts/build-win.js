@@ -112,8 +112,13 @@ function guiZip(out) {
     return rows.length;
 }
 
+/// 出力先のフォルダを返す。絶対パス（`C:\amber\dist` など）はそのまま使い、相対パスは cwd から数える。
+function outDirOf(given, cwd, p = path) {
+    return p.resolve(cwd, String(given));
+}
+
 function main() {
-    const outDir = path.join(process.cwd(), String(arg('out', 'dist')));
+    const outDir = outDirOf(arg('out', 'dist'), process.cwd());
     const electron = arg('electron');
     if (!electron || electron === true) {
         die('Windows の Electron の一式を --electron で指定してください'
@@ -169,4 +174,5 @@ function main() {
     }
 }
 
-main();
+if (require.main === module) main();
+module.exports = { outDirOf };
