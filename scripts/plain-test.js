@@ -48,6 +48,8 @@ const PLAIN = [
     // 利用者の共通の指示（~/.claude/CLAUDE.md）で使わないと決めた語（依頼 816）。
     ['シームレス', '途切れずに'], ['寄り添', '合わせる'], ['担保', '保証'],
     ['包括的', '全体の'], ['深掘り', '詳しく調べる'], ['を踏まえ', 'をもとに'],
+    // 何が起きるかを書かずに済ませる語のため（依頼 820）。有効・無効は普通の語なので、正規表現で除く。
+    [/(?<![有無])効(?:く|か|き|い|け)/, '適用される／動作する／止める／速くなる（起きることを書く）'],
 ];
 
 /// 確認するフォルダ。`crates/vendor` は外部のクレートのコピーなので、対象にしない（依頼 636）。
@@ -69,7 +71,7 @@ const SKIP = ['packaging/welcome/', 'scripts/plain-test.js', 'docs/writing-style
 
 /// 検出しない箇所（例外）の一覧。**例外には1つずつ理由を書く。** 理由を書けない例外は、直し忘れのため。
 ///
-/// **例外は、検出した語の位置に重なる場合だけ効く。** 行全体を例外にすると、例外の語と同じ行に書いた
+/// 例外は、検出した語の位置に重なる場合だけ適用される。行全体を例外にすると、例外の語と同じ行に書いた
 /// 別の語も検出されなくなるため。
 const KEEP = [
     // 試験データ。直すと入力と期待値がずれる。
@@ -100,6 +102,10 @@ const KEEP = [
     /# 題/, /id=\\"題\\"/, /"題"/, /題:週報/,
     // 検索の書き方として、以前から受け付けている「題:」の説明。
     /「題」も引き続き/,
+    // 依頼 670 の検査（`REQUESTS.ja.md`）が照合する文字列。言い換えるには本人の確認が必要なため（依頼 820）。
+    /あとに書いたほうだけが効く/,
+    // 使わない語そのものを「」で挙げる箇所。語を使っているのではなく、語の名前を書いているため（依頼 820）。
+    /「効く」/, /「効かない」/,
 ];
 
 /// **要件定義の「依頼と検査」の表の「頼まれたこと」の列（3列目）と「検査」の列（5列目）は対象にしない。**
@@ -132,6 +138,16 @@ function kept(line, at, word) {
         }
     }
     return false;
+}
+
+/// 行の中で語が現れる位置と、現れた文字の一覧を返す。語は文字列か正規表現で書く。
+function found(line, pattern) {
+    if (typeof pattern === 'string') {
+        const out = [];
+        for (let at = line.indexOf(pattern); at >= 0; at = line.indexOf(pattern, at + 1)) out.push([at, pattern]);
+        return out;
+    }
+    return [...line.matchAll(new RegExp(pattern.source, 'g'))].map((m) => [m.index, m[0]]);
 }
 
 /// **英語の説明文の行かどうかを判定する。** 語を言い換えても、説明が英語のままでは、
@@ -205,8 +221,8 @@ function main() {
         for (const [n, line, fence] of comments(f, text)) {
             if (!fence && /^#{2,}\s/.test(line)) section = line;
             const asked = askedCell(f, section, line);
-            for (const [word, instead] of PLAIN) {
-                for (let at = line.indexOf(word); at >= 0; at = line.indexOf(word, at + 1)) {
+            for (const [pattern, instead] of PLAIN) {
+                for (const [at, word] of found(line, pattern)) {
                     if (kept(line, at, word)) continue;
                     if (asked && asked.some(([a, b]) => a <= at && at + word.length <= b)) continue;
                     bad.push({ f, n, word, instead, line: line.trim() });

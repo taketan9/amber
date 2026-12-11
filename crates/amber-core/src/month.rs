@@ -480,7 +480,7 @@ mod tests {
             "---\ntitle: ずっと\nremind: 2026-11-01\nuntil: 2099-01-01\n---\n\n長い。\n").unwrap();
         let got = super::of(&walk(root), 2026, 11);
         let n = got.iter().filter(|s| s.title == "ずっと" && s.kind == super::Kind::Once).count();
-        assert_eq!(n, 30, "十一月は三十日ぶんだけ（百日の打ち切りは翌月以降に効く）");
+        assert_eq!(n, 30, "十一月は三十日ぶんだけ（百日の打ち切りは翌月以降に適用される）");
         // 2 か月先は、打ち切りの分だけ件数が減る。
         let far = super::of(&walk(root), 2027, 3);
         let m = far.iter().filter(|s| s.title == "ずっと").count();

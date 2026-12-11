@@ -3049,7 +3049,7 @@ mod find_tests {
     }
 
     #[test]
-    fn and_と_or_が効く() {
+    fn and_と_or_で絞り込める() {
         let d = tempfile::tempdir().unwrap();
         write(d.path(), "a.md", "# 一\n牛乳とパン\n");
         write(d.path(), "b.md", "# 二\n牛乳だけ\n");

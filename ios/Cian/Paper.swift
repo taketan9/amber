@@ -42,7 +42,7 @@ struct Paper: UIViewRepresentable {
     let dark: Bool
     /// 「表示」画面の文字の大きさ（px）。**SwiftUI の文字の大きさの設定は WebView に反映されない**ため、
     /// 同じ比率の大きさを数値で渡す。一覧だけが大きくなり本文が小さいままだと、
-    /// 文字を大きくする設定が半分しか効かないため。
+    /// 文字を大きくする設定が半分にしか適用されないため。
     let size: Int
     /// チェックボックスがタップされた際に呼ぶ関数。変更を core を通して保存するため。
     var onCheck: ((Int, Bool) -> Void)?
@@ -378,7 +378,7 @@ struct Paper: UIViewRepresentable {
         e.preventDefault();
         const done = mark.getAttribute('aria-pressed') !== 'true';
         // **タップした時点で、チェックを切り替える**（デスクトップ版と同じ・依頼 408）。
-        // タップしてから少し遅れて変わると、利用者は操作が効いたかどうかが分からないため。
+        // タップしてから少し遅れて変わると、利用者は操作が反映されたかどうかが分からないため。
         // core の結果は後で届くが、チェックボックスの状態は DOM が既に持っている。
         mark.setAttribute('aria-pressed', String(done));
         window.webkit.messageHandlers.tick.postMessage({

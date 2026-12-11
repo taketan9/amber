@@ -180,7 +180,7 @@ struct Canvas: UIViewRepresentable {
         web.scrollView.bounces = false
         // **タップの操作は WKWebView で受け取らず、外側の View へ通す。** 図はタップしても
         // 何も起きないため、WKWebView が受け取る必要が無い。受け取ると、長押しで図の編集画面を
-        // 開く操作が、図の上でだけ効かなくなるためである。
+        // 開く操作が、図の上でだけ動作しなくなるためである。
         web.isUserInteractionEnabled = false
         if let page = Diagrams.tool {
             web.loadFileURL(page, allowingReadAccessTo: page.deletingLastPathComponent())
