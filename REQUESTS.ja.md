@@ -740,6 +740,7 @@ Taketan が頼んだことが、いまも満たされているか。`python3 scr
 | 814 | 2026-12-04 | （同じく）受け取ったノートは、自分のフォルダへ移動できないようにする | 画面は「フォルダへ移動」と「共有をやめる」を表示せず、core の `move` も断る。移動した時点で相手から見えなくなるため | `crates/amber-core/src/api.rs ~ (?s)\A(?=.*fn refuse_leaving\()(?=.*refuse_leaving\(&note, &dir\)\?;)` |
 | 815 | 2026-12-04 | （同じく）招待は amber の中で完結させ、権限は常に「編集できる」にする | Drive と同期している共有フォルダの「グループへ招待」で、メールアドレスを入力する。フォルダに `share: '1'` の印を付け、`writer` の権限を与える。受け取ったフォルダには招待を表示しない | `gui/drive.js ~ (?s)\A(?=.*appProperties: \{ share: '1' \})(?=.*role: 'writer')` |
 | 816 | 2026-12-11 | 利用者の Mac に入れた共通の hook と skill を CLAUDE.md に書く。`git add -A` の検査の欄を hook に直し、`/finish` と pre-commit のコメントの点検も書く | このリポジトリで作業する Claude が、hook に止められた理由を CLAUDE.md で確認できるようにするため。仕組みはリポジトリの外（`~/.claude/`）にあるため、書かないと知る手段が無い | `CLAUDE.md ~ (?s)\A(?=.*hooks/guard\.py)(?=.*\.git/hooks/pre-commit)(?=.*skill の `/finish`)` |
+| 817 | 2026-12-11 | （コメントの点検の「2行を超える」と、`comments-test.js` の「8行以上」のどちらに合わせるかを聞かれて）2行の基準に合わせる | 1つのコメントは1〜2行にする。`comments-test.js` の下限を3行にし、今ある3行以上の塊（1736 件）は記録ファイルに入れて、増えた場合だけ失敗させる。今ある塊を一度に直すと、コードの変更と区別できない大きな差分になるため | `scripts/comments-test.js ~ (?m)^const MIN = 3;$` |
 
 ## 増やすとき
 

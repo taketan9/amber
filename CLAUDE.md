@@ -44,7 +44,7 @@ Mac と iPhone で異なる不具合が、1回の編集で生じるためです�
 | **Windows でも core の試験を通す** | CI（`cargo test --workspace` を Windows でも実行する） |
 | **識別子（変数・関数・型）は英語、コメントと画面の文言は日本語で書く。** Rust の試験名だけは日本語 | `node scripts/idents-test.js`（今ある日本語の識別子は記録ファイルに控え、増えたら失敗する） |
 | **失敗を何も残さずに捨てない**（空の `catch`・`let _ =`・`_ = try?` など）。捨てる場合は、同じ行か直前の行に「記録しない: 理由」と書く | `node scripts/silent-test.js`（今ある箇所は記録ファイルに控え、増えたら失敗する） |
-| **8 行以上のコメントの塊を増やさない。** 経緯は CHANGELOG と引き継ぎに書く | `node scripts/comments-test.js`（記録ファイルの件数より増えたら失敗する） |
+| **1つのコメントは1〜2行にする。** 3行以上のコメントの塊を増やさない。長い説明は設計書に、経緯は CHANGELOG と引き継ぎに書く | `node scripts/comments-test.js`（記録ファイルの件数より増えたら失敗する）・`.git/hooks/pre-commit`（足したコメントが2行を超えるとコミットを止める） |
 | **機能を追加したら [docs/feature-map.ja.md](docs/feature-map.ja.md) に1行書く** | `node scripts/feature-test.js`（書いた関数とファイルの実在） |
 | **報告された不具合は、自分で再現してから直す。** 人の報告も、自分の推測も同じ | （手順） |
 | **版番号とタグは本人が決める。** `Cargo.toml` の version は自分から変更しない | （手順） |

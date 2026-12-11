@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* 8 行以上続くコメントの塊を、ファイルごとに数える。記録ファイル（scripts/comments-ledger.json）より増えた場合だけ失敗する。
+/* 3 行以上続くコメントの塊を、ファイルごとに数える。記録ファイル（scripts/comments-ledger.json）より増えた場合だけ失敗する。
  *     node scripts/comments-test.js                            記録ファイルと比べる
  *     node scripts/comments-test.js --update                   減った塊を記録ファイルから消す
  *     node scripts/comments-test.js --update --allow-new 理由  増えた塊も記録ファイルに入れる
@@ -12,7 +12,7 @@ const path = require('node:path');
 const { ROOT, LANG, listFiles, scan, ledgerMain } = require('./silent-test.js');
 
 const LEDGER = path.join(__dirname, 'comments-ledger.json');
-const MIN = 8;
+const MIN = 3;
 
 /// 行ごとに、コメントだけの行かどうかを返す。空行はコメントの行に数えないため、塊の区切りになる。
 /// Python とシェルは `#` で始まる行を数える。1行目の `#!` は実行するプログラムの指定のため、数えない。
