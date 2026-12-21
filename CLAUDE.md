@@ -46,6 +46,7 @@ Mac と iPhone で異なる不具合が、1回の編集で生じるためです�
 | **失敗を何も残さずに捨てない**（空の `catch`・`let _ =`・`_ = try?` など）。捨てる場合は、同じ行か直前の行に「記録しない: 理由」と書く | `node scripts/silent-test.js`（今ある箇所は記録ファイルに控え、増えたら失敗する） |
 | **1つのコメントは1〜2行にし、太字を使わない。** 3行以上のコメントの塊を増やさない。長い説明は設計書に、経緯は CHANGELOG と引き継ぎに書く | `node scripts/comments-test.js`（記録ファイルの件数より増えたら失敗する）・`.git/hooks/pre-commit`（足したコメントが2行を超える場合と、太字を使った場合は、コミットを止める） |
 | **コメントの指摘の件数を増やさない。** 直して減らしたら上限を下げる | `python3 scripts/comment-ceiling.py`（判定は `/comment-review` と同じ。ファイルごと・項目ごとの上限は `scripts/comment-ceiling.json`） |
+| **ファイルは業務の領域と層で分け、本体を3,000行まで・関数を100行までにする。10行以上同じ処理は共通の関数にまとめる**（[docs/code-standards.ja.md](docs/code-standards.ja.md)） | `node scripts/size-test.js`・`long-test.js`・`dup-test.js`（今あるものは記録ファイルに控え、増えたら失敗する） |
 | **機能を追加したら [docs/feature-map.ja.md](docs/feature-map.ja.md) に1行書く** | `node scripts/feature-test.js`（書いた関数とファイルの実在） |
 | **報告された不具合は、自分で再現してから直す。** 人の報告も、自分の推測も同じ | （手順） |
 | **版番号とタグは本人が決める。** `Cargo.toml` の version は自分から変更しない | （手順） |
@@ -173,6 +174,8 @@ python3 packaging/amber.py           # アイコンの葉の形（終了コー�
 | [REQUESTS.ja.md](REQUESTS.ja.md) | 頼まれたことの記録（検査が内容を確認する） |
 | [CHANGELOG.ja.md](CHANGELOG.ja.md) | 版ごとの変更の一覧（利用者向け） |
 | [docs/design-rules.ja.md](docs/design-rules.ja.md) | 設計の約束（繰り返し発生した不具合の種類と、確認する試験） |
+| [docs/code-standards.ja.md](docs/code-standards.ja.md) | コードの分け方とまとめ方の基準（DDD の領域と層・行数・関数の長さ・重複） |
+| [docs/cleanup-plan.ja.md](docs/cleanup-plan.ja.md) | ソースの整理と品質の底上げの計画と進み具合 |
 | [docs/feature-map.ja.md](docs/feature-map.ja.md) | 機能の所在の一覧（デスクトップ版・iPhone 版・core のどこにあるか） |
 | [docs/verification-checklist.ja.md](docs/verification-checklist.ja.md) | 実機での確認項目（自動の試験では確認できず、本人が実機で確認するもの） |
 | [PLANS.ja.md](PLANS.ja.md) | これから行うこと、行わないと決めたこと |

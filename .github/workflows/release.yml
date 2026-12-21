@@ -129,6 +129,11 @@ jobs:
           node scripts/silent-test.js
           node scripts/comments-test.js
           node scripts/idents-test.js
+          # 本体が3,000行を超えるファイル・100行を超える関数・10行以上同じ処理が続く組が、
+          # 記録ファイルより増えていないかを確認する（依頼 821・docs/code-standards.ja.md）。
+          node scripts/size-test.js
+          node scripts/long-test.js
+          node scripts/dup-test.js
 
       # **Windows でも core の試験を実行する**（依頼 434）。
       #

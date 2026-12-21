@@ -1,0 +1,18 @@
+{
+ "メモ": "10行以上同じ処理が続く組の記録ファイル。ファイルの組ごとの件数が増えた場合に node scripts/dup-test.js が失敗する",
+ "行数": 10,
+ "組": {
+  "crates/amber-core/src/api.rs\tcrates/amber-core/src/api.rs": 3,
+  "gui/palettes.js\tscripts/themes-test.js": 2,
+  "ios/Cian/Calendaring.swift\tios/Cian/EventEdit.swift": 1,
+  "ios/Cian/Phone.swift\tmac/amber-cal.swift": 1,
+  "packaging/amber.py\tpackaging/amber_icon.py": 1,
+  "scripts/agree-test.js\tscripts/key-test.js": 1,
+  "scripts/agree-test.js\tscripts/round-test.js": 1,
+  "scripts/dev-kit.js\tscripts/src-zip.js": 1,
+  "scripts/first-run.sh\tscripts/walk.sh": 1,
+  "scripts/grid.mjs\tscripts/walk-harness.mjs": 1,
+  "scripts/key-test.js\tscripts/round-test.js": 2,
+  "scripts/paper-test.js\tscripts/switch-test.js": 1
+ }
+}

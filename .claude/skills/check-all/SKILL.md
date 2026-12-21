@@ -26,6 +26,7 @@ for t in diagram-test paper-test win-test switch-test contract round-test key-te
 done
 python3 scripts/requests.py     # 依頼の記録ファイル（依頼が守られているか）
 python3 scripts/comment-ceiling.py  # コメントの指摘の件数が上限より増えていないか（依頼 821）
+for t in size-test long-test dup-test; do node scripts/$t.js 2>&1 | tail -1; done  # 行数・関数の長さ・重複（docs/code-standards.ja.md）
 python3 scripts/shipped.py      # 未リリースの数
 ./scripts/mac-build.sh            # mac の予定表に話しかける道具（依頼 462）
 ./scripts/ios-build.sh && xcodebuild -project ios/Cian.xcodeproj -scheme Cian \
@@ -52,6 +53,7 @@ python3 scripts/shipped.py      # 未リリースの数
 | `drive-test` | **Google のサインインの往復**（手元で動かす偽の Google を相手にします）。PKCE の検証用の値が付くこと、異なる state を受け付けないこと、期限切れのトークンが利用者の操作なしに更新されること、サインインをやめるとトークンが削除されることを確認します。本物の Google のサインインは人が操作する部分のため、この検査では操作しません |
 | `themes-test` | **amber のテーマが cian と同じか**。18 の配色と 3 つの装いのコピーである `gui/palettes.js` が古くなっていないかを確認します。cian が隣のフォルダに無い場合は飛ばします。`--write` で作り直します |
 | `comment-ceiling.py` | ソースのコメントの指摘（長さ・太字・指示語・AI 的な言い回しなど）の件数が、ファイルごと・項目ごとの上限（`comment-ceiling.json`）より増えていないか。直して減らしたら `--update` で上限を下げる |
+| `size-test`・`long-test`・`dup-test` | 本体が3,000行を超えるファイル・100行を超える関数・10行以上同じ処理が続く組が、記録ファイルより増えていないか（`docs/code-standards.ja.md`） |
 | `requests.py` | 依頼の記録ファイル（`REQUESTS.ja.md`）。**人が頼んだことが、今も守られているか**を確認します |
 
 `requests.py` が失敗した場合は、**直す前にまず本人に確認します。** 依頼の記録ファイルに書いてあるのは人が頼んだことであり、Claude の判断で削除してよいものではないためです。
