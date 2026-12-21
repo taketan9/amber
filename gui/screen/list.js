@@ -89,29 +89,7 @@ function drawRail() {
         }
     }
 
-    {
-        rows.push(head('フォルダ', 'book'));
-        // **保存ディレクトリが二つ以上なら、それぞれが親の一行**になる（依頼 511・案ア）。
-        // その下にフォルダを一段下げて並べる。一つだけの場合は、これまでどおり
-        // フォルダだけを並べる（親が一つだけの階層は、不要な段になるため）。
-        const base = manyPlaces() ? 1 : 0;
-        for (const p of state.places) {
-            if (manyPlaces()) rows.push(placeRow(p, on('place', p.dir)));
-            for (const b of state.books) {
-                if (rootOf(b) !== p.dir) continue;
-                // **共有のフォルダは、ここには表示しない。** 下の「共有」の見出しの下に
-                // 同じものが並ぶため。二つの場所に同じものが表示されると、利用者は
-                // 二度削除しようとする（ブックマークを別の見出しにしたのと同じ理由）。
-                if (state.shares.some((sh) => sh.at !== rootOf(sh.at) && (b === sh.at || b.startsWith(sh.at + '/')))) continue;
-                const n = state.notes.filter((x) => x.book === b || x.book.startsWith(b + '/')).length;
-                // ロックしたフォルダには 🔒 を付ける（依頼 629）。右クリックの
-                // メニューを開くまで分からないと、ロックしたことを利用者が忘れるため。
-                const shut = state.locks.some((l) => b === l || b.startsWith(l + '/'));
-                rows.push(dest('book', b, leafOf(b) + (shut ? ' 🔒' : ''), n, on('book', b),
-                               relOf(b).split('/').length - 1 + base, state.colors[b]));
-            }
-        }
-    }
+    railFolders(rows, on);
 
     // **共有は、行き先の一つ。** 共有の実際の処理はクラウドが行い、amber が持つ
     // のは「どのフォルダを共有しているか」だけである。そのため、ここは新しい仕組みではなく、
@@ -138,6 +116,36 @@ function drawRail() {
         for (const [t, n] of tags.slice(0, 30)) rows.push(dest('tag', t, t, n, on('tag', t)));
     }
     el('rail').innerHTML = rows.join('');
+    railWire();
+}
+
+/// 左の列の「フォルダ」の見出しと、保存ディレクトリごとのフォルダの行を rows に足す。
+function railFolders(rows, on) {
+    rows.push(head('フォルダ', 'book'));
+    // **保存ディレクトリが二つ以上なら、それぞれが親の一行**になる（依頼 511・案ア）。
+    // その下にフォルダを一段下げて並べる。一つだけの場合は、これまでどおり
+    // フォルダだけを並べる（親が一つだけの階層は、不要な段になるため）。
+    const base = manyPlaces() ? 1 : 0;
+    for (const p of state.places) {
+        if (manyPlaces()) rows.push(placeRow(p, on('place', p.dir)));
+        for (const b of state.books) {
+            if (rootOf(b) !== p.dir) continue;
+            // **共有のフォルダは、ここには表示しない。** 下の「共有」の見出しの下に
+            // 同じものが並ぶため。二つの場所に同じものが表示されると、利用者は
+            // 二度削除しようとする（ブックマークを別の見出しにしたのと同じ理由）。
+            if (state.shares.some((sh) => sh.at !== rootOf(sh.at) && (b === sh.at || b.startsWith(sh.at + '/')))) continue;
+            const n = state.notes.filter((x) => x.book === b || x.book.startsWith(b + '/')).length;
+            // ロックしたフォルダには 🔒 を付ける（依頼 629）。右クリックの
+            // メニューを開くまで分からないと、ロックしたことを利用者が忘れるため。
+            const shut = state.locks.some((l) => b === l || b.startsWith(l + '/'));
+            rows.push(dest('book', b, leafOf(b) + (shut ? ' 🔒' : ''), n, on('book', b),
+                           relOf(b).split('/').length - 1 + base, state.colors[b]));
+        }
+    }
+}
+
+/// 左の列のボタンと行き先の行に、押下と右クリックの処理を付ける。
+function railWire() {
     el('new').onclick = () => cmdNewNote();
     if (el('savenow')) el('savenow').onclick = () => save();
     if (el('zenbtn')) el('zenbtn').onclick = () => setZen(!zen);

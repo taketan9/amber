@@ -241,13 +241,8 @@ function studioCell(c, r) {
     return i;
 }
 
-/// 流れ図の編集欄を作る。**ノードの表と線の表**の二つを並べる。
-///
-/// 線の始点と終点は、ノードの名前から選択させる。`A`、`B` のような ID を利用者に
-/// 入力させると、削除したノードを指したままの線が残るため。
-function studioFlow() {
-    const d = studio.data;
-    const wrap = document.createDocumentFragment();
+/// 流れ図のノードの表（文字・形・色・並べ替え・削除）と「図形を追加」を作る。
+function studioFlowNodes(d) {
     const box = tag('div', 'rows');
     const head = tag('div', 'row hd');
     head.append(tag('span', '', '図形の中の文字'));
@@ -314,7 +309,11 @@ function studioFlow() {
     };
     const g1 = tag('div', 'grp rowsgrp');
     g1.append(tag('label', '', '図形'), box, addNode);
+    return g1;
+}
 
+/// 流れ図の線の表（始点・言葉・終点・削除）と「線を追加」を作る。
+function studioFlowEdges(d) {
     const ebox = tag('div', 'rows');
     const ehead = tag('div', 'row hd');
     for (const [t, w] of [['ここから', '2 1 0'], ['線の言葉', '2 1 0'], ['ここへ', '2 1 0']]) {
@@ -353,7 +352,18 @@ function studioFlow() {
     };
     const g2 = tag('div', 'grp rowsgrp');
     g2.append(tag('label', '', '線'), ebox, addEdge);
+    return g2;
+}
 
+/// 流れ図の編集欄を作る。**ノードの表と線の表**の二つを並べる。
+///
+/// 線の始点と終点は、ノードの名前から選択させる。`A`、`B` のような ID を利用者に
+/// 入力させると、削除したノードを指したままの線が残るため。
+function studioFlow() {
+    const d = studio.data;
+    const wrap = document.createDocumentFragment();
+    const g1 = studioFlowNodes(d);
+    const g2 = studioFlowEdges(d);
     wrap.append(g1, g2);
     return wrap;
 }

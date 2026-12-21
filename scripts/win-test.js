@@ -190,12 +190,12 @@ console.log('パスを、1行に収まる形にできるか');
 // 押下されることが多いキーで、そこで処理されないと「動作しない」と見えるため。
 console.log('F5 で読み直せるか');
 {
-    // **`keydown` を処理する関数は3つある。** 最初に見つかるのは ⌘S を処理する
-    // 関数のため、先頭から探すと別の関数を切り出してしまう。そのため目印の行から探す。
-    const head = src.indexOf("const inField = e.target === el('find');");
+    // どこで入力していても動作させるキーは anywhereKey が処理する。関数の先頭から Esc の処理の手前までを切り出す。
+    const mark = 'function anywhereKey(e) {';
+    const head = src.indexOf(mark) + mark.length;
     const stop = src.indexOf("if (e.code === 'Escape')", head);
-    if (head < 0 || stop < 0) {
-        console.error('gui/screen/ から keydown の処理の先頭を切り出せません');
+    if (head < mark.length || stop < 0) {
+        console.error('gui/screen/ から anywhereKey の処理の先頭を切り出せません');
         process.exit(2);
     }
     const body = src.slice(head, stop);

@@ -373,6 +373,20 @@ function calShut() {
 
 async function drawCal() {
     const box = el('cal');
+    await calCollect();
+    calButtons(box);
+    const grouped = calGroup && calView !== 'month';
+    calLabels(box, grouped);
+    box.querySelector('.month').hidden = calView !== 'month';
+    box.querySelector('.hours').hidden = calView === 'month' || grouped;
+    box.querySelector('.crowd').hidden = !grouped;
+    if (grouped) { drawCrowd(); return; }
+    if (calView !== 'month') { drawHours(); return; }
+    drawMonth(box);
+}
+
+/// 表示する月の予定を集めて calSlots に入れ、タグと表示色を読み、日と時刻の順に並べる。
+async function calCollect() {
     calMarks = [];
     calSlots = [];
     awaySlots = [];
@@ -414,6 +428,10 @@ async function drawCal() {
         || (a.at ? 0 : 1) - (b.at ? 0 : 1)
         || String(a.at).localeCompare(String(b.at))
         || a.title.localeCompare(b.title));
+}
+
+/// カレンダーの上部のボタン（表示形式・絞り込み・グループ）の強調と文字を、今の状態に合わせる。
+function calButtons(box) {
     // **いま表示している形式のボタンだけを強調する**（依頼 528・案ア）。並べて表示している
     // 場合は「並べて」を強調する。「並べて」を日・週・月と同じ並びに入れたので、強調するのは一つで済む。
     // 表示する予定の絞り込み（依頼 529）のボタンは、グループカレンダーが無ければ表示しない。
@@ -455,8 +473,10 @@ async function drawCal() {
             ? '「' + groupCal.name + '」に人を招待します'
             : '一緒に使う人と予定を共有するためのカレンダーを作ります';
     }
+}
 
-    const grouped = calGroup && calView !== 'month';
+/// 「人を選ぶ」・月の名前・予定が無いときの文・チームの予定表の時点を、今の状態に合わせる。
+function calLabels(box, grouped) {
     // 「人を選ぶ」は、並べて表示しているときだけ表示する。
     const pick = box.querySelector('.whobtn');
     pick.hidden = !grouped;
@@ -496,13 +516,10 @@ async function drawCal() {
         ? teamBad + '（' + shortPath(teamFile) + '）'
         : shortPath(teamFile) + '（押下すると、別のファイルへの変更か、読み込みの停止を選択できます）';
     box.querySelector('.teamnow').hidden = !teamFile;
+}
 
-    box.querySelector('.month').hidden = calView !== 'month';
-    box.querySelector('.hours').hidden = calView === 'month' || grouped;
-    box.querySelector('.crowd').hidden = !grouped;
-    if (grouped) { drawCrowd(); return; }
-    if (calView !== 'month') { drawHours(); return; }
-
+/// 月の表を描く。
+function drawMonth(box) {
     // **週は月曜はじまりにする。** 一覧の並びも週の表示も、月曜から並べる。
     const first = new Date(calMonth.y, calMonth.m - 1, 1);
     const lead = (first.getDay() + 6) % 7;
@@ -542,9 +559,7 @@ async function drawCal() {
         return '<div class="d' + marks + '" data-day="' + day + '">'
             + '<div class="n">' + Number(day.slice(8)) + '</div>' + chips + rest + '</div>';
     }).join('');
-
 }
-
 
 /// カレンダーの上部に表示する見出し。表示形式（月・週・日）によって変わる。
 function calTitle() {
@@ -594,6 +609,42 @@ const calHours = () => Array.from({ length: Math.max(1, calTill - calFrom) }, (_
 /// 上端からの位置（分 → px）。**時間帯の開始時刻を 0 とする。**
 const calTop = (m) => ((m - calFrom * 60) / 60) * HOUR_PX;
 
+// **時間が重なる予定は、横に分けて並べる**（依頼 574・本人「2行、3行あるものは
+// 文字が重なって見えない」）。
+//
+// 同じ時間の予定を同じ位置に重ねて表示すると、**下の予定を読めない**ため。
+// 時間が重なる予定を一つのグループにまとめ、その中で空いている列へ順に置き、
+// グループの中でいちばん多い列数で幅を割る。
+// **幅はグループごとに割る**（一日分の最大の列数では割らない）。一日分で割ると、
+// 朝に三つ重なった日は、夕方の一件まで三分の一の幅になるため。
+function hourLayout(timed) {
+    const put = timed.map((s) => {
+        const from = mins(s.at);
+        const till = mins(s.to);
+        const to = till !== null && till > from ? till : (from === null ? null : from + 30);
+        return { s, from, to };
+    }).filter((x) => x.from !== null).sort((a, b) => a.from - b.from || a.to - b.to);
+    let group = [];
+    let edge = -1;
+    const lay = (rows) => {
+        const cols = [];
+        for (const r of rows) {
+            let c = cols.findIndex((end) => end <= r.from);
+            if (c < 0) { c = cols.length; cols.push(0); }
+            cols[c] = r.to;
+            r.col = c;
+        }
+        for (const r of rows) { r.wide = cols.length; }
+    };
+    for (const r of put) {
+        if (group.length && r.from >= edge) { lay(group); group = []; }
+        group.push(r);
+        edge = Math.max(edge, r.to);
+    }
+    if (group.length) lay(group);
+    return put;
+}
+
 function drawHours() {
     const box = el('cal');
     const days = calView === 'day' ? [calDay] : calDaysOf(weekOf(calDay));
@@ -629,38 +680,7 @@ function drawHours() {
         + hours.map((h) => '<div>' + h + '</div>').join('') + '</div>'
         + days.map((d) => {
             const timed = calSlotsShown.filter((s) => s.day === d && s.at);
-            // **時間が重なる予定は、横に分けて並べる**（依頼 574・本人「2行、3行あるものは
-            // 文字が重なって見えない」）。
-            //
-            // 同じ時間の予定を同じ位置に重ねて表示すると、**下の予定を読めない**ため。
-            // 時間が重なる予定を一つのグループにまとめ、その中で空いている列へ順に置き、
-            // グループの中でいちばん多い列数で幅を割る。
-            // **幅はグループごとに割る**（一日分の最大の列数では割らない）。一日分で割ると、
-            // 朝に三つ重なった日は、夕方の一件まで三分の一の幅になるため。
-            const put = timed.map((s) => {
-                const from = mins(s.at);
-                const till = mins(s.to);
-                const to = till !== null && till > from ? till : (from === null ? null : from + 30);
-                return { s, from, to };
-            }).filter((x) => x.from !== null).sort((a, b) => a.from - b.from || a.to - b.to);
-            let group = [];
-            let edge = -1;
-            const lay = (rows) => {
-                const cols = [];
-                for (const r of rows) {
-                    let c = cols.findIndex((end) => end <= r.from);
-                    if (c < 0) { c = cols.length; cols.push(0); }
-                    cols[c] = r.to;
-                    r.col = c;
-                }
-                for (const r of rows) { r.wide = cols.length; }
-            };
-            for (const r of put) {
-                if (group.length && r.from >= edge) { lay(group); group = []; }
-                group.push(r);
-                edge = Math.max(edge, r.to);
-            }
-            if (group.length) lay(group);
+            const put = hourLayout(timed);
             const blocks = put.map(({ s, from, col, wide }) => {
                 const till = mins(s.to);
                 const high = Math.max(18, ((till !== null && till > from ? till - from : 30)
@@ -1244,56 +1264,101 @@ function teamClock() {
 let evDone = null;
 let alarmWords = null;
 async function askEvent(head, at0, day, edit) {
-    const box = el('evform');
-    const title = el('evtitle');
-    const all = el('evall');
-    const start = el('evstart');
-    const end = el('evend');
-    const err = el('everr');
-    if (!start.options.length) {
-        const opts = ['<option value="">--:--</option>'];
-        for (let h = 0; h < 24; h += 1) {
-            for (const m of ['00', '15', '30', '45']) {
-                const t = String(h).padStart(2, '0') + ':' + m;
-                opts.push('<option value="' + t + '">' + t + '</option>');
-            }
-        }
-        start.innerHTML = opts.join('');
-        end.innerHTML = opts.join('');
-    }
-    const plus = (t, min) => {
-        const [h, m] = t.split(':').map(Number);
-        const n = Math.min(h * 60 + m + min, 23 * 60 + 45);
-        return String(Math.floor(n / 60)).padStart(2, '0') + ':' + String(n % 60).padStart(2, '0');
+    const f = evFields();
+    evTimeOptions(f.start, f.end);
+    f.box.querySelector('.hd').textContent = head;
+    const pick = evWhereSetup(f, edit);
+    await evChoices(f.color, f.alarm);
+    el('evdayf').hidden = !edit;
+    el('evalarmf').hidden = !!edit;
+    el('evcolorf').hidden = !!edit;
+    el('evok').textContent = edit ? '修正する' : '登録する';
+    f.dayBox.value = edit ? edit.day : '';
+    // 修正するときは、選択されている日付を開始日とする。
+    const dayNow = () => (edit ? f.dayBox.value : '') || day || calDay || '';
+    evFill(f, at0, dayNow(), edit);
+    f.err.hidden = true;
+    evWire(f);
+    pick.paint();
+    const shut = (v) => {
+        f.box.hidden = true;
+        if (evDone) { const g = evDone; evDone = null; g(v); }
+        if (editor && !f.box.contains(document.activeElement)) editor.focus();
     };
-    box.querySelector('.hd').textContent = head;
+    const go = async () => {
+        const v = await evRead(f, dayNow());
+        if (v) shut({ ...v, toGroup: !!pick.toGroup, tags: pick.picked.slice() });
+    };
+    el('evok').onclick = go;
+    el('evcancel').onclick = () => shut(null);
+    f.box.onmousedown = (e) => { if (e.target === f.box) shut(null); };
+    f.box.onkeydown = (e) => {
+        e.stopPropagation();
+        if (e.isComposing || e.keyCode === 229) return;
+        if (e.code === 'Escape') { e.preventDefault(); shut(null); }
+        else if (isEnter(e) && e.target === f.title) { e.preventDefault(); go(); }
+    };
+    f.box.hidden = false;
+    f.title.focus();
+    return new Promise((resolve) => { evDone = resolve; });
+}
+
+/// 予定の入力欄（evform の中の要素）を、名前を付けてまとめて返す。
+function evFields() {
+    const ids = { box: 'evform', title: 'evtitle', all: 'evall', start: 'evstart', end: 'evend',
+        err: 'everr', where: 'evwhere', who: 'evwho', color: 'evcolor', alarm: 'evalarm',
+        many: 'evmany', until: 'evuntil', allWho: 'evallwho', dayBox: 'evday' };
+    return Object.fromEntries(Object.entries(ids).map(([k, id]) => [k, el(id)]));
+}
+
+/// 時刻 t（HH:MM）の min 分後を、23:45 を上限として HH:MM で返す。
+function evPlus(t, min) {
+    const [h, m] = t.split(':').map(Number);
+    const n = Math.min(h * 60 + m + min, 23 * 60 + 45);
+    return String(Math.floor(n / 60)).padStart(2, '0') + ':' + String(n % 60).padStart(2, '0');
+}
+
+/// 開始と終了の時刻の選択肢（15分刻み）を、初めて開いたときだけ作る。
+function evTimeOptions(start, end) {
+    if (start.options.length) return;
+    const opts = ['<option value="">--:--</option>'];
+    for (let h = 0; h < 24; h += 1) {
+        for (const m of ['00', '15', '30', '45']) {
+            const t = String(h).padStart(2, '0') + ':' + m;
+            opts.push('<option value="' + t + '">' + t + '</option>');
+        }
+    }
+    start.innerHTML = opts.join('');
+    end.innerHTML = opts.join('');
+}
+
+/// 登録先（自分・グループ）と「だれの」の欄を用意する。選んだ結果は返す値の toGroup と picked に入る。
+function evWhereSetup(f, edit) {
+    const { where, who } = f;
+    const pick = { toGroup: null, picked: [], paint: null };
     // **登録先の選択**（依頼 544）。グループカレンダーが無ければ表示しない
     // （選択肢が無いため）。あるときは、どちらも選ばれていない状態で開く。
-    const where = el('evwhere');
-    const who = el('evwho');
-    let toGroup = null;
-    let picked = [];
     where.hidden = !groupCal || !!edit;
     who.hidden = true;
     if (edit) {
-        toGroup = !!edit.group;
-        picked = (edit.tags || []).slice();
+        pick.toGroup = !!edit.group;
+        pick.picked = (edit.tags || []).slice();
     }
-    const paint = () => {
+    pick.paint = () => {
         for (const b of where.querySelectorAll('button')) {
-            b.classList.toggle('on', toGroup !== null && b.dataset.to === (toGroup ? 'group' : 'me'));
+            b.classList.toggle('on', pick.toGroup !== null && b.dataset.to === (pick.toGroup ? 'group' : 'me'));
         }
         // **誰の用事かは、グループに登録するときだけ選択させる。** ほかの人に見えない
         // 予定に、誰の用事かを書く意味が無いため。
-        who.hidden = !toGroup;
-        if (toGroup) drawEvTags();
+        who.hidden = !pick.toGroup;
+        if (pick.toGroup) drawEvTags();
         // 登録先を選択するまで登録できない（丙）。修正するときは、登録先はすでに決まっている。
-        el('evok').disabled = !edit && !!groupCal && toGroup === null;
+        el('evok').disabled = !edit && !!groupCal && pick.toGroup === null;
     };
     function drawEvTags() {
         const known = tagsSeen();
         el('evtags').innerHTML = known
-            .map((t) => '<button class="chip' + (picked.includes(t) ? ' on' : '') + '"'
+            .map((t) => '<button class="chip' + (pick.picked.includes(t) ? ' on' : '') + '"'
                 + ' data-tag="' + escapeAttr(t) + '" style="--c:' + escapeAttr(tagColor(t)) + '">'
                 + '<i class="dot"></i>' + escapeHtml(t) + '</button>').join('')
             + '<button class="chip add" data-tag=" new">＋ 名前を追加</button>';
@@ -1306,22 +1371,26 @@ async function askEvent(head, at0, day, edit) {
             const got = await askText('だれの用事ですか', '', '名前を入力してください（例: 太郎）');
             const name = (got || '').trim();
             if (!name || name.includes(' ')) return;
-            if (!picked.includes(name)) picked.push(name);
+            if (!pick.picked.includes(name)) pick.picked.push(name);
             rememberTag(name);
         } else {
-            picked = picked.includes(t) ? picked.filter((x) => x !== t) : picked.concat(t);
+            pick.picked = pick.picked.includes(t) ? pick.picked.filter((x) => x !== t) : pick.picked.concat(t);
         }
         drawEvTags();
     };
     where.onclick = (e) => {
         const b = e.target.closest('button');
         if (!b) return;
-        toGroup = b.dataset.to === 'group';
-        paint();
+        pick.toGroup = b.dataset.to === 'group';
+        pick.paint();
     };
+    return pick;
+}
+
+/// 色とアラームの選択肢を、初めて開いたときだけ作る。
+async function evChoices(color, alarm) {
     // **色の欄**（依頼 713）。選択肢は core の八色から作る（色を決めるのは core・
     // 依頼 711）。先頭は「自分の色」で、選択しなければ従来と同じ色で登録される。
-    const color = el('evcolor');
     if (color && !color.options.length) {
         color.innerHTML = ['<option value="">自分の色</option>']
             .concat(CAL_COLORS.map(([, n]) =>
@@ -1329,7 +1398,6 @@ async function askEvent(head, at0, day, edit) {
     }
     // **アラームの選択肢は core から取得して作る**（依頼 753）。選択肢の一覧を
     // デスクトップ版と iPhone 版が別々に持つと、追加した選択肢が片方でしか選べなくなるため。
-    const alarm = el('evalarm');
     if (alarm && !alarm.options.length) {
         if (!alarmWords) {
             try { alarmWords = (await window.amber.call('alarmwords', {})).words || []; } catch { alarmWords = []; }
@@ -1337,18 +1405,11 @@ async function askEvent(head, at0, day, edit) {
         alarm.innerHTML = ['<option value="">なし</option>']
             .concat(alarmWords.map((w) => '<option value="' + escapeAttr(w) + '">' + escapeHtml(w) + '</option>')).join('');
     }
-    const many = el('evmany');
-    const until = el('evuntil');
-    const allWho = el('evallwho');
-    const dayBox = el('evday');
-    el('evdayf').hidden = !edit;
-    el('evalarmf').hidden = !!edit;
-    el('evcolorf').hidden = !!edit;
-    el('evok').textContent = edit ? '修正する' : '登録する';
-    dayBox.value = edit ? edit.day : '';
-    // 修正するときは、選択されている日付を開始日とする。
-    const dayNow = () => (edit ? dayBox.value : '') || day || calDay || '';
-    const day0 = dayNow();
+}
+
+/// 欄を初期値に戻す。修正するとき（edit がある）は、予定の値を入れる。
+function evFill(f, at0, day0, edit) {
+    const { title, all, start, end, many, until, alarm, allWho, color } = f;
     title.value = '';
     all.checked = false;
     // **開くたびに初期値に戻す**（色と同じ考え方・依頼 713）。前の予定で選んだ
@@ -1361,23 +1422,26 @@ async function askEvent(head, at0, day, edit) {
     // うちに次の予定にも付くと、色の使い分けが崩れるため。
     if (color) color.value = '';
     start.value = at0 || '';
-    end.value = at0 ? plus(at0, 60) : '';
-    if (edit) {
-        title.value = edit.title || '';
-        all.checked = !!edit.allDay;
-        // 十五分刻みに無い時刻（予定表アプリで 10:10 と入力したものなど）も、そのまま表示する。
-        // **値を設定する前に選択肢を追加する。** 選択肢に無い値を設定すると、欄が空になるため。
-        for (const [box, v] of [[start, edit.start || ''], [end, edit.end || '']]) {
-            if (v && ![...box.options].some((o) => o.value === v)) {
-                box.add(new Option(v, v));
-            }
+    end.value = at0 ? evPlus(at0, 60) : '';
+    if (!edit) return;
+    title.value = edit.title || '';
+    all.checked = !!edit.allDay;
+    // 十五分刻みに無い時刻（予定表アプリで 10:10 と入力したものなど）も、そのまま表示する。
+    // **値を設定する前に選択肢を追加する。** 選択肢に無い値を設定すると、欄が空になるため。
+    for (const [box, v] of [[start, edit.start || ''], [end, edit.end || '']]) {
+        if (v && ![...box.options].some((o) => o.value === v)) {
+            box.add(new Option(v, v));
         }
-        start.value = edit.allDay ? '' : (edit.start || '');
-        end.value = edit.allDay ? '' : (edit.end || (edit.start ? plus(edit.start, 60) : ''));
-        many.checked = !!edit.until && edit.until > edit.day;
-        until.value = many.checked ? edit.until : edit.day;
     }
-    err.hidden = true;
+    start.value = edit.allDay ? '' : (edit.start || '');
+    end.value = edit.allDay ? '' : (edit.end || (edit.start ? evPlus(edit.start, 60) : ''));
+    many.checked = !!edit.until && edit.until > edit.day;
+    until.value = many.checked ? edit.until : edit.day;
+}
+
+/// 入力に合わせて欄の表示を切り替える処理を、各欄の変更に結び付ける。
+function evWire(f) {
+    const { title, all, start, end, many, until, alarm, allWho, dayBox, err } = f;
     const gate = () => {
         start.disabled = all.checked; end.disabled = all.checked;
         el('evuntilf').hidden = !many.checked;
@@ -1393,61 +1457,44 @@ async function askEvent(head, at0, day, edit) {
         hint.hidden = !words.length;
     };
     gate();
-    paint();
     // **入力を変更したら、エラーの文言を消す**（依頼 728）。残ったままだと、変更後の入力に
     // ついて誤った内容を表示することになるため。
-    for (const f of [title, end, many, until, alarm, allWho, dayBox]) {
-        f.oninput = () => { gate(); err.hidden = true; };
-        f.onchange = f.oninput;
+    for (const x of [title, end, many, until, alarm, allWho, dayBox]) {
+        x.oninput = () => { gate(); err.hidden = true; };
+        x.onchange = x.oninput;
     }
     all.onchange = () => { gate(); err.hidden = true; };
-    start.onchange = () => { if (start.value) end.value = plus(start.value, 60); err.hidden = true; };
-    const shut = (v) => {
-        box.hidden = true;
-        if (evDone) { const f = evDone; evDone = null; f(v); }
-        if (editor && !box.contains(document.activeElement)) editor.focus();
-    };
-    const go = async () => {
-        const t = title.value.trim().replace(/\s+/g, ' ');
-        const first = dayNow();
-        if (!first) { err.textContent = '日付を選んでください'; err.hidden = false; dayBox.focus(); return; }
-        const last = many.checked ? (until.value || first) : first;
-        // **登録してよいかは core が判断する**（依頼 753・`evcheck`）。iPhone 版と
-        // 同じ関数に問い合わせるため。夜をまたぐ予定（22:00〜翌 02:00）も、ここで登録が許可される。
-        let why = null;
-        try {
-            why = (await window.amber.call('evcheck', {
-                title: t, allDay: all.checked, start: start.value, till: end.value,
-                day: first, lastDay: last,
-            })).why;
-        } catch (e) { why = '確かめられませんでした: ' + e.message; }
-        if (why) {
-            err.textContent = why; err.hidden = false;
-            // 「終了は開始より後に」は「終了」と「開始」の両方を含むので、「終了」を先に確認する。
-            (why.includes('タイトル') ? title : why.includes('いつまで') ? until
-                : why.includes('終了') ? end : start).focus();
-            return;
-        }
-        // **日をまたがない予定には、`until` のキーそのものを渡さない**（依頼 700）。空の
-        // `until:` が残ると、読む側が「終了日がある」と判断して毎回日数を数えるため。
-        const lastDay = many.checked && last > first ? last : '';
-        shut({ title: t, day: first, allDay: all.checked, start: all.checked ? '' : start.value,
-               end: all.checked ? '' : end.value, toGroup: !!toGroup, tags: picked.slice(),
-               color: color ? color.value : '', until: lastDay,
-               alarm: alarm.value, alarmWho: alarm.value && allWho.checked ? '全員' : '' });
-    };
-    el('evok').onclick = go;
-    el('evcancel').onclick = () => shut(null);
-    box.onmousedown = (e) => { if (e.target === box) shut(null); };
-    box.onkeydown = (e) => {
-        e.stopPropagation();
-        if (e.isComposing || e.keyCode === 229) return;
-        if (e.code === 'Escape') { e.preventDefault(); shut(null); }
-        else if (isEnter(e) && e.target === title) { e.preventDefault(); go(); }
-    };
-    box.hidden = false;
-    title.focus();
-    return new Promise((resolve) => { evDone = resolve; });
+    start.onchange = () => { if (start.value) end.value = evPlus(start.value, 60); err.hidden = true; };
+}
+
+/// 入力された予定を core に確認させ、登録できる場合は予定の値を返す。できない場合は理由を表示して null を返す。
+async function evRead(f, first) {
+    const { title, all, start, end, many, until, alarm, allWho, color, err, dayBox } = f;
+    const t = title.value.trim().replace(/\s+/g, ' ');
+    if (!first) { err.textContent = '日付を選んでください'; err.hidden = false; dayBox.focus(); return null; }
+    const last = many.checked ? (until.value || first) : first;
+    // **登録してよいかは core が判断する**（依頼 753・`evcheck`）。iPhone 版と
+    // 同じ関数に問い合わせるため。夜をまたぐ予定（22:00〜翌 02:00）も、ここで登録が許可される。
+    let why = null;
+    try {
+        why = (await window.amber.call('evcheck', {
+            title: t, allDay: all.checked, start: start.value, till: end.value,
+            day: first, lastDay: last,
+        })).why;
+    } catch (e) { why = '確かめられませんでした: ' + e.message; }
+    if (why) {
+        err.textContent = why; err.hidden = false;
+        // 「終了は開始より後に」は「終了」と「開始」の両方を含むので、「終了」を先に確認する。
+        (why.includes('タイトル') ? title : why.includes('いつまで') ? until
+            : why.includes('終了') ? end : start).focus();
+        return null;
+    }
+    // **日をまたがない予定には、`until` のキーそのものを渡さない**（依頼 700）。空の
+    // `until:` が残ると、読む側が「終了日がある」と判断して毎回日数を数えるため。
+    const lastDay = many.checked && last > first ? last : '';
+    return { title: t, day: first, allDay: all.checked, start: all.checked ? '' : start.value,
+        end: all.checked ? '' : end.value, color: color ? color.value : '', until: lastDay,
+        alarm: alarm.value, alarmWho: alarm.value && allWho.checked ? '全員' : '' };
 }
 
 /// **その日に予定を追加する。** この端末の予定表が使えない場合は、新しいノートを作成し、
@@ -1625,37 +1672,43 @@ async function hereEdit(id, day) {
 }
 
 el('cal').addEventListener('click', async (e) => {
-    const box = el('cal');
+    if (await calTopClick(e)) return;
+    await calBodyClick(e);
+});
+
+// **移動する幅は、表示形式に合わせる。** 週を表示しているときの「次」は次の週である。
+function calStep(n) {
+    if (calView === 'month') {
+        let m = calMonth.m + n;
+        let y = calMonth.y;
+        if (m < 1) { m = 12; y -= 1; }
+        if (m > 12) { m = 1; y += 1; }
+        calMonth = { y, m };
+        return;
+    }
+    const d = new Date(calDay + 'T00:00:00');
+    d.setDate(d.getDate() + n * (calView === 'week' ? 7 : 1));
+    calDay = ymd(d.getFullYear(), d.getMonth(), d.getDate());
+    calMonth = { y: d.getFullYear(), m: d.getMonth() + 1 };
+}
+
+/// カレンダーの上部のボタンの押下を処理する。処理した場合は true を返す。
+async function calTopClick(e) {
     // **背景を押下しても閉じない**（依頼 478）。カレンダーはダイアログではなく画面の一つなので、
     // 何もないところを押下しても「閉じる」の意味にはならないため。
-    if (e.target.closest('.x')) { calShut(); return; }
+    if (e.target.closest('.x')) { calShut(); return true; }
     // 文字の大きさ（依頼 623）。**`.seg button` より先に判定する。** 同じ形の枠に入れて
     // あるので、後に置くと「日・週・月」を処理する関数（ハンドラ）が先に受け取り、何も起きないため。
-    if (e.target.closest('.fdown')) { setCalFont(calFontStep - 1); return; }
-    if (e.target.closest('.fup')) { setCalFont(calFontStep + 1); return; }
-    // **移動する幅は、表示形式に合わせる。** 週を表示しているときの「次」は次の週である。
-    const step = (n) => {
-        if (calView === 'month') {
-            let m = calMonth.m + n;
-            let y = calMonth.y;
-            if (m < 1) { m = 12; y -= 1; }
-            if (m > 12) { m = 1; y += 1; }
-            calMonth = { y, m };
-            return;
-        }
-        const d = new Date(calDay + 'T00:00:00');
-        d.setDate(d.getDate() + n * (calView === 'week' ? 7 : 1));
-        calDay = ymd(d.getFullYear(), d.getMonth(), d.getDate());
-        calMonth = { y: d.getFullYear(), m: d.getMonth() + 1 };
-    };
-    if (e.target.closest('.prev')) { step(-1); await drawCal(); return; }
-    if (e.target.closest('.next')) { step(1); await drawCal(); return; }
+    if (e.target.closest('.fdown')) { setCalFont(calFontStep - 1); return true; }
+    if (e.target.closest('.fup')) { setCalFont(calFontStep + 1); return true; }
+    if (e.target.closest('.prev')) { calStep(-1); await drawCal(); return true; }
+    if (e.target.closest('.next')) { calStep(1); await drawCal(); return true; }
     const sideBtn = e.target.closest('.seg.side button');
     if (sideBtn) {
         calSide = sideBtn.dataset.side;
         window.amber.remember({ calSide });
         await drawCal();
-        return;
+        return true;
     }
     const seg = e.target.closest('.seg button');
     if (seg) {
@@ -1670,15 +1723,20 @@ el('cal').addEventListener('click', async (e) => {
         }
         window.amber.remember({ calView, calGroup });
         await drawCal();
-        return;
+        return true;
     }
     if (e.target.closest('.groupbtn')) {
         await (groupCal ? cmdInvite() : cmdMakeGroup());
-        return;
+        return true;
     }
-    if (e.target.closest('.whobtn')) { await cmdWhoPick(); return; }
-    if (e.target.closest('.teamnow')) { await cmdTeamNow(); return; }
-    if (e.target.closest('.teamat')) { await cmdTeamHere(); return; }
+    if (e.target.closest('.whobtn')) { await cmdWhoPick(); return true; }
+    if (e.target.closest('.teamnow')) { await cmdTeamNow(); return true; }
+    if (e.target.closest('.teamat')) { await cmdTeamHere(); return true; }
+    return false;
+}
+
+/// 表の中（人の名前・予定・日のセル）と「今日」「予定を登録」の押下を処理する。
+async function calBodyClick(e) {
     // 名前を押下したら、その人の段を非表示にする。**再表示の方法をその場で表示する。**
     // 押下して消えた段の戻し方が画面のどこにも無いと、利用者が戻せなくなるため。
     const who = e.target.closest('.crowd .rows .who');
@@ -1748,7 +1806,7 @@ el('cal').addEventListener('click', async (e) => {
     if (e.target.closest('.add')) { await calAdd(calDay); return; }
     const cell = e.target.closest('.d[data-day]');
     if (cell) { calDay = cell.dataset.day; await drawCal(); }
-});
+}
 
 
 /* ダブルクリックと右クリック（依頼 494）

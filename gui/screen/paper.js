@@ -288,21 +288,7 @@ function blockToMd(node, depth = 0) {
     if (node.nodeType !== 1) return null;
     if (node.classList.contains('gadget')) return null;      // 画面の部品は本文の文字ではないため、書き出さない
     const pad = '  '.repeat(depth);
-    // 注記は `> [!NOTE]` に戻す。**種類の見出しは内容ではない**ので、
-    // 見出しの1行（`.alert-h`）は書き出さず、種類は class から取得し直す。
-    if (node.classList.contains('alert')) {
-        const kind = [...node.classList].find((c) => c !== 'alert') || 'note';
-        const body = [...node.children]
-            .filter((c) => !c.classList.contains('alert-h'))
-            .map((c) => blockToMd(c))
-            .filter((x) => x !== null).join('\n\n');
-        // **内容が空なら、種類の行だけを書く。** `>` の行を追加すると、表示画面で入れた直後の
-        // 注記（`> [!NOTE]`）が次の保存で `> [!NOTE]⏎>` に変わり、同期先に
-        // 差分が1回送られるため。
-        if (!body.trim()) return '> [!' + kind.toUpperCase() + ']';
-        return ['> [!' + kind.toUpperCase() + ']',
-                ...body.split('\n').map((l) => (l ? '> ' + l : '>'))].join('\n');
-    }
+    if (node.classList.contains('alert')) return alertToMd(node);
     switch (node.tagName) {
         case 'H1': case 'H2': case 'H3': case 'H4': case 'H5': case 'H6': {
             // **文字の無い見出しは書き出さない。** 画面には入力できる形で表示しているが、
@@ -314,94 +300,12 @@ function blockToMd(node, depth = 0) {
             if (!t) return null;
             return '#'.repeat(Number(node.tagName[1])) + ' ' + t;
         }
-        case 'UL': case 'OL': {
-            // **文字に戻すあいだ、画面には一切触らない。**
-            //
-            // チェックボックス（`.box`）や入れ子の箇条書きを `remove()` してから読み取り、
-            // あとで付け直す方式にすると、付け直し漏れがあった場合に画面からチェックボックスが消え、
-            // 次の書き戻しでただの `- やること` になって、チェックが
-            // ファイルから消えるため。
-            //
-            // 参照するだけで済むので、DOM を変更せずに読み取る。
-            const rows = [];
-            // **開始番号は、書いた人が決めたものを使う。** `3. 4.` と書いた番号付きリストを
-            // `1. 2.` に振り直さない（core は `<ol start>` で開始番号を保持している）。
-            let n = (Number(node.getAttribute('start')) || 1) - 1;
-            for (const li of node.children) {
-                if (li.tagName !== 'LI') continue;
-                // **文字の無い項目は書き出さない**（入れ子も無い場合）。項目の末尾で
-                // Enter を押した直後の `- ` や `- [ ] ` を、文字を入力するまでファイルに
-                // 書かないため（本人が決めた・総当たりの決めごと 11）。
-                if (!edges(inlineToMd(li)) && !li.querySelector(':scope > ul, :scope > ol')) continue;
-                n += 1;
-                const mark = li.querySelector(':scope > .box');
-                // **書いた記号を、そのまま返す。** `* ` を `- ` に、`1) ` を
-                // `1. ` に、`1. 1. 1.` を `1. 2. 3.` に統一しない。どれも
-                // 見た目は同じだが、統一すると利用者が書いた行を書き換えることになるため
-                // （同期していれば、開くたびに同期先へ差分が送られる）。
-                // 記号を保持していない行（前の版で描いた画面・画面の上で作った行）は、
-                // 従来どおりの形で書く。
-                const was = li.dataset ? li.dataset.mark : '';
-                const bullet = was || (node.tagName === 'OL' ? n + '. ' : '- ');
-                const done = mark && mark.getAttribute('aria-pressed') === 'true';
-                const head = mark
-                    ? bullet + '[' + (done ? (li.dataset.box === 'X' ? 'X' : 'x') : ' ') + '] '
-                    : bullet;
-                rows.push(pad + head + inlineToMd(li).trim());
-                // 入れ子の箇条書きは DOM では項目の中にあり、Markdown ではその項目の下の行に書く。
-                for (const x of li.children) {
-                    if (['UL', 'OL'].includes(x.tagName)) {
-                        const inner = blockToMd(x, depth + 1);
-                        if (inner !== null) rows.push(inner);
-                    }
-                }
-            }
-            return rows.length ? rows.join('\n') : null;
-        }
-        case 'TABLE': {
-            const rows = [...node.querySelectorAll('tr')];
-            if (!rows.length) return null;
-            const cells = (tr) => [...tr.children]
-                .map((c) => inlineToMd(c).trim().replace(/\|/g, '\\|') || '　');
-            // **元の区切りの文字があるなら、それを返す。** `:---` と `---` は
-            // core の `Align` では同じ値になる（見た目は同じでよい）が、
-            // 文字に戻すときに統一すると**利用者が書いた行が書き換わる**ため。
-            // 元の文字を保持していない場合（前の版で描いた画面）は、見た目から作る。
-            const aligns = [...rows[0].children].map((c) => {
-                if (c.dataset && c.dataset.sep) return c.dataset.sep;
-                const a = c.getAttribute('style') || '';
-                return a.includes('center') ? ':---:' : (a.includes('right') ? '---:' : '---');
-            });
-            const out = ['| ' + cells(rows[0]).join(' | ') + ' |',
-                         '| ' + aligns.join(' | ') + ' |'];
-            for (const tr of rows.slice(1)) out.push('| ' + cells(tr).join(' | ') + ' |');
-            return out.join('\n');
-        }
-        case 'PRE': {
-            // ここを通るのは2つの場合である。ほかのアプリから貼り付けた HTML（依頼 421）と、
-            // **表示画面で編集したコードブロック**（依頼 644）。
-            //
-            // **内容は `<code>` から取得する。** `node.textContent` だと、コードブロックの中に
-            // 置いてある「コピー」ボタン（依頼 614）の文字まで混ざるため。
-            const code = node.querySelector(':scope > code');
-            const body = fenceText(code || node);
-            // **編集していないコードブロックは、読み込んだときの文字をそのまま返す**（依頼 644）。
-            //
-            // 囲みの記号は `` ``` `` とは限らず `~~~` の場合もあり、組み直すと
-            // **編集していないコードブロックが同期先で差分になる**ため
-            // （`~~~` で書いたコードブロックが `` ``` `` に変わる）。
-            const was = node.dataset.md;
-            if (was !== undefined) {
-                const lines = was.split('\n');
-                const closed = lines.length > 1
-                    && /^\s*(`{3,}|~{3,})\s*$/.test(lines[lines.length - 1]);
-                if (lines.slice(1, closed ? -1 : undefined).join('\n') === body) return was;
-            }
-            // 内容に ``` がある場合は、囲みの記号を長くする。短いと途中でコードブロックが閉じるため。
-            const fence = '`'.repeat(Math.max(3, ...(body.match(/`+/g) || []).map((x) => x.length + 1)));
-            const lang = (code?.className || '').match(/language-([\w+-]+)/)?.[1] || '';
-            return fence + lang + '\n' + body + '\n' + fence;
-        }
+        case 'UL': case 'OL':
+            return listToMd(node, depth, pad);
+        case 'TABLE':
+            return tableToMd(node);
+        case 'PRE':
+            return preToMd(node);
         case 'BLOCKQUOTE':
             return blockLines(node).map((l) => (l ? '> ' + l : '>')).join('\n');
         case 'HR':
@@ -422,6 +326,116 @@ function blockToMd(node, depth = 0) {
             return [...(t === '' ? [] : [pad + t]), ...lists].join('\n\n');
         }
     }
+}
+
+/// 注記を `> [!NOTE]` に戻す。**種類の見出しは内容ではない**ので、
+/// 見出しの1行（`.alert-h`）は書き出さず、種類は class から取得し直す。
+function alertToMd(node) {
+    const kind = [...node.classList].find((c) => c !== 'alert') || 'note';
+    const body = [...node.children]
+        .filter((c) => !c.classList.contains('alert-h'))
+        .map((c) => blockToMd(c))
+        .filter((x) => x !== null).join('\n\n');
+    // **内容が空なら、種類の行だけを書く。** `>` の行を追加すると、表示画面で入れた直後の
+    // 注記（`> [!NOTE]`）が次の保存で `> [!NOTE]⏎>` に変わり、同期先に
+    // 差分が1回送られるため。
+    if (!body.trim()) return '> [!' + kind.toUpperCase() + ']';
+    return ['> [!' + kind.toUpperCase() + ']',
+            ...body.split('\n').map((l) => (l ? '> ' + l : '>'))].join('\n');
+}
+
+/// 箇条書き（ul・ol）を Markdown の行に戻す。
+function listToMd(node, depth, pad) {
+    // **文字に戻すあいだ、画面には一切触らない。**
+    //
+    // チェックボックス（`.box`）や入れ子の箇条書きを `remove()` してから読み取り、
+    // あとで付け直す方式にすると、付け直し漏れがあった場合に画面からチェックボックスが消え、
+    // 次の書き戻しでただの `- やること` になって、チェックが
+    // ファイルから消えるため。
+    //
+    // 参照するだけで済むので、DOM を変更せずに読み取る。
+    const rows = [];
+    // **開始番号は、書いた人が決めたものを使う。** `3. 4.` と書いた番号付きリストを
+    // `1. 2.` に振り直さない（core は `<ol start>` で開始番号を保持している）。
+    let n = (Number(node.getAttribute('start')) || 1) - 1;
+    for (const li of node.children) {
+        if (li.tagName !== 'LI') continue;
+        // **文字の無い項目は書き出さない**（入れ子も無い場合）。項目の末尾で
+        // Enter を押した直後の `- ` や `- [ ] ` を、文字を入力するまでファイルに
+        // 書かないため（本人が決めた・総当たりの決めごと 11）。
+        if (!edges(inlineToMd(li)) && !li.querySelector(':scope > ul, :scope > ol')) continue;
+        n += 1;
+        const mark = li.querySelector(':scope > .box');
+        // **書いた記号を、そのまま返す。** `* ` を `- ` に、`1) ` を
+        // `1. ` に、`1. 1. 1.` を `1. 2. 3.` に統一しない。どれも
+        // 見た目は同じだが、統一すると利用者が書いた行を書き換えることになるため
+        // （同期していれば、開くたびに同期先へ差分が送られる）。
+        // 記号を保持していない行（前の版で描いた画面・画面の上で作った行）は、
+        // 従来どおりの形で書く。
+        const was = li.dataset ? li.dataset.mark : '';
+        const bullet = was || (node.tagName === 'OL' ? n + '. ' : '- ');
+        const done = mark && mark.getAttribute('aria-pressed') === 'true';
+        const head = mark
+            ? bullet + '[' + (done ? (li.dataset.box === 'X' ? 'X' : 'x') : ' ') + '] '
+            : bullet;
+        rows.push(pad + head + inlineToMd(li).trim());
+        // 入れ子の箇条書きは DOM では項目の中にあり、Markdown ではその項目の下の行に書く。
+        for (const x of li.children) {
+            if (['UL', 'OL'].includes(x.tagName)) {
+                const inner = blockToMd(x, depth + 1);
+                if (inner !== null) rows.push(inner);
+            }
+        }
+    }
+    return rows.length ? rows.join('\n') : null;
+}
+
+/// 表を Markdown の行に戻す。
+function tableToMd(node) {
+    const rows = [...node.querySelectorAll('tr')];
+    if (!rows.length) return null;
+    const cells = (tr) => [...tr.children]
+        .map((c) => inlineToMd(c).trim().replace(/\|/g, '\\|') || '　');
+    // **元の区切りの文字があるなら、それを返す。** `:---` と `---` は
+    // core の `Align` では同じ値になる（見た目は同じでよい）が、
+    // 文字に戻すときに統一すると**利用者が書いた行が書き換わる**ため。
+    // 元の文字を保持していない場合（前の版で描いた画面）は、見た目から作る。
+    const aligns = [...rows[0].children].map((c) => {
+        if (c.dataset && c.dataset.sep) return c.dataset.sep;
+        const a = c.getAttribute('style') || '';
+        return a.includes('center') ? ':---:' : (a.includes('right') ? '---:' : '---');
+    });
+    const out = ['| ' + cells(rows[0]).join(' | ') + ' |',
+                 '| ' + aligns.join(' | ') + ' |'];
+    for (const tr of rows.slice(1)) out.push('| ' + cells(tr).join(' | ') + ' |');
+    return out.join('\n');
+}
+
+/// コードブロックを Markdown に戻す。
+function preToMd(node) {
+    // ここを通るのは2つの場合である。ほかのアプリから貼り付けた HTML（依頼 421）と、
+    // **表示画面で編集したコードブロック**（依頼 644）。
+    //
+    // **内容は `<code>` から取得する。** `node.textContent` だと、コードブロックの中に
+    // 置いてある「コピー」ボタン（依頼 614）の文字まで混ざるため。
+    const code = node.querySelector(':scope > code');
+    const body = fenceText(code || node);
+    // **編集していないコードブロックは、読み込んだときの文字をそのまま返す**（依頼 644）。
+    //
+    // 囲みの記号は `` ``` `` とは限らず `~~~` の場合もあり、組み直すと
+    // **編集していないコードブロックが同期先で差分になる**ため
+    // （`~~~` で書いたコードブロックが `` ``` `` に変わる）。
+    const was = node.dataset.md;
+    if (was !== undefined) {
+        const lines = was.split('\n');
+        const closed = lines.length > 1
+            && /^\s*(`{3,}|~{3,})\s*$/.test(lines[lines.length - 1]);
+        if (lines.slice(1, closed ? -1 : undefined).join('\n') === body) return was;
+    }
+    // 内容に ``` がある場合は、囲みの記号を長くする。短いと途中でコードブロックが閉じるため。
+    const fence = '`'.repeat(Math.max(3, ...(body.match(/`+/g) || []).map((x) => x.length + 1)));
+    const lang = (code?.className || '').match(/language-([\w+-]+)/)?.[1] || '';
+    return fence + lang + '\n' + body + '\n' + fence;
 }
 
 function blockLines(node) {

@@ -1073,21 +1073,16 @@ document.addEventListener('keydown', (e) => {
     stepBack(e.shiftKey);
 }, true);
 
-document.addEventListener('keydown', (e) => {
-    const inField = e.target === el('find');
-    const inEditor = el('ed').contains(e.target);
-    // **表示画面も入力する場所として扱う。** 扱わないと、Enter がショートカットとして
-    // 処理されてフォーカスが編集画面へ移り、表示画面で改行できなくなるため。
-    const inRead = el('read').contains(e.target);
-
+/// どこで入力していても動作させるキー（F12・F5・Esc で手前のものを閉じる）。処理した場合は true を返す。
+function anywhereKey(e) {
     // 画面の切り替えは、どこで入力していても動作させる。書いている最中に読みたく
     // なるので、エディタの中で動作しないと意味がないため。そのため、
     // 「入力する場所では修飾キーの無いキーは文字として扱う」処理より手前に置く。
-    if (e.code === 'F12') { e.preventDefault(); setZen(!zen); return; }
+    if (e.code === 'F12') { e.preventDefault(); setZen(!zen); return true; }
     // F5 は、どこで入力していても動作させる。外部でフォルダごと削除されたときに
     // 押下するキーなので、エディタの中にいるときに動作しないと意味がないため。
     if (e.code === 'F5' || ((e.metaKey || e.ctrlKey) && e.code === 'KeyR' && !e.shiftKey)) {
-        e.preventDefault(); cmdRefresh(); return;
+        e.preventDefault(); cmdRefresh(); return true;
     }
     if (e.code === 'Escape') {
         // **手前に表示されているものから閉じる。** ダイアログが開いているのに大きい画面の表示が
@@ -1095,34 +1090,38 @@ document.addEventListener('keydown', (e) => {
         // **はじめの案内（依頼 656）はいちばん手前にある。** Esc は「やめる」と同じ処理を行う。
         // 「次へ」を押下するまで進めない作りなので、Esc を無効にすると、案内が指す場所を見失った
         // 利用者にできることが無くなるため。
-        if (tourOn && tourStop) { e.preventDefault(); tourStop(); return; }
+        if (tourOn && tourStop) { e.preventDefault(); tourStop(); return true; }
         // ようこそ画面（依頼 654）は、いちばん手前にある。Esc は小さい文字のリンクと同じ処理を行う。
         // Esc を無効にしない。Esc で閉じられないようこそ画面は、押下する場所を見つけられなかった
         // 利用者にとって、先へ進めない画面になるため。
-        if (helloOn && helloShut) { e.preventDefault(); helloShut('skip'); return; }
-        if (!el('lens').hidden) { e.preventDefault(); closeLens(); return; }
-        if (!el('emoji').hidden) { e.preventDefault(); closeEmoji(); return; }
-        if (!el('more').hidden) { e.preventDefault(); closeMenu(); return; }
-        if (!el('veil').hidden) { e.preventDefault(); closeSheet(null); return; }
-        if (zen) { e.preventDefault(); setZen(false); return; }
+        if (helloOn && helloShut) { e.preventDefault(); helloShut('skip'); return true; }
+        if (!el('lens').hidden) { e.preventDefault(); closeLens(); return true; }
+        if (!el('emoji').hidden) { e.preventDefault(); closeEmoji(); return true; }
+        if (!el('more').hidden) { e.preventDefault(); closeMenu(); return true; }
+        if (!el('veil').hidden) { e.preventDefault(); closeSheet(null); return true; }
+        if (zen) { e.preventDefault(); setZen(false); return true; }
         // 表示画面で入力している途中の Esc は、本文に書き戻してからフォーカスを外す。
-        if (el('read').contains(e.target)) { syncRead(); document.activeElement?.blur(); return; }
+        if (el('read').contains(e.target)) { syncRead(); document.activeElement?.blur(); return true; }
     }
+    return false;
+}
 
+/// 修飾キー（⌘・Ctrl）付きのショートカット。処理した場合は true を返す。
+function modifierKey(e, inField, inEditor) {
     // **修飾キー付きのキーは、修飾キーの無いキーより先に判定する。**
     if ((e.metaKey || e.ctrlKey) && e.shiftKey && e.code === 'KeyP') {
-        e.preventDefault(); palette(); return;
+        e.preventDefault(); palette(); return true;
     }
     if ((e.metaKey || e.ctrlKey) && e.shiftKey && e.code === 'KeyO') {
-        e.preventDefault(); toggleToc(); return;
+        e.preventDefault(); toggleToc(); return true;
     }
     if ((e.metaKey || e.ctrlKey) && e.code === 'KeyD' && state.open) {
-        e.preventDefault(); cmdStar(); return;
+        e.preventDefault(); cmdStar(); return true;
     }
-    if ((e.metaKey || e.ctrlKey) && e.code === 'KeyE') { e.preventDefault(); toggleRead(); return; }
-    if ((e.metaKey || e.ctrlKey) && e.code === 'KeyP') { e.preventDefault(); toggleSplit(); return; }
-    if ((e.metaKey || e.ctrlKey) && e.code === 'KeyO') { e.preventDefault(); cmdOpenOutside(); return; }
-    if ((e.metaKey || e.ctrlKey) && e.code === 'KeyS') { e.preventDefault(); save(); return; }
+    if ((e.metaKey || e.ctrlKey) && e.code === 'KeyE') { e.preventDefault(); toggleRead(); return true; }
+    if ((e.metaKey || e.ctrlKey) && e.code === 'KeyP') { e.preventDefault(); toggleSplit(); return true; }
+    if ((e.metaKey || e.ctrlKey) && e.code === 'KeyO') { e.preventDefault(); cmdOpenOutside(); return true; }
+    if ((e.metaKey || e.ctrlKey) && e.code === 'KeyS') { e.preventDefault(); save(); return true; }
     // 文字の大きさ。**`e.code` はキーの位置を表す。** 刻印ではなく、US 配列での位置を返す。
     //
     // **JIS 配列の「＋」は `Semicolon` の位置にある**（`; ＋ れ` のキー）。`Equal` は JIS 配列では
@@ -1133,23 +1132,23 @@ document.addEventListener('keydown', (e) => {
     // ノートの文字が変わっても、押した利用者には何も起きていないのと同じであるため。
     const calUp = !el('cal').hidden;
     if ((e.metaKey || e.ctrlKey) && (e.code === 'Equal' || e.code === 'Semicolon' || e.code === 'NumpadAdd')) {
-        e.preventDefault(); if (calUp) setCalFont(calFontStep + 1); else setFont(fontStep + 1); return;
+        e.preventDefault(); if (calUp) setCalFont(calFontStep + 1); else setFont(fontStep + 1); return true;
     }
     if ((e.metaKey || e.ctrlKey) && (e.code === 'Minus' || e.code === 'NumpadSubtract')) {
-        e.preventDefault(); if (calUp) setCalFont(calFontStep - 1); else setFont(fontStep - 1); return;
+        e.preventDefault(); if (calUp) setCalFont(calFontStep - 1); else setFont(fontStep - 1); return true;
     }
     if ((e.metaKey || e.ctrlKey) && e.code === 'Digit0') {
-        e.preventDefault(); if (calUp) setCalFont(0); else setFont(0); return;
+        e.preventDefault(); if (calUp) setCalFont(0); else setFont(0); return true;
     }
     // 書式のショートカット。**書式のボタンの列のボタンと同じ処理を通す。** ボタンを押下した場合と
     // キーで入力した場合で結果が異なると、どちらかが誤った結果になるため。
     if (e.metaKey || e.ctrlKey) {
         const hit = markKey(e);
-        if (hit) { e.preventDefault(); hit(); return; }
+        if (hit) { e.preventDefault(); hit(); return true; }
     }
     // ショートカットの一覧（⌘?）。mac で「ショートカットを見る」はこのキーである。
     if ((e.metaKey || e.ctrlKey) && e.shiftKey && e.code === 'Slash') {
-        e.preventDefault(); cmdKeys(); return;
+        e.preventDefault(); cmdKeys(); return true;
     }
     // 左の列を畳む（Inkdrop の ⌘/ と同じ）。狭い画面では二列分の幅を本文に使えるため。
     if ((e.metaKey || e.ctrlKey) && e.code === 'Slash') {
@@ -1161,18 +1160,31 @@ document.addEventListener('keydown', (e) => {
         // 「ショートカット一覧」を表すので、一つ上の条件が先に処理するため。`⌘⇧/` を割り当てると、
         // 一覧を畳む操作をキーボードから実行できない（依頼 447）。
         if (e.altKey) toggleList(); else toggleRail();
-        return;
+        return true;
     }
     // **ノートをまとめて選択する。** 入力中は処理しない。エディタと検索欄の
     // `⌘A` は「文字をすべて選択する」であり、そちらを優先するため。
     if ((e.metaKey || e.ctrlKey) && e.code === 'KeyA' && !inField && !inEditor && !inNote(document.activeElement)) {
         e.preventDefault();
         pickAll();
-        return;
+        return true;
     }
     // 新しいノートと、ノートの検索。
-    if ((e.metaKey || e.ctrlKey) && e.code === 'KeyN') { e.preventDefault(); cmdNewNote(); return; }
-    if ((e.metaKey || e.ctrlKey) && e.code === 'KeyF') { e.preventDefault(); openFind(); return; }
+    if ((e.metaKey || e.ctrlKey) && e.code === 'KeyN') { e.preventDefault(); cmdNewNote(); return true; }
+    if ((e.metaKey || e.ctrlKey) && e.code === 'KeyF') { e.preventDefault(); openFind(); return true; }
+    return false;
+}
+
+document.addEventListener('keydown', (e) => {
+    const inField = e.target === el('find');
+    const inEditor = el('ed').contains(e.target);
+    // **表示画面も入力する場所として扱う。** 扱わないと、Enter がショートカットとして
+    // 処理されてフォーカスが編集画面へ移り、表示画面で改行できなくなるため。
+    const inRead = el('read').contains(e.target);
+
+    if (anywhereKey(e)) return;
+
+    if (modifierKey(e, inField, inEditor)) return;
     if (e.metaKey || e.ctrlKey || e.altKey) return;
 
     if (e.code === 'Escape') {

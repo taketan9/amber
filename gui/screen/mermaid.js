@@ -49,6 +49,85 @@ const FAMILY = [
 /// 淡い色の上に置く文字の色。
 const FAMILY_INK = '#3a2408';
 
+/// 図の配色（mermaid の themeVariables）を、適用中のテーマの色から作る。
+function mermaidVars(v, dark) {
+    return {
+        background: v('--paper', '#fffdf8'),
+        primaryColor: v('--rail', '#f3ecdf'),
+        primaryTextColor: v('--ink', '#2a2011'),
+        primaryBorderColor: v('--amber', '#f0a52b'),
+        secondaryColor: v('--list', '#f8f3e8'),
+        tertiaryColor: v('--paper', '#fffdf8'),
+        lineColor: v('--ink-3', '#9a8a6f'),
+        textColor: v('--ink', '#2a2011'),
+        mainBkg: v('--rail', '#f3ecdf'),
+        nodeBorder: v('--amber', '#f0a52b'),
+        clusterBkg: v('--list', '#f8f3e8'),
+        clusterBorder: v('--line', '#e4d9c4'),
+        edgeLabelBackground: v('--paper', '#fffdf8'),
+        // 円グラフの色。**mermaid の既定の鮮やかな12色は、琥珀色と並べると調和しない。**
+        // そのため、図に使う11色（`FAMILY`）を渡して、図の色を統一する。
+        ...Object.fromEntries(FAMILY.map((c, n) => ['pie' + (n + 1), c])),
+        // 年表は `cScale` を参照する。渡さないと**灰色の帯が並ぶだけ**に
+        // なり、「いつ何があったか」がすべて同じ重さに見えるため。
+        // 文字は塗りの上に表示されるため、濃い色の上は白、明るい色の上は濃い茶色にする。
+        ...Object.fromEntries(FAMILY.flatMap((c, n) => [
+            ['cScale' + n, c],
+            ['cScaleLabel' + n, light(c) ? '#2a2011' : '#ffffff'],
+            ['cScaleInv' + n, c],
+        ])),
+        pieStrokeColor: v('--paper', '#fffdf8'),
+        pieOuterStrokeColor: v('--line', '#e4d9c4'),
+        pieTitleTextColor: v('--ink', '#2a2011'),
+        pieSectionTextColor: FAMILY_INK,
+        pieLegendTextColor: v('--ink-2', '#6b5a41'),
+        pieOpacity: '1',
+        fontSize: '14px',
+        // ノードの文字の色。
+        nodeTextColor: v('--ink', '#2a2011'),
+        darkMode: dark,
+    };
+}
+
+/// 円グラフ・年表・マインドマップの色と文字の大きさを、CSS の文字列で返す。
+function mermaidCss(v) {
+    return '.pieTitleText{font-size:15px;font-weight:700}'
+        + '.slice{font-size:13px;font-weight:600}'
+        + '.pieCircle{stroke:' + v('--paper', '#fffdf8') + ';stroke-width:2px}'
+        + '.pieOuterCircle{stroke:' + v('--line', '#e4d9c4') + '}'
+        + '.legend text{font-size:13px}'
+        // 年表のラベルの文字。**縮小される分を見込んで大きめにする。** 出来事が
+        // 増えるほど図は横に長くなり、長くなった分だけ全体が縮小されて文字も小さくなるため。
+        + '.timeline text,.timeline tspan{font-size:15px}'
+        + '.timeline .sectionTitle,.timeline .sectionTitle tspan{font-weight:700}'
+        // マインドマップだけは `themeVariables` を参照しない。そのままでは灰色と藤色で
+        // 描かれ、琥珀色のノートの上で**図だけが別のアプリ**のように見えるため、CSS で色を指定する。
+        // 枝は円グラフと同じ十一色にして、中心は琥珀色にする。
+        // **中心は、ただの丸い橙色にしない。** 濃い琥珀色で塗り、
+        // 一段明るい琥珀色の枠線を付け、影を 1 つ付ける。枝より手前にある
+        // ように見えないと、形から中心だと分からないため。
+        + '.mindmap-node.section--1 circle.basic{fill:#C97F16;stroke:'
+            + v('--amber', '#f0a52b') + ';stroke-width:3px;'
+            + 'filter:drop-shadow(0 2px 5px rgba(0,0,0,.28))}'
+        + '.mindmap-node.section--1 .nodeLabel{color:#fff;font-weight:700;font-size:15px}'
+        + FAMILY.map((c, n) =>
+            // 色が淡いため、枝の背景を 14% の濃さにすると背景と区別できない。
+            // 塗りを濃くし、枠線は一段暗くして形がはっきり見えるようにする。
+            '.mindmap-node.section-' + n + ' .node-bkg{fill:color-mix(in srgb,' + c
+                + ' 46%,' + v('--paper', '#fffdf8') + ');stroke:color-mix(in srgb,'
+                + c + ' 78%,#6b5a41)}'
+            // **枝の文字の色は amber が指定する。** 指定しないと mermaid が
+            // 塗りの色から文字の色を決め、明るい琥珀色の枝では薄い文字が薄い背景の上に
+            // 表示されて読めないため。背景はどの枝も淡い色のため、文字はノートの文字の色でよい。
+            + '.mindmap-node.section-' + n + ' .nodeLabel{color:'
+                + v('--ink', '#2a2011') + ';font-weight:600}'
+            + '.mindmap-node.section-' + n + ' line{stroke:color-mix(in srgb,'
+                + c + ' 78%,#6b5a41);stroke-width:2px}'
+            // 線は淡い色のままだと背景と区別できないため、一段暗くした色で描く。
+            + '.edge.section-edge-' + n + '{stroke:color-mix(in srgb,'
+                + c + ' 72%,#6b5a41);stroke-width:2.5px}').join('');
+}
+
 /// 図の設定を返す。**背景の明暗に合わせる。** 図だけが白いと、暗いテーマの画面でまぶしいため。
 function mermaidOpts() {
     // mermaid の既定の図は**紫と水色**で、ノートの背景とも琥珀色とも合わず、図だけが
@@ -69,78 +148,9 @@ function mermaidOpts() {
         // ノートを閉じて開き直すまで直らない。そのため、エラーの図を描かせない。
         suppressErrorRendering: true,
         theme: 'base',
-        themeVariables: {
-            background: v('--paper', '#fffdf8'),
-            primaryColor: v('--rail', '#f3ecdf'),
-            primaryTextColor: v('--ink', '#2a2011'),
-            primaryBorderColor: v('--amber', '#f0a52b'),
-            secondaryColor: v('--list', '#f8f3e8'),
-            tertiaryColor: v('--paper', '#fffdf8'),
-            lineColor: v('--ink-3', '#9a8a6f'),
-            textColor: v('--ink', '#2a2011'),
-            mainBkg: v('--rail', '#f3ecdf'),
-            nodeBorder: v('--amber', '#f0a52b'),
-            clusterBkg: v('--list', '#f8f3e8'),
-            clusterBorder: v('--line', '#e4d9c4'),
-            edgeLabelBackground: v('--paper', '#fffdf8'),
-            // 円グラフの色。**mermaid の既定の鮮やかな12色は、琥珀色と並べると調和しない。**
-            // そのため、図に使う11色（`FAMILY`）を渡して、図の色を統一する。
-            ...Object.fromEntries(FAMILY.map((c, n) => ['pie' + (n + 1), c])),
-            // 年表は `cScale` を参照する。渡さないと**灰色の帯が並ぶだけ**に
-            // なり、「いつ何があったか」がすべて同じ重さに見えるため。
-            // 文字は塗りの上に表示されるため、濃い色の上は白、明るい色の上は濃い茶色にする。
-            ...Object.fromEntries(FAMILY.flatMap((c, n) => [
-                ['cScale' + n, c],
-                ['cScaleLabel' + n, light(c) ? '#2a2011' : '#ffffff'],
-                ['cScaleInv' + n, c],
-            ])),
-            pieStrokeColor: v('--paper', '#fffdf8'),
-            pieOuterStrokeColor: v('--line', '#e4d9c4'),
-            pieTitleTextColor: v('--ink', '#2a2011'),
-            pieSectionTextColor: FAMILY_INK,
-            pieLegendTextColor: v('--ink-2', '#6b5a41'),
-            pieOpacity: '1',
-            fontSize: '14px',
-            // ノードの文字の色。
-            nodeTextColor: v('--ink', '#2a2011'),
-            darkMode: dark,
-        },
+        themeVariables: mermaidVars(v, dark),
         // 円グラフの文字の大きさと線の色、年表とマインドマップの色を CSS で指定する。
-        themeCSS: '.pieTitleText{font-size:15px;font-weight:700}'
-            + '.slice{font-size:13px;font-weight:600}'
-            + '.pieCircle{stroke:' + v('--paper', '#fffdf8') + ';stroke-width:2px}'
-            + '.pieOuterCircle{stroke:' + v('--line', '#e4d9c4') + '}'
-            + '.legend text{font-size:13px}'
-            // 年表のラベルの文字。**縮小される分を見込んで大きめにする。** 出来事が
-            // 増えるほど図は横に長くなり、長くなった分だけ全体が縮小されて文字も小さくなるため。
-            + '.timeline text,.timeline tspan{font-size:15px}'
-            + '.timeline .sectionTitle,.timeline .sectionTitle tspan{font-weight:700}'
-            // マインドマップだけは `themeVariables` を参照しない。そのままでは灰色と藤色で
-            // 描かれ、琥珀色のノートの上で**図だけが別のアプリ**のように見えるため、CSS で色を指定する。
-            // 枝は円グラフと同じ十一色にして、中心は琥珀色にする。
-            // **中心は、ただの丸い橙色にしない。** 濃い琥珀色で塗り、
-            // 一段明るい琥珀色の枠線を付け、影を 1 つ付ける。枝より手前にある
-            // ように見えないと、形から中心だと分からないため。
-            + '.mindmap-node.section--1 circle.basic{fill:#C97F16;stroke:'
-                + v('--amber', '#f0a52b') + ';stroke-width:3px;'
-                + 'filter:drop-shadow(0 2px 5px rgba(0,0,0,.28))}'
-            + '.mindmap-node.section--1 .nodeLabel{color:#fff;font-weight:700;font-size:15px}'
-            + FAMILY.map((c, n) =>
-                // 色が淡いため、枝の背景を 14% の濃さにすると背景と区別できない。
-                // 塗りを濃くし、枠線は一段暗くして形がはっきり見えるようにする。
-                '.mindmap-node.section-' + n + ' .node-bkg{fill:color-mix(in srgb,' + c
-                    + ' 46%,' + v('--paper', '#fffdf8') + ');stroke:color-mix(in srgb,'
-                    + c + ' 78%,#6b5a41)}'
-                // **枝の文字の色は amber が指定する。** 指定しないと mermaid が
-                // 塗りの色から文字の色を決め、明るい琥珀色の枝では薄い文字が薄い背景の上に
-                // 表示されて読めないため。背景はどの枝も淡い色のため、文字はノートの文字の色でよい。
-                + '.mindmap-node.section-' + n + ' .nodeLabel{color:'
-                    + v('--ink', '#2a2011') + ';font-weight:600}'
-                + '.mindmap-node.section-' + n + ' line{stroke:color-mix(in srgb,'
-                    + c + ' 78%,#6b5a41);stroke-width:2px}'
-                // 線は淡い色のままだと背景と区別できないため、一段暗くした色で描く。
-                + '.edge.section-edge-' + n + '{stroke:color-mix(in srgb,'
-                    + c + ' 72%,#6b5a41);stroke-width:2.5px}').join(''),
+        themeCSS: mermaidCss(v),
         flowchart: { curve: 'basis', padding: 14, nodeSpacing: 44, rankSpacing: 46, htmlLabels: true },
         pie: { textPosition: 0.62, useMaxWidth: true },
         sequence: { actorMargin: 44, mirrorActors: false },
@@ -168,6 +178,99 @@ function mermaidOpts() {
     };
 }
 
+// 読点でも矢印でも区切れるようにする。利用者は入力しながら決めるため、
+// どちらで区切ったかを覚えていないため。
+const diagramParts = (v) => v.split(/\s*(?:→|->|、|,)\s*/).filter(Boolean);
+const diagramName = (n) => String.fromCharCode(65 + n);
+
+/// 図の種類ごとに、言葉を尋ねて mermaid の文字列を作る。取り消された場合は null を返す。
+const DIAGRAM_MAKERS = {
+    flow: async (ask3) => {
+        const v = await ask3('順に並べる言葉', '「→」か読点で区切ってください', '書く → 見直す → 出す');
+        if (v === null) return null;
+        const step = diagramParts(v);
+        return '```mermaid\nflowchart LR\n'
+            + step.map((t, n) => '  ' + diagramName(n) + '[' + t + ']').join('\n') + '\n'
+            + step.slice(1).map((_, n) => '  ' + diagramName(n) + ' --> ' + diagramName(n + 1)).join('\n')
+            + '\n```';
+    },
+    branch: async (ask3) => {
+        const q = await ask3('分かれ道の問い', '', '左利きですか？');
+        if (q === null) return null;
+        const yes = await ask3('「はい」のとき', '', '左利きのハサミを使う');
+        if (yes === null) return null;
+        const no = await ask3('「いいえ」のとき', '', '右利きのハサミを使う');
+        if (no === null) return null;
+        return '```mermaid\nflowchart LR\n  A{' + q + '}\n  B[' + yes + ']\n  C[' + no + ']\n'
+            + '  A -->|はい| B\n  A -->|いいえ| C\n```';
+    },
+    mind: async (ask3) => {
+        const root = await ask3('まん中に置く言葉', '', '来年やること');
+        if (root === null) return null;
+        const v = await ask3('そこから広げる言葉', '読点で区切ってください', '仕事、家、体、学び');
+        if (v === null) return null;
+        return '```mermaid\nmindmap\n  root((' + root + '))\n'
+            + diagramParts(v).map((t) => '    ' + t).join('\n') + '\n```';
+    },
+    time: async (ask3) => {
+        const title = await ask3('年表のタイトル', '', '今年');
+        if (title === null) return null;
+        const v = await ask3('できごと', '「いつ: なに」を読点で区切ってください',
+            '4月: 引っ越し、7月: 新しい仕事、11月: 旅行');
+        if (v === null) return null;
+        const rows = diagramParts(v).map((x) => {
+            const m = /^(.*?)\s*[:：]\s*(.*)$/.exec(x.trim());
+            return m ? '  ' + m[1] + ' : ' + m[2] : '  ' + x.trim() + ' : ';
+        });
+        return '```mermaid\ntimeline\n  title ' + title + '\n' + rows.join('\n') + '\n```';
+    },
+    gantt: async (ask3) => {
+        const title = await ask3('予定表のタイトル', '', '段取り');
+        if (title === null) return null;
+        const v = await ask3('やること', '「なに: 始まり, 何日」を読点で区切ってください',
+            '下ごしらえ: 2026-09-10, 3d、本番: 2026-09-13, 5d');
+        if (v === null) return null;
+        const rows = v.split(/\s*[、]\s*/).filter(Boolean).map((x, n) => {
+            const m = /^(.*?)\s*[:：]\s*(.*)$/.exec(x.trim());
+            return m ? '  ' + m[1] + ' :t' + n + ', ' + m[2] : '  ' + x.trim() + ' :t' + n + ', 1d';
+        });
+        return '```mermaid\ngantt\n  title ' + title + '\n  dateFormat YYYY-MM-DD\n'
+            + '  axisFormat %m/%d\n  section やること\n' + rows.join('\n') + '\n```';
+    },
+    quad: async (ask3) => {
+        const v = await ask3('置くもの', '「なに: 影響, 期限の近さ」を 0〜1 で。読点で区切ってください',
+            '週報: 0.8, 0.9、片付け: 0.3, 0.2、勉強: 0.9, 0.2');
+        if (v === null) return null;
+        const rows = v.split(/\s*[、]\s*/).filter(Boolean).map((x) => {
+            const m = /^(.*?)\s*[:：]\s*([\d.]+)\s*,\s*([\d.]+)/.exec(x.trim());
+            return m ? '  "' + m[1] + '": [' + m[3] + ', ' + m[2] + ']' : null;
+        }).filter(Boolean);
+        return '```mermaid\nquadrantChart\n  title やることの優先順\n'
+            + '  x-axis 期限遠 --> 期限近\n  y-axis 影響小 --> 影響大\n'
+            + '  quadrant-1 すぐやる\n  quadrant-2 段取りする\n'
+            + '  quadrant-3 あとで\n  quadrant-4 誰かに頼む\n' + rows.join('\n') + '\n```';
+    },
+    seq: async (ask3) => {
+        const a2 = await ask3('だれが', '', '私');
+        if (a2 === null) return null;
+        const b2 = await ask3('だれに', '', '相手');
+        if (b2 === null) return null;
+        const what = await ask3('なにを', '', 'お願いする');
+        if (what === null) return null;
+        return '```mermaid\nsequenceDiagram\n  participant ' + a2 + '\n  participant ' + b2 + '\n'
+            + '  ' + a2 + '->>' + b2 + ': ' + what + '\n  ' + b2 + '-->>' + a2 + ': わかった\n```';
+    },
+    pie: async (ask3) => {
+        const v = await ask3('割合', '「名前 数」を読点で区切ってください', '仕事 5、家 3、ほか 2');
+        if (v === null) return null;
+        const rows = v.split(/\s*[、,]\s*/).filter(Boolean).map((x) => {
+            const m = /^(.*?)\s+([\d.]+)$/.exec(x.trim());
+            return m ? '  "' + m[1] + '" : ' + m[2] : '  "' + x.trim() + '" : 1';
+        });
+        return '```mermaid\npie showData\n' + rows.join('\n') + '\n```';
+    },
+};
+
 /// 図の種類を選択させて、図を作成する。
 ///
 /// **利用者は mermaid の書き方を覚えなくてよい。** よく使う種類だけを表示し、項目の名前を
@@ -190,89 +293,8 @@ async function cmdDiagram() {
         const v = await askText(title, or_ || '', foot);
         return v === null ? null : (v.trim() || or_ || '');
     };
-    // 読点でも矢印でも区切れるようにする。利用者は入力しながら決めるため、
-    // どちらで区切ったかを覚えていないため。
-    const parts = (v) => v.split(/\s*(?:→|->|、|,)\s*/).filter(Boolean);
-    const name = (n) => String.fromCharCode(65 + n);
-    let md = '';
-
-    if (kind === 'flow') {
-        const v = await ask3('順に並べる言葉', '「→」か読点で区切ってください', '書く → 見直す → 出す');
-        if (v === null) return;
-        const step = parts(v);
-        md = '```mermaid\nflowchart LR\n'
-            + step.map((t, n) => '  ' + name(n) + '[' + t + ']').join('\n') + '\n'
-            + step.slice(1).map((_, n) => '  ' + name(n) + ' --> ' + name(n + 1)).join('\n')
-            + '\n```';
-    } else if (kind === 'branch') {
-        const q = await ask3('分かれ道の問い', '', '左利きですか？');
-        if (q === null) return;
-        const yes = await ask3('「はい」のとき', '', '左利きのハサミを使う');
-        if (yes === null) return;
-        const no = await ask3('「いいえ」のとき', '', '右利きのハサミを使う');
-        if (no === null) return;
-        md = '```mermaid\nflowchart LR\n  A{' + q + '}\n  B[' + yes + ']\n  C[' + no + ']\n'
-            + '  A -->|はい| B\n  A -->|いいえ| C\n```';
-    } else if (kind === 'mind') {
-        const root = await ask3('まん中に置く言葉', '', '来年やること');
-        if (root === null) return;
-        const v = await ask3('そこから広げる言葉', '読点で区切ってください', '仕事、家、体、学び');
-        if (v === null) return;
-        md = '```mermaid\nmindmap\n  root((' + root + '))\n'
-            + parts(v).map((t) => '    ' + t).join('\n') + '\n```';
-    } else if (kind === 'time') {
-        const title = await ask3('年表のタイトル', '', '今年');
-        if (title === null) return;
-        const v = await ask3('できごと', '「いつ: なに」を読点で区切ってください',
-            '4月: 引っ越し、7月: 新しい仕事、11月: 旅行');
-        if (v === null) return;
-        const rows = parts(v).map((x) => {
-            const m = /^(.*?)\s*[:：]\s*(.*)$/.exec(x.trim());
-            return m ? '  ' + m[1] + ' : ' + m[2] : '  ' + x.trim() + ' : ';
-        });
-        md = '```mermaid\ntimeline\n  title ' + title + '\n' + rows.join('\n') + '\n```';
-    } else if (kind === 'gantt') {
-        const title = await ask3('予定表のタイトル', '', '段取り');
-        if (title === null) return;
-        const v = await ask3('やること', '「なに: 始まり, 何日」を読点で区切ってください',
-            '下ごしらえ: 2026-09-10, 3d、本番: 2026-09-13, 5d');
-        if (v === null) return;
-        const rows = v.split(/\s*[、]\s*/).filter(Boolean).map((x, n) => {
-            const m = /^(.*?)\s*[:：]\s*(.*)$/.exec(x.trim());
-            return m ? '  ' + m[1] + ' :t' + n + ', ' + m[2] : '  ' + x.trim() + ' :t' + n + ', 1d';
-        });
-        md = '```mermaid\ngantt\n  title ' + title + '\n  dateFormat YYYY-MM-DD\n'
-            + '  axisFormat %m/%d\n  section やること\n' + rows.join('\n') + '\n```';
-    } else if (kind === 'quad') {
-        const v = await ask3('置くもの', '「なに: 影響, 期限の近さ」を 0〜1 で。読点で区切ってください',
-            '週報: 0.8, 0.9、片付け: 0.3, 0.2、勉強: 0.9, 0.2');
-        if (v === null) return;
-        const rows = v.split(/\s*[、]\s*/).filter(Boolean).map((x) => {
-            const m = /^(.*?)\s*[:：]\s*([\d.]+)\s*,\s*([\d.]+)/.exec(x.trim());
-            return m ? '  "' + m[1] + '": [' + m[3] + ', ' + m[2] + ']' : null;
-        }).filter(Boolean);
-        md = '```mermaid\nquadrantChart\n  title やることの優先順\n'
-            + '  x-axis 期限遠 --> 期限近\n  y-axis 影響小 --> 影響大\n'
-            + '  quadrant-1 すぐやる\n  quadrant-2 段取りする\n'
-            + '  quadrant-3 あとで\n  quadrant-4 誰かに頼む\n' + rows.join('\n') + '\n```';
-    } else if (kind === 'seq') {
-        const a2 = await ask3('だれが', '', '私');
-        if (a2 === null) return;
-        const b2 = await ask3('だれに', '', '相手');
-        if (b2 === null) return;
-        const what = await ask3('なにを', '', 'お願いする');
-        if (what === null) return;
-        md = '```mermaid\nsequenceDiagram\n  participant ' + a2 + '\n  participant ' + b2 + '\n'
-            + '  ' + a2 + '->>' + b2 + ': ' + what + '\n  ' + b2 + '-->>' + a2 + ': わかった\n```';
-    } else {
-        const v = await ask3('割合', '「名前 数」を読点で区切ってください', '仕事 5、家 3、ほか 2');
-        if (v === null) return;
-        const rows = v.split(/\s*[、,]\s*/).filter(Boolean).map((x) => {
-            const m = /^(.*?)\s+([\d.]+)$/.exec(x.trim());
-            return m ? '  "' + m[1] + '" : ' + m[2] : '  "' + x.trim() + '" : 1';
-        });
-        md = '```mermaid\npie showData\n' + rows.join('\n') + '\n```';
-    }
+    const md = await DIAGRAM_MAKERS[kind](ask3);
+    if (md === null) return;
     if (onRead()) await readPut(md);
     else put(md + '\n');
 }

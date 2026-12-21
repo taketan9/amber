@@ -519,13 +519,13 @@
   },
   {
    "ファイル": "gui/screen/sync.js",
-   "関数": "syncPlace",
+   "関数": "syncStep",
    "行の中身": "try { await ask('syncprint', { path: beside }); } catch { break; }",
    "番号": 1
   },
   {
    "ファイル": "gui/screen/sync.js",
-   "関数": "syncPlace",
+   "関数": "syncStep",
    "行の中身": "try { await ask('keep', { root, path: at, text: ours, gap: 0, force: true }); } catch { /* 履歴を保存できなくてもマージする */ }",
    "番号": 1
   },
@@ -773,6 +773,11 @@
    "日付": "2026-12-21",
    "件数": 3,
    "理由": "crates/amber-core/src/api.rs の call の分岐を、領域ごとの api/*.rs の関数に移した（中身は移しただけ）"
+  },
+  {
+   "日付": "2026-12-21",
+   "件数": 2,
+   "理由": "syncPlace の処理を syncStep に移した（中身は移しただけ）"
   }
  ]
 }

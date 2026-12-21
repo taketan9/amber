@@ -215,7 +215,7 @@
   "gui/screen/base.js": 31,
   "gui/screen/calendar.js": 157,
   "gui/screen/commands.js": 28,
-  "gui/screen/diagram.js": 11,
+  "gui/screen/diagram.js": 10,
   "gui/screen/editor.js": 81,
   "gui/screen/list.js": 74,
   "gui/screen/marks.js": 59,
@@ -328,7 +328,7 @@
   "scripts/walk.mjs": 46,
   "scripts/walk.sh": 20,
   "scripts/web-test.js": 3,
-  "scripts/win-test.js": 34,
+  "scripts/win-test.js": 33,
   "scripts/words-test.js": 4,
   "scripts/zip-test.js": 9,
   "scripts/zip.js": 7
@@ -579,7 +579,7 @@
   "scripts/walk-roundtrip.mjs": 3,
   "scripts/walk.mjs": 3,
   "scripts/walk.sh": 3,
-  "scripts/win-test.js": 2,
+  "scripts/win-test.js": 1,
   "scripts/zip-test.js": 1,
   "scripts/zip.js": 1
  },

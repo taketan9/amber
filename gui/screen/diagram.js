@@ -15,6 +15,35 @@ function mmdKind(src) {
     return null;
 }
 
+/// マインドマップの文字を表に読み戻す。インデントが枝の深さを表すため、ほかの図と別に読む。
+function mmdParseMind(live) {
+    const kind = 'mind';
+    const lines = live.slice(1).filter((l) => !l.trim().startsWith('%%'));
+    const rootAt = lines.findIndex((l) => /^\s*root\(\(/.test(l));
+    if (rootAt < 0) return null;
+    const kids = lines.filter((_, i) => i !== rootAt);
+    // 形を指定した枝（`枝[四角]`）は表にできない。表にすると形の指定が失われるため。
+    if (kids.some((l) => /[[({]/.test(l.trim()))) return null;
+    const deep = (l) => /^\s*/.exec(l)[0].length;
+    // **インデントの幅を、深さの番号に変換する。** 空白が二つでも四つでも
+    // 「一段下」は一段下のため、現れたインデントの幅を浅い順に並べて
+    // 何番目かを深さとする。人が書いた図の空白の数に依存しないため。
+    const steps = [...new Set(kids.map(deep))].sort((x, y) => x - y);
+    const rows = kids.map((l) => ({ a: l.trim(), at: steps.indexOf(deep(l)) }));
+    // 深さが二段以上増える行（親の無い孫）は、そのまま保持すると書き戻したときに
+    // 形が変わるため、深さを詰めて親のある形にしておく。
+    let top = 0;
+    for (const r of rows) {
+        r.at = Math.min(r.at, top);
+        top = r.at + 1;
+    }
+    return {
+        kind, first: 'mindmap', head: [], edges: [],
+        title: (/root\(\((.*)\)\)/.exec(lines[rootAt]) || ['', ''])[1],
+        rows,
+    };
+}
+
 /// 図の文字を、表に読み戻す。読み取れない場合は `null` を返す（その場合は文字で直す画面になる）。
 ///
 /// **読み取れなかった行を、通知せずに除外しない。** 一部だけ読み取れた表を表示すると、直して
@@ -29,33 +58,7 @@ function mmdParse(src) {
     const live = src.split('\n').filter((l) => l.trim() !== '');
     if (!live.length) return null;
 
-    // マインドマップだけは、**インデントが意味を持つ**（枝の深さを表す）ため、別の方法で読み取る。
-    if (kind === 'mind') {
-        const lines = live.slice(1).filter((l) => !l.trim().startsWith('%%'));
-        const rootAt = lines.findIndex((l) => /^\s*root\(\(/.test(l));
-        if (rootAt < 0) return null;
-        const kids = lines.filter((_, i) => i !== rootAt);
-        // 形を指定した枝（`枝[四角]`）は表にできない。表にすると形の指定が失われるため。
-        if (kids.some((l) => /[[({]/.test(l.trim()))) return null;
-        const deep = (l) => /^\s*/.exec(l)[0].length;
-        // **インデントの幅を、深さの番号に変換する。** 空白が二つでも四つでも
-        // 「一段下」は一段下のため、現れたインデントの幅を浅い順に並べて
-        // 何番目かを深さとする。人が書いた図の空白の数に依存しないため。
-        const steps = [...new Set(kids.map(deep))].sort((x, y) => x - y);
-        const rows = kids.map((l) => ({ a: l.trim(), at: steps.indexOf(deep(l)) }));
-        // 深さが二段以上増える行（親の無い孫）は、そのまま保持すると書き戻したときに
-        // 形が変わるため、深さを詰めて親のある形にしておく。
-        let top = 0;
-        for (const r of rows) {
-            r.at = Math.min(r.at, top);
-            top = r.at + 1;
-        }
-        return {
-            kind, first: 'mindmap', head: [], edges: [],
-            title: (/root\(\((.*)\)\)/.exec(lines[rootAt]) || ['', ''])[1],
-            rows,
-        };
-    }
+    if (kind === 'mind') return mmdParseMind(live);
 
     const first = live[0].trim();
     const head = [];

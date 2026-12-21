@@ -98,10 +98,8 @@ const BRAND = 'amb<span class="s">ə</span>r';
 /// 一度に描画する行の上限。**絞り込みの対象の数ではなく、描画する数である。**
 const SHEET_ROWS = 200;
 
-function sheet({ title, value, placeholder, items, foot, bare, brand }) {
-    closeSheet(null);
-    const veil = el('veil');
-    const input = veil.querySelector('input');
+/// 一覧のダイアログの見出し・説明・入力欄を、渡された内容で表示する。
+function sheetFrame(veil, input, { title, value, placeholder, items, foot, bare, brand }) {
     // **選択肢が4つ以下の場合は、入力欄を表示しない。**
     //
     // 選択肢が少なく、絞り込む必要が無いため。また、「はい／やめる」の二択に
@@ -112,7 +110,6 @@ function sheet({ title, value, placeholder, items, foot, bare, brand }) {
     // 削除するとキーボードで選べなくなるため。表示しないだけにする。
     const few = items ? items.length <= 4 : false;
     veil.querySelector('#sheet').classList.toggle('bare', bare ?? few);
-    const list = veil.querySelector('.items');
     const plate = veil.querySelector('.brand');
     plate.hidden = !brand;
     plate.innerHTML = brand
@@ -126,6 +123,37 @@ function sheet({ title, value, placeholder, items, foot, bare, brand }) {
     veil.hidden = false;
     input.focus();
     input.select();
+}
+
+/// 一覧のダイアログの行の HTML を返す。at 番目の選べる行を強調する。
+function sheetHtml(shown, total, at) {
+    let n = 0;
+    return shown.map((i) => {
+        if (i.head) {
+            return '<div class="gp"><span>' + escapeHtml(i.name) + '</span>'
+                + (i.sub ? '<span class="sub">' + escapeHtml(i.sub) + '</span>' : '')
+                + '</div>';
+        }
+        const k = n++;
+        return '<div class="it' + (k === at ? ' on' : '') + '" data-n="' + k + '">'
+            + '<span>' + escapeHtml(i.name) + '</span>'
+            + (i.sub ? '<span class="sub">' + escapeHtml(i.sub) + '</span>' : '')
+            + (i.key ? '<span class="k">' + escapeHtml(keyText(i.key)) + '</span>' : '')
+            + '</div>';
+    }).join('')
+        // **表示しなかった件数を表示する。** 通知せずに省略すると、利用者には項目が「無い」ように見えるため。
+        + (total > shown.length
+            ? '<div class="more">ほか ' + (total - shown.length)
+              + ' 件。入力すると絞り込めます</div>'
+            : '');
+}
+
+function sheet({ title, value, placeholder, items, foot, bare, brand }) {
+    closeSheet(null);
+    const veil = el('veil');
+    const input = veil.querySelector('input');
+    sheetFrame(veil, input, { title, value, placeholder, items, foot, bare, brand });
+    const list = veil.querySelector('.items');
 
     let at = 0;
     const draw = () => {
@@ -152,25 +180,7 @@ function sheet({ title, value, placeholder, items, foot, bare, brand }) {
         // （「何をしますか」の一行目が見出しである）。
         const pickable = shown.filter((i) => !i.head);
         at = Math.min(at, Math.max(pickable.length - 1, 0));
-        let n = 0;
-        list.innerHTML = shown.map((i) => {
-            if (i.head) {
-                return '<div class="gp"><span>' + escapeHtml(i.name) + '</span>'
-                    + (i.sub ? '<span class="sub">' + escapeHtml(i.sub) + '</span>' : '')
-                    + '</div>';
-            }
-            const k = n++;
-            return '<div class="it' + (k === at ? ' on' : '') + '" data-n="' + k + '">'
-                + '<span>' + escapeHtml(i.name) + '</span>'
-                + (i.sub ? '<span class="sub">' + escapeHtml(i.sub) + '</span>' : '')
-                + (i.key ? '<span class="k">' + escapeHtml(keyText(i.key)) + '</span>' : '')
-                + '</div>';
-        }).join('')
-            // **表示しなかった件数を表示する。** 通知せずに省略すると、利用者には項目が「無い」ように見えるため。
-            + (hit.length > shown.length
-                ? '<div class="more">ほか ' + (hit.length - shown.length)
-                  + ' 件。入力すると絞り込めます</div>'
-                : '');
+        list.innerHTML = sheetHtml(shown, hit.length, at);
         for (const row of list.querySelectorAll('.it')) {
             row.onclick = () => closeSheet(pickable[Number(row.dataset.n)].value);
             // **マウスを乗せた行を選択する**（依頼 613）。
@@ -260,27 +270,8 @@ function escapeHtml(s) {
 }
 const escapeAttr = escapeHtml;
 
-// 起動
-
-(async function boot() {
-    if (MAC) document.body.classList.add('mac');
-    // **ボタンのツールチップに書いてあるキーも、実行中の OS の表記にする。**
-    //
-    // `index.html` には `title="言葉で探す（⌘F）"` のように直接書いてあるものが
-    // ある。Windows には `⌘` というキーが無いため、そのままでは**押せないキーの案内**が
-    // 表示される。起動時に一度だけすべての要素を走査して言い換える（`keyText` と同じ処理を使う）。
-    if (!MAC) {
-        for (const n of document.querySelectorAll('[title]')) {
-            const t = n.getAttribute('title');
-            if (!/[⌘⌃⇧⌥]/.test(t)) continue;
-            n.setAttribute('title', t.replace(/[⌘⌃⇧⌥][^\s（）()]*/g, (m) => keyText(m)));
-        }
-    }
-    el('blankmark').innerHTML = mark(54);
-    // **どのビルドかを、画面を描画する前に確定する**（依頼 602）。あとで確定すると、
-    // 会社向けのビルドでも最初の一瞬だけ Drive のラベルが表示されるため。
-    await officeReady;
-    const saved = await window.amber.recall();
+/// 設定から保存ディレクトリの一覧を読み、state.places と state.root に入れる。
+function bootPlaces(saved) {
     // 保存ディレクトリ（依頼 511）。**以前の設定 `root` から引き継ぐ。** 設定に
     // `places` が無い場合は、いままでの `root` を一つ目の保存ディレクトリにする（同期は
     // いままで通り Drive）。ここでは設定を書き戻さない（起動しただけで設定を書き換えないため）。
@@ -297,6 +288,10 @@ const escapeAttr = escapeHtml;
     }
     state.places = places;
     state.root = places.length ? places[0].dir : saved.root;
+}
+
+/// 設定からカレンダーの表示（形式・人・時間帯・色）を読む。
+function bootCalendar(saved) {
     away = Array.isArray(saved.away) ? saved.away : [];
     if (['month', 'week', 'day'].includes(saved.calView)) calView = saved.calView;
     calGroup = !!saved.calGroup;
@@ -328,20 +323,10 @@ const escapeAttr = escapeHtml;
         }
     }
     paintHereColor();
-    if (typeof saved.teamFile === 'string') { teamFile = saved.teamFile; teamClock(); }
-    noBins = Array.isArray(saved.noBins) ? saved.noBins : [];
-    incomings = (saved.incomings && typeof saved.incomings === 'object') ? saved.incomings : {};
-    // フォルダの監視を開始し、amber の外でファイルが変更されたら通知を受ける。
-    // 同じフォルダを二つの端末で使うことが前提のため、開き直さなくても変更を表示する必要がある。
-    await rewatch();
-    // 時刻のファイル名のまま残っているノートを、起動時に一度だけタイトルの名前に改名する（依頼 492・決めごと 7）。
-    for (const p of state.places) {
-        try {
-            const got = await ask('tidynames', { path: p.dir });
-            for (const r of got.renamed || []) afterRename(r.from, r.to);
-        } catch { /* 改名できなくても起動は続ける */ }
-    }
-    await loadPalette();
+}
+
+/// 設定から画面の表示（表示形式・列の幅・文字の大きさ・並び順・テーマ）を読んで反映する。
+function bootScreen(saved) {
     if (saved.view === 'read' || saved.view === 'split' || saved.view === 'write') {
         view = saved.view;
     }
@@ -374,6 +359,61 @@ const escapeAttr = escapeHtml;
     if (saved.theme) setTheme(knownTheme(saved.theme));
     if (saved.lineNo) lineNo = true;
     drawOrder();
+}
+
+/// 前回開いていたタブと、表示していたノートを開き直す。
+async function restoreTabs(saved) {
+    // **前回開いていたタブを復元する。** iPhone 版が前回の状態を保存しているのと同じ考え方である。
+    // 閉じて開くたびにタブが一つに戻ると、作業画面として使えないため。
+    //
+    // 保存したパスのうち**いまフォルダにあるものだけ**を並べる（削除・移動したノートを
+    // 並べると、押下できないタブが残るため）。内容はまだ読まない。押下されたタブ
+    // だけ読めば足りるため（`restoreTab` が空を返せば、そこで読む）。
+    const back = (saved.tabs || []).filter((at) => state.notes.some((n) => n.path === at));
+    if (back.length) tabs = back.map((at) => ({ path: at, keep: null }));
+    const first = (saved.open && back.includes(saved.open)) ? saved.open : back[0];
+    if (first) { showing = first; await openNote(first, { keep: true }); }
+    else if (saved.open && state.notes.some((n) => n.path === saved.open)) await openNote(saved.open);
+}
+
+// 起動
+
+(async function boot() {
+    if (MAC) document.body.classList.add('mac');
+    // **ボタンのツールチップに書いてあるキーも、実行中の OS の表記にする。**
+    //
+    // `index.html` には `title="言葉で探す（⌘F）"` のように直接書いてあるものが
+    // ある。Windows には `⌘` というキーが無いため、そのままでは**押せないキーの案内**が
+    // 表示される。起動時に一度だけすべての要素を走査して言い換える（`keyText` と同じ処理を使う）。
+    if (!MAC) {
+        for (const n of document.querySelectorAll('[title]')) {
+            const t = n.getAttribute('title');
+            if (!/[⌘⌃⇧⌥]/.test(t)) continue;
+            n.setAttribute('title', t.replace(/[⌘⌃⇧⌥][^\s（）()]*/g, (m) => keyText(m)));
+        }
+    }
+    el('blankmark').innerHTML = mark(54);
+    // **どのビルドかを、画面を描画する前に確定する**（依頼 602）。あとで確定すると、
+    // 会社向けのビルドでも最初の一瞬だけ Drive のラベルが表示されるため。
+    await officeReady;
+    const saved = await window.amber.recall();
+    bootPlaces(saved);
+    bootCalendar(saved);
+    if (typeof saved.teamFile === 'string') { teamFile = saved.teamFile; teamClock(); }
+    noBins = Array.isArray(saved.noBins) ? saved.noBins : [];
+    incomings = (saved.incomings && typeof saved.incomings === 'object') ? saved.incomings : {};
+    // フォルダの監視を開始し、amber の外でファイルが変更されたら通知を受ける。
+    // 同じフォルダを二つの端末で使うことが前提のため、開き直さなくても変更を表示する必要がある。
+    await rewatch();
+    // 時刻のファイル名のまま残っているノートを、起動時に一度だけタイトルの名前に改名する（依頼 492・決めごと 7）。
+    for (const p of state.places) {
+        try {
+            const got = await ask('tidynames', { path: p.dir });
+            for (const r of got.renamed || []) afterRename(r.from, r.to);
+        } catch { /* 改名できなくても起動は続ける */ }
+    }
+    await loadPalette();
+    bootScreen(saved);
     booted = true;
     if (pendingGuest) { const at = pendingGuest; pendingGuest = null; openGuest(at); }
     let t = null;
@@ -390,17 +430,7 @@ const escapeAttr = escapeHtml;
     };
 
     await reload();
-    // **前回開いていたタブを復元する。** iPhone 版が前回の状態を保存しているのと同じ考え方である。
-    // 閉じて開くたびにタブが一つに戻ると、作業画面として使えないため。
-    //
-    // 保存したパスのうち**いまフォルダにあるものだけ**を並べる（削除・移動したノートを
-    // 並べると、押下できないタブが残るため）。内容はまだ読まない。押下されたタブ
-    // だけ読めば足りるため（`restoreTab` が空を返せば、そこで読む）。
-    const back = (saved.tabs || []).filter((at) => state.notes.some((n) => n.path === at));
-    if (back.length) tabs = back.map((at) => ({ path: at, keep: null }));
-    const first = (saved.open && back.includes(saved.open)) ? saved.open : back[0];
-    if (first) { showing = first; await openNote(first, { keep: true }); }
-    else if (saved.open && state.notes.some((n) => n.path === saved.open)) await openNote(saved.open);
+    await restoreTabs(saved);
 
     // **初めて使う利用者には、ようこそ画面を表示する**（依頼 654）。表示は**一覧を読み終えてから**行う。
     // 一覧も左の列もできていない画面に重ねると、閉じた瞬間に空の画面が表示されるため。

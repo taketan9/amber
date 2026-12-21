@@ -88,32 +88,7 @@ function makeEditor() {
             editor.onDidCompositionStart?.(() => { composing = true; });
             editor.onDidCompositionEnd?.(() => { composing = false; });
 
-            editor.onDidChangeModelContent(() => {
-                // **読み込みの `setValue` も変更として通知される。** 除外しないと、
-                // 開いただけで自動保存が実行され、編集していないノートの更新時刻が
-                // 変わるため。同期しているフォルダでは、何もしていないのに
-                // 相手側に「相手が編集した」と見える。
-                if (loading || !state.open) return;
-                // 入力したので、表示画面は最新の内容ではない（作り直すまで）。
-                readStale();
-                state.dirty = true;
-                el('state').textContent = '書きかけ';
-                drawSaveNow();
-                drawStrip();
-                clearTimeout(saveTimer);
-                // **待ち時間が変換中に終わった場合は、さらに待つ。** Monaco も変換の一字ごとに
-                // この処理を呼ぶので、待ち時間が変換の途中で終わることがある。そこで
-                // 保存すると、未確定の文字がファイルに保存されるため（表示画面と同じ理由）。
-                saveTimer = setTimeout(function again() {
-                    if (composing) { saveTimer = setTimeout(again, 900); return; }
-                    // 自動保存を無効にしているときは、「保存」を押下するまで書き込まない（依頼 512）。
-                    if (autoSave) save();
-                }, 900);
-                readSoon();
-                drawCount();
-                zonesSoon();
-                if (tocOn) clearTimeout(tocTimer), tocTimer = setTimeout(drawToc, 400);
-            });
+            editor.onDidChangeModelContent(onEditorChange);
             // 設定で vim モードが有効なら、vim モードで始める。**エディタを作成した直後に設定する。** 後から
             // 設定すると、最初のノートだけ vim モードにならないため。
             if (fontStep) setFont(fontStep, true);
@@ -121,6 +96,34 @@ function makeEditor() {
             resolve();
         });
     });
+}
+
+/// コード画面の内容が変わったときに、保存の予約と画面の更新を行う。
+function onEditorChange() {
+    // **読み込みの `setValue` も変更として通知される。** 除外しないと、
+    // 開いただけで自動保存が実行され、編集していないノートの更新時刻が
+    // 変わるため。同期しているフォルダでは、何もしていないのに
+    // 相手側に「相手が編集した」と見える。
+    if (loading || !state.open) return;
+    // 入力したので、表示画面は最新の内容ではない（作り直すまで）。
+    readStale();
+    state.dirty = true;
+    el('state').textContent = '書きかけ';
+    drawSaveNow();
+    drawStrip();
+    clearTimeout(saveTimer);
+    // **待ち時間が変換中に終わった場合は、さらに待つ。** Monaco も変換の一字ごとに
+    // この処理を呼ぶので、待ち時間が変換の途中で終わることがある。そこで
+    // 保存すると、未確定の文字がファイルに保存されるため（表示画面と同じ理由）。
+    saveTimer = setTimeout(function again() {
+        if (composing) { saveTimer = setTimeout(again, 900); return; }
+        // 自動保存を無効にしているときは、「保存」を押下するまで書き込まない（依頼 512）。
+        if (autoSave) save();
+    }, 900);
+    readSoon();
+    drawCount();
+    zonesSoon();
+    if (tocOn) clearTimeout(tocTimer), tocTimer = setTimeout(drawToc, 400);
 }
 
 // タブ
@@ -529,103 +532,87 @@ function rememberTabs() {
     window.amber.remember({ tabs: tabs.map((t) => t.path) });
 }
 
-async function openNote(path, opts) {
-    // 表示画面の文字を保存できない状態なら、ほかのノートへ移る前に確認する（PAPER.ja.md 六章の戊）。
-    if (state.open && state.open.path !== path && !(await mayLeaveRead())) return;
-    // **ノートを開いた場合は、カレンダーを閉じる**（依頼 478）。カレンダーとノートは同じ場所を
-    // 使うので、開いたノートがカレンダーの裏に隠れるため。
-    calOn = false;
-    // 一覧に無いファイル（amber の外から開いたもの）は、`opts.guest` で渡される。
-    const note = (opts && opts.guest) || state.notes.find((n) => n.path === path);
-    if (!note) return;
-    // **先にタブを整える。** どのタブに表示するかを決めてからファイルを読む。
-    if (!opts || !opts.guest) {
-        const at = tabs.findIndex((t) => t.path === path);
-        if (at >= 0) {
-            // 既にタブがある場合は、そのタブへ移る。
-            if (showing !== path) {
-                clearTimeout(readTimer);
-                await syncRead(true);
-                if (state.dirty) await leaveSave();
-                // 離れるノートのファイル名を、タイトルに揃えてから移る（依頼 492・決めごと 2）。
-                if (state.open && state.open.path !== path) await settleName(state.open.path);
-                stashTab();
-                showing = path;
-                // **待っているあいだに、タブの一覧が変わっていることがある。**
-                // 上の `await`（書き戻し・保存・名前の変更）の最中に `reload` が
-                // 実行されると、`dropGoneTabs` がタブの一覧を作り直す。そのため、**先に求めた
-                // 番号は、別のタブを指している**（タブが減っていれば何も指さない）。
-                // 番号ではなく、パスで取得し直すのはそのためである。
-                //
-                // 取得し直さないと `tabs[at]` が `undefined` になり、
-                // `restoreTab` が「`keep` を読めません」で失敗して、**ノートが
-                // 開かないまま処理が進む**（共有をやめた直後と、保存ディレクトリを
-                // 移した直後に起きる。どちらもノートのパスが変わる操作である）。
-                // 失敗するのは開く処理なので、**そのあとの操作はすべて前のノートに
-                // 適用される**。
-                //
-                // **保存しておいた状態があるなら、ファイルから読み直さない。** タブは入力途中の文字を
-                // 失わないためのものなので、戻るだけで内容を破棄しては意味が無いため。
-                const back = tabs.find((t) => t.path === path);
-                if (back && restoreTab(back)) {
-                    if (!opts || !opts.walking) trailPush(path);
-                    afterTab();
-                    return;
-                }
-                // タブの一覧から消えていたら、タブを追加し直してからファイルを読む。
-                // `showing` だけがタブの一覧に無いパスを指していると、次にタブを
-                // 操作したときに同じ失敗が起きるため。
-                if (!back) tabs.push({ path, keep: null });
-            } else if (opts && opts.keep && tabs[at].keep) {
-                // 表示中のタブを押下しただけなので、何もしない。
-                return;
-            }
-        } else if (opts && opts.tab && showing) {
-            // **新しいタブは、いまのタブのすぐ右へ追加する。** 端に追加すると、表示してきた
-            // 順とタブの並びが合わなくなるため。
+/// 開くノートのタブを決める。タブに戻っただけで開き終えた場合は true を返す。
+async function openTab(path, opts) {
+    const at = tabs.findIndex((t) => t.path === path);
+    if (at >= 0) {
+        // 既にタブがある場合は、そのタブへ移る。
+        if (showing !== path) {
             clearTimeout(readTimer);
             await syncRead(true);
             if (state.dirty) await leaveSave();
-            stashTab();
-            tabs.splice(tabs.findIndex((t) => t.path === showing) + 1, 0, { path, keep: null });
-            showing = path;
-        } else if (showing) {
-            // **押したぶんだけ、タブが増える**（依頼 555 で依頼 522 を撤回した）。
-            // VS Code のプレビュータブ（一覧から押下しただけのノートは仮のタブで開き、
-            // 次を押下すると入れ替わる）は分かりにくいため採らない。表示したノートのタブは残す。
-            // 追加する位置は `⌥` を押しながらの押下と同じ「いまのタブのすぐ右」とする。表示してきた順とタブの並びが合うため。
-            clearTimeout(readTimer);
-            await syncRead(true);
-            if (state.dirty) await leaveSave();
+            // 離れるノートのファイル名を、タイトルに揃えてから移る（依頼 492・決めごと 2）。
             if (state.open && state.open.path !== path) await settleName(state.open.path);
             stashTab();
-            const now = tabs.findIndex((t) => t.path === showing);
-            tabs.splice(now + 1, 0, { path, keep: null });
             showing = path;
-        } else {
-            tabs = [{ path, keep: null }];
-            showing = path;
+            // **待っているあいだに、タブの一覧が変わっていることがある。**
+            // 上の `await`（書き戻し・保存・名前の変更）の最中に `reload` が
+            // 実行されると、`dropGoneTabs` がタブの一覧を作り直す。そのため、**先に求めた
+            // 番号は、別のタブを指している**（タブが減っていれば何も指さない）。
+            // 番号ではなく、パスで取得し直すのはそのためである。
+            //
+            // 取得し直さないと `tabs[at]` が `undefined` になり、
+            // `restoreTab` が「`keep` を読めません」で失敗して、**ノートが
+            // 開かないまま処理が進む**（共有をやめた直後と、保存ディレクトリを
+            // 移した直後に起きる。どちらもノートのパスが変わる操作である）。
+            // 失敗するのは開く処理なので、**そのあとの操作はすべて前のノートに
+            // 適用される**。
+            //
+            // **保存しておいた状態があるなら、ファイルから読み直さない。** タブは入力途中の文字を
+            // 失わないためのものなので、戻るだけで内容を破棄しては意味が無いため。
+            const back = tabs.find((t) => t.path === path);
+            if (back && restoreTab(back)) {
+                if (!opts || !opts.walking) trailPush(path);
+                afterTab();
+                return true;
+            }
+            // タブの一覧から消えていたら、タブを追加し直してからファイルを読む。
+            // `showing` だけがタブの一覧に無いパスを指していると、次にタブを
+            // 操作したときに同じ失敗が起きるため。
+            if (!back) tabs.push({ path, keep: null });
+        } else if (opts && opts.keep && tabs[at].keep) {
+            // 表示中のタブを押下しただけなので、何もしない。
+            return true;
         }
-        rememberTabs();
-        await trimTabs();
+    } else if (opts && opts.tab && showing) {
+        // **新しいタブは、いまのタブのすぐ右へ追加する。** 端に追加すると、表示してきた
+        // 順とタブの並びが合わなくなるため。
+        clearTimeout(readTimer);
+        await syncRead(true);
+        if (state.dirty) await leaveSave();
+        stashTab();
+        tabs.splice(tabs.findIndex((t) => t.path === showing) + 1, 0, { path, keep: null });
+        showing = path;
+    } else if (showing) {
+        // **押したぶんだけ、タブが増える**（依頼 555 で依頼 522 を撤回した）。
+        // VS Code のプレビュータブ（一覧から押下しただけのノートは仮のタブで開き、
+        // 次を押下すると入れ替わる）は分かりにくいため採らない。表示したノートのタブは残す。
+        // 追加する位置は `⌥` を押しながらの押下と同じ「いまのタブのすぐ右」とする。表示してきた順とタブの並びが合うため。
+        clearTimeout(readTimer);
+        await syncRead(true);
+        if (state.dirty) await leaveSave();
+        if (state.open && state.open.path !== path) await settleName(state.open.path);
+        stashTab();
+        const now = tabs.findIndex((t) => t.path === showing);
+        tabs.splice(now + 1, 0, { path, keep: null });
+        showing = path;
+    } else {
+        tabs = [{ path, keep: null }];
+        showing = path;
     }
-    // 履歴を戻る・進む操作の最中は、履歴に追加しない。追加すると、さらに前へ戻れなくなるため。
-    if (!opts || !opts.walking) trailPush(path);
-    // 開く前に、未保存の内容を保存する。**表示画面で入力した内容は、まだ Markdown になっていない。**
-    // DOM に入力した内容が `syncRead` を通るまで、エディタは前の内容のままである。
-    // 先に書き戻さないと、最後の数百ミリ秒分の入力が通知なく消えるため。
-    clearTimeout(readTimer);
-    await syncRead(true);
-    if (state.dirty) await leaveSave();
-    // 離れるノートのファイル名を、タイトルに揃えてから開く（依頼 492・決めごと 2）。
-    if (state.open && state.open.path !== path && !(opts && opts.guest)) await settleName(state.open.path);
-    if (!editor) await makeEditor();
+    rememberTabs();
+    await trimTabs();
+    return false;
+}
+
+/// ノートを読み、front matter（head）と本文（body）に分けて返す。読めない場合は null。
+async function readNoteText(path) {
     let r;
     try {
         r = await ask('read', { path });
     } catch (e) {
         say('開けません: ' + why(e));
-        return;
+        return null;
     }
     // **front matter はエディタに表示しない。** タイトルもタグも作成日も、上部のバーに
     // 表示されているため。同じ情報を二度表示するうえ、`---` で始まる四行は書き始めの
@@ -641,6 +628,34 @@ async function openNote(path, opts) {
         // 分けられない場合は、そのまま全部表示する。**隠して失うより、表示して残すため。**
         head = '';
     }
+    return { r, head, body };
+}
+
+async function openNote(path, opts) {
+    // 表示画面の文字を保存できない状態なら、ほかのノートへ移る前に確認する（PAPER.ja.md 六章の戊）。
+    if (state.open && state.open.path !== path && !(await mayLeaveRead())) return;
+    // **ノートを開いた場合は、カレンダーを閉じる**（依頼 478）。カレンダーとノートは同じ場所を
+    // 使うので、開いたノートがカレンダーの裏に隠れるため。
+    calOn = false;
+    // 一覧に無いファイル（amber の外から開いたもの）は、`opts.guest` で渡される。
+    const note = (opts && opts.guest) || state.notes.find((n) => n.path === path);
+    if (!note) return;
+    // **先にタブを整える。** どのタブに表示するかを決めてからファイルを読む。
+    if ((!opts || !opts.guest) && await openTab(path, opts)) return;
+    // 履歴を戻る・進む操作の最中は、履歴に追加しない。追加すると、さらに前へ戻れなくなるため。
+    if (!opts || !opts.walking) trailPush(path);
+    // 開く前に、未保存の内容を保存する。**表示画面で入力した内容は、まだ Markdown になっていない。**
+    // DOM に入力した内容が `syncRead` を通るまで、エディタは前の内容のままである。
+    // 先に書き戻さないと、最後の数百ミリ秒分の入力が通知なく消えるため。
+    clearTimeout(readTimer);
+    await syncRead(true);
+    if (state.dirty) await leaveSave();
+    // 離れるノートのファイル名を、タイトルに揃えてから開く（依頼 492・決めごと 2）。
+    if (state.open && state.open.path !== path && !(opts && opts.guest)) await settleName(state.open.path);
+    if (!editor) await makeEditor();
+    const got = await readNoteText(path);
+    if (!got) return;
+    const { r, head, body } = got;
     // 別のノートを開いたら、元に戻す履歴は破棄する。別のノートの内容をこのノートへ
     // 戻せると、一度の操作の誤りで二つのノートが同時に壊れるため。
     if (!state.open || state.open.path !== path) {

@@ -222,6 +222,100 @@ async function syncNow(reason) {
 // アップロードする内容も、ファイルと同じ内容にそろえる。
 const asFiled = (r) => (r.text || '') + (r.trailing_eol ? '\n' : '');
 
+/// 同期の手順を 1 つ実行する。結果の件数は c.one に足す。
+async function syncStep(s, c) {
+    const { root, pre, parent, remote, one, done, gone, moved } = c;
+    const at = root + '/' + s.rel;
+    const isOpen = !!(state.open && state.open.path === at);
+    if (s.do === 'up') {
+        const print = (await ask('syncprint', { path: at })).print;
+        // 画像はバイト列のまま送る（画面の側を通さない・依頼 497）。
+        const r = s.bin
+            ? await window.amber.driveUploadFile({ rel: pre + s.rel, file: at, print, id: s.id || undefined, parent })
+            : await window.amber.driveUpload({ rel: pre + s.rel, text: asFiled(await ask('read', { path: at })), print, id: s.id || undefined, parent });
+        // **アップロードした内容のハッシュを渡す**（依頼 675）。渡さないと、同期の途中で入力した文字まで
+        // アップロード済みとして記録される。その文字はアップロードされないまま、同期先の変更で上書きされるため。
+        done.push({ rel: s.rel, id: r.id, tag: r.tag, hash: print });
+        one.up += 1;
+    } else if (s.do === 'down') {
+        let downPrint = '';
+        if (s.bin) {
+            await window.amber.driveDownloadFile({ id: s.id, to: at });
+        } else {
+            const text = await window.amber.driveDownload(s.id);
+            downPrint = (await ask('syncdown', { path: at, text })).print || '';
+        }
+        const there = remote.find((x) => x.id === s.id);
+        done.push({ rel: s.rel, id: s.id, tag: there ? there.tag : '', hash: downPrint });
+        one.down += 1;
+        one.touched = true;
+        if (isOpen) one.openTouched = true;
+    } else if (s.do === 'clash' && s.bin) {
+        // **画像はマージできない。** この端末の画像を残し、同期先の画像は `名前.2.png` として
+        // 同じフォルダに置く。どちらも失わないようにするため。`名前.2.png` は、次の同期でアップロードされる。
+        const dot = at.lastIndexOf('.');
+        let beside = at.slice(0, dot) + '.2' + at.slice(dot);
+        for (let n = 3; n < 100; n += 1) {
+            try { await ask('syncprint', { path: beside }); } catch { break; }
+            beside = at.slice(0, dot) + '.' + n + at.slice(dot);
+        }
+        await window.amber.driveDownloadFile({ id: s.id, to: beside });
+        const print = (await ask('syncprint', { path: at })).print;
+        const r = await window.amber.driveUploadFile({ rel: pre + s.rel, file: at, print, id: s.id });
+        done.push({ rel: s.rel, id: r.id, tag: r.tag, hash: print });
+        one.up += 1;
+        one.down += 1;
+        one.touched = true;
+    } else if (s.do === 'drophere') {
+        // 同期先で削除され、この端末では変更していない場合。**ゴミ箱へ移す**（完全には削除しない）。
+        await toBin(at);
+        gone.push(s.rel);
+        one.gone += 1;
+        one.touched = true;
+    } else if (s.do === 'dropthere') {
+        await window.amber.driveTrash(s.id);
+        gone.push(s.rel);
+        one.gone += 1;
+    } else if (s.do === 'movethere') {
+        // この端末で改名した場合は、同期先も改名する（ID は変えない・依頼 492）。
+        await window.amber.driveRename({ id: s.id, rel: pre + s.rel, parent });
+        const there = remote.find((x) => x.id === s.id);
+        done.push({ rel: s.rel, id: s.id, tag: there ? there.tag : '' });
+        moved.push(s.rel);
+        one.moved += 1;
+    } else if (s.do === 'movehere') {
+        // 同期先で改名された場合は、この端末でも改名する。
+        const from = root + '/' + s.from;
+        const wasOpen = !!(state.open && state.open.path === from);
+        const r = await ask('syncmove', { path: root, from: s.from, to: s.rel });
+        const there = remote.find((x) => x.id === s.id);
+        done.push({ rel: r.rel, id: s.id, tag: there ? there.tag : '' });
+        afterRename(from, r.path);
+        one.moved += 1;
+        one.touched = true;
+        if (wasOpen) one.openTouched = true;
+    } else if (s.do === 'clash') {
+        // **両方で変更された場合は、マージする。** マージの基準（分かれる前の内容）は、
+        // `synced` が保存しておいたものを使う。基準が無い場合は空とする。その場合は全体が
+        // 競合した箇所になり、両方の内容を残して利用者が選ぶ。どちらの内容も失わないようにするため。
+        const theirs = await window.amber.driveDownload(s.id);
+        const ours = asFiled(await ask('read', { path: at }));
+        const base = s.base ? (await ask('baseread', { path: root, hash: s.base })).text : null;
+        const got = await ask('merge', { was: base || '', ours, theirs });
+        // マージする前のこの端末の内容を履歴に保存する（Git の ORIG_HEAD と同じ考え方）。
+        try { await ask('keep', { root, path: at, text: ours, gap: 0, force: true }); } catch { /* 履歴を保存できなくてもマージする */ }
+        const print = (await ask('syncdown', { path: at, text: got.text })).print;
+        const r = await window.amber.driveUpload({ rel: pre + s.rel, text: got.text, print, id: s.id });
+        done.push({ rel: s.rel, id: r.id, tag: r.tag, hash: print });
+        const there = remote.find((x) => x.id === s.id);
+        noteIncoming(at, got, there && there.by ? there.by : 'ほかの端末');
+        one.clash += 1;
+        if (got.eyes) one.eyes += 1;
+        one.touched = true;
+        if (isOpen) one.openTouched = true;
+    }
+}
+
 /// 一つの保存ディレクトリを同期する。`remote` はその保存ディレクトリのぶんの一覧（相対パス）。
 ///
 /// core（`syncplan`・`synced`）は保存ディレクトリ一つの中だけを扱う。同期の記録
@@ -242,96 +336,8 @@ async function syncPlace(place, remote) {
     // ダウンロードした内容が読み飛ばされ、画面が古いまま残ることがある。
     // 同期の処理が自分で開き直すのはこのためである（入力中なら開き直さず、保存の際にマージする）。
     for (const s of plan.steps || []) {
-        const at = root + '/' + s.rel;
-        const isOpen = !!(state.open && state.open.path === at);
         try {
-            if (s.do === 'up') {
-                const print = (await ask('syncprint', { path: at })).print;
-                // 画像はバイト列のまま送る（画面の側を通さない・依頼 497）。
-                const r = s.bin
-                    ? await window.amber.driveUploadFile({ rel: pre + s.rel, file: at, print, id: s.id || undefined, parent })
-                    : await window.amber.driveUpload({ rel: pre + s.rel, text: asFiled(await ask('read', { path: at })), print, id: s.id || undefined, parent });
-                // **アップロードした内容のハッシュを渡す**（依頼 675）。渡さないと、同期の途中で入力した文字まで
-                // アップロード済みとして記録される。その文字はアップロードされないまま、同期先の変更で上書きされるため。
-                done.push({ rel: s.rel, id: r.id, tag: r.tag, hash: print });
-                one.up += 1;
-            } else if (s.do === 'down') {
-                let downPrint = '';
-                if (s.bin) {
-                    await window.amber.driveDownloadFile({ id: s.id, to: at });
-                } else {
-                    const text = await window.amber.driveDownload(s.id);
-                    downPrint = (await ask('syncdown', { path: at, text })).print || '';
-                }
-                const there = remote.find((x) => x.id === s.id);
-                done.push({ rel: s.rel, id: s.id, tag: there ? there.tag : '', hash: downPrint });
-                one.down += 1;
-                one.touched = true;
-                if (isOpen) one.openTouched = true;
-            } else if (s.do === 'clash' && s.bin) {
-                // **画像はマージできない。** この端末の画像を残し、同期先の画像は `名前.2.png` として
-                // 同じフォルダに置く。どちらも失わないようにするため。`名前.2.png` は、次の同期でアップロードされる。
-                const dot = at.lastIndexOf('.');
-                let beside = at.slice(0, dot) + '.2' + at.slice(dot);
-                for (let n = 3; n < 100; n += 1) {
-                    try { await ask('syncprint', { path: beside }); } catch { break; }
-                    beside = at.slice(0, dot) + '.' + n + at.slice(dot);
-                }
-                await window.amber.driveDownloadFile({ id: s.id, to: beside });
-                const print = (await ask('syncprint', { path: at })).print;
-                const r = await window.amber.driveUploadFile({ rel: pre + s.rel, file: at, print, id: s.id });
-                done.push({ rel: s.rel, id: r.id, tag: r.tag, hash: print });
-                one.up += 1;
-                one.down += 1;
-                one.touched = true;
-            } else if (s.do === 'drophere') {
-                // 同期先で削除され、この端末では変更していない場合。**ゴミ箱へ移す**（完全には削除しない）。
-                await toBin(at);
-                gone.push(s.rel);
-                one.gone += 1;
-                one.touched = true;
-            } else if (s.do === 'dropthere') {
-                await window.amber.driveTrash(s.id);
-                gone.push(s.rel);
-                one.gone += 1;
-            } else if (s.do === 'movethere') {
-                // この端末で改名した場合は、同期先も改名する（ID は変えない・依頼 492）。
-                await window.amber.driveRename({ id: s.id, rel: pre + s.rel, parent });
-                const there = remote.find((x) => x.id === s.id);
-                done.push({ rel: s.rel, id: s.id, tag: there ? there.tag : '' });
-                moved.push(s.rel);
-                one.moved += 1;
-            } else if (s.do === 'movehere') {
-                // 同期先で改名された場合は、この端末でも改名する。
-                const from = root + '/' + s.from;
-                const wasOpen = !!(state.open && state.open.path === from);
-                const r = await ask('syncmove', { path: root, from: s.from, to: s.rel });
-                const there = remote.find((x) => x.id === s.id);
-                done.push({ rel: r.rel, id: s.id, tag: there ? there.tag : '' });
-                afterRename(from, r.path);
-                one.moved += 1;
-                one.touched = true;
-                if (wasOpen) one.openTouched = true;
-            } else if (s.do === 'clash') {
-                // **両方で変更された場合は、マージする。** マージの基準（分かれる前の内容）は、
-                // `synced` が保存しておいたものを使う。基準が無い場合は空とする。その場合は全体が
-                // 競合した箇所になり、両方の内容を残して利用者が選ぶ。どちらの内容も失わないようにするため。
-                const theirs = await window.amber.driveDownload(s.id);
-                const ours = asFiled(await ask('read', { path: at }));
-                const base = s.base ? (await ask('baseread', { path: root, hash: s.base })).text : null;
-                const got = await ask('merge', { was: base || '', ours, theirs });
-                // マージする前のこの端末の内容を履歴に保存する（Git の ORIG_HEAD と同じ考え方）。
-                try { await ask('keep', { root, path: at, text: ours, gap: 0, force: true }); } catch { /* 履歴を保存できなくてもマージする */ }
-                const print = (await ask('syncdown', { path: at, text: got.text })).print;
-                const r = await window.amber.driveUpload({ rel: pre + s.rel, text: got.text, print, id: s.id });
-                done.push({ rel: s.rel, id: r.id, tag: r.tag, hash: print });
-                const there = remote.find((x) => x.id === s.id);
-                noteIncoming(at, got, there && there.by ? there.by : 'ほかの端末');
-                one.clash += 1;
-                if (got.eyes) one.eyes += 1;
-                one.touched = true;
-                if (isOpen) one.openTouched = true;
-            }
+            await syncStep(s, { root, pre, parent, remote, one, done, gone, moved });
         } catch (e) {
             one.trouble.push(s.rel + ': ' + why(e));
         }
