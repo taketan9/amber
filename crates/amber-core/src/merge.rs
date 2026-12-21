@@ -287,7 +287,15 @@ fn merge3<'a>(base: &[&'a str], ours: &[&'a str], theirs: &[&'a str]) -> Woven<'
         return w;
     }
 
-    // `xdl_do_merge`。
+    let mut list = regions(&s1, &s2, base, ours, theirs);
+    refine(&mut list, ours, theirs);
+    simplify(&mut list, ours);
+    fill(&list, ours, theirs, &mut w);
+    w
+}
+
+/// `xdl_do_merge`。2つの変更の記録を、区画の一覧に並べる。
+fn regions(s1: &[Change], s2: &[Change], base: &[&str], ours: &[&str], theirs: &[&str]) -> Vec<Region> {
     let mut list: Vec<Region> = Vec::new();
     let (mut x1, mut x2) = (0usize, 0usize);
     while x1 < s1.len() && x2 < s2.len() {
@@ -346,14 +354,14 @@ fn merge3<'a>(base: &[&'a str], ours: &[&'a str], theirs: &[&'a str]) -> Woven<'
         append(&mut list, 2, b.i1, b.chg1, b.i1 + shift1, b.chg1, b.i2, b.chg2);
         x2 += 1;
     }
+    list
+}
 
-    refine(&mut list, ours, theirs);
-    simplify(&mut list, ours);
-
-    // `xdl_fill_merge_buffer`。自分の内容を基に、相手だけの区画と競合した
-    // 区間を差し込む。印は付けない。
+/// `xdl_fill_merge_buffer`。自分の内容を基に、相手だけの区画と競合した
+/// 区間を差し込む。印は付けない。
+fn fill<'a>(list: &[Region], ours: &[&'a str], theirs: &[&'a str], w: &mut Woven<'a>) {
     let mut i: isize = 0;
-    for m in &list {
+    for m in list {
         if m.mode == 0 {
             for k in i..m.i1 {
                 w.rows.push(ours[k as usize]);
@@ -394,7 +402,6 @@ fn merge3<'a>(base: &[&'a str], ours: &[&'a str], theirs: &[&'a str]) -> Woven<'
     for k in i..ours.len() as isize {
         w.rows.push(ours[k as usize]);
     }
-    w
 }
 
 /// `xdl_refine_conflicts`。競合した区画の中で、自分と相手をもう一度

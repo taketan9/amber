@@ -240,6 +240,106 @@ fn repeats(start: NaiveDate, r: &Rule, from: NaiveDate, to: NaiveDate) -> Vec<Na
     out
 }
 
+/// 読み取り中の 1 件の予定（BEGIN:VEVENT から END:VEVENT まで）。
+#[derive(Default)]
+struct VEvent {
+    title: String,
+    place: String,
+    start: Option<(NaiveDate, Option<NaiveTime>)>,
+    end: Option<NaiveDate>,
+    till: Option<NaiveTime>,
+    // 時刻つきの予定の、終わりの日（日をまたぐかの判定に使う）。
+    till_day: Option<NaiveDate>,
+    rrule: Option<Rule>,
+    skip: Vec<NaiveDate>,
+}
+
+impl VEvent {
+    /// 予定の中の 1 行（SUMMARY・DTSTART など）を読む。
+    fn read(&mut self, line: &str) {
+        let Some((head, value)) = line.split_once(':') else { return };
+        let mut bits = head.split(';');
+        let name = bits.next().unwrap_or("").to_ascii_uppercase();
+        let args: Vec<&str> = bits.collect();
+        match name.as_str() {
+            "SUMMARY" => self.title = unescape(value),
+            "LOCATION" => self.place = unescape(value),
+            "DTSTART" => self.start = stamp(value, value.ends_with('Z')),
+            "DTEND" => {
+                let date = args.iter().any(|a| a.eq_ignore_ascii_case("VALUE=DATE"));
+                if date {
+                    self.end = stamp(value, false).map(|(d, _)| d);
+                } else {
+                    let got = stamp(value, value.ends_with('Z'));
+                    self.till = got.and_then(|(_, t)| t);
+                    self.till_day = got.map(|(d, _)| d);
+                }
+            }
+            "RRULE" => self.rrule = Some(rule(value)),
+            "EXDATE" => {
+                for one in value.split(',') {
+                    if let Some((d, _)) = stamp(one, one.ends_with('Z')) {
+                        self.skip.push(d);
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+
+    /// 予定が from から to までに当たる日を、out に足す。
+    fn push_days(&self, from: NaiveDate, to: NaiveDate, out: &mut Vec<Event>) {
+        let Some((day, at)) = self.start else { return };
+        let name = if self.title.is_empty() { "（タイトルなし）".to_string() } else { self.title.clone() };
+        let mut days: Vec<NaiveDate> = Vec::new();
+        if let Some(r) = &self.rrule {
+            days = repeats(day, r, from, to);
+        } else if day >= from && day <= to {
+            days.push(day);
+        }
+        // **終日で複数の日にまたがる予定は、そのすべての日に表示する。**
+        // 出張や休みは、始まった日にだけ表示されても役に立たないため。
+        if at.is_none() && self.rrule.is_none() {
+            if let Some(last) = self.end {
+                let mut d = day;
+                days.clear();
+                // `DTEND` は「その日を含まない」決まりである。
+                while d < last {
+                    if d >= from && d <= to {
+                        days.push(d);
+                    }
+                    let Some(next) = d.succ_opt() else { break };
+                    d = next;
+                }
+            }
+        }
+        // **時刻つきで日をまたぐ予定も、終わりの日まで表示する**（依頼 718 と同じ考え方）。
+        // 並べ方は端末の予定表と同じ決まり（`month::spread`）とする。始まりの日は
+        // 始まりの時刻、あいだの日は時刻なし、終わりの日は終わりの時刻で表示する。
+        // 始まりの日は、その日の終わりまで描く（`month::slot_end`・依頼 807）。
+        if let (Some(_), None, Some(last)) = (at, &self.rrule, self.till_day) {
+            if last > day {
+                for (d, at2) in crate::month::spread(day, at, last, self.till, false, from, to) {
+                    if self.skip.contains(&d) {
+                        continue;
+                    }
+                    let end = crate::month::slot_end(day, at, last, self.till, false, d).map(|_| DAY_END);
+                    out.push(Event { day: d, at: at2, to: end, title: name.clone(), place: self.place.clone() });
+                }
+                return;
+            }
+        }
+        for d in days {
+            if self.skip.contains(&d) {
+                continue;
+            }
+            out.push(Event {
+                day: d, at, to: self.till, title: name.clone(), place: self.place.clone(),
+            });
+        }
+    }
+}
+
 /// 1 か月分の予定を、日の早い順に返す。
 pub fn month(text: &str, year: i32, want: u32) -> Vec<Event> {
     let (Some(from), Some(to)) = (
@@ -255,114 +355,20 @@ pub fn month(text: &str, year: i32, want: u32) -> Vec<Event> {
     };
 
     let mut out: Vec<Event> = Vec::new();
-    let mut inside = false;
-    let mut title = String::new();
-    let mut place = String::new();
-    let mut start: Option<(NaiveDate, Option<NaiveTime>)> = None;
-    let mut end: Option<NaiveDate> = None;
-    let mut till: Option<NaiveTime> = None;
-    // 時刻つきの予定の、終わりの日（日をまたぐかの判定に使う）。
-    let mut till_day: Option<NaiveDate> = None;
-    let mut rrule: Option<Rule> = None;
-    let mut skip: Vec<NaiveDate> = Vec::new();
-
+    let mut cur: Option<VEvent> = None;
     for line in lines(text) {
         let upper = line.to_ascii_uppercase();
         if upper.starts_with("BEGIN:VEVENT") {
-            inside = true;
-            title.clear();
-            place.clear();
-            start = None;
-            end = None;
-            till = None;
-            till_day = None;
-            rrule = None;
-            skip.clear();
+            cur = Some(VEvent::default());
             continue;
         }
-        if !inside {
-            continue;
-        }
+        let Some(ev) = cur.as_mut() else { continue };
         if upper.starts_with("END:VEVENT") {
-            inside = false;
-            let Some((day, at)) = start else { continue };
-            let name = if title.is_empty() { "（タイトルなし）".to_string() } else { title.clone() };
-            let mut days: Vec<NaiveDate> = Vec::new();
-            if let Some(r) = &rrule {
-                days = repeats(day, r, from, to);
-            } else if day >= from && day <= to {
-                days.push(day);
-            }
-            // **終日で複数の日にまたがる予定は、そのすべての日に表示する。**
-            // 出張や休みは、始まった日にだけ表示されても役に立たないため。
-            if at.is_none() && rrule.is_none() {
-                if let Some(last) = end {
-                    let mut d = day;
-                    days.clear();
-                    // `DTEND` は「その日を含まない」決まりである。
-                    while d < last {
-                        if d >= from && d <= to {
-                            days.push(d);
-                        }
-                        let Some(next) = d.succ_opt() else { break };
-                        d = next;
-                    }
-                }
-            }
-            // **時刻つきで日をまたぐ予定も、終わりの日まで表示する**（依頼 718 と同じ考え方）。
-            // 並べ方は端末の予定表と同じ決まり（`month::spread`）とする。始まりの日は
-            // 始まりの時刻、あいだの日は時刻なし、終わりの日は終わりの時刻で表示する。
-            // 始まりの日は、その日の終わりまで描く（`month::slot_end`・依頼 807）。
-            if let (Some(_), None, Some(last)) = (at, &rrule, till_day) {
-                if last > day {
-                    for (d, at2) in crate::month::spread(day, at, last, till, false, from, to) {
-                        if skip.contains(&d) {
-                            continue;
-                        }
-                        let end = crate::month::slot_end(day, at, last, till, false, d).map(|_| DAY_END);
-                        out.push(Event { day: d, at: at2, to: end, title: name.clone(), place: place.clone() });
-                    }
-                    continue;
-                }
-            }
-            for d in days {
-                if skip.contains(&d) {
-                    continue;
-                }
-                out.push(Event {
-                    day: d, at, to: till, title: name.clone(), place: place.clone(),
-                });
-            }
+            ev.push_days(from, to, &mut out);
+            cur = None;
             continue;
         }
-        let Some((head, value)) = line.split_once(':') else { continue };
-        let mut bits = head.split(';');
-        let name = bits.next().unwrap_or("").to_ascii_uppercase();
-        let args: Vec<&str> = bits.collect();
-        match name.as_str() {
-            "SUMMARY" => title = unescape(value),
-            "LOCATION" => place = unescape(value),
-            "DTSTART" => start = stamp(value, value.ends_with('Z')),
-            "DTEND" => {
-                let date = args.iter().any(|a| a.eq_ignore_ascii_case("VALUE=DATE"));
-                if date {
-                    end = stamp(value, false).map(|(d, _)| d);
-                } else {
-                    let got = stamp(value, value.ends_with('Z'));
-                    till = got.and_then(|(_, t)| t);
-                    till_day = got.map(|(d, _)| d);
-                }
-            }
-            "RRULE" => rrule = Some(rule(value)),
-            "EXDATE" => {
-                for one in value.split(',') {
-                    if let Some((d, _)) = stamp(one, one.ends_with('Z')) {
-                        skip.push(d);
-                    }
-                }
-            }
-            _ => {}
-        }
+        ev.read(&line);
     }
 
     out.sort_by(|a, b| {

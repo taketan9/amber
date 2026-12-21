@@ -2,13 +2,6 @@
  "メモ": "100行を超える関数の記録ファイル。増えた場合と伸びた場合に node scripts/long-test.js が失敗する",
  "上限": 100,
  "関数": {
-  "crates/amber-core/src/ics.rs\tmonth\t1": 132,
-  "crates/amber-core/src/markdown.rs\tinline\t1": 142,
-  "crates/amber-core/src/markdown.rs\trender\t1": 402,
-  "crates/amber-core/src/merge.rs\tmerge3\t1": 130,
-  "crates/amber-core/src/month.rs\tof\t1": 114,
-  "crates/amber-core/src/note.rs\tblocks\t1": 158,
-  "crates/amber-core/src/sync.rs\tplan_with_moves\t1": 111,
   "gui/drive.js\tcreateDrive\t1": 437,
   "gui/main.js\tmakeWindow\t1": 117,
   "gui/main.js\tthen(無名)\t1": 437,

@@ -166,58 +166,61 @@ pub fn plan_with_moves(here: &[Here], there: &[There], was: &[Was], moves: &[Mov
     names.dedup();
 
     for rel in names {
-        let (a, b, c) = (h.get(rel), t.get(rel), w.get(rel));
-        let step = match (a, b, c) {
-            // 前回の同期の記録が無い。
-            (Some(_), None, None) => Some(Step::Up { rel: rel.into(), id: None }),
-            (None, Some(t), None) => Some(Step::Down { rel: rel.into(), id: t.id.clone() }),
-            // 両方に新しく追加された。つまり、同じ名前で別々に作成された。**内容をマージする**
-            // （どちらかを捨てる理由が無いため）。
-            (Some(a), Some(t), None) => {
-                if a.hash == t.tag {
-                    None
-                } else {
-                    Some(Step::Clash { rel: rel.into(), id: t.id.clone() })
-                }
-            }
-            // 前回はあったが、現在はどちらにも無い。同期の記録を削除するだけにする。
-            (None, None, Some(_)) => None,
-
-            (Some(a), None, Some(w)) => {
-                if a.hash == w.hash {
-                    // この端末では変更していない。同期先で削除されたため、それに従う。
-                    Some(Step::DropHere { rel: rel.into() })
-                } else {
-                    // **この端末で書き足し、同期先で削除された。** 書き足したほうを
-                    // 残す。削除したかったノートが 1 つ残るほうが、書いた内容が
-                    // 通知されずに失われるより、はるかに被害が小さいため。
-                    Some(Step::Up { rel: rel.into(), id: None })
-                }
-            }
-            (None, Some(t), Some(w)) => {
-                if t.tag == w.tag {
-                    // 同期先では変更されていない。この端末で削除したため、それに従う。
-                    Some(Step::DropThere { rel: rel.into(), id: t.id.clone() })
-                } else {
-                    // 同期先で書き足され、この端末で削除した。書き足したほうを残す。
-                    Some(Step::Down { rel: rel.into(), id: t.id.clone() })
-                }
-            }
-            (Some(a), Some(t), Some(w)) => {
-                match (a.hash != w.hash, t.tag != w.tag) {
-                    (false, false) => None,
-                    (true, false) => Some(Step::Up { rel: rel.into(), id: Some(t.id.clone()) }),
-                    (false, true) => Some(Step::Down { rel: rel.into(), id: t.id.clone() }),
-                    (true, true) => Some(Step::Clash { rel: rel.into(), id: t.id.clone() }),
-                }
-            }
-            (None, None, None) => None,
-        };
-        if let Some(s) = step {
+        if let Some(s) = step_for(rel, h.get(rel).copied(), t.get(rel).copied(), w.get(rel).copied()) {
             out.push(s);
         }
     }
     out
+}
+
+/// 1 つのパスについて、手元の端末・同期先・前回の記録の有無と内容から、行う手順を決める。
+fn step_for(rel: &str, here: Option<&Here>, there: Option<&There>, was: Option<&Was>) -> Option<Step> {
+    match (here, there, was) {
+        // 前回の同期の記録が無い。
+        (Some(_), None, None) => Some(Step::Up { rel: rel.into(), id: None }),
+        (None, Some(t), None) => Some(Step::Down { rel: rel.into(), id: t.id.clone() }),
+        // 両方に新しく追加された。つまり、同じ名前で別々に作成された。**内容をマージする**
+        // （どちらかを捨てる理由が無いため）。
+        (Some(a), Some(t), None) => {
+            if a.hash == t.tag {
+                None
+            } else {
+                Some(Step::Clash { rel: rel.into(), id: t.id.clone() })
+            }
+        }
+        // 前回はあったが、現在はどちらにも無い。同期の記録を削除するだけにする。
+        (None, None, Some(_)) => None,
+
+        (Some(a), None, Some(w)) => {
+            if a.hash == w.hash {
+                // この端末では変更していない。同期先で削除されたため、それに従う。
+                Some(Step::DropHere { rel: rel.into() })
+            } else {
+                // **この端末で書き足し、同期先で削除された。** 書き足したほうを
+                // 残す。削除したかったノートが 1 つ残るほうが、書いた内容が
+                // 通知されずに失われるより、はるかに被害が小さいため。
+                Some(Step::Up { rel: rel.into(), id: None })
+            }
+        }
+        (None, Some(t), Some(w)) => {
+            if t.tag == w.tag {
+                // 同期先では変更されていない。この端末で削除したため、それに従う。
+                Some(Step::DropThere { rel: rel.into(), id: t.id.clone() })
+            } else {
+                // 同期先で書き足され、この端末で削除した。書き足したほうを残す。
+                Some(Step::Down { rel: rel.into(), id: t.id.clone() })
+            }
+        }
+        (Some(a), Some(t), Some(w)) => {
+            match (a.hash != w.hash, t.tag != w.tag) {
+                (false, false) => None,
+                (true, false) => Some(Step::Up { rel: rel.into(), id: Some(t.id.clone()) }),
+                (false, true) => Some(Step::Down { rel: rel.into(), id: t.id.clone() }),
+                (true, true) => Some(Step::Clash { rel: rel.into(), id: t.id.clone() }),
+            }
+        }
+        (None, None, None) => None,
+    }
 }
 
 /// 手順を組み立てるあいだだけ、この端末の 1 件と記録を新しいパスで扱う。

@@ -275,91 +275,13 @@ pub fn of(rows: &[crate::survey::Row], year: i32, month: u32) -> Vec<Slot> {
         if !(low.ends_with(".md") || low.ends_with(".markdown")) {
             continue;
         }
-        // **変わっていなければ、読み直さない**（依頼 470）。
-        let now = mark(&r.path);
-        let mut store = seen().lock().ok();
-        let cached = store.as_ref().and_then(|m| m.get(&r.path)).cloned().filter(|k| {
-            // **更新日時が新しすぎる場合は、保持した内容を使わない**（依頼 552）。精度の低い時計では、
-            // 同じ刻みのあいだの書き換えを区別できないため。
-            now.is_some_and(|(w, z)| k.when == w && k.size == z && here.saturating_sub(w) >= GRACE)
-        });
-        let known = match cached {
-            Some(k) => k,
-            None => {
-                // **ファイルは 1 回だけ読み込む。** タイトルも予定も、同じ先頭の行から読み取る。
-                // ノートの一覧と同じ保持内容を使う（同じ先頭の行から作成したもの・依頼 693）。
-                let Some((note, plan)) = crate::note::remembered_full(r) else { continue };
-                let k = Known {
-                    when: now.map(|(w, _)| w).unwrap_or(0),
-                    size: now.map(|(_, z)| z).unwrap_or(0),
-                    title: if note.title.is_empty() {
-                        name.trim_end_matches(".md").to_string()
-                    } else {
-                        note.title.clone()
-                    },
-                    plan,
-                };
-                if let Some(m) = store.as_mut() {
-                    // 保持する件数に上限を設ける。非常に多くのノートを走査した
-                    // 場合は、いったんすべて破棄して保持し直す。
-                    if m.len() > 50_000 {
-                        m.clear();
-                    }
-                    m.insert(r.path.clone(), k.clone());
-                }
-                k
-            }
-        };
-        drop(store);
+        let Some(known) = known_of(r, name, here) else { continue };
         let path = r.path.to_string_lossy().into_owned();
-        let title = known.title.clone();
-
         // **作成した日にノートを並べない**（依頼 735・本人が決めた）。
         // カレンダーに並べるのは予定だけとする。作成した日にも「ノート」として
         // 並べると、予定と区別しにくいため。
 
-        let plan = &known.plan;
-        if let Some(once) = plan.once {
-            let d = once.date();
-            if d >= from && d <= to {
-                out.push(Slot { day: d, at: Some(once.time()), title: title.clone(),
-                                path: path.clone(), kind: Kind::Once,
-                                color: plan.color.clone(), alarm_all: plan.alarm_all });
-            }
-            // **日をまたぐ予定は、終わりの日まで並べる**（依頼 700）。始まった日だけに表示すると、
-            // 2 日目を表示している人には何も予定が無いように見えるため。
-            // **2 日目から先には時刻を付けない。** 付けると「毎日 22 時から」と
-            // 読めるため。終わる日の時刻だけは、終わりの時刻として表示する。
-            for d in spans(d, plan.until, from, to) {
-                let at = if Some(d) == plan.until { plan.until_at } else { None };
-                out.push(Slot { day: d, at, title: title.clone(),
-                                path: path.clone(), kind: Kind::Once,
-                                color: plan.color.clone(), alarm_all: plan.alarm_all });
-            }
-        }
-        // **時刻の無い 1 回だけの予定（終日）も、その日に表示する。**
-        // 表示しないと、予定表を使えない端末で「終日」を登録した予定が、
-        // カレンダーのどこにも表示されないため。
-        if let Some(d) = plan.day {
-            if d >= from && d <= to {
-                out.push(Slot { day: d, at: None, title: title.clone(),
-                                path: path.clone(), kind: Kind::Once,
-                                color: plan.color.clone(), alarm_all: plan.alarm_all });
-            }
-            for d2 in spans(d, plan.until, from, to) {
-                out.push(Slot { day: d2, at: None, title: title.clone(),
-                                path: path.clone(), kind: Kind::Once,
-                                color: plan.color.clone(), alarm_all: plan.alarm_all });
-            }
-        }
-        if let Some((every, h, m)) = plan.every {
-            let at = chrono::NaiveTime::from_hms_opt(h, m, 0);
-            for d in lands(every, from, to) {
-                out.push(Slot { day: d, at, title: title.clone(),
-                                path: path.clone(), kind: Kind::Repeat,
-                                color: plan.color.clone(), alarm_all: plan.alarm_all });
-            }
-        }
+        plan_slots(&known, &path, from, to, &mut out);
     }
 
     // 日の順に並べる。同じ日の場合は時刻の早い順とし、時刻の無い予定は後ろに並べる。
@@ -370,6 +292,87 @@ pub fn of(rows: &[crate::survey::Row], year: i32, month: u32) -> Vec<Slot> {
             .then(a.title.cmp(&b.title))
     });
     out
+}
+
+/// ノートの予定を読む。変わっていないノートは、保持した内容を返す。
+fn known_of(r: &crate::survey::Row, name: &str, here: u64) -> Option<Known> {
+    // **変わっていなければ、読み直さない**（依頼 470）。
+    let now = mark(&r.path);
+    let mut store = seen().lock().ok();
+    let cached = store.as_ref().and_then(|m| m.get(&r.path)).cloned().filter(|k| {
+        // **更新日時が新しすぎる場合は、保持した内容を使わない**（依頼 552）。精度の低い時計では、
+        // 同じ刻みのあいだの書き換えを区別できないため。
+        now.is_some_and(|(w, z)| k.when == w && k.size == z && here.saturating_sub(w) >= GRACE)
+    });
+    let known = match cached {
+        Some(k) => k,
+        None => {
+            // **ファイルは 1 回だけ読み込む。** タイトルも予定も、同じ先頭の行から読み取る。
+            // ノートの一覧と同じ保持内容を使う（同じ先頭の行から作成したもの・依頼 693）。
+            let (note, plan) = crate::note::remembered_full(r)?;
+            let k = Known {
+                when: now.map(|(w, _)| w).unwrap_or(0),
+                size: now.map(|(_, z)| z).unwrap_or(0),
+                title: if note.title.is_empty() {
+                    name.trim_end_matches(".md").to_string()
+                } else {
+                    note.title.clone()
+                },
+                plan,
+            };
+            if let Some(m) = store.as_mut() {
+                // 保持する件数に上限を設ける。非常に多くのノートを走査した
+                // 場合は、いったんすべて破棄して保持し直す。
+                if m.len() > 50_000 {
+                    m.clear();
+                }
+                m.insert(r.path.clone(), k.clone());
+            }
+            k
+        }
+    };
+    drop(store);
+    Some(known)
+}
+
+/// 1 つのノートの予定を、from から to までの日に並べて out に足す。
+fn plan_slots(known: &Known, path: &str, from: chrono::NaiveDate, to: chrono::NaiveDate, out: &mut Vec<Slot>) {
+    let plan = &known.plan;
+    let slot = |day: chrono::NaiveDate, at: Option<chrono::NaiveTime>, kind: Kind| Slot {
+        day, at, title: known.title.clone(), path: path.to_string(), kind,
+        color: plan.color.clone(), alarm_all: plan.alarm_all,
+    };
+    if let Some(once) = plan.once {
+        let d = once.date();
+        if d >= from && d <= to {
+            out.push(slot(d, Some(once.time()), Kind::Once));
+        }
+        // **日をまたぐ予定は、終わりの日まで並べる**（依頼 700）。始まった日だけに表示すると、
+        // 2 日目を表示している人には何も予定が無いように見えるため。
+        // **2 日目から先には時刻を付けない。** 付けると「毎日 22 時から」と
+        // 読めるため。終わる日の時刻だけは、終わりの時刻として表示する。
+        for d in spans(d, plan.until, from, to) {
+            let at = if Some(d) == plan.until { plan.until_at } else { None };
+            out.push(slot(d, at, Kind::Once));
+        }
+    }
+    // **時刻の無い 1 回だけの予定（終日）も、その日に表示する。**
+    // 表示しないと、予定表を使えない端末で「終日」を登録した予定が、
+    // カレンダーのどこにも表示されないため。
+    if let Some(d) = plan.day {
+        if d >= from && d <= to {
+            out.push(slot(d, None, Kind::Once));
+        }
+        for d2 in spans(d, plan.until, from, to) {
+            out.push(slot(d2, None, Kind::Once));
+        }
+    }
+    if let Some((every, h, m)) = plan.every {
+        let at = chrono::NaiveTime::from_hms_opt(h, m, 0);
+        for d in lands(every, from, to) {
+            out.push(slot(d, at, Kind::Repeat));
+        }
+    }
 }
 
 #[cfg(test)]

@@ -908,161 +908,154 @@ pub enum Block {
 /// タイトルとタグは既に画面に表示されている。
 pub fn blocks(text: &str) -> Vec<Block> {
     let lines: Vec<String> = text.lines().map(|l| l.to_string()).collect();
-    let start = front(&lines).lines;
     let mut out = Vec::new();
     let mut para: Vec<String> = Vec::new();
-    let mut i = start;
-
-    fn flush(para: &mut Vec<String>, out: &mut Vec<Block>) {
+    let mut i = front(&lines).lines;
+    while i < lines.len() {
+        let t = lines[i].trim();
+        let found = if t.is_empty() {
+            Some((None, i + 1))
+        } else {
+            BLOCK_READERS.iter().find_map(|f| f(&lines, i)).map(|(b, next)| (Some(b), next))
+        };
+        let Some((block, next)) = found else {
+            para.push(t.to_string());
+            i += 1;
+            continue;
+        };
         if !para.is_empty() {
             out.push(Block::Paragraph(para.join(" ")));
             para.clear();
         }
+        out.extend(block);
+        i = next;
     }
+    if !para.is_empty() {
+        out.push(Block::Paragraph(para.join(" ")));
+    }
+    out
+}
 
-    while i < lines.len() {
-        let raw = &lines[i];
-        let t = raw.trim();
+/// blocks が行ごとに試す読み取り。順番は判定の優先順位である。
+/// 一致した場合は、ブロックと次の行の番号を返す。どれにも一致しない行は段落になる。
+type BlockReader = fn(&[String], usize) -> Option<(Block, usize)>;
+const BLOCK_READERS: [BlockReader; 9] = [
+    code_lines, rule_line, heading_line, image_line, table_lines,
+    alert_lines, quote_line, bullet_line, numbered_line,
+];
 
-        // コードブロックは、閉じるフェンスまで続く。閉じるフェンスが無い場合はノートの終わりまで続く。
-        // 閉じ忘れは書き手の誤りであり、残りを 1 つのコードブロックにまとめるほうが、
-        // 1 行ずつ段落として表示するより読みやすいため。
-        if let Some(lang) = t.strip_prefix("```") {
-            flush(&mut para, &mut out);
-            let lang = lang.trim().to_string();
-            let mut body = Vec::new();
-            i += 1;
-            while i < lines.len() && !lines[i].trim().starts_with("```") {
-                body.push(lines[i].clone());
-                i += 1;
-            }
-            i += 1; // 閉じるフェンスを読み飛ばす（無い場合はノートの終わりを越える）
-            out.push(Block::Code { lang, text: body.join("\n") });
-            continue;
-        }
-
-        if t.is_empty() {
-            flush(&mut para, &mut out);
-            i += 1;
-            continue;
-        }
-
-        // ここでの `---` は水平線であり、front matter ではない。front matter は
-        // このループを始める前に先頭から取り除いているため。
-        if t == "---" || t == "***" || t == "___" {
-            flush(&mut para, &mut out);
-            out.push(Block::Rule);
-            i += 1;
-            continue;
-        }
-
-        if let Some(rest) = t.strip_prefix('#') {
-            let level = 1 + rest.chars().take_while(|c| *c == '#').count();
-            let text = rest.trim_start_matches('#').trim();
-            // 行頭の `#tag` はタグであり、見出しではない。`#` のあとに空白がある場合だけ見出しとする。
-            // Markdown の決まりがそうであるため。
-            if level <= 6 && (rest.starts_with(' ') || rest.trim_start_matches('#').starts_with(' ')) {
-                flush(&mut para, &mut out);
-                out.push(Block::Heading { level: level as u8, text: text.to_string(), line: i });
-                i += 1;
-                continue;
-            }
-        }
-
-        if let Some(img) = lone_image(t) {
-            flush(&mut para, &mut out);
-            out.push(img);
-            i += 1;
-            continue;
-        }
-
-        // 表は、ヘッダー行・その下の区切り行・`|` で始まる行が続くかぎりの本体からなる。
-        // 表と判定する根拠は区切り行である。パイプを含むだけの単独の行は、ただの文のため。
-        if t.starts_with('|')
-            && i + 1 < lines.len()
-            && crate::markdown::is_table_separator(&lines[i + 1])
-        {
-            flush(&mut para, &mut out);
-            let head = crate::markdown::split_cells(t);
-            let align = crate::markdown::split_cells(&lines[i + 1])
-                .iter()
-                .map(|c| crate::markdown::cell_align(c))
-                .collect();
-            i += 2;
-            let mut rows = Vec::new();
-            while i < lines.len() && lines[i].trim_start().starts_with('|') {
-                rows.push(crate::markdown::split_cells(lines[i].trim()));
-                i += 1;
-            }
-            out.push(Block::Table { head, align, rows });
-            continue;
-        }
-
-        // `> [!NOTE]` と、その下の引用行。
-        if let Some(kind) = crate::markdown::alert_kind(t) {
-            flush(&mut para, &mut out);
-            i += 1;
-            let mut body = Vec::new();
-            let mut piece: Vec<String> = Vec::new();
-            while i < lines.len() {
-                let q = lines[i].trim();
-                let Some(rest) = q.strip_prefix('>') else { break };
-                let rest = rest.trim();
-                if rest.is_empty() {
-                    if !piece.is_empty() {
-                        body.push(piece.join(" "));
-                        piece.clear();
-                    }
-                } else {
-                    piece.push(rest.to_string());
-                }
-                i += 1;
-            }
-            if !piece.is_empty() {
-                body.push(piece.join(" "));
-            }
-            out.push(Block::Alert { kind, body });
-            continue;
-        }
-
-        if let Some(rest) = t.strip_prefix("> ").or_else(|| t.strip_prefix('>')) {
-            flush(&mut para, &mut out);
-            out.push(Block::Quote(rest.trim().to_string()));
-            i += 1;
-            continue;
-        }
-
-        if let Some(rest) = t.strip_prefix("- ").or_else(|| t.strip_prefix("* ")) {
-            flush(&mut para, &mut out);
-            // チェックボックスを箇条書きより先に判定する。`- [ ] x` は両方に当てはまり、
-            // チェックボックスとして扱うほうが、利用者がチェックを切り替えられて便利なため。
-            if let Some(done) = ticked(rest) {
-                out.push(Block::Check {
-                    done,
-                    text: rest[3..].trim().to_string(),
-                    line: i,
-                });
-            } else {
-                out.push(Block::Bullet(rest.trim().to_string()));
-            }
-            i += 1;
-            continue;
-        }
-
-        if let Some((num, rest)) = t.split_once(". ") {
-            if let Ok(n) = num.parse::<u32>() {
-                flush(&mut para, &mut out);
-                out.push(Block::Numbered { n, text: rest.trim().to_string() });
-                i += 1;
-                continue;
-            }
-        }
-
-        para.push(t.to_string());
+// コードブロックは、閉じるフェンスまで続く。閉じるフェンスが無い場合はノートの終わりまで続く。
+// 閉じ忘れは書き手の誤りであり、残りを 1 つのコードブロックにまとめるほうが、
+// 1 行ずつ段落として表示するより読みやすいため。
+fn code_lines(lines: &[String], mut i: usize) -> Option<(Block, usize)> {
+    let lang = lines[i].trim().strip_prefix("```")?.trim().to_string();
+    let mut body = Vec::new();
+    i += 1;
+    while i < lines.len() && !lines[i].trim().starts_with("```") {
+        body.push(lines[i].clone());
         i += 1;
     }
-    flush(&mut para, &mut out);
-    out
+    // 閉じるフェンスを読み飛ばす（無い場合はノートの終わりを越える）
+    Some((Block::Code { lang, text: body.join("\n") }, i + 1))
+}
+
+// ここでの `---` は水平線であり、front matter ではない。front matter は
+// このループを始める前に先頭から取り除いているため。
+fn rule_line(lines: &[String], i: usize) -> Option<(Block, usize)> {
+    let t = lines[i].trim();
+    (t == "---" || t == "***" || t == "___").then_some((Block::Rule, i + 1))
+}
+
+/// 見出しの行を読む。
+fn heading_line(lines: &[String], i: usize) -> Option<(Block, usize)> {
+    let rest = lines[i].trim().strip_prefix('#')?;
+    let level = 1 + rest.chars().take_while(|c| *c == '#').count();
+    let text = rest.trim_start_matches('#').trim();
+    // 行頭の `#tag` はタグであり、見出しではない。`#` のあとに空白がある場合だけ見出しとする。
+    // Markdown の決まりがそうであるため。
+    if level <= 6 && (rest.starts_with(' ') || rest.trim_start_matches('#').starts_with(' ')) {
+        return Some((Block::Heading { level: level as u8, text: text.to_string(), line: i }, i + 1));
+    }
+    None
+}
+
+/// 画像だけの行を読む。
+fn image_line(lines: &[String], i: usize) -> Option<(Block, usize)> {
+    lone_image(lines[i].trim()).map(|img| (img, i + 1))
+}
+
+// 表は、ヘッダー行・その下の区切り行・`|` で始まる行が続くかぎりの本体からなる。
+// 表と判定する根拠は区切り行である。パイプを含むだけの単独の行は、ただの文のため。
+fn table_lines(lines: &[String], mut i: usize) -> Option<(Block, usize)> {
+    let t = lines[i].trim();
+    if !(t.starts_with('|') && i + 1 < lines.len() && crate::markdown::is_table_separator(&lines[i + 1])) {
+        return None;
+    }
+    let head = crate::markdown::split_cells(t);
+    let align = crate::markdown::split_cells(&lines[i + 1])
+        .iter()
+        .map(|c| crate::markdown::cell_align(c))
+        .collect();
+    i += 2;
+    let mut rows = Vec::new();
+    while i < lines.len() && lines[i].trim_start().starts_with('|') {
+        rows.push(crate::markdown::split_cells(lines[i].trim()));
+        i += 1;
+    }
+    Some((Block::Table { head, align, rows }, i))
+}
+
+// `> [!NOTE]` と、その下の引用行。
+fn alert_lines(lines: &[String], mut i: usize) -> Option<(Block, usize)> {
+    let kind = crate::markdown::alert_kind(lines[i].trim())?;
+    i += 1;
+    let mut body = Vec::new();
+    let mut piece: Vec<String> = Vec::new();
+    while i < lines.len() {
+        let q = lines[i].trim();
+        let Some(rest) = q.strip_prefix('>') else { break };
+        let rest = rest.trim();
+        if rest.is_empty() {
+            if !piece.is_empty() {
+                body.push(piece.join(" "));
+                piece.clear();
+            }
+        } else {
+            piece.push(rest.to_string());
+        }
+        i += 1;
+    }
+    if !piece.is_empty() {
+        body.push(piece.join(" "));
+    }
+    Some((Block::Alert { kind, body }, i))
+}
+
+/// 引用の行を読む。
+fn quote_line(lines: &[String], i: usize) -> Option<(Block, usize)> {
+    let t = lines[i].trim();
+    let rest = t.strip_prefix("> ").or_else(|| t.strip_prefix('>'))?;
+    Some((Block::Quote(rest.trim().to_string()), i + 1))
+}
+
+/// 箇条書きとチェックボックスの行を読む。
+fn bullet_line(lines: &[String], i: usize) -> Option<(Block, usize)> {
+    let t = lines[i].trim();
+    let rest = t.strip_prefix("- ").or_else(|| t.strip_prefix("* "))?;
+    // チェックボックスを箇条書きより先に判定する。`- [ ] x` は両方に当てはまり、
+    // チェックボックスとして扱うほうが、利用者がチェックを切り替えられて便利なため。
+    let block = match ticked(rest) {
+        Some(done) => Block::Check { done, text: rest[3..].trim().to_string(), line: i },
+        None => Block::Bullet(rest.trim().to_string()),
+    };
+    Some((block, i + 1))
+}
+
+/// 番号付きの行を読む。
+fn numbered_line(lines: &[String], i: usize) -> Option<(Block, usize)> {
+    let (num, rest) = lines[i].trim().split_once(". ")?;
+    let n = num.parse::<u32>().ok()?;
+    Some((Block::Numbered { n, text: rest.trim().to_string() }, i + 1))
 }
 
 /// 行の一部分と、その部分の色。

@@ -188,7 +188,7 @@
   "crates/amber-core/src/ics.rs": 18,
   "crates/amber-core/src/lib.rs": 3,
   "crates/amber-core/src/lock.rs": 8,
-  "crates/amber-core/src/markdown.rs": 73,
+  "crates/amber-core/src/markdown.rs": 74,
   "crates/amber-core/src/merge.rs": 22,
   "crates/amber-core/src/month.rs": 21,
   "crates/amber-core/src/naming.rs": 21,

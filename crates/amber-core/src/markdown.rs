@@ -78,142 +78,147 @@ pub fn inline(text: &str) -> Vec<Inline> {
     let mut out: Vec<Inline> = Vec::new();
     let mut buf = String::new();
     let mut i = 0;
-
-    let flush = |out: &mut Vec<Inline>, buf: &mut String| {
-        if !buf.is_empty() {
-            out.push(Inline::Text(std::mem::take(buf)));
-        }
-    };
-
     while i < chars.len() {
-        let c = chars[i];
-
-        // 色の span。`note::spans` と同じ判定（`note::first_color`）を使うため、
-        // デスクトップ版と iPhone 版でノートの解釈が 2 通りにならない。
-        if c == '<' {
-            let rest: String = chars[i..].iter().collect();
-            if let Some((inner, color, took)) = crate::note::first_color(&rest) {
-                flush(&mut out, &mut buf);
-                out.push(Inline::Colored { text: inner, color });
-                i += took;
-                continue;
+        if let Some((token, next)) = TOKENS.iter().find_map(|f| f(&chars, i)) {
+            if !buf.is_empty() {
+                out.push(Inline::Text(std::mem::take(&mut buf)));
             }
+            out.push(token);
+            i = next;
+            continue;
         }
-
-        // インラインコードを先に判定する。バッククォートで囲まれた中はすべて文字どおりに扱うため、
-        // そこにある `*` はアスタリスクであり、強調の開始ではない。
-        if c == '`' {
-            if let Some(end) = chars[i + 1..].iter().position(|&x| x == '`') {
-                flush(&mut out, &mut buf);
-                out.push(Inline::Code(chars[i + 1..i + 1 + end].iter().collect()));
-                i += end + 2;
-                continue;
-            }
-        }
-
-        // 太字と斜体の同時指定。`***…***` か `___…___`。
-        //
-        // **`**` より先に判定する。** 後に判定すると `**` が先に一致し、閉じの `***` の
-        // 1 つ目までを中身にするため。その場合、太字の先頭にアスタリスクが 1 つ増えて表示される。
-        // iPhone 版の表示画面（`ios/Cian/Paper.swift`）も `to_html` を使うため、両方の表示に影響する。
-        //
-        // 閉じの記号が無い場合は何もせず、下の `**` の判定に進む。そのため `***閉じていない**`
-        // は、`**` の判定のとおりに読む。
-        if (c == '*' || c == '_')
-            && i + 2 < chars.len()
-            && chars[i + 1] == c
-            && chars[i + 2] == c
-        {
-            if let Some(end) = close_run(&chars, i, i + 3, c, 3) {
-                flush(&mut out, &mut buf);
-                out.push(Inline::BoldItalic(chars[i + 3..end].iter().collect()));
-                i = end + 3;
-                continue;
-            }
-        }
-
-        // 太字 **…** または __…__
-        if (c == '*' || c == '_') && i + 1 < chars.len() && chars[i + 1] == c {
-            if let Some(end) = close_run(&chars, i, i + 2, c, 2) {
-                flush(&mut out, &mut buf);
-                out.push(Inline::Bold(chars[i + 2..end].iter().collect()));
-                i = end + 2;
-                continue;
-            }
-        }
-
-        // 取り消し線 ~~…~~
-        if c == '~' && i + 1 < chars.len() && chars[i + 1] == '~' {
-            if let Some(end) = find_run(&chars, i + 2, ['~', '~']) {
-                flush(&mut out, &mut buf);
-                out.push(Inline::Strike(chars[i + 2..end].iter().collect()));
-                i = end + 2;
-                continue;
-            }
-        }
-
-        // 斜体 *…* または _…_。記号の直後が空白の場合は除外する。
-        // `a * b * c` の途中が強調にならないようにするため。
-        if c == '*' || c == '_' {
-            if let Some(end) = close_run(&chars, i, i + 1, c, 1) {
-                let inner: String = chars[i + 1..end].iter().collect();
-                if !inner.is_empty() && !inner.starts_with(' ') {
-                    flush(&mut out, &mut buf);
-                    out.push(Inline::Italic(inner));
-                    i = end + 1;
-                    continue;
-                }
-            }
-        }
-
-        // **何にも囲まれていない `https://…` も、押下すれば開く**（依頼 606）。
-        //
-        // `[テキスト](url)` の括弧の中の url を 2 回読み取らないため、直前が `(` の位置では
-        // URL の開始としない（`starts_url`）。**URL は行の中の区切りの文字で終える。**
-        // 日本語の文では URL のすぐ後ろに句点や閉じ括弧が来るため、それらまで URL に含めると
-        // リンク先が正しくなくなるため（`https://x/a。` は開けない）。
-        if (c == 'h' || c == 'H') && (starts_url(&chars, i)) {
-            let mut end = i;
-            while end < chars.len() && !url_stop(chars[end]) {
-                end += 1;
-            }
-            // 末尾の句読点は、たいてい文の一部であるため、URL から除く（`…example.com.` の `.`）。
-            while end > i && matches!(chars[end - 1], '.' | ',' | '、' | '。' | '!' | '?' | ':' | ';') {
-                end -= 1;
-            }
-            let url: String = chars[i..end].iter().collect();
-            // `https://` だけのような中身の無いものは、ただの文字列として扱う。
-            if url.len() > 8 && safe_url(&url).is_some() {
-                flush(&mut out, &mut buf);
-                out.push(Inline::Bare(url));
-                i = end;
-                continue;
-            }
-        }
-
-        // リンク [テキスト](url)
-        if c == '[' {
-            if let Some(close) = chars[i + 1..].iter().position(|&x| x == ']') {
-                let after = i + 1 + close + 1;
-                if chars.get(after) == Some(&'(') {
-                    if let Some(paren) = chars[after + 1..].iter().position(|&x| x == ')') {
-                        flush(&mut out, &mut buf);
-                        out.push(Inline::Link {
-                            text: chars[i + 1..i + 1 + close].iter().collect(),
-                            url: chars[after + 1..after + 1 + paren].iter().collect(),
-                        });
-                        i = after + 1 + paren + 1;
-                        continue;
-                    }
-                }
-            }
-        }
-
-        buf.push(c);
+        buf.push(chars[i]);
         i += 1;
     }
-    flush(&mut out, &mut buf);
+    if !buf.is_empty() {
+        out.push(Inline::Text(buf));
+    }
     out
+}
+
+/// inline が文字の位置ごとに試す記法。順番は判定の優先順位である（`***` は `**` より先）。
+/// 一致した場合は、記法の要素と、記法の次の文字の位置を返す。
+type Token = fn(&[char], usize) -> Option<(Inline, usize)>;
+const TOKENS: [Token; 8] = [
+    color_token, code_token, bold_italic_token, bold_token,
+    strike_token, italic_token, bare_url_token, link_token,
+];
+
+// 色の span。`note::spans` と同じ判定（`note::first_color`）を使うため、
+// デスクトップ版と iPhone 版でノートの解釈が 2 通りにならない。
+fn color_token(chars: &[char], i: usize) -> Option<(Inline, usize)> {
+    if chars[i] != '<' {
+        return None;
+    }
+    let rest: String = chars[i..].iter().collect();
+    let (inner, color, took) = crate::note::first_color(&rest)?;
+    Some((Inline::Colored { text: inner, color }, i + took))
+}
+
+// インラインコードを先に判定する。バッククォートで囲まれた中はすべて文字どおりに扱うため、
+// そこにある `*` はアスタリスクであり、強調の開始ではない。
+fn code_token(chars: &[char], i: usize) -> Option<(Inline, usize)> {
+    if chars[i] != '`' {
+        return None;
+    }
+    let end = chars[i + 1..].iter().position(|&x| x == '`')?;
+    Some((Inline::Code(chars[i + 1..i + 1 + end].iter().collect()), i + end + 2))
+}
+
+// 太字と斜体の同時指定。`***…***` か `___…___`。
+//
+// **`**` より先に判定する。** 後に判定すると `**` が先に一致し、閉じの `***` の
+// 1 つ目までを中身にするため。その場合、太字の先頭にアスタリスクが 1 つ増えて表示される。
+// iPhone 版の表示画面（`ios/Cian/Paper.swift`）も `to_html` を使うため、両方の表示に影響する。
+//
+// 閉じの記号が無い場合は何もせず、下の `**` の判定に進む。そのため `***閉じていない**`
+// は、`**` の判定のとおりに読む。
+fn bold_italic_token(chars: &[char], i: usize) -> Option<(Inline, usize)> {
+    let c = chars[i];
+    if !((c == '*' || c == '_') && i + 2 < chars.len() && chars[i + 1] == c && chars[i + 2] == c) {
+        return None;
+    }
+    let end = close_run(chars, i, i + 3, c, 3)?;
+    Some((Inline::BoldItalic(chars[i + 3..end].iter().collect()), end + 3))
+}
+
+// 太字 **…** または __…__
+fn bold_token(chars: &[char], i: usize) -> Option<(Inline, usize)> {
+    let c = chars[i];
+    if !((c == '*' || c == '_') && i + 1 < chars.len() && chars[i + 1] == c) {
+        return None;
+    }
+    let end = close_run(chars, i, i + 2, c, 2)?;
+    Some((Inline::Bold(chars[i + 2..end].iter().collect()), end + 2))
+}
+
+// 取り消し線 ~~…~~
+fn strike_token(chars: &[char], i: usize) -> Option<(Inline, usize)> {
+    if !(chars[i] == '~' && i + 1 < chars.len() && chars[i + 1] == '~') {
+        return None;
+    }
+    let end = find_run(chars, i + 2, ['~', '~'])?;
+    Some((Inline::Strike(chars[i + 2..end].iter().collect()), end + 2))
+}
+
+// 斜体 *…* または _…_。記号の直後が空白の場合は除外する。
+// `a * b * c` の途中が強調にならないようにするため。
+fn italic_token(chars: &[char], i: usize) -> Option<(Inline, usize)> {
+    let c = chars[i];
+    if c != '*' && c != '_' {
+        return None;
+    }
+    let end = close_run(chars, i, i + 1, c, 1)?;
+    let inner: String = chars[i + 1..end].iter().collect();
+    if inner.is_empty() || inner.starts_with(' ') {
+        return None;
+    }
+    Some((Inline::Italic(inner), end + 1))
+}
+
+// **何にも囲まれていない `https://…` も、押下すれば開く**（依頼 606）。
+//
+// `[テキスト](url)` の括弧の中の url を 2 回読み取らないため、直前が `(` の位置では
+// URL の開始としない（`starts_url`）。**URL は行の中の区切りの文字で終える。**
+// 日本語の文では URL のすぐ後ろに句点や閉じ括弧が来るため、それらまで URL に含めると
+// リンク先が正しくなくなるため（`https://x/a。` は開けない）。
+fn bare_url_token(chars: &[char], i: usize) -> Option<(Inline, usize)> {
+    let c = chars[i];
+    if !((c == 'h' || c == 'H') && starts_url(chars, i)) {
+        return None;
+    }
+    let mut end = i;
+    while end < chars.len() && !url_stop(chars[end]) {
+        end += 1;
+    }
+    // 末尾の句読点は、たいてい文の一部であるため、URL から除く（`…example.com.` の `.`）。
+    while end > i && matches!(chars[end - 1], '.' | ',' | '、' | '。' | '!' | '?' | ':' | ';') {
+        end -= 1;
+    }
+    let url: String = chars[i..end].iter().collect();
+    // `https://` だけのような中身の無いものは、ただの文字列として扱う。
+    if url.len() > 8 && safe_url(&url).is_some() {
+        return Some((Inline::Bare(url), end));
+    }
+    None
+}
+
+// リンク [テキスト](url)
+fn link_token(chars: &[char], i: usize) -> Option<(Inline, usize)> {
+    if chars[i] != '[' {
+        return None;
+    }
+    let close = chars[i + 1..].iter().position(|&x| x == ']')?;
+    let after = i + 1 + close + 1;
+    if chars.get(after) != Some(&'(') {
+        return None;
+    }
+    let paren = chars[after + 1..].iter().position(|&x| x == ')')?;
+    let link = Inline::Link {
+        text: chars[i + 1..i + 1 + close].iter().collect(),
+        url: chars[after + 1..after + 1 + paren].iter().collect(),
+    };
+    Some((link, after + 1 + paren + 1))
 }
 
 /// `http://` か `https://` が、この位置から始まっているかを判定する。
@@ -1014,13 +1019,42 @@ pub fn to_html(lines: &[String]) -> String {
 ///
 /// 引用や注記の中で呼び直す場合は付けない（`stamp = false`）。中の行番号は
 /// 切り出したあとの数え方であり、ファイルの行番号ではないため。
+/// 切り出したあとの数え方であり、ファイルの行番号ではないため。
 fn render(lines: &[String], stamp: bool) -> String {
-    let mut out = String::new();
+    let mut o = Html { html: String::new(), open: Vec::new(), li: false };
     // front matter があれば取り除く。front matter はノート自身の情報であり本文ではなく、
     // タイトルとタグは表示画面に既に表示されているため。先頭の `---` が front matter か水平線かは
     // `note::front` が判断する。判断が 1 か所のため、iPhone 版とデスクトップ版で、
     // 本文の開始位置の解釈が一致する。
     let mut i = crate::note::front(lines).lines;
+    while i < lines.len() {
+        if stamp {
+            o.html.push('\u{1}');
+            o.html.push_str(&i.to_string());
+            o.html.push('\u{2}');
+        }
+        i = match BLOCKS.iter().find_map(|b| b(&mut o, lines, i)) {
+            Some(next) => next,
+            None => paragraph(&mut o, lines, i),
+        };
+    }
+    o.close_lists();
+    if stamp {
+        return stamps(&o.html, lines.len());
+    }
+    o.html
+}
+
+/// render が段落より先に試すブロック。順番は判定の優先順位である（水平線はリストより先）。
+type BlockWriter = fn(&mut Html, &[String], usize) -> Option<usize>;
+const BLOCKS: [BlockWriter; 10] = [
+    code_block, blank_line, rule_block, heading_block, table_block,
+    image_block, details_block, alert_block, quote_block, list_block,
+];
+
+/// render が組み立てる HTML と、開いているリストの状態。
+struct Html {
+    html: String,
     // どのリストの階層が開いているかを、インデントごとに持つ。番号付きかどうかも持つ。
     // Markdown の入れ子はインデントだけで決まるため、インデントだけで入れ子の構造を表せる。
     // フラグは、どちらのタグで閉じるかだけを表す。
@@ -1028,7 +1062,7 @@ fn render(lines: &[String], stamp: bool) -> String {
     // **番号付きのリストは `<ol>` で出力する。** `<ul>` で出力すると、書いた `1. 2. 3.` が
     // 黒丸で表示され、書いたものと表示が異なるため、Markdown が壊れているように見えるため。
     // 何番から始めるかは、`list_item` が返す記号から取得する。
-    let mut open_lists: Vec<(usize, bool)> = Vec::new();
+    open: Vec<(usize, bool)>,
 
     // リストの項目は、ほかの要素が終わらせるまで開いたままにする。より深いリストは、
     // 上の項目の*内側*に属するため。項目を書いた直後に `<li>` を閉じると、入れ子の
@@ -1037,385 +1071,438 @@ fn render(lines: &[String], stamp: bool) -> String {
     // `li_open` は「最も内側の開いているリストに、閉じていない項目がある」ことを表す。
     // 深い階層に入る際は意図して開いたままにし、戻る際に閉じる。入れ子のリストを閉じると、
     // 親のリストについても同じ判断が必要になる。親の項目も閉じていないため。
-    let mut li_open = false;
+    li: bool,
+}
+
+impl Html {
     /// 開いているリストをすべて閉じる。リストの項目でない行は、すべてのリストを
     /// 終わらせる。リストの後の段落は、そのリストの中ではないため。
-    fn close_all_lists(out: &mut String, open: &mut Vec<(usize, bool)>, li: &mut bool) {
-        while let Some((_, ord)) = open.pop() {
-            if *li {
-                out.push_str("</li>\n");
+    fn close_lists(&mut self) {
+        let html = &mut self.html;
+        while let Some((_, ord)) = self.open.pop() {
+            if self.li {
+                html.push_str("</li>\n");
             }
-            out.push_str(if ord { "</ol>\n" } else { "</ul>\n" });
-            *li = !open.is_empty();
+            html.push_str(if ord { "</ol>\n" } else { "</ul>\n" });
+            self.li = !self.open.is_empty();
         }
-        *li = false;
+        self.li = false;
     }
 
-    fn close_lists_to(out: &mut String, open: &mut Vec<(usize, bool)>, li: &mut bool, indent: usize) {
-        while open.last().is_some_and(|(d, _)| *d > indent) {
-            if *li {
-                out.push_str("</li>\n");
+    /// インデントが indent より深いリストを閉じる。同じ深さの項目も閉じる。
+    fn close_lists_to(&mut self, indent: usize) {
+        let html = &mut self.html;
+        while self.open.last().is_some_and(|(d, _)| *d > indent) {
+            if self.li {
+                html.push_str("</li>\n");
             }
-            let (_, ord) = open.pop().unwrap();
-            out.push_str(if ord { "</ol>\n" } else { "</ul>\n" });
+            let (_, ord) = self.open.pop().unwrap();
+            html.push_str(if ord { "</ol>\n" } else { "</ul>\n" });
             // このリストを入れ子として含んでいた親の項目は、まだ開いている。
-            *li = !open.is_empty();
+            self.li = !self.open.is_empty();
         }
-        if *li && !open.is_empty() {
-            out.push_str("</li>\n");
-            *li = false;
+        if self.li && !self.open.is_empty() {
+            html.push_str("</li>\n");
+            self.li = false;
         }
     }
-
-    while i < lines.len() {
-        if stamp {
-            out.push('\u{1}');
-            out.push_str(&i.to_string());
-            out.push('\u{2}');
-        }
-        let raw = &lines[i];
-        let t = raw.trim();
-
-        // コードブロックは、閉じるフェンスまでの内容をそのまま取り込む。
-        if let Some(lang) = fence_lang(raw) {
-            close_all_lists(&mut out, &mut open_lists, &mut li_open);
-            let mut body = String::new();
-            i += 1;
-            while i < lines.len() && fence_lang(&lines[i]).is_none() {
-                body.push_str(&esc(&lines[i]));
-                body.push('\n');
-                i += 1;
-            }
-            i += 1; // the closing fence
-            let class = if lang.is_empty() {
-                String::new()
-            } else {
-                format!(" class=\"language-{}\"", esc(&lang))
-            };
-            out.push_str(&format!("<pre><code{class}>{body}</code></pre>\n"));
-            continue;
-        }
-
-        if t.is_empty() {
-            close_all_lists(&mut out, &mut open_lists, &mut li_open);
-            i += 1;
-            continue;
-        }
-
-        if is_rule(raw) {
-            close_all_lists(&mut out, &mut open_lists, &mut li_open);
-            // **書いた形をそのまま記録する。** `---`・`***`・`___` はどれも水平線で、見た目も同じである。
-            // ただし、テキストに戻す際に 1 つの形にまとめると、利用者の書いた行が書き換わり、
-            // 同期先では差分になるため。
-            out.push_str(&format!("<hr data-mark=\"{}\">\n", esc(t)));
-            i += 1;
-            continue;
-        }
-
-        if let Some((level, text)) = heading(raw) {
-            close_all_lists(&mut out, &mut open_lists, &mut li_open);
-            // アンカーを付ける。同じファイルの `[…](#usage)` のリンク先になるため。
-            // README のリンクのほとんどは、同じファイルか隣のファイルを指す。それらを辿れない
-            // 表示画面では、その文書が指すもののほとんどを開けないため。
-            out.push_str(&format!(
-                "<h{level} id=\"{}\">{}</h{level}>\n",
-                slug(&text),
-                inline_html(&text)
-            ));
-            i += 1;
-            continue;
-        }
-
-        // 表。ヘッダー行・区切り行・`|` で始まる行が続くかぎりの本体からなる。
-        if t.starts_with('|') && i + 1 < lines.len() && is_table_separator(&lines[i + 1]) {
-            close_all_lists(&mut out, &mut open_lists, &mut li_open);
-            let head = split_cells(raw);
-            let aligns: Vec<Align> = split_cells(&lines[i + 1]).iter().map(|c| cell_align(c)).collect();
-            let at = |n: usize| match aligns.get(n).copied().unwrap_or_default() {
-                Align::Left => "",
-                Align::Center => " style=\"text-align:center\"",
-                Align::Right => " style=\"text-align:right\"",
-            };
-            // **区切り行は、元のテキストのまま保持する。**
-            //
-            // `Align` は 3 種類しか無く、`:---` と `---` はどちらも `Left` になる。見た目は同じでよいが、
-            // `Align` だけから戻すと、**テキストに戻す際に `:---` が `---` になり**、利用者の書いた行が
-            // 書き換わるため。長さ（`-----`）も同じである。表示は `style` が、テキストへの戻し方はこの属性が担う。
-            let seps = split_cells(&lines[i + 1]);
-            let sep = |n: usize| {
-                seps.get(n)
-                    .map(|c| format!(" data-sep=\"{}\"", esc(c.trim())))
-                    .unwrap_or_default()
-            };
-            out.push_str("<table>\n<thead><tr>");
-            for (n, c) in head.iter().enumerate() {
-                out.push_str(&format!("<th{}{}>{}</th>", at(n), sep(n), inline_html(c)));
-            }
-            out.push_str("</tr></thead>\n<tbody>\n");
-            i += 2;
-            while i < lines.len() && lines[i].trim().starts_with('|') {
-                out.push_str("<tr>");
-                for (n, c) in split_cells(&lines[i]).iter().enumerate() {
-                    out.push_str(&format!("<td{}>{}</td>", at(n), inline_html(c)));
-                }
-                out.push_str("</tr>\n");
-                i += 1;
-            }
-            out.push_str("</tbody>\n</table>\n");
-            continue;
-        }
-
-        // 行そのものが画像であれば、画像として出力する。**画像かどうかの判断は
-        // `note::lone_image` の 1 か所で行う。** iPhone 版が画像として表示する行をデスクトップ版が
-        // テキストで表示すると、同じノートの表示が端末によって異なるため。
-        if let Some(crate::note::Block::Image { alt, link }) = crate::note::lone_image(t) {
-            close_all_lists(&mut out, &mut open_lists, &mut li_open);
-            match safe_url(&link) {
-                Some(src) => {
-                    // **大きさは代替テキストの中に書く**（Marp と同じ・依頼 413）。
-                    let (alt, size) = picture_size(&alt);
-                    out.push_str(&format!(
-                        "<img src=\"{src}\" alt=\"{}\"{size}>\n",
-                        esc(&alt)
-                    ));
-                }
-                // 表示できない参照先の場合は、書いてあったものをそのままテキストで表示する。
-                // **隠して利用者が気づかないより、表示して残すほうがよいため。**
-                None => out.push_str(&format!("<p>{}</p>\n", esc(t))),
-            }
-            i += 1;
-            continue;
-        }
-
-        // **折りたたみ**（依頼 619）。長いコードなどを `<summary>` で折りたためるようにする。
-        //
-        // **新しい記法は作らない。** `<details>` は GitHub がそのまま折りたたむ形式であり、
-        // メモ帳で開いた利用者にも「折りたたんであるもの」と読めるため。ambər だけの
-        // 記号を作ると、同じノートがほかのアプリで正しく表示されない。
-        //
-        // **行全体がタグの場合だけ**折りたたみとする。本文の途中に `<details>` と書いただけで
-        // 折りたたむと、山括弧を書いた行が表示されなくなるため（注記と同じ考え方）。
-        //
-        // 中身は通常どおり組み立てる（`render`）ため、折りたたんだ中にコードブロックも表も図も
-        // 入れられる。折りたたみたいのは、たいてい長いコードブロックのため。
-        if is_details_open(t) {
-            close_all_lists(&mut out, &mut open_lists, &mut li_open);
-            let open = t.contains(" open");
-            i += 1;
-            // 見出しは次の 1 行（`<summary>…</summary>`）である。無くてもよい。
-            let mut title = String::new();
-            if i < lines.len() {
-                let head = lines[i].trim();
-                if let Some(rest) = head.strip_prefix("<summary>") {
-                    if let Some(inner) = rest.strip_suffix("</summary>") {
-                        title = inner.to_string();
-                        i += 1;
-                    }
-                }
-            }
-            // **入れ子も数える。** 中の `</details>` で外側の折りたたみを閉じると、
-            // そこから下のすべてが折りたたみの外に表示されるため。
-            let mut body = Vec::new();
-            let mut depth = 1usize;
-            while i < lines.len() {
-                let q = lines[i].trim();
-                if q == "</details>" {
-                    depth -= 1;
-                    i += 1;
-                    if depth == 0 {
-                        break;
-                    }
-                    body.push(lines[i - 1].clone());
-                    continue;
-                }
-                if is_details_open(q) {
-                    depth += 1;
-                }
-                body.push(lines[i].clone());
-                i += 1;
-            }
-            // **押下する場所の無い折りたたみは作らない。** 見出しを書かなかった場合も、
-            // 三角だけでなくテキストも表示する。閉じた状態で、何が折りたたんであるかを分かるようにするため。
-            let head = if title.trim().is_empty() {
-                "詳しく".to_string()
-            } else {
-                inline_html(&title)
-            };
-            out.push_str(&format!(
-                "<details{}><summary>{head}</summary>\n",
-                if open { " open" } else { "" }
-            ));
-            out.push_str(&render(&body, false));
-            out.push_str("</details>\n");
-            continue;
-        }
-
-        // GitHub と同じ形式の注記。`> [!NOTE]` に続く引用を、色の付いた枠にする。
-        //
-        // **注記は、引用の 1 行目に書いた場合だけ始まる。** 本文に `[!NOTE]` と書いただけで
-        // 枠になると、角括弧を書いただけの行が表示されなくなるため。GitHub が
-        // 読めるものと同じ 5 種類だけを受け付ける。増やすと、amber だけが表示できる
-        // 記法になり、ノートが GitHub で正しく表示されないため。
-        if let Some(kind) = alert_kind(t) {
-            close_all_lists(&mut out, &mut open_lists, &mut li_open);
-            let mut body = Vec::new();
-            i += 1;
-            while i < lines.len() {
-                let q = lines[i].trim();
-                let Some(rest) = q.strip_prefix('>') else { break };
-                body.push(rest.trim_start().to_string());
-                i += 1;
-            }
-            let name = match kind.as_str() {
-                "note" => "備忘",
-                "tip" => "ヒント",
-                "important" => "重要",
-                "warning" => "注意",
-                _ => "警告",
-            };
-            out.push_str(&format!(
-                "<div class=\"alert {kind}\"><p class=\"alert-h\">{name}</p>\n"
-            ));
-            out.push_str(&render(&body, false));
-            out.push_str("</div>\n");
-            continue;
-        }
-
-        if t.starts_with("> ") || t == ">" {
-            close_all_lists(&mut out, &mut open_lists, &mut li_open);
-            let mut body = Vec::new();
-            while i < lines.len() {
-                let q = lines[i].trim();
-                let Some(rest) = q.strip_prefix('>') else { break };
-                body.push(rest.trim_start().to_string());
-                i += 1;
-            }
-            out.push_str("<blockquote>\n");
-            out.push_str(&render(&body, false));
-            out.push_str("</blockquote>\n");
-            continue;
-        }
-
-        if let Some((mark, text, indent)) = list_item(raw) {
-            // `list_item` は記号をそのまま返す。黒丸なら "•"、番号なら "1." である。
-            let ord = mark != "•";
-            // 1 から始まらない番号は `start` で渡す。書いた番号で表示しないと、
-            // 途中から続ける番号付きのリスト（手順の続き）が毎回 1 に戻るため。
-            let open_tag = |o: bool| -> String {
-                if !o {
-                    return "<ul>\n".to_string();
-                }
-                let n: usize = mark.trim_end_matches(['.', ')']).parse().unwrap_or(1);
-                if n == 1 {
-                    "<ol>\n".to_string()
-                } else {
-                    format!("<ol start=\"{n}\">\n")
-                }
-            };
-            if open_lists.last().is_some_and(|(d, _)| indent > *d) {
-                // より深い階層の場合は、親の項目を開いたままにし、このリストをその中に入れる。
-                open_lists.push((indent, ord));
-                out.push_str(&open_tag(ord));
-            } else {
-                close_lists_to(&mut out, &mut open_lists, &mut li_open, indent);
-                // 同じ深さで記号が変わった場合は、別のリストとする。黒丸のリストの続きに
-                // 番号を混ぜると、片方の記法がもう片方の見た目で表示されるため。
-                if open_lists.last().is_some_and(|(_, o)| *o != ord) {
-                    close_all_lists(&mut out, &mut open_lists, &mut li_open);
-                }
-                if open_lists.is_empty() {
-                    open_lists.push((indent, ord));
-                    out.push_str(&open_tag(ord));
-                }
-            }
-            // **行の記号を、そのまま保持する。** `- `・`* `・`+ ` はどれも同じ黒丸で、
-            // `1. `・`1) ` はどれも番号である。見た目は同じだが、テキストに戻す際に 1 つの形に
-            // まとめると、利用者の書いた行が書き換わるため。番号そのものも記録する
-            // （`1. 1. 1.` と書いたリストを `1. 2. 3.` に振り直さないため）。
-            let head = raw.trim_start();
-            let mark_raw = &head[..head.len() - text.len()];
-            let mark_at = format!(" data-mark=\"{}\"", esc(mark_raw));
-            match task_item(&text) {
-                // 元の行番号を一緒に持たせる。表示されているのに押下できないチェックボックスは、
-                // 利用者にその行を自分で探させることになるため。`note::set_check` は
-                // 行番号を受け取るため、デスクトップ版が切り替えるために必要な情報は行番号だけである。
-                //
-                // **`<span>` ではなく `<button>` で出力する。** 押下できるものは、操作できる要素として
-                // 出力する必要があるため。`<span>` で出力すると、読み上げはただのテキストとして読み、
-                // Tab キーでは移動できず、キーボードだけで操作する利用者には存在しないのと同じになる。
-                Some((done, rest)) => {
-                    // チェックの文字（`[x]` か `[X]`）も、そのまま保持する。
-                    let box_at = text.trim_start();
-                    let up = box_at.starts_with("[X]");
-                    out.push_str(&format!(
-                        "<li class=\"task\"{}{}><button type=\"button\" class=\"box\" data-line=\"{}\" aria-pressed=\"{}\">{}</button>{}",
-                        mark_at,
-                        if up { " data-box=\"X\"" } else { "" },
-                        i,
-                        done,
-                        if done { "☑" } else { "☐" },
-                        inline_html(&rest),
-                    ));
-                }
-                None => out.push_str(&format!("<li{}>{}", mark_at, inline_html(&text))),
-            }
-            li_open = true;
-            i += 1;
-            continue;
-        }
-
-        // 段落。この行と、それに続く、ほかのどのブロックでもない行からなる。
-        //
-        // **段落の中の改行は、改行として表示する。** GitHub（CommonMark）は段落の中の
-        // 1 つの改行を空白にしてつなぐが、amber はつながない（`PAPER.ja.md` 六章）。
-        //
-        // 理由は見た目ではなく、**つなぐと文字が失われるため**である。「表示」画面は表示した
-        // 結果からテキストに戻す（`paperToMd`）ため、空白でつないだ段落は**空白で
-        // つながったまま保存される。** つまり、3 行で書いた段落が、画面で 1 文字
-        // 入力した時点で 1 行になる。同期しているフォルダでは、その変更がすべて
-        // 同期先へ差分として送られる。
-        //
-        // **ファイルは 1 文字も変わらない**（`\n` のまま）。変わるのは表示の方法だけである。
-        // GitHub で表示するとつながって見えるが、日本語の間に半角の空白が入る表示は、
-        // 記号を知らない利用者には「入力した改行が消えた」ように見えるため。行末の空白 2 つと `\` は、
-        // これまでどおり改行として扱う（`inline_html` が判定する）。
-        //
-        // **行頭の空白は削らない。** 全角空白（`　`）はインデントであり、利用者が入力したものである。
-        // `trim()` は全角空白も削るため、`trim_matches` で半角の空白と制御文字だけを除く。
-        // 行末は除いてよい（行末の空白 2 つは `inline_html` が改行に変換したあとのため、
-        // ここではもう意味を持たない）。
-        close_all_lists(&mut out, &mut open_lists, &mut li_open);
-        let mut para = Vec::new();
-        while i < lines.len() {
-            let p = &lines[i];
-            let pt = p.trim();
-            if pt.is_empty()
-                || heading(p).is_some()
-                || is_rule(p)
-                || fence_lang(p).is_some()
-                || list_item(p).is_some()
-                || pt.starts_with('|')
-                || pt.starts_with('>')
-                // **折りたたみのタグで段落を区切る**（依頼 619）。区切らないと、
-                // `もとの一行。` の次の行に `<details>` と書いただけで段落に取り込まれ、
-                // 山括弧が文字として表示されるため。コードブロック（``` ）を `fence_lang` で
-                // 区切るのと同じ考え方である。
-                || is_details_open(pt)
-                || pt == "</details>"
-            {
-                break;
-            }
-            para.push(mark_break(p));
-            i += 1;
-        }
-        out.push_str(&format!("<p>{}</p>\n", breaks(&inline_html(&para.join("\n")))));
-    }
-    close_all_lists(&mut out, &mut open_lists, &mut li_open);
-    if stamp {
-        return stamps(&out, lines.len());
-    }
-    out
 }
+
+/// コードブロックを出力する。 該当しない行では何も出力せず None を返す。
+fn code_block(o: &mut Html, lines: &[String], mut i: usize) -> Option<usize> {
+    let raw = &lines[i];
+    // コードブロックは、閉じるフェンスまでの内容をそのまま取り込む。
+    if let Some(lang) = fence_lang(raw) {
+        o.close_lists();
+        let mut body = String::new();
+        i += 1;
+        while i < lines.len() && fence_lang(&lines[i]).is_none() {
+            body.push_str(&esc(&lines[i]));
+            body.push('\n');
+            i += 1;
+        }
+        i += 1; // the closing fence
+        let class = if lang.is_empty() {
+            String::new()
+        } else {
+            format!(" class=\"language-{}\"", esc(&lang))
+        };
+        o.html.push_str(&format!("<pre><code{class}>{body}</code></pre>\n"));
+        return Some(i);
+    }
+    None
+}
+
+/// 空行で、開いているリストを閉じる。 該当しない行では何も出力せず None を返す。
+fn blank_line(o: &mut Html, lines: &[String], mut i: usize) -> Option<usize> {
+    let raw = &lines[i];
+    let t = raw.trim();
+    if t.is_empty() {
+        o.close_lists();
+        i += 1;
+        return Some(i);
+    }
+    None
+}
+
+/// 水平線を出力する。 該当しない行では何も出力せず None を返す。
+fn rule_block(o: &mut Html, lines: &[String], mut i: usize) -> Option<usize> {
+    let raw = &lines[i];
+    let t = raw.trim();
+    if is_rule(raw) {
+        o.close_lists();
+        // **書いた形をそのまま記録する。** `---`・`***`・`___` はどれも水平線で、見た目も同じである。
+        // ただし、テキストに戻す際に 1 つの形にまとめると、利用者の書いた行が書き換わり、
+        // 同期先では差分になるため。
+        o.html.push_str(&format!("<hr data-mark=\"{}\">\n", esc(t)));
+        i += 1;
+        return Some(i);
+    }
+    None
+}
+
+/// 見出しを出力する。 該当しない行では何も出力せず None を返す。
+fn heading_block(o: &mut Html, lines: &[String], mut i: usize) -> Option<usize> {
+    let raw = &lines[i];
+    if let Some((level, text)) = heading(raw) {
+        o.close_lists();
+        // アンカーを付ける。同じファイルの `[…](#usage)` のリンク先になるため。
+        // README のリンクのほとんどは、同じファイルか隣のファイルを指す。それらを辿れない
+        // 表示画面では、その文書が指すもののほとんどを開けないため。
+        o.html.push_str(&format!(
+            "<h{level} id=\"{}\">{}</h{level}>\n",
+            slug(&text),
+            inline_html(&text)
+        ));
+        i += 1;
+        return Some(i);
+    }
+    None
+}
+
+/// 表を出力する。 該当しない行では何も出力せず None を返す。
+fn table_block(o: &mut Html, lines: &[String], mut i: usize) -> Option<usize> {
+    let raw = &lines[i];
+    let t = raw.trim();
+    // 表。ヘッダー行・区切り行・`|` で始まる行が続くかぎりの本体からなる。
+    if t.starts_with('|') && i + 1 < lines.len() && is_table_separator(&lines[i + 1]) {
+        o.close_lists();
+        let head = split_cells(raw);
+        let aligns: Vec<Align> = split_cells(&lines[i + 1]).iter().map(|c| cell_align(c)).collect();
+        let at = |n: usize| match aligns.get(n).copied().unwrap_or_default() {
+            Align::Left => "",
+            Align::Center => " style=\"text-align:center\"",
+            Align::Right => " style=\"text-align:right\"",
+        };
+        // **区切り行は、元のテキストのまま保持する。**
+        //
+        // `Align` は 3 種類しか無く、`:---` と `---` はどちらも `Left` になる。見た目は同じでよいが、
+        // `Align` だけから戻すと、**テキストに戻す際に `:---` が `---` になり**、利用者の書いた行が
+        // 書き換わるため。長さ（`-----`）も同じである。表示は `style` が、テキストへの戻し方はこの属性が担う。
+        let seps = split_cells(&lines[i + 1]);
+        let sep = |n: usize| {
+            seps.get(n)
+                .map(|c| format!(" data-sep=\"{}\"", esc(c.trim())))
+                .unwrap_or_default()
+        };
+        o.html.push_str("<table>\n<thead><tr>");
+        for (n, c) in head.iter().enumerate() {
+            o.html.push_str(&format!("<th{}{}>{}</th>", at(n), sep(n), inline_html(c)));
+        }
+        o.html.push_str("</tr></thead>\n<tbody>\n");
+        i += 2;
+        while i < lines.len() && lines[i].trim().starts_with('|') {
+            o.html.push_str("<tr>");
+            for (n, c) in split_cells(&lines[i]).iter().enumerate() {
+                o.html.push_str(&format!("<td{}>{}</td>", at(n), inline_html(c)));
+            }
+            o.html.push_str("</tr>\n");
+            i += 1;
+        }
+        o.html.push_str("</tbody>\n</table>\n");
+        return Some(i);
+    }
+    None
+}
+
+/// 画像だけの行を出力する。 該当しない行では何も出力せず None を返す。
+fn image_block(o: &mut Html, lines: &[String], mut i: usize) -> Option<usize> {
+    let raw = &lines[i];
+    let t = raw.trim();
+    // 行そのものが画像であれば、画像として出力する。**画像かどうかの判断は
+    // `note::lone_image` の 1 か所で行う。** iPhone 版が画像として表示する行をデスクトップ版が
+    // テキストで表示すると、同じノートの表示が端末によって異なるため。
+    if let Some(crate::note::Block::Image { alt, link }) = crate::note::lone_image(t) {
+        o.close_lists();
+        match safe_url(&link) {
+            Some(src) => {
+                // **大きさは代替テキストの中に書く**（Marp と同じ・依頼 413）。
+                let (alt, size) = picture_size(&alt);
+                o.html.push_str(&format!(
+                    "<img src=\"{src}\" alt=\"{}\"{size}>\n",
+                    esc(&alt)
+                ));
+            }
+            // 表示できない参照先の場合は、書いてあったものをそのままテキストで表示する。
+            // **隠して利用者が気づかないより、表示して残すほうがよいため。**
+            None => o.html.push_str(&format!("<p>{}</p>\n", esc(t))),
+        }
+        i += 1;
+        return Some(i);
+    }
+    None
+}
+
+/// 折りたたみ（<details>）を出力する。 該当しない行では何も出力せず None を返す。
+fn details_block(o: &mut Html, lines: &[String], mut i: usize) -> Option<usize> {
+    let raw = &lines[i];
+    let t = raw.trim();
+    // **折りたたみ**（依頼 619）。長いコードなどを `<summary>` で折りたためるようにする。
+    //
+    // **新しい記法は作らない。** `<details>` は GitHub がそのまま折りたたむ形式であり、
+    // メモ帳で開いた利用者にも「折りたたんであるもの」と読めるため。ambər だけの
+    // 記号を作ると、同じノートがほかのアプリで正しく表示されない。
+    //
+    // **行全体がタグの場合だけ**折りたたみとする。本文の途中に `<details>` と書いただけで
+    // 折りたたむと、山括弧を書いた行が表示されなくなるため（注記と同じ考え方）。
+    //
+    // 中身は通常どおり組み立てる（`render`）ため、折りたたんだ中にコードブロックも表も図も
+    // 入れられる。折りたたみたいのは、たいてい長いコードブロックのため。
+    if is_details_open(t) {
+        o.close_lists();
+        let open = t.contains(" open");
+        i += 1;
+        // 見出しは次の 1 行（`<summary>…</summary>`）である。無くてもよい。
+        let mut title = String::new();
+        if i < lines.len() {
+            let head = lines[i].trim();
+            if let Some(rest) = head.strip_prefix("<summary>") {
+                if let Some(inner) = rest.strip_suffix("</summary>") {
+                    title = inner.to_string();
+                    i += 1;
+                }
+            }
+        }
+        // **入れ子も数える。** 中の `</details>` で外側の折りたたみを閉じると、
+        // そこから下のすべてが折りたたみの外に表示されるため。
+        let mut body = Vec::new();
+        let mut depth = 1usize;
+        while i < lines.len() {
+            let q = lines[i].trim();
+            if q == "</details>" {
+                depth -= 1;
+                i += 1;
+                if depth == 0 {
+                    break;
+                }
+                body.push(lines[i - 1].clone());
+                continue;
+            }
+            if is_details_open(q) {
+                depth += 1;
+            }
+            body.push(lines[i].clone());
+            i += 1;
+        }
+        // **押下する場所の無い折りたたみは作らない。** 見出しを書かなかった場合も、
+        // 三角だけでなくテキストも表示する。閉じた状態で、何が折りたたんであるかを分かるようにするため。
+        let head = if title.trim().is_empty() {
+            "詳しく".to_string()
+        } else {
+            inline_html(&title)
+        };
+        o.html.push_str(&format!(
+            "<details{}><summary>{head}</summary>\n",
+            if open { " open" } else { "" }
+        ));
+        o.html.push_str(&render(&body, false));
+        o.html.push_str("</details>\n");
+        return Some(i);
+    }
+    None
+}
+
+/// GitHub と同じ形式の注記を出力する。 該当しない行では何も出力せず None を返す。
+fn alert_block(o: &mut Html, lines: &[String], mut i: usize) -> Option<usize> {
+    let raw = &lines[i];
+    let t = raw.trim();
+    // GitHub と同じ形式の注記。`> [!NOTE]` に続く引用を、色の付いた枠にする。
+    //
+    // **注記は、引用の 1 行目に書いた場合だけ始まる。** 本文に `[!NOTE]` と書いただけで
+    // 枠になると、角括弧を書いただけの行が表示されなくなるため。GitHub が
+    // 読めるものと同じ 5 種類だけを受け付ける。増やすと、amber だけが表示できる
+    // 記法になり、ノートが GitHub で正しく表示されないため。
+    if let Some(kind) = alert_kind(t) {
+        o.close_lists();
+        let mut body = Vec::new();
+        i += 1;
+        while i < lines.len() {
+            let q = lines[i].trim();
+            let Some(rest) = q.strip_prefix('>') else { break };
+            body.push(rest.trim_start().to_string());
+            i += 1;
+        }
+        let name = match kind.as_str() {
+            "note" => "備忘",
+            "tip" => "ヒント",
+            "important" => "重要",
+            "warning" => "注意",
+            _ => "警告",
+        };
+        o.html.push_str(&format!(
+            "<div class=\"alert {kind}\"><p class=\"alert-h\">{name}</p>\n"
+        ));
+        o.html.push_str(&render(&body, false));
+        o.html.push_str("</div>\n");
+        return Some(i);
+    }
+    None
+}
+
+/// 引用を出力する。 該当しない行では何も出力せず None を返す。
+fn quote_block(o: &mut Html, lines: &[String], mut i: usize) -> Option<usize> {
+    let raw = &lines[i];
+    let t = raw.trim();
+    if t.starts_with("> ") || t == ">" {
+        o.close_lists();
+        let mut body = Vec::new();
+        while i < lines.len() {
+            let q = lines[i].trim();
+            let Some(rest) = q.strip_prefix('>') else { break };
+            body.push(rest.trim_start().to_string());
+            i += 1;
+        }
+        o.html.push_str("<blockquote>\n");
+        o.html.push_str(&render(&body, false));
+        o.html.push_str("</blockquote>\n");
+        return Some(i);
+    }
+    None
+}
+
+/// リストの項目を出力する。 該当しない行では何も出力せず None を返す。
+fn list_block(o: &mut Html, lines: &[String], mut i: usize) -> Option<usize> {
+    let raw = &lines[i];
+    if let Some((mark, text, indent)) = list_item(raw) {
+        // `list_item` は記号をそのまま返す。黒丸なら "•"、番号なら "1." である。
+        let ord = mark != "•";
+        // 1 から始まらない番号は `start` で渡す。書いた番号で表示しないと、
+        // 途中から続ける番号付きのリスト（手順の続き）が毎回 1 に戻るため。
+        let open_tag = |o: bool| -> String {
+            if !o {
+                return "<ul>\n".to_string();
+            }
+            let n: usize = mark.trim_end_matches(['.', ')']).parse().unwrap_or(1);
+            if n == 1 {
+                "<ol>\n".to_string()
+            } else {
+                format!("<ol start=\"{n}\">\n")
+            }
+        };
+        if o.open.last().is_some_and(|(d, _)| indent > *d) {
+            // より深い階層の場合は、親の項目を開いたままにし、このリストをその中に入れる。
+            o.open.push((indent, ord));
+            o.html.push_str(&open_tag(ord));
+        } else {
+            o.close_lists_to(indent);
+            // 同じ深さで記号が変わった場合は、別のリストとする。黒丸のリストの続きに
+            // 番号を混ぜると、片方の記法がもう片方の見た目で表示されるため。
+            if o.open.last().is_some_and(|(_, o)| *o != ord) {
+                o.close_lists();
+            }
+            if o.open.is_empty() {
+                o.open.push((indent, ord));
+                o.html.push_str(&open_tag(ord));
+            }
+        }
+        // **行の記号を、そのまま保持する。** `- `・`* `・`+ ` はどれも同じ黒丸で、
+        // `1. `・`1) ` はどれも番号である。見た目は同じだが、テキストに戻す際に 1 つの形に
+        // まとめると、利用者の書いた行が書き換わるため。番号そのものも記録する
+        // （`1. 1. 1.` と書いたリストを `1. 2. 3.` に振り直さないため）。
+        let head = raw.trim_start();
+        let mark_raw = &head[..head.len() - text.len()];
+        let mark_at = format!(" data-mark=\"{}\"", esc(mark_raw));
+        match task_item(&text) {
+            // 元の行番号を一緒に持たせる。表示されているのに押下できないチェックボックスは、
+            // 利用者にその行を自分で探させることになるため。`note::set_check` は
+            // 行番号を受け取るため、デスクトップ版が切り替えるために必要な情報は行番号だけである。
+            //
+            // **`<span>` ではなく `<button>` で出力する。** 押下できるものは、操作できる要素として
+            // 出力する必要があるため。`<span>` で出力すると、読み上げはただのテキストとして読み、
+            // Tab キーでは移動できず、キーボードだけで操作する利用者には存在しないのと同じになる。
+            Some((done, rest)) => {
+                // チェックの文字（`[x]` か `[X]`）も、そのまま保持する。
+                let box_at = text.trim_start();
+                let up = box_at.starts_with("[X]");
+                o.html.push_str(&format!(
+                    "<li class=\"task\"{}{}><button type=\"button\" class=\"box\" data-line=\"{}\" aria-pressed=\"{}\">{}</button>{}",
+                    mark_at,
+                    if up { " data-box=\"X\"" } else { "" },
+                    i,
+                    done,
+                    if done { "☑" } else { "☐" },
+                    inline_html(&rest),
+                ));
+            }
+            None => o.html.push_str(&format!("<li{}>{}", mark_at, inline_html(&text))),
+        }
+        o.li = true;
+        i += 1;
+        return Some(i);
+    }
+    None
+}
+
+/// 段落を出力し、次の行番号を返す。段落は、ほかのどのブロックでもない行が続くかぎりである。
+fn paragraph(o: &mut Html, lines: &[String], mut i: usize) -> usize {
+    // 段落。この行と、それに続く、ほかのどのブロックでもない行からなる。
+    //
+    // **段落の中の改行は、改行として表示する。** GitHub（CommonMark）は段落の中の
+    // 1 つの改行を空白にしてつなぐが、amber はつながない（`PAPER.ja.md` 六章）。
+    //
+    // 理由は見た目ではなく、**つなぐと文字が失われるため**である。「表示」画面は表示した
+    // 結果からテキストに戻す（`paperToMd`）ため、空白でつないだ段落は**空白で
+    // つながったまま保存される。** つまり、3 行で書いた段落が、画面で 1 文字
+    // 入力した時点で 1 行になる。同期しているフォルダでは、その変更がすべて
+    // 同期先へ差分として送られる。
+    //
+    // **ファイルは 1 文字も変わらない**（`\n` のまま）。変わるのは表示の方法だけである。
+    // GitHub で表示するとつながって見えるが、日本語の間に半角の空白が入る表示は、
+    // 記号を知らない利用者には「入力した改行が消えた」ように見えるため。行末の空白 2 つと `\` は、
+    // これまでどおり改行として扱う（`inline_html` が判定する）。
+    //
+    // **行頭の空白は削らない。** 全角空白（`　`）はインデントであり、利用者が入力したものである。
+    // `trim()` は全角空白も削るため、`trim_matches` で半角の空白と制御文字だけを除く。
+    // 行末は除いてよい（行末の空白 2 つは `inline_html` が改行に変換したあとのため、
+    // ここではもう意味を持たない）。
+    o.close_lists();
+    let mut para = Vec::new();
+    while i < lines.len() {
+        let p = &lines[i];
+        let pt = p.trim();
+        if pt.is_empty()
+            || heading(p).is_some()
+            || is_rule(p)
+            || fence_lang(p).is_some()
+            || list_item(p).is_some()
+            || pt.starts_with('|')
+            || pt.starts_with('>')
+            // **折りたたみのタグで段落を区切る**（依頼 619）。区切らないと、
+            // `もとの一行。` の次の行に `<details>` と書いただけで段落に取り込まれ、
+            // 山括弧が文字として表示されるため。コードブロック（``` ）を `fence_lang` で
+            // 区切るのと同じ考え方である。
+            || is_details_open(pt)
+            || pt == "</details>"
+        {
+            break;
+        }
+        para.push(mark_break(p));
+        i += 1;
+    }
+    o.html.push_str(&format!("<p>{}</p>\n", breaks(&inline_html(&para.join("\n")))));
+    i
+}
+
 
 
 /// **画像の大きさを、代替テキストの中の指定から読む**（依頼 413）。
