@@ -166,7 +166,7 @@
   {
    "ファイル": "gui/drive.js",
    "関数": "forget",
-   "行の中身": "try { fs.unlinkSync(tokenFile); } catch { /* 既に無い */ }",
+   "行の中身": "try { fs.unlinkSync(this.tokenFile); } catch { /* 既に無い */ }",
    "番号": 1
   },
   {
@@ -178,7 +178,7 @@
   {
    "ファイル": "gui/drive.js",
    "関数": "signIn",
-   "行の中身": "kept.who = await whoAmI(kept.access).catch(() => null);",
+   "行の中身": "kept.who = await this.whoAmI(kept.access).catch(() => null);",
    "番号": 1
   },
   {
@@ -778,6 +778,11 @@
    "日付": "2026-12-21",
    "件数": 2,
    "理由": "syncPlace の処理を syncStep に移した（中身は移しただけ）"
+  },
+  {
+   "日付": "2026-12-21",
+   "件数": 2,
+   "理由": "drive.js の関数を Drive クラスのメソッドに移し、main.js の受信処理を関数に分けた（中身は移しただけ）"
   }
  ]
 }

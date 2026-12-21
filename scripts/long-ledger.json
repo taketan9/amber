@@ -2,9 +2,6 @@
  "メモ": "100行を超える関数の記録ファイル。増えた場合と伸びた場合に node scripts/long-test.js が失敗する",
  "上限": 100,
  "関数": {
-  "gui/drive.js\tcreateDrive\t1": 437,
-  "gui/main.js\tmakeWindow\t1": 117,
-  "gui/main.js\tthen(無名)\t1": 437,
   "ios/Cian/CalPrefs.swift\tbody\t1": 176,
   "ios/Cian/Calendaring.swift\tinside\t1": 110,
   "ios/Cian/Calendaring.swift\tbody\t1": 149,

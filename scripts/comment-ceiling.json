@@ -596,7 +596,7 @@
   "crates/amber-onenote/src/lib.rs": 3,
   "gui/drive.js": 1,
   "gui/index.html": 3,
-  "gui/main.js": 5,
+  "gui/main.js": 6,
   "gui/preload.js": 1,
   "gui/screen/app.js": 4,
   "gui/screen/base.js": 4,

@@ -347,25 +347,8 @@ function* walk(dir, depth = 0) {
     }
 }
 
-function makeWindow() {
-    const saved = recall();
-    win = new BrowserWindow({
-        width: saved.width || 1180,
-        height: saved.height || 760,
-        minWidth: 720,
-        minHeight: 440,
-        title: 'ambər',
-        icon: ICON,
-        backgroundColor: nativeTheme.shouldUseDarkColors ? '#17140f' : '#fbf7ef',
-        // タイトルはウィンドウの中に描画する。OS のタイトルバーを残すと、三列の上にもう1行増えるため。
-        titleBarStyle: process.platform === 'darwin' ? 'hiddenInset' : 'default',
-        webPreferences: {
-            preload: path.join(__dirname, 'preload.js'),
-            contextIsolation: true,
-            nodeIntegration: false,
-            spellcheck: false,
-        },
-    });
+/// ウィンドウの警告・例外・終了をターミナルに出力し、前面に戻ったときに描き直させる。
+function watchWindow(win) {
     // **表示画面の文字を保存できない状態で閉じる場合は、確認する**（PAPER.ja.md 六章の戊）。
     // 描画プロセスが `beforeunload` で閉じるのを止めたときに呼ばれる。閉じると画面にだけある文字が失われるため。
     win.webContents.on('will-prevent-unload', (e) => {
@@ -420,25 +403,10 @@ function makeWindow() {
     win.on('focus', () => { try { win.webContents.invalidate(); } catch { /* 閉じかけ */ } });
     // 隠れていたウィンドウが表示された場合も、同様に描き直させる。
     win.on('show', () => { try { win.webContents.invalidate(); } catch { /* 閉じかけ */ } });
-    win.loadFile(path.join(__dirname, 'index.html'));
-    // 描画プロセスの読み込みが終わってから渡す。先に送ると、受け取る処理がまだ登録されていないため。
-    win.webContents.once('did-finish-load', () => {
-        for (const at of guests.splice(0)) win.webContents.send('amber:openGuest', at);
-    });
-    // ウィンドウの大きさは、閉じるときではなく変わったときに保存する。
-    // 閉じる際の書き込みが、既に閉じたパイプに当たって失敗することを防ぐため。
-    let t = null;
-    const size = () => {
-        clearTimeout(t);
-        t = setTimeout(() => {
-            if (!win || win.isDestroyed()) return;
-            const [width, height] = win.getSize();
-            remember({ width, height });
-        }, 400);
-    };
-    win.on('resize', size);
-    win.on('closed', () => { win = null; });
+}
 
+/// 環境変数 AMBER_SHOT がある場合に、画面を撮影して終了する。
+function shotWindow(win) {
     // 画面を撮影して終了する。**環境変数 `AMBER_SHOT` が無い場合は何もしない。**
     // 開発者が画面を目で確認するための入口で、利用者の操作では使われない。
     // 1枚撮影できれば「起動したか」「どう見えるか」を確認できる。
@@ -463,6 +431,48 @@ function makeWindow() {
             }, Number(process.env.AMBER_SHOT_WAIT || 2500));
         });
     }
+}
+
+function makeWindow() {
+    const saved = recall();
+    win = new BrowserWindow({
+        width: saved.width || 1180,
+        height: saved.height || 760,
+        minWidth: 720,
+        minHeight: 440,
+        title: 'ambər',
+        icon: ICON,
+        backgroundColor: nativeTheme.shouldUseDarkColors ? '#17140f' : '#fbf7ef',
+        // タイトルはウィンドウの中に描画する。OS のタイトルバーを残すと、三列の上にもう1行増えるため。
+        titleBarStyle: process.platform === 'darwin' ? 'hiddenInset' : 'default',
+        webPreferences: {
+            preload: path.join(__dirname, 'preload.js'),
+            contextIsolation: true,
+            nodeIntegration: false,
+            spellcheck: false,
+        },
+    });
+    watchWindow(win);
+    win.loadFile(path.join(__dirname, 'index.html'));
+    // 描画プロセスの読み込みが終わってから渡す。先に送ると、受け取る処理がまだ登録されていないため。
+    win.webContents.once('did-finish-load', () => {
+        for (const at of guests.splice(0)) win.webContents.send('amber:openGuest', at);
+    });
+    // ウィンドウの大きさは、閉じるときではなく変わったときに保存する。
+    // 閉じる際の書き込みが、既に閉じたパイプに当たって失敗することを防ぐため。
+    let t = null;
+    const size = () => {
+        clearTimeout(t);
+        t = setTimeout(() => {
+            if (!win || win.isDestroyed()) return;
+            const [width, height] = win.getSize();
+            remember({ width, height });
+        }, 400);
+    };
+    win.on('resize', size);
+    win.on('closed', () => { win = null; });
+
+    shotWindow(win);
 }
 
 /// ノートのフォルダの変更を監視する。
@@ -566,428 +576,462 @@ function watchOne(root) {
     }
 }
 
+/// ノートの読み書き（core）・設定・サンプルとひな形の受信処理を登録する。
+function registerCore() {
+ipcMain.handle('amber:call', async (_e, method, params) => engine.call(method, params));
+ipcMain.handle('amber:recall', () => ({ root: firstRoot(), ...recall() }));
+ipcMain.handle('amber:appVersion', () => app.getVersion());
+ipcMain.handle('amber:edition', () => edition());
+// 描画プロセスが保存場所を決めたら、そのフォルダを監視する（1つでも配列でもよい）。
+ipcMain.handle('amber:watch', (_e, roots) => watch(roots));
+/// サンプルのノートを、指定された場所に作成する。**上書きはしない。**
+ipcMain.handle('amber:welcome', (_e, root) => {
+    const from = path.join(__dirname, '..', 'packaging', 'welcome');
+    if (!fs.existsSync(from)) throw new Error('サンプルが入っていません');
+    let put = 0;
+    for (const at of walk(from)) {
+        const to = path.join(root, path.relative(from, at));
+        if (fs.existsSync(to)) continue;
+        fs.mkdirSync(path.dirname(to), { recursive: true });
+        fs.copyFileSync(at, to);
+        put++;
+    }
+    return { put };
+});
+/// サンプルのテンプレートを、保存場所の「テンプレート」フォルダに作成する（依頼 506）。上書きはしない。
+ipcMain.handle('amber:templates', (_e, root) => {
+    const from = path.join(__dirname, '..', 'packaging', 'templates');
+    if (!fs.existsSync(from)) throw new Error('サンプルのテンプレートが入っていません');
+    const dir = path.join(root, 'テンプレート');
+    fs.mkdirSync(dir, { recursive: true });
+    let put = 0;
+    for (const name of fs.readdirSync(from).filter((n) => n.endsWith('.md')).sort()) {
+        const to = path.join(dir, name);
+        if (fs.existsSync(to)) continue;
+        fs.copyFileSync(path.join(from, name), to);
+        put++;
+    }
+    return { put, dir };
+});
+ipcMain.handle('amber:remember', (_e, patch) => remember(patch));
+}
+
+/// Google Drive とグループカレンダーの受信処理を登録する。
+function registerDrive() {
+// Google Drive との接続（`drive.js`）。
+//
+// キーは `safeStorage` で暗号化して `userData` に保存する（mac ではキーチェーンを使う）。
+// 暗号化が使えない環境（Linux の一部）では、キーを保存しない。
+// 平文で保存するより、毎回サインインしてもらうほうが安全なため。
+// **試験の際は、試験用の Drive に接続する**（`scripts/fake-drive.js`・`walk.sh`）。
+// `AMBER_DRIVE_URL` がある場合は Google の代わりにその URL へ接続し、`AMBER_DRIVE_TOKEN` が
+// ある場合はサインインせずにそのキーを使う。利用者の操作では使われない。
+const fakeAt = process.env.AMBER_DRIVE_URL || '';
+const drive = createDrive({
+    open: (url) => shell.openExternal(url),
+    by: os.hostname().replace(/\.local$/, '') || 'Mac',
+    ...(fakeAt ? { tokenUrl: fakeAt + '/token', authUrl: fakeAt + '/auth', revokeUrl: fakeAt + '/revoke',
+                   aboutUrl: fakeAt + '/about', apiUrl: fakeAt } : {}),
+    ...(process.env.AMBER_DRIVE_TOKEN ? { fakeToken: process.env.AMBER_DRIVE_TOKEN } : {}),
+    vault: {
+        dir: app.getPath('userData'),
+        encrypt: (text) => {
+            if (!safeStorage.isEncryptionAvailable()) throw new Error('この環境ではキーを暗号化して保存できません');
+            return safeStorage.encryptString(text);
+        },
+        decrypt: (buf) => safeStorage.decryptString(Buffer.from(buf)),
+    },
+});
+// グループカレンダー（依頼 525）。キーは Drive と同じものを使う。
+const gcal = createCal({
+    token: () => drive.token(),
+    ...(fakeAt ? { apiUrl: fakeAt + '/cal' } : {}),
+});
+
+/// **グループカレンダーは、1回の押下で作成する。** サインインと権限の追加も、この処理が行う。
+/// 利用者に手順を踏ませないため（`PLANS.ja.md`「設定を開いてください、と言わない」）。
+/// 利用者に表示するエラーの文言は `{ error }` で返す。
+ipcMain.handle('amber:calMake', async (_e, name) => {
+    try {
+        if (!drive.grants(CAL_SCOPE)) {
+            // まだ Google に接続していない場合は、2つの権限をまとめて要求する。
+            // 「サインイン」と「カレンダーの許可」で、ブラウザを二度開かせないため。
+            const want = drive.account().signedIn ? CAL_SCOPE : SCOPE + ' ' + CAL_SCOPE;
+            const got = await drive.signIn({ scope: want });
+            if (got.error) return got;
+            if (!drive.grants(CAL_SCOPE)) {
+                return { error: 'カレンダーへのアクセスが許可されませんでした' };
+            }
+        }
+        return await gcal.make(name);
+    } catch (e) {
+        return { error: e.message };
+    }
+});
+ipcMain.handle('amber:calGet', async (_e, id) => {
+    try { return await gcal.get(id); } catch (e) { return { error: e.message }; }
+});
+ipcMain.handle('amber:calDrop', async (_e, id) => {
+    try { return await gcal.drop(id); } catch (e) { return { error: e.message }; }
+});
+/// **招待は、現在は Google の画面で行う**（本人の決定）。
+/// amber から招待するには Google の審査が必要な権限が要るため、一般公開の際に申請する。
+ipcMain.handle('amber:calShare', (_e, id) => shell.openExternal(shareUrl(id)));
+
+ipcMain.handle('amber:driveSignIn', (_e, want) => drive.signIn(want || {}));
+ipcMain.handle('amber:driveSignOut', () => drive.signOut());
+ipcMain.handle('amber:driveAccount', () => drive.account());
+ipcMain.handle('amber:driveList', () => drive.list());
+ipcMain.handle('amber:driveSnapshot', () => drive.snapshot());
+ipcMain.handle('amber:driveInvite', async (_e, args) => {
+    try { return await drive.invite(args || {}); } catch (e) { return { error: e.message }; }
+});
+ipcMain.handle('amber:driveUpload', (_e, args) => drive.upload(args));
+ipcMain.handle('amber:driveDownload', (_e, id) => drive.download(id));
+// 画像（依頼 497）。画像のデータは描画プロセスを通さず、メインプロセスで読み込んでアップロード・ダウンロードする。
+ipcMain.handle('amber:driveUploadFile', async (_e, { rel, file, print, id }) => {
+    const bytes = await fs.promises.readFile(String(file));
+    return drive.upload({ rel, bytes, print, id });
+});
+ipcMain.handle('amber:driveDownloadFile', async (_e, { id, to }) => {
+    const bytes = await drive.downloadBytes(id);
+    const at = String(to);
+    await fs.promises.mkdir(path.dirname(at), { recursive: true });
+    // 一時ファイルに書いてから名前を変更する。途中で中断しても、不完全な画像を残さないため。
+    const tmp = at + '.amber-part';
+    await fs.promises.writeFile(tmp, bytes);
+    await fs.promises.rename(tmp, at);
+    return { ok: true, bytes: bytes.length };
+});
+ipcMain.handle('amber:driveTrash', (_e, id) => drive.trash(id));
+ipcMain.handle('amber:driveRename', (_e, args) => drive.rename(args));
+}
+
+/// クラウドのフォルダの一覧と、OneNote の取り込みの受信処理を登録する。
+function registerClouds() {
+// **どのクラウドに置くかを、選べるようにする。**
+//
+// どのクラウドのサービスも、デスクトップ版から見ると普通のフォルダである。
+// そのため amber は同期の仕組みを知る必要がなく、**そのフォルダの場所**だけを知ればよい。
+// `~/Library/Mobile Documents/com~apple~CloudDocs` のようなパスを、利用者は覚えていないため、一覧で選ばせる。
+ipcMain.handle('amber:clouds', () => clouds());
+
+// **OneNote の取り込みは、別のエンジンで実行する**（依頼 621）。エンジンは
+// 1つのスレッドで順に処理するため、大きい `.onepkg` を読んでいる間は、同じ
+// エンジンに要求したノートの一覧の取得と保存が、読み終わるまで返らないため。
+// 取り込みの間だけエンジンを1つ追加し、`onenote_close` を受け取ったら停止する。
+ipcMain.handle('amber:onenote', async (_e, method, params) => {
+    if (!oneEngine || oneEngine.gone) oneEngine = new Engine();
+    const mine = oneEngine;
+    try {
+        return await mine.call(method, params);
+    } finally {
+        if (method === 'onenote_close') {
+            mine.stop();
+            if (oneEngine === mine) oneEngine = null;
+        }
+    }
+});
+/// 利用者の「ドキュメント」「ダウンロード」「デスクトップ」のパスを返す。**パスは OS に
+/// 問い合わせる。** 会社の Windows では、ドキュメントが OneDrive の下に
+/// 移されていることがあるため（`C:\Users\…\OneDrive - 会社\ドキュメント`）。
+}
+
+/// フォルダとファイルの選択・表示・利用者名の受信処理を登録する。
+function registerPickers() {
+ipcMain.handle('amber:knownDirs', () => {
+    // 試験と撮影の際は、試験用のホームフォルダ（`AMBER_TEST_HOME`）の下を返す。
+    const get = TEST_HOME
+        ? (k) => testDirs(TEST_HOME)[k]
+        : (k) => { try { return app.getPath(k); } catch { return ''; } };
+    return { documents: get('documents'), downloads: get('downloads'), desktop: get('desktop'), sep: path.sep };
+});
+
+// **「あとはクラウドで共有してください」と案内する場面で、そのフォルダを開くボタンを用意する。**
+// フォルダの共有はクラウドのサービスの画面で行うが、利用者にフォルダを探させないため、
+// その場所を開いて、選択した状態で表示する。
+ipcMain.handle('amber:reveal', (_e, at) => {
+    // **ここでもパスの区切り文字を揃える。** `showItemInFolder` は受け付けないパスでも
+    // 例外を出さずに何もしないため、押下した利用者には反応しないボタンに見えるため。
+    const target = osPath(at);
+    if (!target) return false;
+    try { shell.showItemInFolder(target); return true; } catch { return false; }
+});
+
+// 利用者名の初期値を返す。**OS が既に知っている名前を、利用者にもう一度入力させないため。**
+ipcMain.handle('amber:userName', () => {
+    try { return os.userInfo().username || ''; } catch { return ''; }
+});
+
+ipcMain.handle('amber:pickFolder', async () => {
+    const r = await dialog.showOpenDialog(win, {
+        title: 'ノートの保存場所を選択',
+        properties: ['openDirectory', 'createDirectory'],
+    });
+    return r.canceled ? null : r.filePaths[0];
+});
+ipcMain.handle('amber:pickFile', async (_e, filters) => {
+    const r = await dialog.showOpenDialog(win, {
+        properties: ['openFile'],
+        filters: filters || [],
+    });
+    return r.canceled ? null : r.filePaths[0];
+});
+/// 複数のファイルを選択できるダイアログ。**取り込みは1件ずつではない。**
+/// 他のアプリから取り込むのはたいていフォルダ1つ分で、1件ずつ選択させると
+/// 同じ操作を何十回も繰り返させることになるため。
+ipcMain.handle('amber:pickFiles', async (_e, filters) => {
+    const r = await dialog.showOpenDialog(win, {
+        properties: ['openFile', 'multiSelections'],
+        filters: filters || [],
+    });
+    return r.canceled ? [] : r.filePaths;
+});
+ipcMain.handle('amber:saveAs', async (_e, name) => {
+    const r = await dialog.showSaveDialog(win, { defaultPath: name });
+    return r.canceled ? null : r.filePath;
+});
+/// 表示画面の中のリンクを、既定のブラウザで開く。
+///
+/// **デスクトップ版のウィンドウの中では開かない。** `<a href>` をそのまま開くと、ウィンドウが
+/// ノートから別のページに移り、戻る手段が無いため（タイトルバーをウィンドウの中に描画して
+/// いるので、ブラウザの戻るボタンも無い）。開くのは `http`/`https` だけとする。
+/// ノートは人が書いたものであり、`file:` や独自の scheme のリンクを押下しただけで
+/// 端末の上で何かが実行されるのは、ノートに与えてよい権限ではないため。
+}
+
+/// リンクを開く・Web のページを読む・ファイルを読む受信処理を登録する。
+function registerWeb() {
+ipcMain.handle('amber:openLink', (_e, url) => {
+    try {
+        const u = new URL(String(url));
+        if (u.protocol !== 'http:' && u.protocol !== 'https:') return false;
+        shell.openExternal(u.href);
+        return true;
+    } catch {
+        return false;
+    }
+});
+/// **Web ページを1件取得する**（依頼 421・乙）。
+///
+/// 描画プロセス（renderer）ではなく、メインプロセスで取得する。描画プロセスから
+/// 外へ接続できると、ノートの中の文字が外へ送られる経路が1つ増えるため。
+/// この処理は**利用者が入力した URL の場合のみ実行される**（呼び出し元が1つしかない）。
+///
+/// `http`/`https` だけを受け付ける。`file:` を許すと、ノートの中に書いたパスで
+/// 端末の中のファイルを読み出せてしまうため。
+///
+/// **大きすぎるページは取得を中止する（8MB まで）。** 取り込む対象は読むための文章で、
+/// 何十 MB もあるページはたいてい文章ではないため。
+ipcMain.handle('amber:fetchPage', async (_e, url, want) => {
+    let u;
+    try {
+        u = new URL(String(url));
+    } catch {
+        return { error: 'URL の形になっていません' };
+    }
+    if (u.protocol !== 'http:' && u.protocol !== 'https:') {
+        return { error: 'http または https の URL のみ取り込めます' };
+    }
+    const stop = AbortSignal.timeout(15000);
+    try {
+        const r = await fetch(u.href, {
+            signal: stop,
+            redirect: 'follow',
+            headers: {
+                // **User-Agent を送信する。** User-Agent の無い要求を拒否するサイトがあるため。
+                'User-Agent': 'amber/' + app.getVersion() + ' (+markdown clipper)',
+                Accept: want === 'calendar'
+                    ? 'text/calendar,text/plain'
+                    : 'text/html,application/xhtml+xml',
+            },
+        });
+        if (!r.ok) return { error: r.status + ' ' + (r.statusText || '') };
+        const kind = r.headers.get('content-type') || '';
+        // **取得する対象によって、受け付ける Content-Type を変える。** 予定表（iCal）は
+        // 通常 `text/calendar` で返るが、`text/plain` で返すサイトもあるため。
+        // 中身の形式が正しいかどうかは、中身を読む側（core）が判断する。
+        const ok = want === 'calendar'
+            ? /calendar|text\/plain|octet-stream/i.test(kind) || !kind
+            : /html|xml/i.test(kind);
+        if (!ok) {
+            return { error: (want === 'calendar' ? '予定表ではありません（' : 'ページではありません（')
+                + kind + '）' };
+        }
+        const buf = await r.arrayBuffer();
+        const CAP = 8 * 1024 * 1024;
+        if (buf.byteLength > CAP) return { error: '大きすぎます（8MB まで）' };
+        // 文字コードは、ページが指定しているものを優先する。日本語の古い
+        // ページは Shift_JIS のことがあり、UTF-8 で読むとすべて文字化けするため。
+        const said = /charset=["']?([\w-]+)/i.exec(kind)?.[1];
+        const head = new TextDecoder('utf-8').decode(buf.slice(0, 4096));
+        const meta = /charset=["']?([\w-]+)/i.exec(head)?.[1];
+        let html;
+        try {
+            html = new TextDecoder(said || meta || 'utf-8').decode(buf);
+        } catch {
+            html = new TextDecoder('utf-8').decode(buf);
+        }
+        return { html, url: r.url || u.href };
+    } catch (e) {
+        return { error: e.name === 'TimeoutError' ? '待っても応答がありません' : e.message };
+    }
+});
+/// 利用者が選択したファイルの中身を返す。**ダイアログで選択されたファイルだけを読む。**
+/// 描画プロセスから任意のパスを読ませないため（ノートは人が書いたもので、
+/// その中身がファイルを読む権限を持つ理由は無い）。
+ipcMain.handle('amber:fileBytes', async (_e, file) => {
+    try {
+        const b = await fs.promises.readFile(String(file));
+        return { b64: b.toString('base64'), ext: path.extname(String(file)).slice(1) };
+    } catch (e) {
+        return null;
+    }
+});
+/// **この Mac の予定表**を読み書きする（依頼 462・mac のみ）。
+///
+/// 小さな道具（`amber-cal`）にコマンドを1つ渡し、1行の JSON の応答を受け取る。
+/// **Electron からは EventKit を呼び出せない**ため、別の実行ファイルに分けてある。
+/// `amber-cal` は iPhone 版とまったく同じ EventKit を使うため、同じ予定表をデスクトップ版と
+/// iPhone 版から参照しても、同じ予定が同じ日に表示される。
+///
+/// mac 以外では「この環境には予定表がありません」を返す。Windows の予定表の扱いは、まだ決まっていないため。
+}
+
+/// Mac の予定表（amber-cal）の受信処理を登録する。
+function registerCal() {
+ipcMain.handle('amber:cal', async (_e, args) => {
+    if (process.platform !== 'darwin') return { error: 'この環境には予定表がありません' };
+    const exe = calPath();
+    if (!exe) return { error: '予定表の道具が見つかりません' };
+    // **試験の際は「amber 試験」の予定表だけを読み書きさせる**（依頼 757）。
+    // 総ざらいには予定を登録する項目があり、予定表へのアクセスを許可した Mac で
+    // 実行すると、利用者の予定表に試験の予定が登録されるため。
+    // 制限は `amber-cal` の側が環境変数 `AMBER_CAL_ONLY` を見て行う。
+    const env = TEST_HOME ? { ...process.env, AMBER_CAL_ONLY: 'amber 試験' } : process.env;
+    return new Promise((done) => {
+        execFile(exe, (args || []).map(String), { timeout: 60000, env }, (bad, out) => {
+            if (bad && !out) { done({ error: bad.message }); return; }
+            try {
+                done(JSON.parse(String(out).trim().split('\n').pop()));
+            } catch {
+                done({ error: '応答を読み取れません' });
+            }
+        });
+    });
+});
+
+/// ゴミ箱へ移す。
+///
+/// **`core` の `delete` はファイルを完全に削除する**（`remove_file`）。デスクトップ版では、
+/// 削除したものを戻せないのは影響が大きすぎるため、この処理でゴミ箱へ移す。
+/// iPhone にはゴミ箱が無いため、iPhone 版は core の `delete` を使う。ディレクトリもそのまま移せる。
+///
+/// **失敗した場合は、失敗した理由を返す。** 返す値は `{ ok: false, why }` である。
+/// `trashItem` が失敗する原因は、ネットワークやクラウドの保存場所（ゴミ箱が無い）・
+/// 開いたままのファイル・権限であり、**どれも利用者が対処できる**ため。
+/// `false` だけを返すと、利用者には「ゴミ箱へ入れられません」としか表示されず、対処できない。
+///
+/// 返す値の形は増やすだけにする（`true` は従来どおり）。同梱している側（crmaine）は
+/// 真偽値で受け取っているため、互換性を保つ。
+}
+
+/// ゴミ箱・書き出し・通知・クリップボードの受信処理を登録する。
+function registerSystem() {
+ipcMain.handle('amber:trash', async (_e, at) => {
+    const target = osPath(at);
+    if (!target) return { ok: false, why: '削除する対象のパスが指定されていません' };
+    try {
+        await shell.trashItem(target);
+        return true;
+    } catch (e) {
+        console.error('ゴミ箱へ入れられません:', e.message);
+        return { ok: false, why: e.message };
+    }
+});
+
+/// 内容を確認するためのファイルを1件、一時フォルダに作成する。
+///
+/// **以前の版の内容を、確認してから判断するために使う。** 保存のダイアログは表示しない。
+/// 内容を確認したいだけなのに、保存場所を訊かれることになるため。ノートの外の
+/// 一時フォルダなので、索引にもフォルダの監視にも含まれない。
+ipcMain.handle('amber:scratch', async (_e, name, text) => {
+    const dir = path.join(os.tmpdir(), 'amber-peek-' + process.pid);
+    await fs.promises.mkdir(dir, { recursive: true });
+    const at = path.join(dir, String(name).replace(/[/\\:]/g, '-'));
+    await fs.promises.writeFile(at, String(text), 'utf8');
+    return at;
+});
+
+/// 文字をファイルに書き出す。**保存先は利用者が選択する。** 描画プロセスがパスを
+/// 決められると、ノートの中身を任意の場所に書き込める入口になるため。
+ipcMain.handle('amber:saveText', async (_e, name, text) => {
+    const r = await dialog.showSaveDialog(win, { defaultPath: String(name) });
+    if (r.canceled || !r.filePath) return null;
+    await fs.promises.writeFile(r.filePath, String(text), 'utf8');
+    return r.filePath;
+});
+
+/// 表示画面の内容を PDF に出力する。
+///
+/// **ウィンドウそのものは印刷しない。** `win.webContents.printToPDF` は三列すべてを
+/// 印刷してしまう（左の一覧まで PDF に入る）ため。表示しないウィンドウをもう1つ作成し、
+/// 表示画面の内容だけを読み込んで印刷する。
+///
+/// data: の URL ではなく一時ファイルを読み込ませる。Chromium は data: の URL を
+/// 最上位のページとして開くと、通知せずに空のページにすることがあるため。
+ipcMain.handle('amber:savePDF', async (_e, name, html) => {
+    const r = await dialog.showSaveDialog(win, { defaultPath: String(name) });
+    if (r.canceled || !r.filePath) return null;
+    const tmp = path.join(app.getPath('temp'), `amber-${Date.now()}.html`);
+    await fs.promises.writeFile(tmp, String(html), 'utf8');
+    const sheet = new BrowserWindow({
+        show: false,
+        webPreferences: { offscreen: true, javascript: false },
+    });
+    try {
+        await sheet.loadFile(tmp);
+        const pdf = await sheet.webContents.printToPDF({
+            printBackground: true,
+            margins: { marginType: 'custom', top: 0.6, bottom: 0.6, left: 0.6, right: 0.6 },
+        });
+        await fs.promises.writeFile(r.filePath, pdf);
+    } finally {
+        sheet.destroy();
+        fs.promises.unlink(tmp).catch(() => {});
+    }
+    return r.filePath;
+});
+
+/// 期日になった通知を、デスクトップ版の起動中だけ表示する。
+///
+/// **通知の設定はデスクトップ版でもできるが、時刻どおりに通知するのは iPhone 版の役割である。**
+/// デスクトップ版は閉じている時間のほうが長く、閉じている間は時刻を確認する処理が無いため。
+/// この処理が通知するのは「デスクトップ版を開いている間に期日になった分」だけである。
+ipcMain.handle('amber:ring', (_e, title, body) => {
+    if (!Notification.isSupported()) return false;
+    new Notification({ title: String(title), body: String(body) }).show();
+    return true;
+});
+
+ipcMain.handle('amber:clipboardImage', () => {
+    const img = clipboard.readImage();
+    if (img.isEmpty()) return null;
+    return { b64: img.toPNG().toString('base64'), ext: 'png' };
+});
+}
+
 app.whenReady().then(() => {
     // サンプルは、一覧を問い合わせられる前に作成する。後から作成すると、最初の一覧が空のまま表示されるため。
     seedWelcome();
     engine = new Engine();
-    ipcMain.handle('amber:call', async (_e, method, params) => engine.call(method, params));
-    ipcMain.handle('amber:recall', () => ({ root: firstRoot(), ...recall() }));
-    ipcMain.handle('amber:appVersion', () => app.getVersion());
-    ipcMain.handle('amber:edition', () => edition());
-    // 描画プロセスが保存場所を決めたら、そのフォルダを監視する（1つでも配列でもよい）。
-    ipcMain.handle('amber:watch', (_e, roots) => watch(roots));
-    /// サンプルのノートを、指定された場所に作成する。**上書きはしない。**
-    ipcMain.handle('amber:welcome', (_e, root) => {
-        const from = path.join(__dirname, '..', 'packaging', 'welcome');
-        if (!fs.existsSync(from)) throw new Error('サンプルが入っていません');
-        let put = 0;
-        for (const at of walk(from)) {
-            const to = path.join(root, path.relative(from, at));
-            if (fs.existsSync(to)) continue;
-            fs.mkdirSync(path.dirname(to), { recursive: true });
-            fs.copyFileSync(at, to);
-            put++;
-        }
-        return { put };
-    });
-    /// サンプルのテンプレートを、保存場所の「テンプレート」フォルダに作成する（依頼 506）。上書きはしない。
-    ipcMain.handle('amber:templates', (_e, root) => {
-        const from = path.join(__dirname, '..', 'packaging', 'templates');
-        if (!fs.existsSync(from)) throw new Error('サンプルのテンプレートが入っていません');
-        const dir = path.join(root, 'テンプレート');
-        fs.mkdirSync(dir, { recursive: true });
-        let put = 0;
-        for (const name of fs.readdirSync(from).filter((n) => n.endsWith('.md')).sort()) {
-            const to = path.join(dir, name);
-            if (fs.existsSync(to)) continue;
-            fs.copyFileSync(path.join(from, name), to);
-            put++;
-        }
-        return { put, dir };
-    });
-    ipcMain.handle('amber:remember', (_e, patch) => remember(patch));
-
-    // Google Drive との接続（`drive.js`）。
-    //
-    // キーは `safeStorage` で暗号化して `userData` に保存する（mac ではキーチェーンを使う）。
-    // 暗号化が使えない環境（Linux の一部）では、キーを保存しない。
-    // 平文で保存するより、毎回サインインしてもらうほうが安全なため。
-    // **試験の際は、試験用の Drive に接続する**（`scripts/fake-drive.js`・`walk.sh`）。
-    // `AMBER_DRIVE_URL` がある場合は Google の代わりにその URL へ接続し、`AMBER_DRIVE_TOKEN` が
-    // ある場合はサインインせずにそのキーを使う。利用者の操作では使われない。
-    const fakeAt = process.env.AMBER_DRIVE_URL || '';
-    const drive = createDrive({
-        open: (url) => shell.openExternal(url),
-        by: os.hostname().replace(/\.local$/, '') || 'Mac',
-        ...(fakeAt ? { tokenUrl: fakeAt + '/token', authUrl: fakeAt + '/auth', revokeUrl: fakeAt + '/revoke',
-                       aboutUrl: fakeAt + '/about', apiUrl: fakeAt } : {}),
-        ...(process.env.AMBER_DRIVE_TOKEN ? { fakeToken: process.env.AMBER_DRIVE_TOKEN } : {}),
-        vault: {
-            dir: app.getPath('userData'),
-            encrypt: (text) => {
-                if (!safeStorage.isEncryptionAvailable()) throw new Error('この環境ではキーを暗号化して保存できません');
-                return safeStorage.encryptString(text);
-            },
-            decrypt: (buf) => safeStorage.decryptString(Buffer.from(buf)),
-        },
-    });
-    // グループカレンダー（依頼 525）。キーは Drive と同じものを使う。
-    const gcal = createCal({
-        token: () => drive.token(),
-        ...(fakeAt ? { apiUrl: fakeAt + '/cal' } : {}),
-    });
-
-    /// **グループカレンダーは、1回の押下で作成する。** サインインと権限の追加も、この処理が行う。
-    /// 利用者に手順を踏ませないため（`PLANS.ja.md`「設定を開いてください、と言わない」）。
-    /// 利用者に表示するエラーの文言は `{ error }` で返す。
-    ipcMain.handle('amber:calMake', async (_e, name) => {
-        try {
-            if (!drive.grants(CAL_SCOPE)) {
-                // まだ Google に接続していない場合は、2つの権限をまとめて要求する。
-                // 「サインイン」と「カレンダーの許可」で、ブラウザを二度開かせないため。
-                const want = drive.account().signedIn ? CAL_SCOPE : SCOPE + ' ' + CAL_SCOPE;
-                const got = await drive.signIn({ scope: want });
-                if (got.error) return got;
-                if (!drive.grants(CAL_SCOPE)) {
-                    return { error: 'カレンダーへのアクセスが許可されませんでした' };
-                }
-            }
-            return await gcal.make(name);
-        } catch (e) {
-            return { error: e.message };
-        }
-    });
-    ipcMain.handle('amber:calGet', async (_e, id) => {
-        try { return await gcal.get(id); } catch (e) { return { error: e.message }; }
-    });
-    ipcMain.handle('amber:calDrop', async (_e, id) => {
-        try { return await gcal.drop(id); } catch (e) { return { error: e.message }; }
-    });
-    /// **招待は、現在は Google の画面で行う**（本人の決定）。
-    /// amber から招待するには Google の審査が必要な権限が要るため、一般公開の際に申請する。
-    ipcMain.handle('amber:calShare', (_e, id) => shell.openExternal(shareUrl(id)));
-
-    ipcMain.handle('amber:driveSignIn', (_e, want) => drive.signIn(want || {}));
-    ipcMain.handle('amber:driveSignOut', () => drive.signOut());
-    ipcMain.handle('amber:driveAccount', () => drive.account());
-    ipcMain.handle('amber:driveList', () => drive.list());
-    ipcMain.handle('amber:driveSnapshot', () => drive.snapshot());
-    ipcMain.handle('amber:driveInvite', async (_e, args) => {
-        try { return await drive.invite(args || {}); } catch (e) { return { error: e.message }; }
-    });
-    ipcMain.handle('amber:driveUpload', (_e, args) => drive.upload(args));
-    ipcMain.handle('amber:driveDownload', (_e, id) => drive.download(id));
-    // 画像（依頼 497）。画像のデータは描画プロセスを通さず、メインプロセスで読み込んでアップロード・ダウンロードする。
-    ipcMain.handle('amber:driveUploadFile', async (_e, { rel, file, print, id }) => {
-        const bytes = await fs.promises.readFile(String(file));
-        return drive.upload({ rel, bytes, print, id });
-    });
-    ipcMain.handle('amber:driveDownloadFile', async (_e, { id, to }) => {
-        const bytes = await drive.downloadBytes(id);
-        const at = String(to);
-        await fs.promises.mkdir(path.dirname(at), { recursive: true });
-        // 一時ファイルに書いてから名前を変更する。途中で中断しても、不完全な画像を残さないため。
-        const tmp = at + '.amber-part';
-        await fs.promises.writeFile(tmp, bytes);
-        await fs.promises.rename(tmp, at);
-        return { ok: true, bytes: bytes.length };
-    });
-    ipcMain.handle('amber:driveTrash', (_e, id) => drive.trash(id));
-    ipcMain.handle('amber:driveRename', (_e, args) => drive.rename(args));
-    // **どのクラウドに置くかを、選べるようにする。**
-    //
-    // どのクラウドのサービスも、デスクトップ版から見ると普通のフォルダである。
-    // そのため amber は同期の仕組みを知る必要がなく、**そのフォルダの場所**だけを知ればよい。
-    // `~/Library/Mobile Documents/com~apple~CloudDocs` のようなパスを、利用者は覚えていないため、一覧で選ばせる。
-    ipcMain.handle('amber:clouds', () => clouds());
-
-    // **OneNote の取り込みは、別のエンジンで実行する**（依頼 621）。エンジンは
-    // 1つのスレッドで順に処理するため、大きい `.onepkg` を読んでいる間は、同じ
-    // エンジンに要求したノートの一覧の取得と保存が、読み終わるまで返らないため。
-    // 取り込みの間だけエンジンを1つ追加し、`onenote_close` を受け取ったら停止する。
-    ipcMain.handle('amber:onenote', async (_e, method, params) => {
-        if (!oneEngine || oneEngine.gone) oneEngine = new Engine();
-        const mine = oneEngine;
-        try {
-            return await mine.call(method, params);
-        } finally {
-            if (method === 'onenote_close') {
-                mine.stop();
-                if (oneEngine === mine) oneEngine = null;
-            }
-        }
-    });
-    /// 利用者の「ドキュメント」「ダウンロード」「デスクトップ」のパスを返す。**パスは OS に
-    /// 問い合わせる。** 会社の Windows では、ドキュメントが OneDrive の下に
-    /// 移されていることがあるため（`C:\Users\…\OneDrive - 会社\ドキュメント`）。
-    ipcMain.handle('amber:knownDirs', () => {
-        // 試験と撮影の際は、試験用のホームフォルダ（`AMBER_TEST_HOME`）の下を返す。
-        const get = TEST_HOME
-            ? (k) => testDirs(TEST_HOME)[k]
-            : (k) => { try { return app.getPath(k); } catch { return ''; } };
-        return { documents: get('documents'), downloads: get('downloads'), desktop: get('desktop'), sep: path.sep };
-    });
-
-    // **「あとはクラウドで共有してください」と案内する場面で、そのフォルダを開くボタンを用意する。**
-    // フォルダの共有はクラウドのサービスの画面で行うが、利用者にフォルダを探させないため、
-    // その場所を開いて、選択した状態で表示する。
-    ipcMain.handle('amber:reveal', (_e, at) => {
-        // **ここでもパスの区切り文字を揃える。** `showItemInFolder` は受け付けないパスでも
-        // 例外を出さずに何もしないため、押下した利用者には反応しないボタンに見えるため。
-        const target = osPath(at);
-        if (!target) return false;
-        try { shell.showItemInFolder(target); return true; } catch { return false; }
-    });
-
-    // 利用者名の初期値を返す。**OS が既に知っている名前を、利用者にもう一度入力させないため。**
-    ipcMain.handle('amber:userName', () => {
-        try { return os.userInfo().username || ''; } catch { return ''; }
-    });
-
-    ipcMain.handle('amber:pickFolder', async () => {
-        const r = await dialog.showOpenDialog(win, {
-            title: 'ノートの保存場所を選択',
-            properties: ['openDirectory', 'createDirectory'],
-        });
-        return r.canceled ? null : r.filePaths[0];
-    });
-    ipcMain.handle('amber:pickFile', async (_e, filters) => {
-        const r = await dialog.showOpenDialog(win, {
-            properties: ['openFile'],
-            filters: filters || [],
-        });
-        return r.canceled ? null : r.filePaths[0];
-    });
-    /// 複数のファイルを選択できるダイアログ。**取り込みは1件ずつではない。**
-    /// 他のアプリから取り込むのはたいていフォルダ1つ分で、1件ずつ選択させると
-    /// 同じ操作を何十回も繰り返させることになるため。
-    ipcMain.handle('amber:pickFiles', async (_e, filters) => {
-        const r = await dialog.showOpenDialog(win, {
-            properties: ['openFile', 'multiSelections'],
-            filters: filters || [],
-        });
-        return r.canceled ? [] : r.filePaths;
-    });
-    ipcMain.handle('amber:saveAs', async (_e, name) => {
-        const r = await dialog.showSaveDialog(win, { defaultPath: name });
-        return r.canceled ? null : r.filePath;
-    });
-    /// 表示画面の中のリンクを、既定のブラウザで開く。
-    ///
-    /// **デスクトップ版のウィンドウの中では開かない。** `<a href>` をそのまま開くと、ウィンドウが
-    /// ノートから別のページに移り、戻る手段が無いため（タイトルバーをウィンドウの中に描画して
-    /// いるので、ブラウザの戻るボタンも無い）。開くのは `http`/`https` だけとする。
-    /// ノートは人が書いたものであり、`file:` や独自の scheme のリンクを押下しただけで
-    /// 端末の上で何かが実行されるのは、ノートに与えてよい権限ではないため。
-    ipcMain.handle('amber:openLink', (_e, url) => {
-        try {
-            const u = new URL(String(url));
-            if (u.protocol !== 'http:' && u.protocol !== 'https:') return false;
-            shell.openExternal(u.href);
-            return true;
-        } catch {
-            return false;
-        }
-    });
-    /// **Web ページを1件取得する**（依頼 421・乙）。
-    ///
-    /// 描画プロセス（renderer）ではなく、メインプロセスで取得する。描画プロセスから
-    /// 外へ接続できると、ノートの中の文字が外へ送られる経路が1つ増えるため。
-    /// この処理は**利用者が入力した URL の場合のみ実行される**（呼び出し元が1つしかない）。
-    ///
-    /// `http`/`https` だけを受け付ける。`file:` を許すと、ノートの中に書いたパスで
-    /// 端末の中のファイルを読み出せてしまうため。
-    ///
-    /// **大きすぎるページは取得を中止する（8MB まで）。** 取り込む対象は読むための文章で、
-    /// 何十 MB もあるページはたいてい文章ではないため。
-    ipcMain.handle('amber:fetchPage', async (_e, url, want) => {
-        let u;
-        try {
-            u = new URL(String(url));
-        } catch {
-            return { error: 'URL の形になっていません' };
-        }
-        if (u.protocol !== 'http:' && u.protocol !== 'https:') {
-            return { error: 'http または https の URL のみ取り込めます' };
-        }
-        const stop = AbortSignal.timeout(15000);
-        try {
-            const r = await fetch(u.href, {
-                signal: stop,
-                redirect: 'follow',
-                headers: {
-                    // **User-Agent を送信する。** User-Agent の無い要求を拒否するサイトがあるため。
-                    'User-Agent': 'amber/' + app.getVersion() + ' (+markdown clipper)',
-                    Accept: want === 'calendar'
-                        ? 'text/calendar,text/plain'
-                        : 'text/html,application/xhtml+xml',
-                },
-            });
-            if (!r.ok) return { error: r.status + ' ' + (r.statusText || '') };
-            const kind = r.headers.get('content-type') || '';
-            // **取得する対象によって、受け付ける Content-Type を変える。** 予定表（iCal）は
-            // 通常 `text/calendar` で返るが、`text/plain` で返すサイトもあるため。
-            // 中身の形式が正しいかどうかは、中身を読む側（core）が判断する。
-            const ok = want === 'calendar'
-                ? /calendar|text\/plain|octet-stream/i.test(kind) || !kind
-                : /html|xml/i.test(kind);
-            if (!ok) {
-                return { error: (want === 'calendar' ? '予定表ではありません（' : 'ページではありません（')
-                    + kind + '）' };
-            }
-            const buf = await r.arrayBuffer();
-            const CAP = 8 * 1024 * 1024;
-            if (buf.byteLength > CAP) return { error: '大きすぎます（8MB まで）' };
-            // 文字コードは、ページが指定しているものを優先する。日本語の古い
-            // ページは Shift_JIS のことがあり、UTF-8 で読むとすべて文字化けするため。
-            const said = /charset=["']?([\w-]+)/i.exec(kind)?.[1];
-            const head = new TextDecoder('utf-8').decode(buf.slice(0, 4096));
-            const meta = /charset=["']?([\w-]+)/i.exec(head)?.[1];
-            let html;
-            try {
-                html = new TextDecoder(said || meta || 'utf-8').decode(buf);
-            } catch {
-                html = new TextDecoder('utf-8').decode(buf);
-            }
-            return { html, url: r.url || u.href };
-        } catch (e) {
-            return { error: e.name === 'TimeoutError' ? '待っても応答がありません' : e.message };
-        }
-    });
-    /// 利用者が選択したファイルの中身を返す。**ダイアログで選択されたファイルだけを読む。**
-    /// 描画プロセスから任意のパスを読ませないため（ノートは人が書いたもので、
-    /// その中身がファイルを読む権限を持つ理由は無い）。
-    ipcMain.handle('amber:fileBytes', async (_e, file) => {
-        try {
-            const b = await fs.promises.readFile(String(file));
-            return { b64: b.toString('base64'), ext: path.extname(String(file)).slice(1) };
-        } catch (e) {
-            return null;
-        }
-    });
-    /// **この Mac の予定表**を読み書きする（依頼 462・mac のみ）。
-    ///
-    /// 小さな道具（`amber-cal`）にコマンドを1つ渡し、1行の JSON の応答を受け取る。
-    /// **Electron からは EventKit を呼び出せない**ため、別の実行ファイルに分けてある。
-    /// `amber-cal` は iPhone 版とまったく同じ EventKit を使うため、同じ予定表をデスクトップ版と
-    /// iPhone 版から参照しても、同じ予定が同じ日に表示される。
-    ///
-    /// mac 以外では「この環境には予定表がありません」を返す。Windows の予定表の扱いは、まだ決まっていないため。
-    ipcMain.handle('amber:cal', async (_e, args) => {
-        if (process.platform !== 'darwin') return { error: 'この環境には予定表がありません' };
-        const exe = calPath();
-        if (!exe) return { error: '予定表の道具が見つかりません' };
-        // **試験の際は「amber 試験」の予定表だけを読み書きさせる**（依頼 757）。
-        // 総ざらいには予定を登録する項目があり、予定表へのアクセスを許可した Mac で
-        // 実行すると、利用者の予定表に試験の予定が登録されるため。
-        // 制限は `amber-cal` の側が環境変数 `AMBER_CAL_ONLY` を見て行う。
-        const env = TEST_HOME ? { ...process.env, AMBER_CAL_ONLY: 'amber 試験' } : process.env;
-        return new Promise((done) => {
-            execFile(exe, (args || []).map(String), { timeout: 60000, env }, (bad, out) => {
-                if (bad && !out) { done({ error: bad.message }); return; }
-                try {
-                    done(JSON.parse(String(out).trim().split('\n').pop()));
-                } catch {
-                    done({ error: '応答を読み取れません' });
-                }
-            });
-        });
-    });
-
-    /// ゴミ箱へ移す。
-    ///
-    /// **`core` の `delete` はファイルを完全に削除する**（`remove_file`）。デスクトップ版では、
-    /// 削除したものを戻せないのは影響が大きすぎるため、この処理でゴミ箱へ移す。
-    /// iPhone にはゴミ箱が無いため、iPhone 版は core の `delete` を使う。ディレクトリもそのまま移せる。
-    ///
-    /// **失敗した場合は、失敗した理由を返す。** 返す値は `{ ok: false, why }` である。
-    /// `trashItem` が失敗する原因は、ネットワークやクラウドの保存場所（ゴミ箱が無い）・
-    /// 開いたままのファイル・権限であり、**どれも利用者が対処できる**ため。
-    /// `false` だけを返すと、利用者には「ゴミ箱へ入れられません」としか表示されず、対処できない。
-    ///
-    /// 返す値の形は増やすだけにする（`true` は従来どおり）。同梱している側（crmaine）は
-    /// 真偽値で受け取っているため、互換性を保つ。
-    ipcMain.handle('amber:trash', async (_e, at) => {
-        const target = osPath(at);
-        if (!target) return { ok: false, why: '削除する対象のパスが指定されていません' };
-        try {
-            await shell.trashItem(target);
-            return true;
-        } catch (e) {
-            console.error('ゴミ箱へ入れられません:', e.message);
-            return { ok: false, why: e.message };
-        }
-    });
-
-    /// 内容を確認するためのファイルを1件、一時フォルダに作成する。
-    ///
-    /// **以前の版の内容を、確認してから判断するために使う。** 保存のダイアログは表示しない。
-    /// 内容を確認したいだけなのに、保存場所を訊かれることになるため。ノートの外の
-    /// 一時フォルダなので、索引にもフォルダの監視にも含まれない。
-    ipcMain.handle('amber:scratch', async (_e, name, text) => {
-        const dir = path.join(os.tmpdir(), 'amber-peek-' + process.pid);
-        await fs.promises.mkdir(dir, { recursive: true });
-        const at = path.join(dir, String(name).replace(/[/\\:]/g, '-'));
-        await fs.promises.writeFile(at, String(text), 'utf8');
-        return at;
-    });
-
-    /// 文字をファイルに書き出す。**保存先は利用者が選択する。** 描画プロセスがパスを
-    /// 決められると、ノートの中身を任意の場所に書き込める入口になるため。
-    ipcMain.handle('amber:saveText', async (_e, name, text) => {
-        const r = await dialog.showSaveDialog(win, { defaultPath: String(name) });
-        if (r.canceled || !r.filePath) return null;
-        await fs.promises.writeFile(r.filePath, String(text), 'utf8');
-        return r.filePath;
-    });
-
-    /// 表示画面の内容を PDF に出力する。
-    ///
-    /// **ウィンドウそのものは印刷しない。** `win.webContents.printToPDF` は三列すべてを
-    /// 印刷してしまう（左の一覧まで PDF に入る）ため。表示しないウィンドウをもう1つ作成し、
-    /// 表示画面の内容だけを読み込んで印刷する。
-    ///
-    /// data: の URL ではなく一時ファイルを読み込ませる。Chromium は data: の URL を
-    /// 最上位のページとして開くと、通知せずに空のページにすることがあるため。
-    ipcMain.handle('amber:savePDF', async (_e, name, html) => {
-        const r = await dialog.showSaveDialog(win, { defaultPath: String(name) });
-        if (r.canceled || !r.filePath) return null;
-        const tmp = path.join(app.getPath('temp'), `amber-${Date.now()}.html`);
-        await fs.promises.writeFile(tmp, String(html), 'utf8');
-        const sheet = new BrowserWindow({
-            show: false,
-            webPreferences: { offscreen: true, javascript: false },
-        });
-        try {
-            await sheet.loadFile(tmp);
-            const pdf = await sheet.webContents.printToPDF({
-                printBackground: true,
-                margins: { marginType: 'custom', top: 0.6, bottom: 0.6, left: 0.6, right: 0.6 },
-            });
-            await fs.promises.writeFile(r.filePath, pdf);
-        } finally {
-            sheet.destroy();
-            fs.promises.unlink(tmp).catch(() => {});
-        }
-        return r.filePath;
-    });
-
-    /// 期日になった通知を、デスクトップ版の起動中だけ表示する。
-    ///
-    /// **通知の設定はデスクトップ版でもできるが、時刻どおりに通知するのは iPhone 版の役割である。**
-    /// デスクトップ版は閉じている時間のほうが長く、閉じている間は時刻を確認する処理が無いため。
-    /// この処理が通知するのは「デスクトップ版を開いている間に期日になった分」だけである。
-    ipcMain.handle('amber:ring', (_e, title, body) => {
-        if (!Notification.isSupported()) return false;
-        new Notification({ title: String(title), body: String(body) }).show();
-        return true;
-    });
-
-    ipcMain.handle('amber:clipboardImage', () => {
-        const img = clipboard.readImage();
-        if (img.isEmpty()) return null;
-        return { b64: img.toPNG().toString('base64'), ext: 'png' };
-    });
+    registerCore();
+    registerDrive();
+    registerClouds();
+    registerPickers();
+    registerWeb();
+    registerCal();
+    registerSystem();
     if (process.platform === 'darwin' && app.dock) {
         try {
             const img = nativeImage.createFromPath(DOCK_ICON);
