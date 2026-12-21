@@ -8147,11 +8147,6 @@ el('lens').onclick = (e) => {
     else if (what === 'drop') dropBlock(fig);
 };
 
-function sizeNow(fig) {
-    const w = fig.querySelector('img')?.style.width || '';
-    return SIZES.find((s) => s.px === w)?.name || (w ? '横 ' + w : '幅いっぱい');
-}
-
 /// 利用者に画像の大きさを選択させ、**結果をノートの本文に書く**。
 ///
 /// 選択した結果は `![猫 w:200px](…)` という**入力できる文字**として残る。

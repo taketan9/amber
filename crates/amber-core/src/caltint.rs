@@ -104,16 +104,6 @@ pub fn hex_of(name: &str) -> &'static str {
         .unwrap_or("")
 }
 
-/// `#rrggbb` を色の名前に変換する。表に無い色は、その `#rrggbb` のまま返す
-/// （画面は `#rrggbb` のままでも表示できるため）。
-pub fn name_of(hex: &str) -> String {
-    COLORS
-        .iter()
-        .find(|(h, _)| *h == hex)
-        .map(|(_, n)| n.to_string())
-        .unwrap_or_else(|| hex.to_string())
-}
-
 /// その予定を表示する色の種類を決める。
 ///
 /// - `color`: その予定に書いてあった色の名前（無ければ空）
@@ -205,16 +195,9 @@ mod tests {
     }
 
     #[test]
-    fn 色の名前と_rrggbb_を行き来できる() {
+    fn 色の名前を_rrggbb_に変換する() {
         assert_eq!(hex_of("カーマイン"), "#c0392b");
         assert_eq!(hex_of("すごい色"), "");
-        assert_eq!(name_of("#c0392b"), "カーマイン");
-    }
-
-    #[test]
-    fn 知らない_rrggbb_は_そのまま返す() {
-        // 予定表の色は iPhone が持っている色で、8 色の表には無い。
-        assert_eq!(name_of("#123456"), "#123456");
     }
 
     #[test]

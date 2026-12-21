@@ -133,7 +133,7 @@ amber には、crmaine の整理の前から次の検査があります。段階
 | 0 | 件数を測り、この計画書を書く | 3章と4章がある（済み） |
 | 1 | コメントの指摘の件数の上限の検査を作る。`/comment-review` と同じ判定で全文を数え、ファイルごと・項目ごとの上限を記録ファイルに置く | 検査が `check-all` に入り、わざと増やして失敗した（済み。`scripts/comment-ceiling.py`。判定が `~/.claude` にあるため CI では省略する） |
 | 2 | 行数（3,000行）・関数の長さ（100行）・重複（10行）の検査を作る。分け方の基準の文書（`docs/code-standards.ja.md`）を書く | 各検査が増加で失敗することを確かめた（済み。`scripts/size-test.js`・`long-test.js`・`dup-test.js`） |
-| 3 | 使っていないものを削除する。CSS・メッセージ・オブジェクトのメソッドも数え直す | 削除の一覧を本人に見せ、削除した |
+| 3 | 使っていないものを削除する。CSS・メッセージ・オブジェクトのメソッドも数え直す | 削除の一覧を本人に見せ、削除した（済み） |
 | 4 | 大きいファイルを業務の領域と層で分ける（6章）。移したコードのコメントは同じコミットで直す | 3,000行を超えるファイルが無いか、理由が基準の文書にある |
 | 5 | 同じ処理をまとめる | 重複の組の件数が、始めた時点より減った |
 | 6 | 残りのコメントを全件直す（`scripts/` の検証用のスクリプトを含む） | コメントの指摘が全項目0件か、残す理由が記録にある |
@@ -154,6 +154,18 @@ amber には、crmaine の整理の前から次の検査があります。段階
 | `python3 scripts/comment-ceiling.py` | 上限と比べます。増えた場合だけ失敗します |
 | `python3 scripts/comment-ceiling.py --list` | 指摘のあるコメントを1行ずつ表示します |
 | `python3 scripts/comment-ceiling.py --update` | 直して減らした後に、上限を下げます。増えた項目がある場合は更新しません |
+
+## 段階3の結果（使っていないものの削除）
+
+| 削除したもの | 場所 |
+| --- | --- |
+| 呼ばれない関数 | `gui/renderer.js` の `sizeNow`・`ios/Cian/Calendaring.swift` の `myColorName`・`ios/Cian/Drive.swift` の `groupCalendar` |
+| core の試験からだけ呼ばれる処理 | `api::call` の `carryout`（画面は `catchup` を使う）・`caltint::name_of`・`survey::age_days`・`survey::brief_size` と、それぞれの試験 |
+| 画面が使わないメッセージ | `amber:deviceName`（`gui/main.js` と `gui/preload.js`） |
+| 使われない CSS | `#calbox .crowdbtn` の2つ |
+
+`carryout` の試験が確かめていた「繰り返しを1回のみ実行し、実行した日を記録する」は、`note` の `期日の来た繰り返しは_一度だけ複製される` が `catch_up_all` で確かめています。設計書 DD-CAL-07 の参照も直しました。
+画面の CSS とメッセージは、`gui/index.html` の `<style>` のクラスと ID、`gui/main.js` の `ipcMain` の名前を、画面のコードで探して数えました。オブジェクトのメソッドは数えていません。
 
 ## 6. 分け方の案（段階4）
 

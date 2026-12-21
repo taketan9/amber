@@ -281,17 +281,6 @@ final class Drive {
         }
     }
 
-    /// そのカレンダーが、まだ Google 側にあるかを確認する。**削除されていた場合は nil を返す。**
-    func groupCalendar(_ id: String) async throws -> (id: String, name: String)? {
-        do {
-            let got = try await json("/calendar/v3/calendars/" + Self.q(id))
-            guard let gid = got["id"] as? String else { return nil }
-            return (gid, (got["summary"] as? String) ?? "")
-        } catch Trouble.http(let code, _) where code == 404 {
-            return nil
-        }
-    }
-
     private var homeId: String?
     private var dirIds: [String: String] = [:]
 

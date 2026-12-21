@@ -4,9 +4,9 @@
  "件数": {
   "js": 820,
   "py": 12,
-  "rs": 416,
+  "rs": 415,
   "sh": 34,
-  "swift": 454
+  "swift": 453
  },
  "ファイル": {
   "crates/amber-core/src/api.rs": 79,
@@ -28,7 +28,7 @@
   "crates/amber-core/src/onenote.rs": 7,
   "crates/amber-core/src/spare.rs": 6,
   "crates/amber-core/src/stamp.rs": 4,
-  "crates/amber-core/src/survey.rs": 12,
+  "crates/amber-core/src/survey.rs": 11,
   "crates/amber-core/src/sync.rs": 9,
   "crates/amber-core/src/tabs.rs": 3,
   "crates/amber-core/src/team.rs": 14,
@@ -51,7 +51,7 @@
   "ios/Cian/Booking.swift": 1,
   "ios/Cian/Bridge.swift": 10,
   "ios/Cian/CalPrefs.swift": 19,
-  "ios/Cian/Calendaring.swift": 50,
+  "ios/Cian/Calendaring.swift": 49,
   "ios/Cian/Choosing.swift": 1,
   "ios/Cian/CianApp.swift": 6,
   "ios/Cian/Clipping.swift": 6,

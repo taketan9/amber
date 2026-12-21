@@ -1010,18 +1010,6 @@ struct Calendaring: View {
         return out
     }
 
-    /// **自分の色の名前**（依頼 702）。ノートの前書きにも、予定表の
-    /// メモ欄にも、同じ名前を書く。
-    ///
-    /// **自分の色を設定していない場合は、何も書かない。** 既定の色を書き込むと、
-    /// 色を選択していない利用者の予定にまで色の名前が入るため（グループの予定では、
-    /// その文字が相手の Google カレンダーにも表示される）。また、どちらの端末も
-    /// 既定のままでは**2人が同じ色になる**ので、書き込んでも区別できない。
-    /// 色で区別したい利用者は、設定で色を選択する。
-    private func myColorName() -> String {
-        CalPrefs.hereColor.isEmpty ? "" : CalPrefs.colorName(CalPrefs.hereColor)
-    }
-
     /// この予定に書き込む色の名前（依頼 713）。決めるのは
     /// `CalPrefs.colorToWrite` である。総ざらいから呼び出せるように、画面の外に置いてある。
     private func chosenColor() -> String {

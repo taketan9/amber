@@ -1791,20 +1791,6 @@ pub fn call(method: &str, p: &serde_json::Value) -> anyhow::Result<serde_json::V
                 "made": made.iter().map(|p| p.display().to_string()).collect::<Vec<_>>(),
             }))
         }
-        // 繰り返しを 1 回実行し、実行した日を `last` に記録する。2 つの手順を 1 回の呼び出しで行う。
-        // 記録せずに作成したコピーは、次の日にもう一度作成されるため。
-        "carryout" => {
-            let path = std::path::PathBuf::from(arg(p, "path"));
-            let on = arg(p, "on");
-            let Some(day) = chrono::NaiveDate::parse_from_str(&on, "%Y-%m-%d").ok() else {
-                anyhow::bail!("日付が読めません: {on}")
-            };
-            let made = crate::note::carry_out(&path, day)?;
-            let text = std::fs::read_to_string(&path)?;
-            crate::text::put(&path, crate::note::set_field(&text, "last", Some(&on)).as_bytes())?;
-            Ok(serde_json::json!({ "path": made.display().to_string() }))
-        }
-
         // 写真を、ノートと同じフォルダの `attachments/` に保存する。iPhone 版が base64 で送る理由は、C の文字列で
         // 渡せるためである。保存場所に関わる判断はすべて `crate::note::attach` にあり、
         // デスクトップ版がエディタにスクリーンショットを貼り付けた際に呼ぶ関数と同じである。
@@ -2251,7 +2237,7 @@ mod tests {
     }
 
     #[test]
-    fn 繰り返しは一度だけ実行され_記録される() {
+    fn 繰り返しの書き方と最後に実行した日を読む() {
         let d = tempfile::tempdir().unwrap();
         let t = d.path().join("ごみ.md");
         std::fs::write(&t, "---\ntitle: ごみ\nrepeat: weekly wed 09:00\nlast: 2026-08-30\n---\n本文\n").unwrap();
@@ -2261,12 +2247,6 @@ mod tests {
         assert_eq!(r["every"]["kind"], "weekly");
         assert_eq!(r["every"]["hour"], 9);
         assert_eq!(r["last"], "2026-08-30");
-
-        let made = call("carryout", &serde_json::json!({ "path": path, "on": "2026-09-02" })).unwrap();
-        assert!(made["path"].as_str().unwrap().ends_with("ごみ 2026-09-02.md"));
-        // 実行した日を記録する。記録しないと、次の日にもう一度実行されるため。
-        let after = call("remind", &serde_json::json!({ "path": path })).unwrap();
-        assert_eq!(after["last"], "2026-09-02");
     }
 
     #[test]

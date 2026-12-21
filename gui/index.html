@@ -1868,14 +1868,11 @@ body.dropping::after {
     color-mix(in srgb, var(--ink-3) 22%, transparent) 5px 10px); }
 #calbox .blk.note { border-left-color: transparent; background: none; color: var(--ink-2) }
 
-/* 全員の予定を、人ごとに並べる（依頼 471）。
-   横に時間（または日付）、縦に人を並べる。1日を画面の幅に押し込むと30分の
-   会議が線になるため、幅は固定にして横にスクロールさせる。 */
-#calbox .crowdbtn { margin-left: .2rem }
 /* グループのボタン（依頼 527）。マークと文字を並べる。マークは左の列の共有と同じ形。 */
 #calbox .groupbtn { display: inline-flex; align-items: center; gap: 5px; }
 #calbox .groupbtn svg { width: 13px; height: 13px; flex: none; color: var(--amber-deep); }
-#calbox .crowdbtn.on { background: var(--sel); border-color: var(--amber); color: var(--ink) }
+/* 全員の予定の表は、横に時間、縦に人を並べる（依頼 471）。
+   1日を画面の幅に収めると30分の会議が線になるため、幅は固定にして横にスクロールさせる。 */
 #calbox .crowd { flex: 1; min-height: 0; min-width: 0; overflow: hidden;
   padding: .4rem .5rem .5rem; }
 #calbox .crowd .scroll { height: 100%; overflow: auto; }

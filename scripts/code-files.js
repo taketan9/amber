@@ -19,12 +19,26 @@ function listCode() {
         .sort();
 }
 
-/// ファイルの本体の文字を返す。Rust は最初の `#[cfg(test)]` より後ろを試験とみなして除く（依頼 821）。
+/// ファイルの本体の文字を返す。Rust は `#[cfg(test)]` を付けた項目（試験のモジュール）を除く（依頼 821）。
 function bodyText(file) {
     const text = fs.readFileSync(path.join(ROOT, file), 'utf8');
     if (LANGS[path.extname(file)] !== 'rs') return text;
-    const at = text.indexOf('#[cfg(test)]');
-    return at < 0 ? text : text.slice(0, at);
+    const masked = mask(text, scan(text, 'rs'));
+    let out = '';
+    let from = 0;
+    for (let at = masked.indexOf('#[cfg(test)]'); at >= 0; at = masked.indexOf('#[cfg(test)]', from)) {
+        const semi = masked.indexOf(';', at);
+        const open = masked.indexOf('{', at);
+        let end = semi >= 0 && (open < 0 || semi < open) ? semi + 1 : -1;
+        for (let depth = 0, i = open; end < 0 && i >= 0 && i < masked.length; i++) {
+            if (masked[i] === '{') depth++;
+            else if (masked[i] === '}' && --depth === 0) end = i + 1;
+        }
+        if (end < 0) end = masked.length;
+        out += text.slice(from, at);
+        from = end;
+    }
+    return out + text.slice(from);
 }
 
 /// 本体の行数を返す。末尾の改行の後の空の行は数えない。

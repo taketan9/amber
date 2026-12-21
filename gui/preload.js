@@ -79,7 +79,6 @@ contextBridge.exposeInMainWorld('amber', {
     driveDownloadFile: (args) => ipcRenderer.invoke('amber:driveDownloadFile', args),
     driveTrash: (id) => ipcRenderer.invoke('amber:driveTrash', id),
     driveRename: (args) => ipcRenderer.invoke('amber:driveRename', args),
-    deviceName: () => ipcRenderer.invoke('amber:deviceName'),
 
     /// デスクトップ版の画面の版番号を返す。**エンジンの版番号とは別に必要である。**
     /// 同梱する際は実行ファイルだけを差し替えられるため、この2つは一致しないことがある。

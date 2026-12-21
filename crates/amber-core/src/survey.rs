@@ -224,42 +224,9 @@ fn subtree_size(dir: &Path, cancel: &AtomicBool, budget: &mut usize) -> (u64, bo
     (total, false)
 }
 
-/// `now` から見て何日前かを返す（1 日単位で切り捨てる）。時刻が不明、または未来の場合は `None` を返す
-/// （時計のずれ、展開したアーカイブなど）。負の日数は、実際の状況ではなく
-/// 一覧の不具合として読まれてしまうため。
-pub fn age_days(modified: Option<SystemTime>, now: SystemTime) -> Option<u64> {
-    let m = modified?;
-    now.duration_since(m).ok().map(|d| d.as_secs() / 86_400)
-}
-
-/// バイト数を人が読む形（`1.5G`・`512M` など）に変換する。
-pub fn brief_size(bytes: u64) -> String {
-    const UNITS: [(u64, &str); 4] =
-        [(1 << 30, "G"), (1 << 20, "M"), (1 << 10, "K"), (1, "B")];
-    for (scale, tag) in UNITS {
-        if bytes >= scale {
-            // 10 未満は小数第 1 位まで、10 以上は整数で表示する。「9.4G」も「512M」も、
-            // その数値が持てる精度としてはこれが上限である。
-            let v = bytes as f64 / scale as f64;
-            if v >= 10.0 || scale == 1 {
-                return format!("{}{tag}", v.round() as u64);
-            }
-            // ただし、意味の無い小数点は付けない。「4.0G」は 2 文字を使って
-            // 「ちょうど 4」を表すが、実際にはちょうど 4 ではないため。
-            let one = format!("{v:.1}");
-            return match one.strip_suffix(".0") {
-                Some(whole) => format!("{whole}{tag}"),
-                None => format!("{one}{tag}"),
-            };
-        }
-    }
-    "0B".to_string()
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::time::Duration;
 
     fn sandbox() -> tempfile::TempDir {
         let d = tempfile::tempdir().unwrap();
@@ -355,23 +322,5 @@ mod tests {
         // 深さ 3 の最初の 1 件になる。
         assert_eq!(two.stopped_at, Some(3));
         assert_eq!(two.whole_to(), Some(2), "both levels above it are complete");
-    }
-
-    #[test]
-    fn 経過日数が負にならない() {
-        let now = SystemTime::now();
-        assert_eq!(age_days(Some(now - Duration::from_secs(86_400 * 3)), now), Some(3));
-        assert_eq!(age_days(Some(now + Duration::from_secs(86_400)), now), None, "clock skew");
-        assert_eq!(age_days(None, now), None);
-    }
-
-    #[test]
-    fn サイズが人の読める形で出る() {
-        assert_eq!(brief_size(0), "0B");
-        assert_eq!(brief_size(999), "999B");
-        assert_eq!(brief_size(1536), "1.5K");
-        assert_eq!(brief_size(4 << 30), "4G", "no decimal point that says nothing");
-        assert_eq!(brief_size(20 * (1 << 20)), "20M");
-        assert_eq!(brief_size(3 * (1 << 30) + (1 << 29)), "3.5G");
     }
 }
