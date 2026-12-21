@@ -1,0 +1,214 @@
+# ソースの整理と品質の底上げの計画
+
+開発者向けの文書です。作者以外の開発者でも保守できるように、大きいファイルと長い関数を分け、使っていないコードと重複を無くし、コメントと文書を書き方の決まりに合わせる作業の計画を書きます。
+手順は skill の `/quality-uplift`（`~/.claude/skills/quality-uplift/SKILL.md`）で、crmaine の整理（crmaine の `docs/cleanup-plan.md`）と同じ水準を目指します。
+作業を始める前に `docs/handoff.ja.md` の一番上の節で、どの段階まで進んだかを確認します。
+
+## 1. 目的
+
+- 1つのファイルと1つの関数を、AI と人が全体を読める大きさにします。AI は1回に2,000行までしか読めず、離れた場所にある同じ処理を見落とすためです。
+- 同じファイルを複数の担当で並行して直せるようにします。1つのファイルを2つの担当が直すと、後から適用した方が先の直しを上書きするためです。
+- ファイルの名前と置き場所で、業務の領域（ノート・表示画面・図・カレンダー・同期など）が分かるようにします。
+- 古いコメントと文書を、`docs/writing-style.ja.md` の決まりに合わせます。
+
+## 2. 進め方の決まり
+
+- 段階ごとに1つのコミットにします。ファイルを名前で指定してコミットし、`git add -A` は使いません。
+- 決まりを1つ足すたびに、破ると失敗する検査を付けます。検査を入れたら、`scripts/mutate.sh` などでわざと壊し、失敗することを確かめます。
+- サブエージェントの報告は、自分で再現してから直します。報告には直す必要の無いものが混ざるためです。
+- 各段階の終わりに、skill の `check-all` の1章（いつもの検査）を通します。画面のコードを移した段階では、総ざらい（`./scripts/walk.sh`）と総当たり（`./scripts/walk.sh grid`）も通します。
+- push と版とタグは本人が決めます。全件の試験の結果を確かめてから push します。
+
+## 3. 始めた時点の件数
+
+2026-12-22 の `dd915ab`（3.5.6）で測りました。対象は git で管理しているソース149ファイル（73,956行）です。
+`crates/vendor/`（OneNote の読み取りのクレートのコピー）と `target/`・`node_modules/` は数えていません。
+測定に使ったスクリプトは使い捨てで、段階2で検査として作り直します。
+
+### 3.1 3,000行を超えるファイル
+
+| ファイル | 行数 | 本体の行数 | 中身 |
+| --- | --- | --- | --- |
+| `gui/renderer.js` | 16,037 | 16,037 | デスクトップ版の画面のすべて（515個の関数） |
+| `scripts/walk.mjs` | 3,350 | （試験） | デスクトップ版の総ざらい |
+| `crates/amber-core/src/api.rs` | 3,326 | 1,951 | core の呼び出しの振り分け。1,952行目からは試験 |
+| `crates/amber-core/src/note.rs` | 3,071 | 1,612 | ノートの読み書き。1,613行目からは試験 |
+
+Rust のファイルは、同じファイルの後半に試験（`#[cfg(test)]`）を持ちます。本体の行数は試験を除いた行数です。
+2,000行を超えるファイルは、ほかに `gui/index.html`（2,351行。大半が CSS）と `crates/amber-core/src/markdown.rs`（2,173行）があります。
+
+### 3.2 100行を超える関数
+
+49個です。本体が36個、試験が12個、ツール（`packaging/amber_icon.py`）が1個です。
+本体の36個の内訳は、`gui/renderer.js` が16個、iPhone 版の Swift が10個、core が7個、`gui/main.js` と `gui/drive.js` が3個です。
+
+| ファイル | 関数 | 行数 |
+| --- | --- | --- |
+| `crates/amber-core/src/api.rs` | `call`（呼び出しの名前ごとの振り分け、81種類） | 1,853 |
+| `ios/Cian/Walk.swift` | `run`（iPhone 版の総ざらい） | 938 |
+| `ios/Cian/ContentView.swift` | `list` | 456 |
+| `gui/main.js` | `app.whenReady().then` の中の処理 | 438 |
+| `gui/drive.js` | `createDrive` | 437 |
+| `crates/amber-core/src/markdown.rs` | `render` | 402 |
+| `ios/Cian/ContentView.swift`・`Where.swift`・`CalPrefs.swift`・`Writing.swift`・`Calendaring.swift` | SwiftUI の `body`（5個） | 143〜318 |
+| `gui/renderer.js` | `askEvent`・`boot`・`drawCal`・`openNote`・`blockToMd` など16個 | 101〜206 |
+
+### 3.3 10行以上同じ処理が続く組
+
+空行・コメント・括弧だけの行を除いて数えました。16組です。
+
+| 区分 | 組 |
+| --- | --- |
+| 本体どうし | `api.rs` の中の3か所（1,311行・1,379行・1,777行。3組として数える）、`Calendaring.swift` と `EventEdit.swift`（14行） |
+| 別のターゲットどうし | `ios/Cian/Phone.swift` と `mac/amber-cal.swift`（10行。iPhone 版と Mac のカレンダーのツール） |
+| 本体と試験 | `gui/palettes.js` と `scripts/themes-test.js`（36行） |
+| 言語が違う組 | `ios/Cian/Mesh.swift` と `scripts/grid.mjs`（18行）。共通の関数にできないため、段階2の検査では数えません |
+| ツールどうし | `packaging/amber.py` と `amber_icon.py`（12行）、`scripts/dev-kit.js` と `src-zip.js`（11行） |
+| 試験どうし | `key-test.js` と `round-test.js`（2組）、`agree-test.js` と `key-test.js`・`round-test.js`（2組）、`paper-test.js` と `switch-test.js`、`first-run.sh` と `walk.sh`、`grid.mjs` と `walk-harness.mjs` |
+
+試験どうしの組の多くは、`gui/renderer.js` から表示画面を切り出して jsdom で動かす準備の処理です。
+
+### 3.4 コメントの指摘
+
+`/comment-review` と同じ判定（`~/.claude/skills/comment-review/comment_diff.py`）で、ソースの全文のコメントを数えました。
+コメントの塊は5,959個で、指摘のある塊は3,577個です。1つの塊に複数の指摘がある場合は、項目ごとに数えています。
+
+| 項目 | 件数 |
+| --- | --- |
+| 太字 | 2,878 |
+| 3行以上の塊 | 1,845 |
+| 指示語（この・その・ここ・それ） | 1,565 |
+| 1文が80字を超える | 405 |
+| AI 的な言い回し | 211 |
+| 作った言い回し | 124 |
+| 日付 | 41 |
+| 経緯の疑い | 32 |
+| macOS の事情 | 20 |
+| 1行が90字を超える | 6 |
+| ダッシュ | 3 |
+| 文末の不ぞろい | 0 |
+
+指摘の多いファイルは、`gui/renderer.js`（2,134件）・`api.rs`（287件）・`note.rs`（286件）・`gui/index.html`（267件）・`scripts/walk.mjs`（266件）です。
+「macOS の事情」は、配布先が Windows の crmaine のための項目です。amber は Mac と iPhone が主な配布先のため、段階1で数えるかを決めます。
+
+### 3.5 使っていない関数と、試験からだけ呼ばれる関数
+
+関数の名前が定義の外で参照されているかを数えた目安です。Swift のデリゲートのメソッドや Rust のトレイトの実装のように、名前で呼ばれないものは除きました。
+画面の CSS・ホストとの間のメッセージ・オブジェクトのメソッドは、まだ数えていません。段階3で数えます。
+
+| 区分 | ファイル | 名前 |
+| --- | --- | --- |
+| 使っていない | `gui/renderer.js` | `sizeNow` |
+| 使っていない | `ios/Cian/Calendaring.swift` | `myColorName` |
+| 使っていない | `ios/Cian/Drive.swift` | `groupCalendar` |
+| core の試験からだけ | `crates/amber-core/src/api.rs` | 呼び出しの名前 `carryout`（画面は `catchup` を使う。DD-CAL-07 にも「呼ぶのは core の試験のみ」とある） |
+| core の試験からだけ | `crates/amber-core/src/caltint.rs` | `name_of` |
+| core の試験からだけ | `crates/amber-core/src/survey.rs` | `age_days`・`brief_size` |
+| iPhone 版の総ざらいからだけ | `ios/Cian/NotesStore.swift`・`Phone.swift` | `useOwn`・`addWeekly`・`dropAll`（`Walk.swift` が使う） |
+
+## 4. 既にある検査と、段階の対応
+
+amber には、crmaine の整理の前から次の検査があります。段階ごとに、既にある検査を使うか、足りない検査を作るかを書きます。
+
+| 段階 | 必要な検査 | amber に既にあるもの | 足りないもの |
+| --- | --- | --- | --- |
+| 1 | コメントの指摘の件数の上限（ファイルごと・項目ごと） | `scripts/comments-test.js`（3行以上の塊だけ。記録ファイル `comments-ledger.json` に1,736個）、`.git/hooks/pre-commit` と編集の後の hook（足したコメントだけを点検する）、`scripts/plain-test.js`（作った言い回しを全文で数える） | 太字・指示語・1文の長さ・AI 的な言い回し・日付・経緯を、全文でファイルごとに数える検査 |
+| 2 | 3,000行の上限 | なし | 行数の検査 |
+| 2 | 関数の長さ（100行） | なし（`silent-test.js` が関数の範囲を求める処理を持つ） | 長い関数の検査と記録ファイル |
+| 2 | 10行以上の重複 | なし | 重複の検査と記録ファイル |
+| 2 | 層の依存 | 判断を core に1回だけ書くことは、`round-test.js`・`agree-test.js`・`words-test.js`・`colors-test.js` が確かめる | crmaine の `check-direct-imports.py` は Python の `server_core` 専用のため、amber には作りません |
+| 2 | 識別子は英語 | `scripts/idents-test.js` | なし |
+| 2 | 失敗を何も残さずに捨てない | `scripts/silent-test.js` | なし |
+| 3 | 使っていないもの | Rust の `cargo clippy -D warnings`（crate の中で使われない関数） | `pub` の関数・JS・Swift・CSS・メッセージを数える方法（段階3では一覧を作って確認し、検査は作らない） |
+| 4 | 分けたあとに動くこと | `check-all`（いつもの検査・総ざらい300件・iPhone 版の総ざらい938件・総当たり2,755件） | なし |
+| 6 | コメントの全件 | 段階1の検査 | なし |
+| 7 | 文の通読 | `scripts/plain-test.js`（語の一覧で数える） | 文の自然さは検査で数えられないため、人が読む方法で行う |
+| 8 | 試験の見直し | `scripts/mutate.sh`（依頼の記録ファイルの検査を壊して確かめる） | 本体のコードを壊して試験が失敗するかを確かめる手順（段階8で行う） |
+| 10 | 文書とコードの名前の一致 | `scripts/feature-test.js`（機能の所在の一覧）・`scripts/rules-test.js`（設計の約束）・`python3 scripts/requests.py`（依頼の記録ファイル） | 分けたファイルの一覧（フォルダの地図）。作る場合は実在の検査も付ける |
+
+## 5. 段階
+
+| 段階 | 作業 | 終わりの基準 |
+| --- | --- | --- |
+| 0 | 件数を測り、この計画書を書く | 3章と4章がある（済み） |
+| 1 | コメントの指摘の件数の上限の検査を作る。`/comment-review` と同じ判定で全文を数え、ファイルごと・項目ごとの上限を記録ファイルに置く | 検査が `check-all` と CI に入り、わざと増やして失敗した |
+| 2 | 行数（3,000行）・関数の長さ（100行）・重複（10行）の検査を作る。分け方の基準の文書（`docs/code-standards.ja.md`）を書く | 各検査が増加で失敗することを確かめた |
+| 3 | 使っていないものを削除する。CSS・メッセージ・オブジェクトのメソッドも数え直す | 削除の一覧を本人に見せ、削除した |
+| 4 | 大きいファイルを業務の領域と層で分ける（6章）。移したコードのコメントは同じコミットで直す | 3,000行を超えるファイルが無いか、理由が基準の文書にある |
+| 5 | 同じ処理をまとめる | 重複の組の件数が、始めた時点より減った |
+| 6 | 残りのコメントを全件直す（`scripts/` の検証用のスクリプトを含む） | コメントの指摘が全項目0件か、残す理由が記録にある |
+| 7 | 文の通読（7章の5段） | 各段の報告と直しがコミットにある |
+| 8 | 確かめるべきことを確かめていない試験を探して直す | 直した試験ごとに本番のコードを壊し、試験が失敗した |
+| 9 | 全体を通した確認。`check-all` の全段・配布物からの起動・実際のキーでの操作 | 通しの結果を引き継ぎに書いた |
+| 10 | 文書を今の構成に合わせる（機能の所在の一覧・設計書・CLAUDE.md・CHANGELOG・引き継ぎ） | `feature-test.js`・`rules-test.js` が通る |
+
+順番は、使っていないものの削除 → 分割 → 重複 → コメントです。分割で移すコードのコメントは、移すコミットで直します。コードを移す際に全行を読むため、別に読み直すより手間が少ないためです。
+
+## 6. 分け方の案（段階4）
+
+### 6.1 業務の領域と層
+
+| 層 | amber での場所 |
+| --- | --- |
+| 入口 | `crates/amber-server`（デスクトップ版）・`crates/amber-ffi`（iPhone 版） |
+| ドメイン（判断） | `crates/amber-core`。判断は core に1回だけ書く |
+| 画面 | `gui/`（デスクトップ版）・`ios/Cian/`（iPhone 版） |
+| インフラ | ファイルの読み書き（core）・Google Drive の接続（`gui/drive.js`・`ios/Cian/Drive.swift`）・カレンダーの接続（`gui/gcal.js`・`ios/Cian/Calendaring.swift`・`mac/amber-cal.swift`） |
+
+業務の領域は、ノートの一覧とフォルダ・タブとエディタ・表示画面・図・カレンダー・同期・取り込みと書き出し・共通の基盤です。
+
+### 6.2 `gui/renderer.js`（16,037行）
+
+業務の領域ごとのファイルに分け、`gui/index.html` が順に読み込みます。行の位置は今の目安です。
+
+| 分けた先（案） | 中身 | 今の行の目安 |
+| --- | --- | --- |
+| `gui/app.js` | 起動・保存場所・メニュー・シート・テーマ・コマンドの一覧 | 1〜400・12,000〜12,500・15,600〜 |
+| `gui/list.js` | フォルダの列・ノートの一覧・並び順・まとめて選択・絞り込み・検索 | 400〜1,480・12,400〜13,400 |
+| `gui/tabs.js` | タブ・Monaco のエディタ・vim・タイトル | 1,480〜2,400 |
+| `gui/paper.js` | 表示画面の作成と Markdown への書き戻し（iPhone 版と共用） | 2,400〜3,200 の中の `richBlock` から |
+| `gui/paper-keys.js` | 表示画面のキー操作（Enter・Tab・Backspace・矢印・貼り付け） | 3,200〜6,000 |
+| `gui/marks.js` | 記号・絵文字・書式のボタン・画像・リンク | 6,000〜6,800・8,000〜8,400 |
+| `gui/diagram.js` | 図の読み書き（iPhone 版と共用）・Mermaid・図の編集（Studio） | 6,800〜8,000 |
+| `gui/note.js` | 編集の履歴・競合の選択・保存・ロック・ノートの作成・キーの割り当て | 8,400〜9,600 |
+| `gui/calendar.js` | 予定・月の表・チーム・グループ・不在・通知 | 9,600〜12,000 |
+| `gui/note-ops.js` | 移動・削除・書き出し・バックアップ・OneNote の取り込み | 13,400〜14,300 |
+| `gui/sync.js` | 同期・保存場所の設定・初回の案内 | 14,300〜15,600 |
+
+分ける際に気を付けること:
+
+- iPhone 版のビルド（`ios/Cian.xcodeproj` のビルド段）は、`renderer.js` から目印の文字（`function richBlock(`・`function mmdKind(` など）で表示画面と図の処理を切り出しています。`paper.js` と `diagram.js` を本物のファイルにすると、切り出しが不要になり、ビルド段はファイルをコピーするだけになります。
+- 試験（`paper-test.js`・`agree-test.js`・`diagram-test.js`・`round-test.js`・`key-test.js`・`colors-test.js`・`contract.js`）も `renderer.js` を目印で切り出しています。分けたファイルを直接読む形に直します。
+- 機能の所在の一覧（`docs/feature-map.ja.md`）は、ファイルを書かないセルを `gui/renderer.js` の関数として確かめます。`feature-test.js` が分けたファイルも探すように直します。
+- `renderer.js` は1つのスクリプトとして上から実行されます。読み込みの時点で実行する文が、後ろのファイルで宣言する `const`・`let` を読むと失敗するため、移すたびに起動と総ざらいで確かめます。
+
+### 6.3 そのほかのファイル
+
+| ファイル | 案 |
+| --- | --- |
+| `crates/amber-core/src/api.rs` の `call`（1,853行） | 呼び出しの名前を、業務の領域ごとのモジュール（`api/notes.rs`・`api/calendar.rs`・`api/sync.rs` など）に分ける。`call` は各領域に順に問い合わせるだけにする（レジストリ）。呼び出しの名前は変えないため、デスクトップ版と iPhone 版は変更しない |
+| `api.rs`・`note.rs` の試験 | 試験を `tests.rs` のような別のファイルに移すか、同じファイルのまま残すかを決める（8章の②） |
+| `scripts/walk.mjs`（3,350行） | 総ざらいの項目を機能ごとのファイルに分ける。`walk-sync.mjs` と同じ形にする |
+| SwiftUI の長い `body` | 画面の部品ごとのビューに分ける |
+| `gui/main.js`・`gui/drive.js`・`ios/Cian/Walk.swift` の長い関数 | 段ごとの関数に分ける |
+
+## 7. 文の通読の5段（段階7）
+
+| 段 | 対象 |
+| --- | --- |
+| 1 | README と利用者が読む文書（`README.ja.md`・`docs/on-device.ja.md`・`docs/open-with.ja.md` など） |
+| 2 | 画面の文言（`gui/` と `ios/Cian/` の文字列・`gui/index.html`） |
+| 3 | ログとエラー（core の `anyhow` のメッセージ・`gui/main.js` のログ） |
+| 4 | コメント（`scripts/` の試験と検証用のスクリプトを含む） |
+| 5 | 設計書（`docs/design/`）と開発者向けの文書 |
+
+`REQUESTS.ja.md` の「頼まれたこと」の列・`packaging/welcome/` のサンプルのノート・試験データは直しません（`docs/writing-style.ja.md` の6章）。
+経緯の記録（`PLANS.ja.md`・`docs/handoff.ja.md`・`docs/sweep-log.ja.md`・`CHANGELOG.ja.md`）は、日付を残します。
+
+## 8. 本人に決めてもらうこと
+
+段階0の時点で、次の3つを本人に確認しています。決まった内容は、この章に書き足します。
+
+1. 削除の範囲（3.5 の表）
+2. 分ける範囲と、分けない判断（6章）
+3. 書き方の決まりに足す基準（指示語・1文の長さ・「macOS の事情」の扱い）
