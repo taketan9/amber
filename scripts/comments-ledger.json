@@ -4,12 +4,17 @@
  "件数": {
   "js": 820,
   "py": 12,
-  "rs": 415,
+  "rs": 413,
   "sh": 34,
   "swift": 453
  },
  "ファイル": {
-  "crates/amber-core/src/api.rs": 79,
+  "crates/amber-core/src/api.rs": 13,
+  "crates/amber-core/src/api/calendar.rs": 14,
+  "crates/amber-core/src/api/history.rs": 2,
+  "crates/amber-core/src/api/notes.rs": 29,
+  "crates/amber-core/src/api/shelf.rs": 6,
+  "crates/amber-core/src/api/sync.rs": 13,
   "crates/amber-core/src/callist.rs": 5,
   "crates/amber-core/src/caltag.rs": 8,
   "crates/amber-core/src/caltint.rs": 4,
@@ -43,8 +48,24 @@
   "gui/main.js": 40,
   "gui/palettes.js": 2,
   "gui/preload.js": 3,
-  "gui/renderer.js": 578,
   "gui/run.sh": 1,
+  "gui/screen/app.js": 17,
+  "gui/screen/base.js": 22,
+  "gui/screen/calendar.js": 96,
+  "gui/screen/commands.js": 15,
+  "gui/screen/diagram.js": 6,
+  "gui/screen/editor.js": 48,
+  "gui/screen/list.js": 39,
+  "gui/screen/marks.js": 37,
+  "gui/screen/mermaid.js": 13,
+  "gui/screen/note-ops.js": 32,
+  "gui/screen/note.js": 34,
+  "gui/screen/paper.js": 100,
+  "gui/screen/rail.js": 29,
+  "gui/screen/read-menu.js": 15,
+  "gui/screen/read.js": 28,
+  "gui/screen/studio.js": 9,
+  "gui/screen/sync.js": 38,
   "gui/vendor.js": 3,
   "ios/Cian/Away.swift": 2,
   "ios/Cian/Bell.swift": 6,
@@ -137,11 +158,14 @@
   "scripts/themes-test.js": 1,
   "scripts/unstar.py": 4,
   "scripts/walk-cal.mjs": 2,
+  "scripts/walk-calendar.mjs": 9,
+  "scripts/walk-files.mjs": 6,
   "scripts/walk-first.py": 1,
-  "scripts/walk-harness.mjs": 8,
+  "scripts/walk-harness.mjs": 9,
   "scripts/walk-phone.sh": 1,
+  "scripts/walk-roundtrip.mjs": 6,
   "scripts/walk-sync.mjs": 2,
-  "scripts/walk.mjs": 34,
+  "scripts/walk.mjs": 12,
   "scripts/walk.sh": 10,
   "scripts/web-test.js": 3,
   "scripts/win-test.js": 17,
@@ -159,6 +183,21 @@
    "日付": "2026-12-11",
    "件数": 1332,
    "理由": "コメントの基準を、コメントの点検と同じ 2 行までにした（依頼 817）。今ある塊は記録して、増えた場合だけ失敗させる"
+  },
+  {
+   "日付": "2026-12-21",
+   "件数": 578,
+   "理由": "gui/renderer.js を領域ごとの gui/screen/*.js に分けた（中身は移しただけで、件数の合計は変わらない）"
+  },
+  {
+   "日付": "2026-12-21",
+   "件数": 64,
+   "理由": "crates/amber-core/src/api.rs の call の分岐を、領域ごとの api/*.rs の関数に移した（中身は移しただけ）"
+  },
+  {
+   "日付": "2026-12-21",
+   "件数": 22,
+   "理由": "scripts/walk.mjs の章を walk-calendar.mjs・walk-roundtrip.mjs・walk-files.mjs に移した（中身は移しただけ）"
   }
  ]
 }

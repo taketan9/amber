@@ -5,7 +5,7 @@ import JavaScriptCore
 ///
 /// **デスクトップ版と同じ解析の処理を使う。** 8 種類の図の処理を Swift で別に書くと、結果が
 /// 2 通りになり、特に確認しにくい箇所（マインドマップの深さや予定表の日付）で結果が異なるためである。
-/// `gui/renderer.js` の読み書きの処理を切り出して、`JavaScriptCore` で実行する。
+/// デスクトップ版と共用する `gui/screen/diagram.js` を、`JavaScriptCore` で実行する。
 /// `scripts/diagram-test.js` が同じ切り出し方で、読み込んで書き出すと元に戻ることを確認しているため、
 /// iPhone 版が使うのは**試験に合格した処理そのもの**である。
 ///

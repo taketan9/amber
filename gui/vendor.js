@@ -28,14 +28,14 @@ const WANTED = [
     ['monaco-editor/min/vs/nls.messages.ja.js', 'monaco/vs/nls.messages.ja.js'],
     ['monaco-editor/LICENSE', 'monaco-editor.LICENSE'],
     // vim。**UMD 形式のファイル1つだけをコピーする。** UMD 形式は AMD でも読み込めるため、
-    // Monaco のローダに `monaco-vim` という名前で登録すれば、そのまま読み込める（`renderer.js` の
+    // Monaco のローダに `monaco-vim` という名前で登録すれば、そのまま読み込める（`gui/screen/editor.js` の
     // `require.config`）。monaco-vim は内部で `monaco-editor/esm/…/editor.api` を要求するが、
-    // `renderer.js` が、読み込み済みの `monaco` を返す代わりのモジュールを先に定義して渡す。
+    // `gui/screen/editor.js` が、読み込み済みの `monaco` を返す代わりのモジュールを先に定義して渡す。
     ['monaco-vim/dist/monaco-vim.umd.js', 'monaco-vim/monaco-vim.umd.js'],
     ['monaco-vim/LICENSE', 'monaco-vim.LICENSE'],
     // 図（mermaid）。**1ファイルで完結している版**をコピーする（`min` は chunks を必要としない）。
     // 3.4MB あるため、読み込むのは図のあるノートを開いたときだけとする。
-    // `renderer.js` の `loadMermaid` が、初めて必要になったときに読み込む。
+    // `gui/screen/mermaid.js` の `loadMermaid` が、初めて必要になったときに読み込む。
     ['mermaid/dist/mermaid.min.js', 'mermaid/mermaid.min.js'],
     ['mermaid/LICENSE', 'mermaid.LICENSE'],
 ];

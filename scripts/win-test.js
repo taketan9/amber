@@ -18,14 +18,15 @@
  * 検出できる。実機の確認の代わりにはならない（会社の OneDrive にゴミ箱が無い
  * 状態は再現できない）が、不具合の一部はここで防げる。
  *
- * 関数は `gui/renderer.js` から切り出して試す。コピーを試すと、コピーの側だけが
+ * 関数は `gui/screen/` から切り出して試す。コピーを試すと、コピーの側だけが
  * 直って本物が直らないため。
  */
 'use strict';
+const { screenSource } = require('./gui-source');
 const fs = require('fs');
 const path = require('path');
 
-const src = fs.readFileSync(path.join(__dirname, '..', 'gui', 'renderer.js'), 'utf8');
+const src = screenSource();
 
 // **キーの表記の変換は、Windows の `navigator` を渡して試す。** `MAC` は
 // `navigator` の値で決まるため、Windows の値を渡してから切り出すと、Mac で
@@ -41,7 +42,7 @@ const { keyText } = (0, eval)(
 const from = src.indexOf('const isEnter =');
 const to = src.indexOf('const ask =');
 if (from < 0 || to < 0 || to < from) {
-    console.error('gui/renderer.js から、パスとキーを扱う関数を切り出せません。'
+    console.error('gui/screen/ から、パスとキーを扱う関数を切り出せません。'
         + '`isEnter` から `fileURL` までの並びが変わった可能性があります。');
     process.exit(2);
 }
@@ -151,7 +152,7 @@ console.log('パスを、1行に収まる形にできるか');
     const cut = src.indexOf('function shortPath(at)');
     const end = src.indexOf('\n}', cut) + 2;
     if (cut < 0 || end < 2) {
-        console.error('gui/renderer.js から shortPath を切り出せません');
+        console.error('gui/screen/ から shortPath を切り出せません');
         process.exit(2);
     }
     const make = (root) => (0, eval)(
@@ -194,7 +195,7 @@ console.log('F5 で読み直せるか');
     const head = src.indexOf("const inField = e.target === el('find');");
     const stop = src.indexOf("if (e.code === 'Escape')", head);
     if (head < 0 || stop < 0) {
-        console.error('gui/renderer.js から keydown の処理の先頭を切り出せません');
+        console.error('gui/screen/ から keydown の処理の先頭を切り出せません');
         process.exit(2);
     }
     const body = src.slice(head, stop);
@@ -366,14 +367,14 @@ console.log('OS の機能へ渡すパスの、区切りをそろえるか');
     // eslint-disable-next-line no-eval
     const osPath = (0, eval)(mainSrc.slice(cut, end) + '\nosPath');
 
-    // **画面側（renderer.js）にも同じ関数がある。** 同梱する側（crmaine）は
+    // **画面側（gui/screen/）にも同じ関数がある。** 同梱する側（crmaine）は
     // `amber:trash` を独自に実装しているため、`main.js` だけを直しても crmaine の
     // 中の amber には反映されない。2つの関数は**食い違う可能性がある**ため、
     // 同じ結果を返すかをここで確認する。
     const rcut = src.indexOf('function osPath(at)');
     const rend = src.indexOf('\n}', rcut) + 2;
     if (rcut < 0 || rend < 2) {
-        console.error('gui/renderer.js から osPath を切り出せません');
+        console.error('gui/screen/ から osPath を切り出せません');
         process.exit(2);
     }
     // eslint-disable-next-line no-eval
@@ -461,7 +462,7 @@ console.log('左の列のフォルダ名が、パス全体にならないか');
     const cut = src.indexOf('function leafOf(path)');
     const end = src.indexOf('\n}', cut) + 2;
     if (cut < 0 || end < 2) {
-        console.error('gui/renderer.js から leafOf を切り出せません');
+        console.error('gui/screen/ から leafOf を切り出せません');
         process.exit(2);
     }
     // eslint-disable-next-line no-eval
@@ -480,7 +481,7 @@ async function dropTest() {
     console.log('保存ディレクトリを外すと、その下のタブを閉じるか');
     const cut = (head) => {
         const at = src.indexOf(head);
-        if (at < 0) { console.error('gui/renderer.js から切り出せません: ' + head); process.exit(2); }
+        if (at < 0) { console.error('gui/screen/ から切り出せません: ' + head); process.exit(2); }
         return src.slice(at, src.indexOf('\n}', at) + 2);
     };
     const dropSrc = cut('async function placeDrop(p) {');

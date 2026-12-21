@@ -40,7 +40,7 @@ function die(why) {
 
 /// zip に入れるスクリプト。**ビルドに必要なものだけを入れる。** 試験や取り込みのスクリプトまで入れると、
 /// 会社の利用者がどのスクリプトを実行するのかを探すことになるため。
-const TOOLS = ['build-win.js', 'pack.js', 'zip.js'];
+const TOOLS = ['build-win.js', 'pack.js', 'zip.js', 'gui-source.js'];
 
 function rows(engine, version) {
     const out = [];
@@ -118,7 +118,8 @@ function main() {
         'amber-src/gui/vendor/mermaid/mermaid.min.js',
         'amber-src/gui/vendor/monaco-vim/monaco-vim.umd.js',
         'amber-src/gui/main.js',
-        'amber-src/gui/renderer.js',
+        'amber-src/gui/screen/app.js',
+        'amber-src/scripts/gui-source.js',
         'amber-src/packaging/amber-mark.png',
         'amber-src/scripts/build-win.js',
         'amber-src/amber-server-win-x64.exe',

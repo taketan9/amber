@@ -52,7 +52,7 @@ final class Desk: ObservableObject {
         var freed = false
         var blocks: [Block] = []
         var loaded = false
-        /// 一つ戻すための履歴と、やり直すための履歴。**デスクトップ版と同じ持ち方**（`gui/renderer.js`
+        /// 一つ戻すための履歴と、やり直すための履歴。**デスクトップ版と同じ持ち方**（`gui/screen/note.js`
         /// の `backs` / `forwards` / `lastSaved`）。
         ///
         /// UIKit の取り消しでは不十分である。UIKit の取り消しは入力した文字の取り消しで、

@@ -110,33 +110,33 @@ amber は、パスワードやトークンを1つも預からず、OS に登録�
 | 73 | 2026-09-04 | 通知がほしい。`mm/dd hh:dd` で一度きり。毎週の定型 TODO（水曜 9 時に「週報」など）も | RQ-F-CAL-16 | `crates/amber-core/src/note.rs ~ pub fn due_since\(` |
 | 77 | 2026-09-05 | 通知を押したら、そのノートを開いてほしい | RQ-F-CAL-16 | `ios/Cian/Bell.swift ~ final class Ring: NSObject` |
 | 111 | 2026-09-05 | 通知は ⋯ の中ではなく最上段にベルで分かるように | RQ-F-CAL-15 | `ios/Cian/Desk.swift ~ ToolbarItem\(id: "bell"` |
-| 264 | 2026-09-06 | 窓にもベルマークを。通知は画面上部から | RQ-F-CAL-15 | `gui/renderer.js ~ const BELL_ICON` |
-| 290 | 2026-09-06 | 上の ⋯ の「通知設定」はベルと重複しているので消して | RQ-F-CAL-15 | `gui/renderer.js ~ \*\*「通知設定」はメニューに表示しない。\*\* 上部のバーのベルのアイコンを押下すると` |
-| 452 | 2026-09-09 | 画面では**「こよみ」ではなく「カレンダー」**（本人・「こよみは古風すぎる」） | RQ-F-CAL-03 | `gui/renderer.js !~ こよみ` |
+| 264 | 2026-09-06 | 窓にもベルマークを。通知は画面上部から | RQ-F-CAL-15 | `gui/screen/note.js ~ const BELL_ICON` |
+| 290 | 2026-09-06 | 上の ⋯ の「通知設定」はベルと重複しているので消して | RQ-F-CAL-15 | `gui/screen/commands.js ~ \*\*「通知設定」はメニューに表示しない。\*\* 上部のバーのベルのアイコンを押下すると` |
+| 452 | 2026-09-09 | 画面では**「こよみ」ではなく「カレンダー」**（本人・「こよみは古風すぎる」） | RQ-F-CAL-03 | `gui/screen/*.js !~ こよみ` |
 | 453 | 2026-09-09 | カレンダー ── **ひと月ぶんを、一度で返す**（本人・「カレンダー取り込み＋確認はそろそろあってもいい」） | RQ-F-CAL-05 | `crates/amber-core/src/month.rs ~ 語彙を増やさない` |
-| 454 | 2026-09-09 | カレンダーの画面 ── **月の表と、その日の中身**（本人が甲を選んだ・「マークダウンの特徴を生かして綺麗に」） | RQ-F-CAL-01 | `gui/renderer.js ~ カレンダーはノートではない` |
+| 454 | 2026-09-09 | カレンダーの画面 ── **月の表と、その日の中身**（本人が甲を選んだ・「マークダウンの特徴を生かして綺麗に」） | RQ-F-CAL-01 | `gui/screen/calendar.js ~ カレンダーはノートではない` |
 | 455 | 2026-09-09 | カレンダーを**電話にも**（依頼 454 の電話の側） | RQ-F-CAL-01 | `ios/Cian/Calendaring.swift ~ Text\(verbatim:` |
 | 456 | 2026-09-09 | **よその予定表を読む**（本人・「普通の人が普通に見えるカレンダーにしよう」） | RQ-F-CAL-07 | `crates/amber-core/src/ics.rs ~ \*\*amber はタイムゾーンの表を\n//! 持たない。\*\*` |
 | 457 | 2026-09-09 | よその予定表を**電話でも**（依頼 456 の電話の側） | RQ-F-CAL-07 | `ios/Cian/Calendaring.swift ~ 月を替えたあとの答えは捨てる` |
 | 460 | 2026-09-09 | **この iPhone の予定表を、読み書きとも**（本人・「一般的なカレンダーは読み書きどっちもやりたい」「iPhone はすぐにやろう」） | RQ-F-CAL-10 | `ios/Cian/Phone.swift ~ キーを一つも預からない` |
 | 462 | 2026-09-10 | **この Mac の予定表を、読み書きとも**（本人・「mac もやろう」） | RQ-F-CAL-10 | `mac/amber-cal.swift ~ iPhone と同じ EventKit` |
 | 466 | 2026-09-10 | mac の予定表の許可が、**小窓も出ずに断られていた**（OS の小窓を実際に押して見つけた） | RQ-F-CAL-10 | `scripts/mac-build.sh ~ 予定表を使う理由の文` |
-| 467 | 2026-09-10 | 窓の**左の列に「カレンダー」が無かった**（本人・「カレンダーってどこだろう？」） | RQ-F-CAL-03 | `gui/renderer.js ~ カレンダーは行き先ではない` |
-| 468 | 2026-09-10 | カレンダーを**日・週・月**で見られるように（本人） | RQ-F-CAL-01 | `gui/renderer.js ~ 朝が見えているところから始める` |
+| 467 | 2026-09-10 | 窓の**左の列に「カレンダー」が無かった**（本人・「カレンダーってどこだろう？」） | RQ-F-CAL-03 | `gui/screen/list.js ~ カレンダーは行き先ではない` |
+| 468 | 2026-09-10 | カレンダーを**日・週・月**で見られるように（本人） | RQ-F-CAL-01 | `gui/screen/calendar.js ~ 朝が見えているところから始める` |
 | 469 | 2026-09-10 | 予定の**終わりの時刻**も読むこと | RQ-F-CAL-07 | `crates/amber-core/src/ics.rs ~ 週と日の表で高さになる` |
 | 470 | 2026-09-10 | 予定が**数千・数万に溜まったら**、毎回ぜんぶ読み直すのは重すぎないか（本人） | RQ-F-CAL-06 | `crates/amber-core/src/month.rs ~ 変わっていなければ、読み直さない` |
 | 471 | 2026-09-10 | カレンダーに**グループの見方**を（横に時間、縦に人）。会社の Outlook の予定は、別の道具が三十分おきに書き出す **CSV** から読む（本人） | RQ-F-CAL-25 | `crates/amber-core/src/team.rs ~ \*\*人ごとの行は、予定を追加する前に作成する。\*\*` |
-| 472 | 2026-09-10 | 週の表が、**月をまたぐと半分白紙**になっていた（471 を作っている途中で見つけた） | RQ-F-CAL-01 | `gui/renderer.js ~ 週は月をまたぐ` |
-| 473 | 2026-09-10 | 「みんな」ではなく**グループカレンダー**。**そこから何人かに絞って**出せること。それと、CSV を読む道は**素人さんの目に触れないところ**へ（本人） | RQ-F-CAL-26 | `gui/renderer.js ~ \*\*合言葉のある項目は、利用者が合言葉を入力するまで表示しない\*\*` |
+| 472 | 2026-09-10 | 週の表が、**月をまたぐと半分白紙**になっていた（471 を作っている途中で見つけた） | RQ-F-CAL-01 | `gui/screen/calendar.js ~ 週は月をまたぐ` |
+| 473 | 2026-09-10 | 「みんな」ではなく**グループカレンダー**。**そこから何人かに絞って**出せること。それと、CSV を読む道は**素人さんの目に触れないところ**へ（本人） | RQ-F-CAL-26 | `gui/screen/app.js ~ \*\*合言葉のある項目は、利用者が合言葉を入力するまで表示しない\*\*` |
 | 474 | 2026-09-10 | 色の名前を**間違えても、何も言わずに効かなくなっていた**（終日の帯が一日ぶん敷いてあるのに、画面には何も無かった） | RQ-F-CAL-02 | `scripts/paint-test.js ~ どこにも定義がありません` |
-| 475 | 2026-09-10 | 合言葉を**毎回打たせないでほしい**。件名の取れない予定に「空」と出るのは変（本人・「何もない予定のことを空ってでるの？」） | RQ-F-CAL-26 | `gui/renderer.js ~ \*\*この入口では、合言葉の入力を求めない。\*\*` |
-| 476 | 2026-09-10 | チームの紙は**開いたときに一度読む**。そのあと読み直したいときは、日付ではなく**「更新」を押したとき**。あとは**毎時十分**に読みにいってよい（本人・元の CSV が毎時零分に置き換わる） | RQ-F-CAL-26 | `gui/renderer.js ~ 日を替えたときには読まない` |
+| 475 | 2026-09-10 | 合言葉を**毎回打たせないでほしい**。件名の取れない予定に「空」と出るのは変（本人・「何もない予定のことを空ってでるの？」） | RQ-F-CAL-26 | `gui/screen/calendar.js ~ \*\*この入口では、合言葉の入力を求めない。\*\*` |
+| 476 | 2026-09-10 | チームの紙は**開いたときに一度読む**。そのあと読み直したいときは、日付ではなく**「更新」を押したとき**。あとは**毎時十分**に読みにいってよい（本人・元の CSV が毎時零分に置き換わる） | RQ-F-CAL-26 | `gui/screen/calendar.js ~ 日を替えたときには読まない` |
 | 477 | 2026-09-10 | **題を押してもタイトルが打てない**。**「この日に予定を足す」を押しても何も起きない**。カレンダーを開いているのに、左の列は「すべてのノート」が光ったまま（本人） | RQ-F-CAL-08 | `gui/index.html ~ 引きずらない」ではなく「切り抜かない` |
 | 478 | 2026-09-10 | カレンダーが**小さい**。右のその日の欄は要らない。**ノートと同じ場所**に出せないか（本人・「F12 で最大化してさらに見やすくなるだろうし」） | RQ-F-CAL-02 | `scripts/paint-test.js ~ 表示によって別の色になります` |
-| 493 | 2026-09-11 | カレンダーの言葉と小窓（本人）。⚙ にカレンダーは要らない（左の列に居る）。「予定を登録する」の小窓は一枚で「タイトル」（小窓の見出しも「予定を登録する」── 2026-09-13 に本人が「予定を足す は AI 的」と言ったので、ボタンと同じ字に揃えた）。時刻は打たせず**プルダウン**、終日に印を入れたら時刻は選べない、開始を選んだら終了は一時間後、空のままなら入力エラー。予定の三択は「タイトルを修正する」「予定を削除する」。「訊きます」は変 → 普通の日本語。⚙ の「よその予定表を読む」→「カレンダー設定追加」、「読むのをやめる」→「カレンダー設定解除」、「ノートから使われていない画像を削除」→「不要添付削除」（説明に元の言葉）。**2026-09-12 の見直しで本人が「使われていない画像」「予定を修正する」に変更** | RQ-F-CAL-08 | `gui/renderer.js ~ name: '使われていない画像'` |
-| 494 | 2026-09-11 | カレンダー（本人）: 出す予定表を絞れるように（Google の誕生日は要らない）、表示が小さく色が淡くて読みにくい、土日を出すかは設定で、日・週・月・みんなの表で**二度押しと右押し**すると押した場所に予定を足す／押した予定を直す | RQ-F-CAL-08 | `gui/renderer.js ~ function calSpotAt\(` |
-| 498 | 2026-09-12 | グループカレンダーは人ごとに色を変えて（花木は青・山田はピンク・佐藤は黄のように）。個人のカレンダーは既定の色を選べるように（いまは淡い緑、本人はオレンジが好き） | RQ-F-CAL-14 | `gui/renderer.js ~ function laneColor\(` |
-| 510 | 2026-09-12 | 窓でカレンダーを押したとき、「すべてのノート」の光りが残る。カレンダーだけが光って、元の光りは消えてほしい | RQ-F-CAL-03 | `gui/renderer.js ~ カレンダーを表示しているあいだは、左の列でカレンダーだけを選択中の色で表示する` |
+| 493 | 2026-09-11 | カレンダーの言葉と小窓（本人）。⚙ にカレンダーは要らない（左の列に居る）。「予定を登録する」の小窓は一枚で「タイトル」（小窓の見出しも「予定を登録する」── 2026-09-13 に本人が「予定を足す は AI 的」と言ったので、ボタンと同じ字に揃えた）。時刻は打たせず**プルダウン**、終日に印を入れたら時刻は選べない、開始を選んだら終了は一時間後、空のままなら入力エラー。予定の三択は「タイトルを修正する」「予定を削除する」。「訊きます」は変 → 普通の日本語。⚙ の「よその予定表を読む」→「カレンダー設定追加」、「読むのをやめる」→「カレンダー設定解除」、「ノートから使われていない画像を削除」→「不要添付削除」（説明に元の言葉）。**2026-09-12 の見直しで本人が「使われていない画像」「予定を修正する」に変更** | RQ-F-CAL-08 | `gui/screen/commands.js ~ name: '使われていない画像'` |
+| 494 | 2026-09-11 | カレンダー（本人）: 出す予定表を絞れるように（Google の誕生日は要らない）、表示が小さく色が淡くて読みにくい、土日を出すかは設定で、日・週・月・みんなの表で**二度押しと右押し**すると押した場所に予定を足す／押した予定を直す | RQ-F-CAL-08 | `gui/screen/calendar.js ~ function calSpotAt\(` |
+| 498 | 2026-09-12 | グループカレンダーは人ごとに色を変えて（花木は青・山田はピンク・佐藤は黄のように）。個人のカレンダーは既定の色を選べるように（いまは淡い緑、本人はオレンジが好き） | RQ-F-CAL-14 | `gui/screen/calendar.js ~ function laneColor\(` |
+| 510 | 2026-09-12 | 窓でカレンダーを押したとき、「すべてのノート」の光りが残る。カレンダーだけが光って、元の光りは消えてほしい | RQ-F-CAL-03 | `gui/screen/list.js ~ カレンダーを表示しているあいだは、左の列でカレンダーだけを選択中の色で表示する` |
 | 514 | 2026-09-12 | 片方にしか無かった小さな穴を埋める（本人「穴は実装する」） | RQ-F-CAL-08 | `ios/Cian/Calendaring.swift ~ Picker\("終了"` |
 | 515 | 2026-09-12 | 電話にもカレンダー表示設定（出す予定表・土日・個人カレンダーの色）と、週／日の表を（穴を埋める・本人） | RQ-F-CAL-11 | `ios/Cian/CalPrefs.swift ~ struct CalSettings` |
 | 523 | 2026-09-13 | 予定に**人のタグ**を付けたい（太郎・次郎…）。ただし**題には書かない** ── Google カレンダーを横から見られたときに氏名が画面に出てしまう（本人） | RQ-F-CAL-12 | `crates/amber-core/src/caltag.rs ~ いちばん最後の一行だけ` |
@@ -145,30 +145,30 @@ amber は、パスワードやトークンを1つも預からず、OS に登録�
 | 526 | 2026-09-13 | （同上）カレンダーの許可を、**ノートの同期しか使わない人に訊かない** | RQ-F-CAL-19 | `gui/drive.js ~ include_granted_scopes` |
 | 527 | 2026-09-13 | グループカレンダーを作る入口は、**設定の中ではなくカレンダーの画面に**（本人）。ついでに「設定に入っているもののうち、カレンダーや共有の設定は設定から出す、または設定以外からも触れるようにしたい」（本人・狙いは IT に明るくない人なので、アプリや画面をまたいで操作させない前提でいく） | RQ-F-CAL-19 | `gui/index.html ~ 設定を開いてください」と言わない` |
 | 528 | 2026-09-13 | カレンダーの帯を畳む（本人が絵を見て**案ア**を選んだ）── 決めた設計にはまだ「自分だけ／グループ／両方」が入るのに、帯はもう一杯で、足すと**二行に折れて全部が窮屈になる** | RQ-F-CAL-22 | `gui/index.html ~ data-view="crowd"` |
-| 529 | 2026-09-13 | **自分だけ／グループ／両方**の絞り込みと、**塗り分け**（決めごとのとおり）── ローカルの予定とグループの予定を一枚に並べ、どれがグループに見えているかを画面で言う | RQ-F-CAL-22 | `gui/renderer.js ~ function inGroup` |
+| 529 | 2026-09-13 | **自分だけ／グループ／両方**の絞り込みと、**塗り分け**（決めごとのとおり）── ローカルの予定とグループの予定を一枚に並べ、どれがグループに見えているかを画面で言う | RQ-F-CAL-22 | `gui/screen/calendar.js ~ function inGroup` |
 | 530 | 2026-09-13 | **電話も並行して進める**（本人「PC版がうまくできても携帯版が横幅は短くてどうしようとか、色々あると思う」） | RQ-F-CAL-22 | `ios/Cian/CalPrefs.swift ~ static func inGroup` |
 | 531 | 2026-09-13 | 電話の絞り込みは**段を増やさない**（本人が絵を見て案ウ）。回る順は**両方 → 自分だけ → グループ → 両方**、初期は両方 | RQ-F-CAL-22 | `ios/Cian/Calendaring.swift ~ private var sidePill` |
 | 532 | 2026-09-13 | **電話でもグループカレンダーを作れるように**（本人）── 「IT 素人に向けたサービスなので、**PC をそもそも持っていない可能性が大いにある**」 | RQ-F-CAL-19 | `ios/Cian/Drive.swift ~ func makeGroupCalendar` |
 | 534 | 2026-09-13 | 実機で二つ出た（本人）── ① グループを作っても「グループへ招待」が出てこない（別の画面へ行って戻ると出る）② 招待を押すと Google カレンダーのアプリが開くだけで、招待する画面に行けない | RQ-F-CAL-20 | `ios/Cian/Calendaring.swift ~ URL を当てにいかず、行き方を言う` |
-| 535 | 2026-09-13 | **グループカレンダーを消す道が、画面のどこにも無かった**（本人「消し方がわからないぞ」）。やめるだけでなく**実際に消す**（本人） | RQ-F-CAL-21 | `gui/renderer.js ~ async function cmdDropGroup` |
+| 535 | 2026-09-13 | **グループカレンダーを消す道が、画面のどこにも無かった**（本人「消し方がわからないぞ」）。やめるだけでなく**実際に消す**（本人） | RQ-F-CAL-21 | `gui/screen/calendar.js ~ async function cmdDropGroup` |
 | 536 | 2026-09-13 | Google の画面で先にカレンダーを消してから amber で「消す」を押すと、**「Not Found」と出て外せない**（本人・実機） | RQ-F-CAL-21 | `gui/gcal.js ~ Google に既に無いカレンダーは、削除済みとして扱う` |
 | 537 | 2026-09-13 | グループカレンダーまわりの**画面の文章が「AI 丸出し」**（本人・「憶える とか。人間風に校正しないとまずいレベルで変」）。作ったカレンダーが端末に降りてくるまでは**約 3 秒**だった（本人・実機で計測） | RQ-F-CAL-19 | `ios/Cian/Calendaring.swift ~ amber の設定からも解除しました` |
-| 538 | 2026-09-13 | **招待された側の amber が、グループカレンダーを知らない**（本人の指摘から分かった ── 「妻の iPhone に入れないと検証しようがなくない？」） | RQ-F-CAL-20 | `gui/renderer.js ~ async function findGroupCal` |
-| 539 | 2026-09-13 | **誰の用事かを、色で分ける**（決めごとのとおり）── タグに色を付け、予定の一行をその色で塗る | RQ-F-CAL-14 | `gui/renderer.js ~ function tagPaint` |
-| 540 | 2026-09-13 | **色に名前を付け直し、十色から八色に**（本人）。青は水色と、オレンジは赤と似ているのでやめる。二人の用事の出し方は案ア | RQ-F-CAL-14 | `gui/renderer.js ~ 名前で呼べる八色` |
-| 544 | 2026-09-13 | **予定を登録するとき、どこに入れるかを選ばせる**（決めごとの丙）── 自分だけか、グループと共有か。グループなら**だれの用事か**も | RQ-F-CAL-24 | `gui/renderer.js ~ どちらも選ばれていない状態で開く` |
+| 538 | 2026-09-13 | **招待された側の amber が、グループカレンダーを知らない**（本人の指摘から分かった ── 「妻の iPhone に入れないと検証しようがなくない？」） | RQ-F-CAL-20 | `gui/screen/calendar.js ~ async function findGroupCal` |
+| 539 | 2026-09-13 | **誰の用事かを、色で分ける**（決めごとのとおり）── タグに色を付け、予定の一行をその色で塗る | RQ-F-CAL-14 | `gui/screen/calendar.js ~ function tagPaint` |
+| 540 | 2026-09-13 | **色に名前を付け直し、十色から八色に**（本人）。青は水色と、オレンジは赤と似ているのでやめる。二人の用事の出し方は案ア | RQ-F-CAL-14 | `gui/screen/calendar.js ~ 名前で呼べる八色` |
+| 544 | 2026-09-13 | **予定を登録するとき、どこに入れるかを選ばせる**（決めごとの丙）── 自分だけか、グループと共有か。グループなら**だれの用事か**も | RQ-F-CAL-24 | `gui/screen/calendar.js ~ どちらも選ばれていない状態で開く` |
 | 545 | 2026-09-14 | **電話でも、予定を登録するときに行き先を選ばせる**（依頼 544 の電話の側） | RQ-F-CAL-24 | `ios/Cian/Calendaring.swift ~ どこに入れる` |
-| 546 | 2026-09-14 | 「予定を足す」は AI っぽい ── 人の言葉に直す（本人・「このチャットだからだよね？」） | RQ-F-CAL-08 | `gui/renderer.js ~ askEvent\('予定を登録する（'` |
+| 546 | 2026-09-14 | 「予定を足す」は AI っぽい ── 人の言葉に直す（本人・「このチャットだからだよね？」） | RQ-F-CAL-08 | `gui/screen/calendar.js ~ askEvent\('予定を登録する（'` |
 | 547 | 2026-09-14 | **電話でも、だれの用事かで色を分ける**（依頼 539 の電話の側） | RQ-F-CAL-14 | `ios/Cian/Calendaring.swift ~ func readTags` |
-| 548 | 2026-09-14 | 並べて表示の段を、**予定表ごとではなく人ごと**に（本人・「グループスケジュールを選択すると人ごとに表示されるのが自然な気がした」） | RQ-F-CAL-25 | `gui/renderer.js ~ その人の段へ` |
-| 549 | 2026-09-14 | 並べて表示で「グループ」が光っているのに、会社の予定がそのまま並ぶ（自分だけ／グループ／両方が効いていない）。あわせて「自分のノート」の空の段は出さない（本人） | RQ-F-CAL-25 | `gui/renderer.js ~ lanes.delete\('me'\)` |
+| 548 | 2026-09-14 | 並べて表示の段を、**予定表ごとではなく人ごと**に（本人・「グループスケジュールを選択すると人ごとに表示されるのが自然な気がした」） | RQ-F-CAL-25 | `gui/screen/calendar.js ~ その人の段へ` |
+| 549 | 2026-09-14 | 並べて表示で「グループ」が光っているのに、会社の予定がそのまま並ぶ（自分だけ／グループ／両方が効いていない）。あわせて「自分のノート」の空の段は出さない（本人） | RQ-F-CAL-25 | `gui/screen/calendar.js ~ lanes.delete\('me'\)` |
 | 551 | 2026-09-14 | v3.0.0 の札を打つ前の試し組みが、**Windows だけ落ちた** | RQ-F-CAL-26 | `crates/amber-core/src/team.rs ~ 日本時間の環境でしか成功しない試験` |
 | 552 | 2026-09-14 | 試し組みが Windows でもう一件落ちた（依頼 551 が隠していた）── **直した題が、古いまま月の表に出る** | RQ-F-CAL-06 | `crates/amber-core/src/month.rs ~ racily clean` |
-| 554 | 2026-09-14 | カレンダーを出しているときに「すべてのノート」やノートを押したら、**カレンダーは消えてノートの表示に変わってほしい**（本人・「今は『閉じる』を押さないとノートが表示されなくて結構面倒」） | RQ-F-CAL-03 | `gui/renderer.js ~ 行き先を選択した場合は、カレンダーを閉じる` |
+| 554 | 2026-09-14 | カレンダーを出しているときに「すべてのノート」やノートを押したら、**カレンダーは消えてノートの表示に変わってほしい**（本人・「今は『閉じる』を押さないとノートが表示されなくて結構面倒」） | RQ-F-CAL-03 | `gui/screen/list.js ~ 行き先を選択した場合は、カレンダーを閉じる` |
 | 561 | 2026-09-14 | crmaine が **team-calendar-csv.md（v0.3）**の形で CSV を出せるようになった。その一枚を、**美しいカレンダーで**表示してほしい（本人） | RQ-F-CAL-26 | `gui/index.html ~ 一括指定を使わない` |
-| 562 | 2026-09-14 | CSV を読んだあとの四つ（本人）── 並べて表示の**段を上下に並べ替えたい**／**人を選ぶを憶えてほしい**／日・週・月が**自分じゃない人の予定**になっている／**三十分の会議の件名が読めない** | RQ-F-CAL-25 | `gui/renderer.js ~ どれが自分か` |
-| 563 | 2026-09-14 | **自分の予定が「予定表」という名前で出てくる**（本人）。書き出す側のマクロで、設定シートの字に置き換えられないか | RQ-F-CAL-26 | `gui/renderer.js ~ const laneName` |
-| 574 | 2026-09-14 | CSV を使ってみての四つ（本人）── **上へ／下へが引っ込めた段まで数える**／**日・週・月に自分じゃない人の予定が出る**（「これはダメだな」）／**重なった予定の字が重なって読めない**／**並べて表示でもまだ読めない** | RQ-F-CAL-25 | `gui/renderer.js ~ 重なるものは、縦に積む` |
+| 562 | 2026-09-14 | CSV を読んだあとの四つ（本人）── 並べて表示の**段を上下に並べ替えたい**／**人を選ぶを憶えてほしい**／日・週・月が**自分じゃない人の予定**になっている／**三十分の会議の件名が読めない** | RQ-F-CAL-25 | `gui/screen/calendar.js ~ どれが自分か` |
+| 563 | 2026-09-14 | **自分の予定が「予定表」という名前で出てくる**（本人）。書き出す側のマクロで、設定シートの字に置き換えられないか | RQ-F-CAL-26 | `gui/screen/calendar.js ~ const laneName` |
+| 574 | 2026-09-14 | CSV を使ってみての四つ（本人）── **上へ／下へが引っ込めた段まで数える**／**日・週・月に自分じゃない人の予定が出る**（「これはダメだな」）／**重なった予定の字が重なって読めない**／**並べて表示でもまだ読めない** | RQ-F-CAL-25 | `gui/screen/calendar.js ~ 重なるものは、縦に積む` |
 | 646 | 2026-09-22 | （crmaine から・本人経由）**日付だけの `remind:` がどこにも出ない** ── 予定表の使えない端末で終日を登録すると `remind: 2026-09-25` と日付だけ書くのに、core の `when()` は時刻が必須で読めない。その予定は指定した日に出ず、作った日に「ノート」として出るだけ。あわせて「登録しました」のあと、その日が「予定はありません」になる（依頼 574 と同じ話） | RQ-F-CAL-05 | `crates/amber-core/src/month.rs ~ (?s)if let Some\(d\) = plan\.day \{.{0,200}at: None.{0,120}kind: Kind::Once` |
 | 649 | 2026-09-22 | **終日の予定は amber を起動した瞬間に鳴らすがよいな** | RQ-F-CAL-17 | `ios/Cian/NotesStore.swift ~ (?s)\A(?=.*func ringAllday\()(?=.*Cian\.call\("allday")(?=.*if let root \{\n            ringAllday\(root\))` |
 | 670 | 2026-10-28 | **iPhone のカレンダーを、浮かぶカードではなく画面に**（本人「ポップアップではなく、しっかり画面を切り替えてほしい」） | RQ-F-CAL-04 | `ios/Cian/ContentView.swift ~ (?s)\A(?=.*\*\*カレンダーも、浮かぶカードではなく画面\*\*（依頼 670)(?=.*同じ画面に二つ置くと\*\*あとに書いたほうだけが効く\*\*)(?=.*\.navigationDestination\(for: Going\.self\) \{ go in)(?=.*case \.cal:)(?!.*\.sheet\(isPresented: \$showCal\))` |
@@ -179,8 +179,8 @@ amber は、パスワードやトークンを1つも預からず、OS に登録�
 | 698 | 2026-10-31 | **グループの予定表を、設定で選べるようにしてほしい**（本人「グループ予定表の名前を選択式にできないかな。最初に設定をして、選択するような形にできないかな」） | RQ-F-CAL-23 | `ios/Cian/CalPrefs.swift ~ (?s)\A(?=.*グループの予定表を、端末にあるものから選ぶ)(?=.*Picker\("グループの予定表", selection: Binding\()(?=.*Text\("使わない"\)\.tag\(""\))(?=.*ForEach\(CalPrefs\.shelfRows\(\), id: \\\.key\))(?=.*どれでも選べるまま)(?=.*static func pickGroup\(_ name: String\))(?=.*if groupWord != name \{ groupId = "" \})` |
 | 699 | 2026-10-31 | **言い回しを直してほしい**（本人「何日もつづく と 終わりの日 っていう表現は変だから ここは見直しできるかい？」「みんなで鳴らす ではなく 全員に通知する という文字にしてもらえる？ 鳴らすは変だ」── 畳む案と畳まない案を絵にして見せ、本人が畳まない方を選んだ） | RQ-F-CAL-09 | `ios/Cian/Calendaring.swift ~ (?s)\A(?=.*Toggle\("日をまたぐ", isOn: \$manyDays\))(?=.*DatePicker\("いつまで", selection: \$until)(?=.*Toggle\("全員に通知する", isOn: Binding\()(?=.*Text\("同期相手に通知されます"\))(?=.*「終わりの日」は世の終わりに読める)` |
 | 700 | 2026-10-31 | **終日の予定を複数日にしたい・日をまたぐ予定も登録したい**（本人「終日の予定を複数日設定できるようにしたい。また、日をまたぐ予定も登録できるようにしたい」） | RQ-F-CAL-09 | `crates/amber-core/src/month.rs ~ (?s)\A(?=.*始まりの\*\*次の日\*\*から終わりの日まで（依頼 700）)(?=.*fn spans\(start: chrono::NaiveDate)(?=.*for _ in 0\.\.100)(?=.*fn 日をまたぐ予定は_終わりの日まで並ぶ)(?=.*fn 日をまたぐ予定の_二日目から先に時刻は付かない)(?=.*fn 終わりの日が遠すぎても_百日で打ち切る)` |
-| 701 | 2026-10-31 | **予定にアラームを付けたい。全員に鳴らすか、自分だけかを選びたい**（本人「予定にアラームを設定したい。全員に鳴らすか自分だけかを選べるようにしたい」） | RQ-F-CAL-18 | `crates/amber-core/src/api.rs ~ (?s)\A(?=.*全員に通知する予定\*\*（依頼 701）)(?=.*"alarms" => \{)(?=.*if !plan\.alarm_all \{)(?=.*鳴らす時刻は、予定の時刻から前へずらす)(?=.*chrono::Duration::minutes\(plan\.alarm_min\.unwrap_or\(0\) as i64\))` |
-| 702 | 2026-10-31 | **予定に色を付けたい**（本人「予定に色を付けたい。僕はオレンジ、妻はピンクとか。変更できるようにしたいし、同期したら全員同じ色で見えるようにしたい」── 色の名前は本人が「漢字じゃなく横文字」と決め、カーマイン・シアン・アンバーを名指しした） | RQ-F-CAL-13 | `gui/renderer.js ~ (?s)\A(?=.*色の名前から色そのものへ（依頼 702）)(?=.*const colorHex = \(name\) =>)(?=.*function evPaint\(s\) \{)(?=.*escapeAttr\(hex\))(?=.*tagPaint\(s\) \+ evPaint\(s\))` |
+| 701 | 2026-10-31 | **予定にアラームを付けたい。全員に鳴らすか、自分だけかを選びたい**（本人「予定にアラームを設定したい。全員に鳴らすか自分だけかを選べるようにしたい」） | RQ-F-CAL-18 | `crates/amber-core/src/api/calendar.rs ~ (?s)\A(?=.*全員に通知する予定\*\*（依頼 701）)(?=.*fn alarms\()(?=.*if !plan\.alarm_all \{)(?=.*鳴らす時刻は、予定の時刻から前へずらす)(?=.*chrono::Duration::minutes\(plan\.alarm_min\.unwrap_or\(0\) as i64\))` |
+| 702 | 2026-10-31 | **予定に色を付けたい**（本人「予定に色を付けたい。僕はオレンジ、妻はピンクとか。変更できるようにしたいし、同期したら全員同じ色で見えるようにしたい」── 色の名前は本人が「漢字じゃなく横文字」と決め、カーマイン・シアン・アンバーを名指しした） | RQ-F-CAL-13 | `gui/screen/calendar.js ~ (?s)\A(?=.*色の名前から色そのものへ（依頼 702）)(?=.*const colorHex = \(name\) =>)(?=.*function evPaint\(s\) \{)(?=.*escapeAttr\(hex\))(?=.*tagPaint\(s\) \+ evPaint\(s\))` |
 | 703 | 2026-10-31 | **色と「全員に通知する」が、端末の予定表に入る予定では効いていなかった**（push 前の自己レビューで見つけ、本人が甲を選んだ）── 本人「甲 予定表のメモ欄に書く」 | RQ-F-CAL-13 | `crates/amber-core/src/caltag.rs ~ (?s)\A(?=.*pub struct Marks)(?=.*const COLOR_KEY: &str = \"色:\";)(?=.*const ALARM_KEY: &str = \"全員に通知:\";)(?=.*pub fn set_marks\(notes: &str, m: &Marks\))(?=.*キーだけを読み取り、知らないキーのタグは人の名前として残す)(?=.*fn 知らない鍵は_人の名前として残す)(?=.*fn タグだけを渡す呼び出しで_色が落ちない)` |
 | 705 | 2026-10-31 | **予定表の一覧が、何がなんのカレンダーか分からない**（本人「正直、何がなんのカレンダーのかわかりにくいし」── 奥さんの iPhone と見比べていたとき） | RQ-F-CAL-11 | `ios/Cian/CalPrefs.swift ~ (?s)\A(?=.*static func shelfRows\(\))(?=.*Cian\.call\("callist")(?=.*ForEach\(CalPrefs\.shelfRows\(\), id: \\\.key\))(?!.*（この iPhone）)` |
 | 706 | 2026-10-31 | **amber が作ったグループカレンダーが UTC になっている**（本人のアカウントを見て気づいた ── 手で作った「amber 試験」は Asia/Tokyo なのに、amber が作った「ambər グループ」だけ UTC） | RQ-F-CAL-19 | `scripts/drive-test.js ~ (?s)\A(?=.*時間帯を言って作る\*\*（依頼 706）)(?=.*timeZone: made\.timeZone)(?=.*Intl\.DateTimeFormat\(\)\.resolvedOptions\(\)\.timeZone)(?=.*UTC で作らせない)` |
@@ -197,36 +197,36 @@ amber は、パスワードやトークンを1つも預からず、OS に登録�
 | 723 | 2026-11-28 | **（同じく総ざらいで見つけた）iPhone で、ノートに書いた時刻の予定が鳴らない** ── カレンダーから書いた予定・デスクトップ版で書いた予定・同期で届いた予定（RQ-F-CAL-16 は「amber を開いていなくても通知します」） | RQ-F-CAL-16 | `ios/Cian/NotesStore.swift ~ (?s)\A(?=.*for \(note, plan\) in plans \{\s+if keep\.contains\(note\.path\) \{ Bell\.set\(note, plan\) \} else \{ Bell\.clear\(note\) \})` |
 | 724 | 2026-11-28 | **（依頼 722 を直したことで本物になった）iPhone の「通知設定」を、終日の予定があるノートで開いて「決定」すると、予定が消える** | RQ-F-CAL-16 | `ios/Cian/Ringing.swift ~ (?s)\A(?=.*static func written\(_ text: String, had: Reminder, once: String\?, _ store: NotesStore\))(?=.*if !had\.day\.isEmpty \{ return text \})` |
 | 725 | 2026-11-28 | **（稼働確認の総ざらいで、設計書を書く途中に見つけた）よその予定表に `webcal://` の URL を登録できない** ── iCloud の公開カレンダーの共有リンクはこの形（core の ics の註は「iCloud の公開リンクも」読めると言っている） | RQ-F-CAL-07 | `crates/amber-core/src/ics.rs ~ (?s)\A(?=.*pub fn feed_url\(text: &str\) -> String)(?=.*fn webcal_の_url_は_https_に読み替える\(\))` |
-| 726 | 2026-11-28 | （依頼 725 の、デスクトップ版の側）「カレンダー設定追加」が、core の読み替えを通る | RQ-F-CAL-07 | `gui/renderer.js ~ (?s)\A(?=.*window\.amber\.call\('icsurl', \{ url: typed \}\))` |
+| 726 | 2026-11-28 | （依頼 725 の、デスクトップ版の側）「カレンダー設定追加」が、core の読み替えを通る | RQ-F-CAL-07 | `gui/screen/calendar.js ~ (?s)\A(?=.*window\.amber\.call\('icsurl', \{ url: typed \}\))` |
 | 727 | 2026-11-28 | （依頼 725 の、iPhone 版の側）「カレンダー設定追加」が、core の読み替えを通る | RQ-F-CAL-07 | `ios/Cian/Away.swift ~ (?s)\A(?=.*Cian\.call\("icsurl", \["url": url\]\))` |
 | 728 | 2026-11-28 | **（稼働確認の総ざらいで、設計書を書く途中に見つけた）iPhone の予定の登録で、夜をまたぐ予定（22:00〜翌 02:00）が登録できない。「いつまで」に始まりより前の日を選べる。「タイトルを入れてください」が、題を入れたあとも残る**（三つめは 2026-11-28 にシミュレータで見た） | RQ-F-CAL-09 | `ios/Cian/Calendaring.swift ~ (?s)\A(?=.*static func check\(title: String, allDay: Bool, start: String, till: String,)(?=.*let got = try Cian\.call\("evcheck", \["title": title, "allDay": allDay)(?=.*\{ _, _ in said = "" \})` |
 | 729 | 2026-11-28 | **（稼働確認の総ざらいで、設計書を書く途中に見つけた）iPhone のカレンダーで、保存ディレクトリが一つ読めないだけで、ほかの予定もぜんぶ表から消える** | RQ-F-CAL-01 | `ios/Cian/Calendaring.swift ~ (?s)\A(?=.*static func gather\(_ store: NotesStore, _ want: \[\(Int, Int\)\]\))(?=.*bad = "「\\\(p\.name\)」の予定を読めません: ")` |
-| 731 | 2026-11-28 | **（稼働確認の総ざらいで見つけた）デスクトップ版で、招待された側のグループカレンダーが、起動し直すと外れる**（本人が「その4つから進めてほしい」） | RQ-F-CAL-20 | `gui/renderer.js ~ (?s)\A(?=.*groupCal = groupOf\(saved\);)(?=.*function groupOf\(saved\))(?!.*saved\.group && saved\.group\.id \? saved\.group : null)` |
-| 732 | 2026-11-28 | **（同じく）チームの段の「自分の指定をやめる」の説明が「日・週・月に全員ぶんが戻ります」と言うが、実際は一件も出なくなる** | RQ-F-CAL-25 | `gui/renderer.js !~ 日・週・月に全員ぶんが戻ります` |
-| 733 | 2026-11-28 | **（同じく）デスクトップ版で、Mac の予定表の許可を一度断ると、あとで「システム設定」で許しても、起動し直すまで読まない** | RQ-F-CAL-10 | `gui/renderer.js ~ (?s)\A(?=.*async function hereAsk\(\) \{\s+if \(hereOn === true\) return true;)` |
-| 734 | 2026-11-28 | **チームの CSV を読んでいるあいだ、月・週・日の表にノートや Mac の予定表の予定も並んでいた。記録どおり消す**（本人が「消す（記録どおり）」を選んだ） | RQ-F-CAL-26 | `gui/renderer.js ~ (?s)\A(?=.*const csvOnly = !!teamFile;)(?=.*if \(csvOnly\) \{ calSlots = calSlots\.concat\(teamFor\(y, m\)\); continue; \})` |
+| 731 | 2026-11-28 | **（稼働確認の総ざらいで見つけた）デスクトップ版で、招待された側のグループカレンダーが、起動し直すと外れる**（本人が「その4つから進めてほしい」） | RQ-F-CAL-20 | `gui/screen/*.js ~ (?s)\A(?=.*groupCal = groupOf\(saved\);)(?=.*function groupOf\(saved\))(?!.*saved\.group && saved\.group\.id \? saved\.group : null)` |
+| 732 | 2026-11-28 | **（同じく）チームの段の「自分の指定をやめる」の説明が「日・週・月に全員ぶんが戻ります」と言うが、実際は一件も出なくなる** | RQ-F-CAL-25 | `gui/screen/*.js !~ 日・週・月に全員ぶんが戻ります` |
+| 733 | 2026-11-28 | **（同じく）デスクトップ版で、Mac の予定表の許可を一度断ると、あとで「システム設定」で許しても、起動し直すまで読まない** | RQ-F-CAL-10 | `gui/screen/calendar.js ~ (?s)\A(?=.*async function hereAsk\(\) \{\s+if \(hereOn === true\) return true;)` |
+| 734 | 2026-11-28 | **チームの CSV を読んでいるあいだ、月・週・日の表にノートや Mac の予定表の予定も並んでいた。記録どおり消す**（本人が「消す（記録どおり）」を選んだ） | RQ-F-CAL-26 | `gui/screen/calendar.js ~ (?s)\A(?=.*const csvOnly = !!teamFile;)(?=.*if \(csvOnly\) \{ calSlots = calSlots\.concat\(teamFor\(y, m\)\); continue; \})` |
 | 735 | 2026-11-28 | **カレンダーの表に、その日に作成したノートを出さない**（本人が「出さない」を選んだ） | RQ-F-CAL-05 | `crates/amber-core/src/month.rs !~ Kind::Note` |
 | 736 | 2026-11-28 | **よその予定表の URL は、頭の https:// を省いても受ける**（本人が「省いても受ける」を選んだ） | RQ-F-CAL-07 | `crates/amber-core/src/ics.rs ~ (?s)\A(?=.*if !t\.is_empty\(\) && !t\.contains\("://"\) \{\s+return format!\("https://\{t\}"\);)` |
-| 737 | 2026-11-28 | **グループカレンダーを作った直後と、招待されて「使う」を押した直後は、絞り込みを「グループ」にする**（本人が iPhone 版にそろえると決めた） | RQ-F-CAL-22 | `gui/renderer.js ~ (?s)\A(?=.*groupCal = \{ id: got\.id, name: got\.name \};\s+(?://[^\n]*\n\s+)*calSide = 'group';)(?=.*groupCal = \{ id: '', name: GROUP_NAME \};\s+(?://[^\n]*\n\s+)*calSide = 'group';)` |
-| 738 | 2026-11-28 | **グループカレンダーを削除するときの確認は一回にする**（本人が「確認1回」を選んだ・iPhone 版にそろえる） | RQ-F-CAL-21 | `gui/renderer.js !~ 確認のため、カレンダーの名前を入力してください` |
+| 737 | 2026-11-28 | **グループカレンダーを作った直後と、招待されて「使う」を押した直後は、絞り込みを「グループ」にする**（本人が iPhone 版にそろえると決めた） | RQ-F-CAL-22 | `gui/screen/calendar.js ~ (?s)\A(?=.*groupCal = \{ id: got\.id, name: got\.name \};\s+(?://[^\n]*\n\s+)*calSide = 'group';)(?=.*groupCal = \{ id: '', name: GROUP_NAME \};\s+(?://[^\n]*\n\s+)*calSide = 'group';)` |
+| 738 | 2026-11-28 | **グループカレンダーを削除するときの確認は一回にする**（本人が「確認1回」を選んだ・iPhone 版にそろえる） | RQ-F-CAL-21 | `gui/screen/*.js !~ 確認のため、カレンダーの名前を入力してください` |
 | 739 | 2026-11-28 | **「10分前」のようなアラームの言葉を分に直す処理を、core に一つにまとめる**（本人が「core にまとめる」を選んだ） | RQ-F-CAL-18 | `ios/Cian/Phone.swift ~ (?s)\A(?=.*Cian\.call\("alarmmin", \["word": word\]\))(?!.*case "10分前": return)` |
-| 740 | 2026-11-28 | **カレンダー表示設定の文字を iPhone 版にそろえる**（本人が「iPhone 版の字にそろえる」を選んだ） | RQ-F-CAL-11 | `gui/renderer.js ~ (?s)\A(?=.*（「カレンダー設定追加」で追加したもの）)(?=.*'リーフ（既定）')(?!.*'緑（既定）')` |
-| 741 | 2026-11-28 | **core の `calcolors` を外す**（本人が「crmaine を確かめてから決める」を選び、確かめた） | RQ-F-CAL-13 | `crates/amber-core/src/api.rs !~ "calcolors" =>` |
+| 740 | 2026-11-28 | **カレンダー表示設定の文字を iPhone 版にそろえる**（本人が「iPhone 版の字にそろえる」を選んだ） | RQ-F-CAL-11 | `gui/screen/calendar.js ~ (?s)\A(?=.*（「カレンダー設定追加」で追加したもの）)(?=.*'リーフ（既定）')(?!.*'緑（既定）')` |
+| 741 | 2026-11-28 | **core の `calcolors` を外す**（本人が「crmaine を確かめてから決める」を選び、確かめた） | RQ-F-CAL-13 | `crates/amber-core/src/api.rs + crates/amber-core/src/api/*.rs !~ "calcolors" =>` |
 | 742 | 2026-11-28 | **iPhone のカレンダーのエラーの題を、失敗した操作ごとに分ける**（本人が「操作ごとに分ける」を選んだ） | RQ-F-CAL-08 | `ios/Cian/Calendaring.swift ~ (?s)\A(?=.*\.alert\(failed, isPresented:)(?=.*fail\("削除できません")(?=.*fail\("登録できません")(?!.*\.alert\("読めません")` |
 | 743 | 2026-11-28 | **iPhone でも、予定を削除する前に「この予定を削除しますか」と訊く**（本人がデスクトップ版にそろえると決めた） | RQ-F-CAL-08 | `ios/Cian/Calendaring.swift ~ (?s)\A(?=.*\.alert\("この予定を削除しますか")(?=.*Button\("削除する", role: \.destructive\) \{ doomed = editing \})` |
-| 744 | 2026-11-28 | **デスクトップ版も、カレンダーはいつも月の表で開く**（本人が iPhone 版の依頼 697 にそろえると決めた） | RQ-F-CAL-03 | `gui/renderer.js ~ (?s)\A(?=.*calOn = true;\s+(?://[^\n]*\n\s+)*calView = 'month';)` |
+| 744 | 2026-11-28 | **デスクトップ版も、カレンダーはいつも月の表で開く**（本人が iPhone 版の依頼 697 にそろえると決めた） | RQ-F-CAL-03 | `gui/screen/calendar.js ~ (?s)\A(?=.*calOn = true;\s+(?://[^\n]*\n\s+)*calView = 'month';)` |
 | 745 | 2026-11-28 | **iPhone が OS に預ける通知は、近い順に 64 件まで**（本人が「近い順に64件」を選んだ） | RQ-F-CAL-16 | `ios/Cian/NotesStore.swift ~ (?s)\A(?=.*let keep = Bell\.pick\(plans\.map \{ \(\$0\.note\.path, \$0\.plan\) \}, now: Date\(\), cap: Bell\.cap\))` |
-| 747 | 2026-11-28 | **繰り返しのノートの複製を、デスクトップ版でも作る**（本人が「デスクトップ版でも作る」を選んだ） | RQ-F-CAL-05 | `gui/renderer.js ~ (?s)\A(?=.*async function catchUp\(\))(?=.*window\.amber\.call\('catchup', \{ path: p\.dir \}\))(?=.*await ringAllday\(\);\s+await catchUp\(\);)` |
-| 748 | 2026-11-28 | **人のタグの色は、予定と同じ八色から選べるようにする**（本人が「8色にそろえる」を選んだ） | RQ-F-CAL-14 | `gui/renderer.js ~ (?s)\A(?=.*popMenu\(rows\.concat\(CAL_COLORS\.map\(\(\[h, n\]\))(?!.*CAL_COLORS\.filter\(\(\[h\]\) => LANE_COLORS\.includes\(h\)\))` |
+| 747 | 2026-11-28 | **繰り返しのノートの複製を、デスクトップ版でも作る**（本人が「デスクトップ版でも作る」を選んだ） | RQ-F-CAL-05 | `gui/screen/*.js ~ (?s)\A(?=.*async function catchUp\(\))(?=.*window\.amber\.call\('catchup', \{ path: p\.dir \}\))(?=.*await ringAllday\(\);\s+await catchUp\(\);)` |
+| 748 | 2026-11-28 | **人のタグの色は、予定と同じ八色から選べるようにする**（本人が「8色にそろえる」を選んだ） | RQ-F-CAL-14 | `gui/screen/calendar.js ~ (?s)\A(?=.*popMenu\(rows\.concat\(CAL_COLORS\.map\(\(\[h, n\]\))(?!.*CAL_COLORS\.filter\(\(\[h\]\) => LANE_COLORS\.includes\(h\)\))` |
 | 749 | 2026-11-28 | **iPhone でも、人のタグの色を選べるようにする**（本人が「両方作る」を選んだ） | RQ-F-CAL-14 | `ios/Cian/CalPrefs.swift ~ (?s)\A(?=.*Section\("人のタグの色"\))(?=.*static func tagColor\(_ t: String\) -> String \{\s+tagColors\[t\] \?\? laneColor)` |
-| 750 | 2026-11-28 | **デスクトップ版でも、グループにする予定表を、この Mac の予定表から選べるようにする**（本人が「足す」を選んだ） | RQ-F-CAL-23 | `gui/renderer.js ~ (?s)\A(?=.*async function pickGroupShelf\(\))(?=.*if \(pick === '\*group'\) \{ await pickGroupShelf\(\); continue; \})(?=.*if \(hereOn && !OFFICE\) \{\s+rows\.push\(\{ name: 'グループの予定表)` |
+| 750 | 2026-11-28 | **デスクトップ版でも、グループにする予定表を、この Mac の予定表から選べるようにする**（本人が「足す」を選んだ） | RQ-F-CAL-23 | `gui/screen/calendar.js ~ (?s)\A(?=.*async function pickGroupShelf\(\))(?=.*if \(pick === '\*group'\) \{ await pickGroupShelf\(\); continue; \})(?=.*if \(hereOn && !OFFICE\) \{\s+rows\.push\(\{ name: 'グループの予定表)` |
 | 751 | 2026-11-28 | **iPhone の週と日を、時間の目盛りの表に作り直し、出す時間帯を設定で決められるようにする**（本人「8から19時を基本として、設定で伸ばせるようにしたい」「目盛りの表に作り直す」） | RQ-F-CAL-04 | `ios/Cian/Timeline.swift ~ (?s)\A(?=.*struct Timeline: View)(?=.*let b = minutes\(s\.to\)\.flatMap \{ \$0 > a \? \$0 : nil \} \?\? a \+ 30)(?=.*let top = min\(max\()` |
 | 752 | 2026-11-28 | （依頼 671・697 の、目盛りの表の側）日の表の予定名は大きいまま、予定のかたまりのどこを押しても直せる | RQ-F-CAL-04 | `ios/Cian/Timeline.swift ~ (?s)\A(?=.*Text\(s\.title\)\.font\(one \? \.title2 : \.caption2\))(?=.*Button \{ tap\(p\.slot\) \} label: \{ block\(p\)\.contentShape\(Rectangle\(\)\) \})` |
-| 753 | 2026-11-28 | **デスクトップ版の予定の登録にも「日をまたぐ（いつまで）」と「アラーム（全員に通知する）」を足す**（本人「両方足す」） | RQ-F-CAL-09・RQ-F-CAL-18 | `gui/renderer.js ~ (?s)\A(?=.*window\.amber\.call\('evcheck', \{)(?=.*window\.amber\.call\('alarmwords', \{\}\))(?=.*ev\.until \x7c\x7c '', before\]\))(?=.*デスクトップ版では通知されません)` |
-| 754 | 2026-11-28 | **デスクトップ版の予定の修正で、日付・時刻・終日とタグも直せるようにする**（本人「日時も直せるように」「両方作る」） | RQ-F-CAL-08 | `gui/renderer.js ~ (?s)\A(?=.*async function askEvent\(head, at0, day, edit\))(?=.*const args = \['update', id, occ, ev\.title, ev\.day, ev\.start, ev\.end, ev\.until \x7c\x7c ''\];)(?=.*el\('evok'\)\.textContent = edit \? '修正する' : '登録する';)` |
+| 753 | 2026-11-28 | **デスクトップ版の予定の登録にも「日をまたぐ（いつまで）」と「アラーム（全員に通知する）」を足す**（本人「両方足す」） | RQ-F-CAL-09・RQ-F-CAL-18 | `gui/screen/calendar.js ~ (?s)\A(?=.*window\.amber\.call\('evcheck', \{)(?=.*window\.amber\.call\('alarmwords', \{\}\))(?=.*ev\.until \x7c\x7c '', before\]\))(?=.*デスクトップ版では通知されません)` |
+| 754 | 2026-11-28 | **デスクトップ版の予定の修正で、日付・時刻・終日とタグも直せるようにする**（本人「日時も直せるように」「両方作る」） | RQ-F-CAL-08 | `gui/screen/calendar.js ~ (?s)\A(?=.*async function askEvent\(head, at0, day, edit\))(?=.*const args = \['update', id, occ, ev\.title, ev\.day, ev\.start, ev\.end, ev\.until \x7c\x7c ''\];)(?=.*el\('evok'\)\.textContent = edit \? '修正する' : '登録する';)` |
 | 755 | 2026-11-28 | **iPhone 版の予定の修正でも、日付・時刻・終日とタグを直せるようにする**（本人「両方作る」） | RQ-F-CAL-08 | `ios/Cian/Calendaring.swift ~ (?s)\A(?=.*\.sheet\(item: \$revising\) \{ s in)(?=.*try Phone\.update\(s\.path, occurrence: s\.span\?\.first \?\? s\.day)(?=.*try Cian\.call\("evcheck")` |
 | 756 | 2026-11-28 | （総ざらいで見つけた・依頼 754 の続き）**繰り返しの予定は、押した回を直す・消す** | RQ-F-CAL-08 | `mac/amber-cal.swift ~ (?s)\A(?=.*func find\(_ id: String, _ day: String\) -> EKEvent\?)(?=.*\$0\.eventIdentifier == id && Calendar\.current\.isDate\(\$0\.startDate, inSameDayAs: from\))(?=.*guard args\.count >= 2, let e = find\(args\[1\], args\.count >= 3 \? args\[2\] : ""\))` |
-| 758 | 2026-11-28 | （総ざらいで見つけた）**週の表の終日の段で、Mac の予定を押したら直す画面を開き、二度押しで終日の予定を登録できる** | RQ-F-CAL-08 | `gui/renderer.js ~ (?s)\A(?=.*return '<div data-day="' \+ d \+ '"><div class="hd')(?=.*if \(ad\.classList\.contains\('here'\) && ad\.dataset\.at\) \{ await hereEdit\(ad\.dataset\.at, dayOfEl\(ad\)\); return; \})` |
+| 758 | 2026-11-28 | （総ざらいで見つけた）**週の表の終日の段で、Mac の予定を押したら直す画面を開き、二度押しで終日の予定を登録できる** | RQ-F-CAL-08 | `gui/screen/calendar.js ~ (?s)\A(?=.*return '<div data-day="' \+ d \+ '"><div class="hd')(?=.*if \(ad\.classList\.contains\('here'\) && ad\.dataset\.at\) \{ await hereEdit\(ad\.dataset\.at, dayOfEl\(ad\)\); return; \})` |
 | 759 | 2026-11-28 | （依頼 728 の、core の側）夜をまたぐ予定（22:00〜翌 02:00）は登録でき、逆さの「いつまで」は断る | RQ-F-CAL-09 | `crates/amber-core/src/month.rs ~ (?s)\A(?=.*pub fn form_check\(title: &str, all_day: bool, start: &str, till: &str,)(?=.*if last_day < day \{\s+return Some\("「いつまで」は開始の日より後にしてください"\);)(?=.*if !all_day && last_day == day && till <= start \{)` |
 
 ## 7. 未決事項

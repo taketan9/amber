@@ -8,7 +8,7 @@
  *
  * **スクリーンショットでは確認しない。** 6とおりを撮影して目で確認するより、切り替わる順を
  * 試験で確認するほうが確実で、次に誰かが並び順を追加したときにも確認できるため。
- * デスクトップ版の `ORDERS` を `renderer.js` から切り出して、そのまま使う
+ * デスクトップ版の `ORDERS` を `gui/screen/` から切り出して、そのまま使う
  * （コピーを持つと、コピーだけが正しくなるため）。
  *
  * iPhone 版は、`NotesStore.Order` に同じ6つが同じ順で並んでいるか**だけ**を
@@ -16,6 +16,7 @@
  * ずれていないこと**はソースの文字で確認できる。
  */
 'use strict';
+const { screenSource } = require('./gui-source');
 const fs = require('fs');
 const path = require('path');
 
@@ -29,10 +30,10 @@ const ok = (cond, what) => {
 
 /// デスクトップ版から `ORDERS` を切り出す。**コピーせずにソースから読む。**
 function ordersFromRenderer() {
-    const src = fs.readFileSync(path.join(root, 'gui', 'renderer.js'), 'utf8');
+    const src = screenSource();
     const a = src.indexOf('const ORDERS = [');
     const b = src.indexOf('];', a);
-    if (a < 0 || b < 0) throw new Error('renderer.js から ORDERS を切り出せません');
+    if (a < 0 || b < 0) throw new Error('gui/screen/ から ORDERS を切り出せません');
     // eslint-disable-next-line no-new-func
     return new Function(src.slice(a, b + 2) + '\nreturn ORDERS;')();
 }

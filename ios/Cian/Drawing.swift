@@ -85,7 +85,7 @@ enum Diagrams {
         return at > bt
     }
 
-    /// 図に使う 11 色。**デスクトップ版と同じ 11 色にする**（`gui/renderer.js` の `FAMILY` を参照）。
+    /// 図に使う 11 色。**デスクトップ版と同じ 11 色にする**（`gui/screen/mermaid.js` の `FAMILY` を参照）。
     /// 2 つの表の色が異なると、同じ円グラフが iPhone 版では違う色で表示されるためである。
     ///
     static let family = [
@@ -258,7 +258,7 @@ struct Canvas: UIViewRepresentable {
             dark ? ##"{"bg":"#3b2f16","fg":"#bcac91"}"## : ##"{"bg":"#f7e2b6","fg":"#6b5a41"}"##
         }
 
-        /// mermaid の設定。**デスクトップ版と同じ設定**（`gui/renderer.js` の `mermaidOpts`）に、
+        /// mermaid の設定。**デスクトップ版と同じ設定**（`gui/screen/mermaid.js` の `mermaidOpts`）に、
         /// CSS 変数の代わりに iPhone 版の色を入れたものである。デスクトップ版はテーマの色を
         /// ページから読み取るが、ここではライトとダークの 2 つのテーマの色を直接書いてある。
         /// iPhone 版の図の外観は、ライトとダークの 2 つだけであるためである。

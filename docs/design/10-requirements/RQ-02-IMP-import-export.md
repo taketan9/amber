@@ -99,19 +99,19 @@ Mac のデスクトップ版は、Markdown・テキスト・ソースコード�
 | 74 | 2026-09-04 | バックアップとインポート。範囲を選べるように（すべて／フォルダ／タグ／ノート1つ） | RQ-F-IMP-01 | `crates/amber-core/src/api.rs ~ "backup" =>` |
 | 132 | 2026-09-05 | バックアップの zip を選べないので戻せない | RQ-F-IMP-02 | `crates/amber-core/src/api.rs ~ "restore" =>` |
 | 172 | 2026-09-06 | 書き出し（Markdown / HTML / PDF） | RQ-F-IMP-04 | `gui/main.js ~ amber:savePDF` |
-| 196 | 2026-09-06 | amber の外にある `.md` を、**単発で**開きたい。左の一覧は出さず、閉じたら元に戻る | RQ-F-IMP-07 | `gui/renderer.js ~ async function openGuest` |
+| 196 | 2026-09-06 | amber の外にある `.md` を、**単発で**開きたい。左の一覧は出さず、閉じたら元に戻る | RQ-F-IMP-07 | `gui/screen/rail.js ~ async function openGuest` |
 | 197 | 2026-09-06 | `.md` を窓に落としても同じ開き方にしたい | RQ-F-IMP-07 | `gui/main.js ~ open-file` |
 | 250 | 2026-09-06 | バックアップは四種きっちり。既存に別のノートがある場合などを調べて | RQ-F-IMP-01 | `crates/amber-core/src/api.rs ~ 範囲の四つは_それぞれ違うものを包む` |
-| 251 | 2026-09-06 | バックアップから戻す口が窓に無い | RQ-F-IMP-02 | `gui/renderer.js ~ async function cmdRestore` |
+| 251 | 2026-09-06 | バックアップから戻す口が窓に無い | RQ-F-IMP-02 | `gui/screen/note-ops.js ~ async function cmdRestore` |
 | 326 | 2026-09-07 | ノートを取り込む道が、窓に見当たらない | RQ-F-IMP-03 | `crates/amber-core/src/notebook.rs ~ \*\*同じ名前は、上書きではなく両方残す。\*\*` |
-| 335 | 2026-09-07 | 「ノートを取り込む」の補足は要らない | RQ-F-IMP-03 | `gui/renderer.js !~ sub: 'よその \.md を写す'` |
-| 421 | 2026-09-09 | **Web クリッパー**（本人・甲乙丙をやる／丁は使われ方しだい） | RQ-F-IMP-05 | `gui/renderer.js ~ function webClean\(` |
-| 422 | 2026-09-09 | 読む面に貼るときは**組んだ形のまま**、書く面には**字で** | RQ-F-IMP-06 | `gui/renderer.js ~ insertHTML` |
-| 423 | 2026-09-09 | 取り込んだノートの**出どころは、本文の最後に字で** | RQ-F-IMP-05 | `gui/renderer.js ~ に取り込み）` |
-| 435 | 2026-09-09 | 書き出した HTML は、**本当に一枚で完結すること** | RQ-F-IMP-04 | `gui/renderer.js ~ function inlinePictures` |
-| 436 | 2026-09-09 | Markdown で書き出したものが、**元のノートと一バイトも違わないこと** | RQ-F-IMP-04 | `gui/renderer.js ~ ファイルと同じ文字にする` |
+| 335 | 2026-09-07 | 「ノートを取り込む」の補足は要らない | RQ-F-IMP-03 | `gui/screen/*.js !~ sub: 'よその \.md を写す'` |
+| 421 | 2026-09-09 | **Web クリッパー**（本人・甲乙丙をやる／丁は使われ方しだい） | RQ-F-IMP-05 | `gui/screen/paper.js ~ function webClean\(` |
+| 422 | 2026-09-09 | 読む面に貼るときは**組んだ形のまま**、書く面には**字で** | RQ-F-IMP-06 | `gui/screen/editor.js ~ insertHTML` |
+| 423 | 2026-09-09 | 取り込んだノートの**出どころは、本文の最後に字で** | RQ-F-IMP-05 | `gui/screen/list.js ~ に取り込み）` |
+| 435 | 2026-09-09 | 書き出した HTML は、**本当に一枚で完結すること** | RQ-F-IMP-04 | `gui/screen/note-ops.js ~ function inlinePictures` |
+| 436 | 2026-09-09 | Markdown で書き出したものが、**元のノートと一バイトも違わないこと** | RQ-F-IMP-04 | `gui/screen/note-ops.js ~ ファイルと同じ文字にする` |
 | 439 | 2026-09-09 | 電話でも **Web から取り込める**こと（依頼 421 の乙・電話の側） | RQ-F-IMP-05 | `ios/Cian/Clipping.swift ~ webToMd\(bestPart\(html\), base\)` |
-| 440 | 2026-09-09 | 本文らしいところは、**均す前に選ぶ** | RQ-F-IMP-05 | `gui/renderer.js ~ この関数には、整形する前の HTML を渡す` |
+| 440 | 2026-09-09 | 本文らしいところは、**均す前に選ぶ** | RQ-F-IMP-05 | `gui/screen/paper.js ~ この関数には、整形する前の HTML を渡す` |
 | 441 | 2026-09-09 | 出どころの宿の名前は、**窓と同じ形**で書くこと | RQ-F-IMP-05 | `ios/Cian/Clipping.swift ~ デスクトップ版と同じ形にする` |
 | 442 | 2026-09-09 | 電話の「Web から取り込む」で、**OS の小窓を出さない**（本人が丙を選んだ） | RQ-F-IMP-05 | `ios/Cian/Where.swift ~ PasteButton\(payloadType: String.self\)` |
 | 516 | 2026-09-12 | 電話のエクスポートも窓と同じ三つ（Markdown・HTML・PDF）に | RQ-F-IMP-04 | `ios/Cian/Exporting.swift ~ static func pdf` |
@@ -133,14 +133,14 @@ Mac のデスクトップ版は、Markdown・テキスト・ソースコード�
 | 611 | 2026-09-16 | **押すのは一回にしたい**（本人「バッチファイルを１回叩けば全部やってくれたり、UI をだして、コマンドを手打ちすることなく OneNote を md に吐き出したい」） | RQ-F-IMP-16 | REQUESTS.withdrawn.ja.md へ移した（Python 版の削除） |
 | 617 | 2026-09-16 | **セクションの名前が化ける／階層がばらばら／中身がほとんど入らない／ローディングバーが動かない**（本人「よめない漢字がずらーっとばけちゃっている」「400_ｘｘｘｘというセクションが３つできあがっている」「中身もほぼほぼ入っていない」「ローディングバーは全く動かなかったので、非表示または削除でよい」） | RQ-F-IMP-16 | REQUESTS.withdrawn.ja.md へ移した（Python 版の削除） |
 | 620 | 2026-09-16 | **絵や図が出力されていない／表もぐちゃぐちゃ**（本人・現場から） | RQ-F-IMP-14 | REQUESTS.withdrawn.ja.md へ移した（Python 版の削除） |
-| 621 | 2026-09-16 | **OneNote の取り込みを ambər の中に**（本人「今アップされている資材をもとにビルドしたけど、OneNote の取り込みってでてこない」「それじゃお願いできるかな」） | RQ-F-IMP-11 | `gui/renderer.js ~ id: 'onenote', name: 'OneNote を取り込む'.*run: cmdOneNote` |
-| 624 | 2026-09-17 | **OneNote の取り込みで「何も出なかった」**（メンバーから・本人経由「.onepkg ではなく .one を取り込んだところ、何も出なかったそうだ。裏で動いているのか？」） | RQ-F-IMP-12 | `gui/renderer.js ~ run\.trouble = oneTrouble\(why\(e\)\);\s*oneShow\(\);` |
+| 621 | 2026-09-16 | **OneNote の取り込みを ambər の中に**（本人「今アップされている資材をもとにビルドしたけど、OneNote の取り込みってでてこない」「それじゃお願いできるかな」） | RQ-F-IMP-11 | `gui/screen/commands.js ~ id: 'onenote', name: 'OneNote を取り込む'.*run: cmdOneNote` |
+| 624 | 2026-09-17 | **OneNote の取り込みで「何も出なかった」**（メンバーから・本人経由「.onepkg ではなく .one を取り込んだところ、何も出なかったそうだ。裏で動いているのか？」） | RQ-F-IMP-12 | `gui/screen/note-ops.js ~ run\.trouble = oneTrouble\(why\(e\)\);\s*oneShow\(\);` |
 | 633 | 2026-09-18 | **取り込んだ表の見出しが `**hoge**` のまま出て、しかも白くて読めない**（本人・本物の見本から） | RQ-F-IMP-13 | `crates/amber-core/src/markdown.rs ~ Inline::Colored \{ text, color \} => \{[\s\S]{0,200}inline_html\(&text\)` |
 | 635 | 2026-09-18 | **OneNote の升（チェックボックス）が、ただの字になっていた**（本人・現場から） | RQ-F-IMP-13 | `crates/amber-onenote/src/lib.rs ~ fn ticked\(t: &RichText\) -> Option<bool>` |
 | 636 | 2026-09-18 | **会社の `.one` が読めない**（本人が現場の文言を手打ちで渡した ──「Malformed OneStore data: Unexpected node (parsing Revision): ObjectInfoDependencyOverridesFND …（revision.rs:208）」） | RQ-F-IMP-12 | `crates/vendor/onenote_parser/src/onestore/desktop/objects/revision.rs ~ \} else if let FileNodeData::ObjectInfoDependencyOverridesFND\(_\) = current \{` |
-| 658 | 2026-09-28 | **テキストや Markdown を開くと amber が起動して、一時的なエディタとして使える**ようにしたい（本人）。帯には**元のファイルを更新する**と**ambər に取り込む**の二つ。ただし「圧倒的に　もとのファイルを更新する　が優勢になる UI」で、取り込みは**移動**（元は本当に消す）。`.txt` は素のまま（編集）で開く | RQ-F-IMP-07 | `scripts/walk.mjs ~ (?s)(?=.*外から開く：お知らせ欄に「元のファイルを直しています」とパスが表示される)(?=.*外から開く：開いている間は自動保存を止める（他人のファイルを確認なしで書き換えない）)(?=.*外から開く：\.txt は「コード」の画面で開く)(?=.*外から開く：取り込むと、元のファイルは削除され、\.md のノートとして追加される)` |
+| 658 | 2026-09-28 | **テキストや Markdown を開くと amber が起動して、一時的なエディタとして使える**ようにしたい（本人）。帯には**元のファイルを更新する**と**ambər に取り込む**の二つ。ただし「圧倒的に　もとのファイルを更新する　が優勢になる UI」で、取り込みは**移動**（元は本当に消す）。`.txt` は素のまま（編集）で開く | RQ-F-IMP-07 | `scripts/walk-files.mjs ~ (?s)\A(?=.*外から開く：お知らせ欄に「元のファイルを直しています」とパスが表示される)(?=.*外から開く：開いている間は自動保存を止める（他人のファイルを確認なしで書き換えない）)(?=.*外から開く：\.txt は「コード」の画面で開く)(?=.*外から開く：取り込むと、元のファイルは削除され、\.md のノートとして追加される)` |
 | 659 | 2026-09-28 | **iPhone でも、外のテキストや Markdown を開けるように**（依頼 658 の iPhone 側・本人） | RQ-F-IMP-08 | `ios/Cian/Guest.swift ~ (?s)(?=.*startAccessingSecurityScopedResource\(\))(?=.*stopAccessingSecurityScopedResource\(\))(?=.*func adopt\(into dir: String\))(?=.*Tour\.shared\.shut\(\))(?=.*static let kinds = )` |
-| 668 | 2026-10-26 | **適当なファイルを amber で開けるようにしたい**（本人「基本はマークダウンエディタだけど、マークダウン以外も編集できるようにしたい」） | RQ-F-IMP-10 | `gui/renderer.js ~ (?s)(?=.*const isMd = \(path\) => /\\\.\(md)(?=.*const langOf = \(path\) =>)(?=.*if \(v !== 'write' && state\.guest && state\.open && !isMd\(state\.open\.path\)\) \{)(?=.*if \(!isMd\(path\)\) view = 'write';)(?=.*el\('guestadopt'\)\.hidden = !isMd\(path\);)(?=.*monaco\.editor\.setModelLanguage\(editor\.getModel\(\), langOf\(note\.path\)\))` |
+| 668 | 2026-10-26 | **適当なファイルを amber で開けるようにしたい**（本人「基本はマークダウンエディタだけど、マークダウン以外も編集できるようにしたい」） | RQ-F-IMP-10 | `gui/screen/*.js ~ (?s)\A(?=.*const isMd = \(path\) => /\\\.\(md)(?=.*const langOf = \(path\) =>)(?=.*if \(v !== 'write' && state\.guest && state\.open && !isMd\(state\.open\.path\)\) \{)(?=.*if \(!isMd\(path\)\) view = 'write';)(?=.*el\('guestadopt'\)\.hidden = !isMd\(path\);)(?=.*monaco\.editor\.setModelLanguage\(editor\.getModel\(\), langOf\(note\.path\)\))` |
 | 715 | 2026-11-13 | **フォルダから OneNote を取り込むと、大きい `.one` が入らない**（本人「.one ファイルが 50MB あたりを超過すると取り込みできていない気がする。それより小さいファイルは問題ないんだが」） | RQ-F-IMP-12 | `crates/amber-onenote/src/lib.rs ~ (?s)\A(?=.*pub struct Skipped)(?=.*Err\(e\) => skipped\.push\(Skipped \{)(?=.*読み込めないファイルがあっても、残りのファイルは読み込む)` |
 | 782 | 2026-11-29 | （依頼 769 の検査を作る途中で見つけた）OneNote の取り込みで、中身を読めない添付ファイルが空のファイルとして保存される | RQ-F-IMP-13 | `crates/amber-onenote/src/lib.rs ~ (?s)\A(?=.*FileDataStatus::Missing => Some\("OneNote のファイルに中身が含まれていません")(?=.*そのため、取り込めませんでした。)(?=.*fn 中身を読めない添付は保存せず_本文に理由を書く\(\))` |
 

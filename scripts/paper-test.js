@@ -26,14 +26,14 @@ try {
     process.exit(0);
 }
 
-const src = fs.readFileSync(path.join(__dirname, '..', 'gui', 'renderer.js'), 'utf8');
-// **`oneCell` から**、貼り付けた内容を整える関数（`webClean`）までを、一続きで切り出す。
-// Excel のセルをどう扱うかも、「表示」画面の判断に含まれるため。
-const from = src.indexOf('function oneCell(');
-const to = src.indexOf('/// このデスクトップ版の「表示」画面を、上の切り出しに繋ぐ薄い包み。');
-if (from < 0 || to < 0 || to < from) {
-    console.error('gui/renderer.js から「表示」画面を切り出せません'
-        + '（`richBlock` から `inlineToMd` までの並びが変わりました）');
+const { screenSource, screenFile } = require('./gui-source');
+const src = screenSource();
+// 表示画面の処理（paper.js）に、貼り付けた内容を整える `oneCell` から `clipBase` までを足して読み込む。
+// Excel のセルをどう扱うかも、表示画面の判断に含まれるため。
+const clipFrom = src.indexOf('function oneCell(');
+const clipTo = src.indexOf('\n}\n', src.indexOf('function clipBase(')) + 3;
+if (clipFrom < 0 || clipTo < clipFrom) {
+    console.error('gui/screen/ から oneCell・clipText・clipBase を切り出せません');
     process.exit(2);
 }
 
@@ -46,7 +46,7 @@ global.DOMParser = dom.window.DOMParser;
 // caret の位置を取得する関数も渡す。チェックボックスの行で改行したときの動作は、caret の位置で決まるため。
 global.getSelection = () => dom.window.getSelection();
 // eslint-disable-next-line no-eval
-(0, eval)(src.slice(from, to));
+(0, eval)(screenFile('paper') + src.slice(clipFrom, clipTo));
 // **貼り付けた内容が画像だけか**を判定する関数は、切り出しの範囲の外（貼り付けを処理する関数の隣）にあるため、別に読み込む。
 // eslint-disable-next-line no-eval
 (0, eval)(src.slice(src.indexOf('function justAPicture(data)'),

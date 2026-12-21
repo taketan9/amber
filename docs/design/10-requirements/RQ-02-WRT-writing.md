@@ -76,7 +76,7 @@ amber の利用者の多くは、Markdown の記号を知りません。
 | RQ-F-WRT-30 | 利用者は、`<details>` で囲んだ部分を折りたたみ、押下（iPhone 版はタップ）して開閉できます | 行の全体が `<details>` の場合のみ折りたたみます。`<summary>` を書かない場合は「詳しく」と表示します。中にコードブロック・表・図を入れられます | 両方 | 確認状況が不明 | 619 |
 | RQ-F-WRT-31 | 利用者は、表示画面の画像を押下（iPhone 版はタップ）して、原寸で表示できます | デスクトップ版は、原寸のウィンドウに「画面に合わせる」「大きさを指定」「消す」「閉じる」を表示し、Esc でも閉じます。iPhone 版は、メニューの「原寸で見る」から全画面で表示します。ノートの外の URL の画像は開きません | 両方 | 確認状況が不明 | 637・638 |
 | RQ-F-WRT-32 | 利用者は、表示画面で、描画した状態のまま文字を入力・編集できます | 入力した内容は、文字に戻してから通常の保存を通します。文字に戻せないブロック（図・画像）は直接編集できません（PAPER.ja.md 六章の甲）。iPhone 版の表示画面は、デスクトップ版と同じ処理で動く1つの画面のみです | 両方 | 確認状況が不明 | 179・186・266・609 |
-| RQ-F-WRT-33 | amber は、表示画面の編集を文字に戻す処理を、デスクトップ版と iPhone 版で1つだけ持ちます | iPhone 版は、`gui/renderer.js` から切り出した同じ処理を読み込みます。片方の端末だけを直した状態で、同じノートが端末によって別の文字で保存されないためです | 両方 | 確認状況が不明 | 267・349 |
+| RQ-F-WRT-33 | amber は、表示画面の編集を文字に戻す処理を、デスクトップ版と iPhone 版で1つだけ持ちます | iPhone 版は、デスクトップ版と共用する `gui/screen/paper.js` の処理を読み込みます。片方の端末だけを直した状態で、同じノートが端末によって別の文字で保存されないためです | 両方 | 確認状況が不明 | 267・349 |
 | RQ-F-WRT-34 | amber は、表示画面で編集していない行の記号を、保存のたびに書き換えません | 利用者が書いた記号（`*`・`+`・`1)`・`[X]`・`***`・`~~~` など）は、元の形のまま保存します。段落の中の改行は改行として表示し、行頭の全角空白は削除しません。利用者が書いた HTML のタグは、文字として表示し、そのまま保存します | 両方 | 確認状況が不明 | 384・385・386・387・388・409 |
 | RQ-F-WRT-35 | amber は、ほかのアプリで開いた場合に意味が変わらない形で、ノートを保存します | `_` を2つ以上含む語（`READ_COUNT` など）を斜体として読みません。引用・注記の中で、一覧の下に段落が続く場合と、段落が2つ続く場合は、あいだに空の行（`>`）を入れます | 両方 | 確認状況が不明 | 666・778 |
 | RQ-F-WRT-36 | amber は、表示画面に表示しているチェックボックスと画像を、文字に戻す際に失いません | 文字に戻す処理は、画面の要素を動かさずに読み取ります。iPhone 版も、デスクトップ版と同じく画像を `<figure>` で囲み、元の文字を持たせます | 両方 | 確認状況が不明 | 198・411 |
@@ -128,7 +128,7 @@ amber は、ノートに独自の書式の情報を保存しない仕組みで�
 | iPhone 版の表の大きさ | 列は1〜6列、空の行は0〜20行です |
 
 書式のボタンの判断は、core が受け持ちます（`markdown::marks`）。
-iPhone 版の表示画面の書式のボタンは、デスクトップ版の表示画面の処理を切り出して使います（Xcode のビルド段が `gui/renderer.js` から `paper.js` を作成する仕組みです）。
+iPhone 版の表示画面の書式のボタンは、デスクトップ版と共用する表示画面の処理（`gui/screen/paper.js`）を使います。Xcode のビルド段が、このファイルをバンドルにコピーする仕組みです。
 iPhone 版のコードの画面の書式のボタンは、Swift の処理（`ios/Cian/Editor.swift`）で記号を入れます。この違いは「未決事項」に記載します。
 
 ロックされたノート（RQ-02-NTE）には、書式のボタンで記号を入れません。
@@ -136,7 +136,7 @@ iPhone 版のコードの画面の書式のボタンは、Swift の処理（`ios
 ### 4.2 表示画面
 
 デスクトップ版と iPhone 版の表示画面は、同じ処理で動きます。
-組み立ては core の `to_html` が行い、文字に戻す処理は `gui/renderer.js` の切り出しを両方が使います。
+組み立ては core の `to_html` が行い、文字に戻す処理は `gui/screen/paper.js` を両方が使います。
 切り出しの範囲は、`function richBlock(` の行から、PAPER.ja.md 一章に記載した終わりの目印の行の直前までです。
 この目印の行を変更すると、iPhone 版のビルドが失敗します。
 
@@ -226,164 +226,164 @@ iPhone 版のコードの画面の書式のボタンは、Swift の処理（`ios
 | 99 | 2026-09-05 | 表の画面、列と行の増やす・減らすの見た目を揃えて。文言は「増やす」「減らす」 | RQ-F-WRT-24 | `ios/Cian/Tabling.swift ~ private func more\(` |
 | 100 | 2026-09-05 | 書く帯は、1段目＝見出し・箇条書き・チェック・太字・画像・⋯、2段目＝undo/redo …（空けて）… 矢印 で右詰め | RQ-F-WRT-06 | `ios/Cian/Writing.swift ~ mark\("画像", "photo"` |
 | 113 | 2026-09-05 | 窓版でも cian モードを（チェックを押せるように） | RQ-F-WRT-37 | `crates/amber-core/src/markdown.rs ~ data-line=` |
-| 153 | 2026-09-06 | 窓でも Ctrl+E でプレビューと書く面を行き来したい（Inkdrop の `view:toggle-preview`） | RQ-F-WRT-01 | `gui/renderer.js ~ function toggleRead` |
+| 153 | 2026-09-06 | 窓でも Ctrl+E でプレビューと書く面を行き来したい（Inkdrop の `view:toggle-preview`） | RQ-F-WRT-01 | `gui/screen/marks.js ~ function toggleRead` |
 | 155 | 2026-09-06 | 窓にも Markdown の簡易入力を（iPhone の「書く道具」と同じ顔ぶれ） | RQ-F-WRT-09 | `crates/amber-core/src/markdown.rs ~ pub mod marks` |
-| 156 | 2026-09-06 | vim モードが欲しい。ただし**素のメモ帳が基本** | RQ-F-WRT-05 | `gui/renderer.js ~ function setVim` |
+| 156 | 2026-09-06 | vim モードが欲しい。ただし**素のメモ帳が基本** | RQ-F-WRT-05 | `gui/screen/editor.js ~ function setVim` |
 | 157 | 2026-09-06 | 読める形の升を、キーボードと読み上げからも押せるように | RQ-F-WRT-37 | `crates/amber-core/src/markdown.rs ~ aria-pressed=` |
 | 158 | 2026-09-06 | 番号つきリストを、読める形でも番号で出す | RQ-F-WRT-26 | `crates/amber-core/src/markdown.rs ~ <ol start=` |
 | 159 | 2026-09-06 | 行そのものが絵の行を、読める形でも絵で出す | RQ-F-WRT-26 | `crates/amber-core/src/markdown.rs ~ crate::note::lone_image` |
-| 163 | 2026-09-06 | 読める形のコード枠に色を（Inkdrop は色が付く） | RQ-F-WRT-29 | `gui/renderer.js ~ async function paintCode` |
-| 164 | 2026-09-06 | いま何字か見えるように | RQ-F-WRT-22 | `gui/renderer.js ~ function drawCount` |
+| 163 | 2026-09-06 | 読める形のコード枠に色を（Inkdrop は色が付く） | RQ-F-WRT-29 | `gui/screen/studio.js ~ async function paintCode` |
+| 164 | 2026-09-06 | いま何字か見えるように | RQ-F-WRT-22 | `gui/screen/marks.js ~ function drawCount` |
 | 170 | 2026-09-06 | GitHub 風の注記（`> [!NOTE]`） | RQ-F-WRT-27 | `crates/amber-core/src/markdown.rs ~ fn alert_kind` |
-| 171 | 2026-09-06 | mermaid で図を描きたい | RQ-F-WRT-51 | `gui/renderer.js ~ function loadMermaid` |
+| 171 | 2026-09-06 | mermaid で図を描きたい | RQ-F-WRT-51 | `gui/screen/mermaid.js ~ function loadMermaid` |
 | 177 | 2026-09-06 | マークダウンの描画が芋臭い。画像の周りにも配慮を | RQ-F-WRT-28 | `gui/index.html ~ max-width: 34rem` |
-| 178 | 2026-09-06 | 書く面でも、画像の行だけ実物を小さく出したい | RQ-F-WRT-18 | `gui/renderer.js ~ function drawZones` |
+| 178 | 2026-09-06 | 書く面でも、画像の行だけ実物を小さく出したい | RQ-F-WRT-18 | `gui/screen/editor.js ~ function drawZones` |
 | 179 | 2026-09-06 | 読む面でも書けるようにしたい。初学者がこちらだけで完結できるように | RQ-F-WRT-32 | `crates/amber-core/src/markdown.rs ~ fn stamps` |
-| 180 | 2026-09-06 | マークダウンのサポート（書き方）を出す | RQ-F-WRT-12 | `gui/renderer.js ~ async function cmdSyntax` |
-| 186 | 2026-09-06 | 読む面は、押して開くのではなく**メモ帳のように置いて打てる**ようにしたい。道具の帯も下に出したまま | RQ-F-WRT-32 | `gui/renderer.js ~ function readToMd` |
-| 189 | 2026-09-06 | 読む面で Enter が改行にならない | RQ-F-WRT-39 | `gui/renderer.js ~ const inRead` |
-| 190 | 2026-09-06 | 読む面で表・注記・引用も書きたい。特に表は行と列を足したい | RQ-F-WRT-46 | `gui/renderer.js ~ function tableDo` |
-| 194 | 2026-09-06 | mermaid の図が芋臭い。IT 素人でも図を作れるように | RQ-F-WRT-52 | `gui/renderer.js ~ async function cmdDiagram` |
-| 198 | 2026-09-06 | 表示面で打つとチェックリストが消える | RQ-F-WRT-36 | `gui/renderer.js ~ 画面には一切触らない` |
+| 180 | 2026-09-06 | マークダウンのサポート（書き方）を出す | RQ-F-WRT-12 | `gui/screen/read.js ~ async function cmdSyntax` |
+| 186 | 2026-09-06 | 読む面は、押して開くのではなく**メモ帳のように置いて打てる**ようにしたい。道具の帯も下に出したまま | RQ-F-WRT-32 | `gui/screen/read.js ~ function readToMd` |
+| 189 | 2026-09-06 | 読む面で Enter が改行にならない | RQ-F-WRT-39 | `gui/screen/note.js ~ const inRead` |
+| 190 | 2026-09-06 | 読む面で表・注記・引用も書きたい。特に表は行と列を足したい | RQ-F-WRT-46 | `gui/screen/read.js ~ function tableDo` |
+| 194 | 2026-09-06 | mermaid の図が芋臭い。IT 素人でも図を作れるように | RQ-F-WRT-52 | `gui/screen/mermaid.js ~ async function cmdDiagram` |
+| 198 | 2026-09-06 | 表示面で打つとチェックリストが消える | RQ-F-WRT-36 | `gui/screen/paper.js ~ 画面には一切触らない` |
 | 199 | 2026-09-06 | 面の名前を「表示 / 並べて表示 / コード」に | RQ-F-WRT-01 | `gui/index.html ~ 並べて表示` |
-| 201 | 2026-09-06 | ノートの既定は「表示」に | RQ-F-WRT-02 | `gui/renderer.js ~ let view = 'read'` |
-| 202 | 2026-09-06 | 太字にしたあと、続けて打った字まで太字になる | RQ-F-WRT-44 | `gui/renderer.js ~ 書式を付けたあと、caret を書式の外へ移動する` |
-| 203 | 2026-09-06 | 水平線や表でノートが終わると、その下に書けない | RQ-F-WRT-46 | `gui/renderer.js ~ function tailStop` |
-| 204 | 2026-09-06 | 図がカーソルの場所ではなくノートの一番下に入る | RQ-F-WRT-52 | `gui/renderer.js ~ let caretAt` |
-| 205 | 2026-09-06 | 図を続けて入れると、前の図が消える | RQ-F-WRT-56 | `gui/renderer.js ~ function keepMark` |
-| 206 | 2026-09-06 | 太字にしても保存されない | RQ-F-WRT-44 | `gui/renderer.js ~ styleWithCSS` |
-| 207 | 2026-09-06 | 円グラフの見た目が悪い | RQ-F-WRT-53 | `gui/renderer.js ~ pieStrokeColor` |
-| 214 | 2026-09-06 | vim は歯車の中だけでいい。選んだら憶えていてほしい | RQ-F-WRT-05 | `gui/renderer.js ~ async function cmdVim\(` |
-| 215 | 2026-09-06 | 道具の帯を整える。コードとコード枠は要らない。フローは画像の隣に | RQ-F-WRT-09 | `gui/renderer.js ~ ['フロー', '', cmdDiagram]` |
-| 216 | 2026-09-06 | 図の種類を増やしたい（キャッチーなので） | RQ-F-WRT-52 | `gui/renderer.js ~ quadrantChart` |
-| 217 | 2026-09-06 | 文字色は要らない | RQ-F-WRT-16 | `gui/renderer.js !~ cmdPaint` |
-| 218 | 2026-09-06 | mermaid の図は、ふつうの人には更新がクソ難しい。右押しで、図を見ながら直せるように | RQ-F-WRT-54 | `gui/renderer.js ~ async function studioOpen\(` |
-| 219 | 2026-09-06 | 手で書いた凝った図でも、工房を開けないことが無いように | RQ-F-WRT-54 | `gui/renderer.js ~ function studioRaw\(` |
+| 201 | 2026-09-06 | ノートの既定は「表示」に | RQ-F-WRT-02 | `gui/screen/marks.js ~ let view = 'read'` |
+| 202 | 2026-09-06 | 太字にしたあと、続けて打った字まで太字になる | RQ-F-WRT-44 | `gui/screen/read.js ~ 書式を付けたあと、caret を書式の外へ移動する` |
+| 203 | 2026-09-06 | 水平線や表でノートが終わると、その下に書けない | RQ-F-WRT-46 | `gui/screen/marks.js ~ function tailStop` |
+| 204 | 2026-09-06 | 図がカーソルの場所ではなくノートの一番下に入る | RQ-F-WRT-52 | `gui/screen/read.js ~ let caretAt` |
+| 205 | 2026-09-06 | 図を続けて入れると、前の図が消える | RQ-F-WRT-56 | `gui/screen/paper.js ~ function keepMark` |
+| 206 | 2026-09-06 | 太字にしても保存されない | RQ-F-WRT-44 | `gui/screen/editor.js ~ styleWithCSS` |
+| 207 | 2026-09-06 | 円グラフの見た目が悪い | RQ-F-WRT-53 | `gui/screen/mermaid.js ~ pieStrokeColor` |
+| 214 | 2026-09-06 | vim は歯車の中だけでいい。選んだら憶えていてほしい | RQ-F-WRT-05 | `gui/screen/read.js ~ async function cmdVim\(` |
+| 215 | 2026-09-06 | 道具の帯を整える。コードとコード枠は要らない。フローは画像の隣に | RQ-F-WRT-09 | `gui/screen/base.js ~ ['フロー', '', cmdDiagram]` |
+| 216 | 2026-09-06 | 図の種類を増やしたい（キャッチーなので） | RQ-F-WRT-52 | `gui/screen/mermaid.js ~ quadrantChart` |
+| 217 | 2026-09-06 | 文字色は要らない | RQ-F-WRT-16 | `gui/screen/*.js !~ cmdPaint` |
+| 218 | 2026-09-06 | mermaid の図は、ふつうの人には更新がクソ難しい。右押しで、図を見ながら直せるように | RQ-F-WRT-54 | `gui/screen/studio.js ~ async function studioOpen\(` |
+| 219 | 2026-09-06 | 手で書いた凝った図でも、工房を開けないことが無いように | RQ-F-WRT-54 | `gui/screen/studio.js ~ function studioRaw\(` |
 | 220 | 2026-09-06 | 図を直しても、触っていないところが変わらないこと | RQ-F-WRT-54 | `scripts/diagram-test.js ~ 作った図が、そのまま戻るか` |
-| 222 | 2026-09-06 | マインドマップと予定表の見た目が悪い | RQ-F-WRT-53 | `gui/renderer.js ~ const FAMILY` |
-| 224 | 2026-09-06 | ルーラー・行番号を歯車から入切したい | RQ-F-WRT-23 | `gui/renderer.js ~ async function cmdLineNo\(` |
+| 222 | 2026-09-06 | マインドマップと予定表の見た目が悪い | RQ-F-WRT-53 | `gui/screen/mermaid.js ~ const FAMILY` |
+| 224 | 2026-09-06 | ルーラー・行番号を歯車から入切したい | RQ-F-WRT-23 | `gui/screen/read.js ~ async function cmdLineNo\(` |
 | 229 | 2026-09-06 | iPhone でも表と注記が読めること | RQ-F-WRT-27 | `crates/amber-core/src/note.rs ~ Block::Table` |
-| 231 | 2026-09-06 | 図と枠の両方があるノートで、どちらかが描けない | RQ-F-WRT-51 | `gui/renderer.js ~ paintCode\(\).then\(drawDiagrams\)` |
-| 233 | 2026-09-06 | 円グラフ・年表・マインドマップの色が芋臭い | RQ-F-WRT-53 | `gui/renderer.js ~ 'cScale' \+ n` |
-| 234 | 2026-09-06 | マインドマップのまん中の色が野暮ったい | RQ-F-WRT-53 | `gui/renderer.js ~ .mindmap-node.section--1 circle.basic` |
-| 235 | 2026-09-06 | 枝葉にさらに枝葉を書けるように。枝の間にも字を置きたい | RQ-F-WRT-54 | `gui/renderer.js ~ function settle` |
-| 236 | 2026-09-06 | 分かれ道の既定を「左利きですか？」に | RQ-F-WRT-52 | `gui/renderer.js ~ 左利きのハサミを使う` |
-| 237 | 2026-09-06 | 円グラフの色が濃くて沈む。案を見せてほしい | RQ-F-WRT-53 | `gui/renderer.js ~ '#F7BD5C', '#8FC8E8'` |
+| 231 | 2026-09-06 | 図と枠の両方があるノートで、どちらかが描けない | RQ-F-WRT-51 | `gui/screen/marks.js ~ paintCode\(\).then\(drawDiagrams\)` |
+| 233 | 2026-09-06 | 円グラフ・年表・マインドマップの色が芋臭い | RQ-F-WRT-53 | `gui/screen/mermaid.js ~ 'cScale' \+ n` |
+| 234 | 2026-09-06 | マインドマップのまん中の色が野暮ったい | RQ-F-WRT-53 | `gui/screen/mermaid.js ~ .mindmap-node.section--1 circle.basic` |
+| 235 | 2026-09-06 | 枝葉にさらに枝葉を書けるように。枝の間にも字を置きたい | RQ-F-WRT-54 | `gui/screen/studio.js ~ function settle` |
+| 236 | 2026-09-06 | 分かれ道の既定を「左利きですか？」に | RQ-F-WRT-52 | `gui/screen/mermaid.js ~ 左利きのハサミを使う` |
+| 237 | 2026-09-06 | 円グラフの色が濃くて沈む。案を見せてほしい | RQ-F-WRT-53 | `gui/screen/mermaid.js ~ '#F7BD5C', '#8FC8E8'` |
 | 238 | 2026-09-06 | 年表の字が小さくて読めない | RQ-F-WRT-53 | `gui/index.html ~ 図は、文の幅に従わない` |
-| 239 | 2026-09-06 | 四象限の題と軸の言葉を変えたい | RQ-F-WRT-52 | `gui/renderer.js ~ x-axis 期限遠 --> 期限近` |
+| 239 | 2026-09-06 | 四象限の題と軸の言葉を変えたい | RQ-F-WRT-52 | `gui/screen/mermaid.js ~ x-axis 期限遠 --> 期限近` |
 | 240 | 2026-09-06 | iPhone でも図を出してほしい | RQ-F-WRT-57 | `ios/Cian/Drawing.swift ~ struct Drawing` |
 | 241 | 2026-09-06 | 図が描けないときに、何も出さないこと | RQ-F-WRT-57 | `ios/Cian/Drawing.swift ~ 図を描画できなかった場合は、書かれていた文字列と、描画できなかった理由を表示する` |
-| 254 | 2026-09-06 | ノートに取り消し／やり直しを。上の帯に印を | RQ-F-WRT-13 | `gui/renderer.js ~ async function stepBack` |
+| 254 | 2026-09-06 | ノートに取り消し／やり直しを。上の帯に印を | RQ-F-WRT-13 | `gui/screen/note.js ~ async function stepBack` |
 | 258 | 2026-09-06 | iPhone にも図の工房を | RQ-F-WRT-57 | `ios/Cian/Studio.swift ~ enum Mmd` |
 | 261 | 2026-09-06 | iPhone の初期表示を窓と同じ「表示」に。表示のままでは何もできない | RQ-F-WRT-02 | `ios/Cian/ContentView.swift ~ 作ったノートも「表示」で開く` |
 | 266 | 2026-09-06 | iPhone でも「表示」で打ちたい | RQ-F-WRT-32 | `ios/Cian/Paper.swift ~ struct Paper` |
 | 267 | 2026-09-06 | 「表示」の面の書き戻しを、二つ持たない | RQ-F-WRT-33 | `scripts/paper-test.js ~ 「表示」画面で入力・編集しても、文字が失われないか` |
-| 277 | 2026-09-06 | 窓のチェックリストを押すと、改行されて表示される | RQ-F-WRT-38 | `gui/renderer.js ~ landAfter\(at, stay\)` |
-| 280 | 2026-09-06 | iPhone の表示モードで、升の行で改行すると箇条書きになる | RQ-F-WRT-38 | `gui/renderer.js ~ セルの行で改行したら、次もセル` |
+| 277 | 2026-09-06 | 窓のチェックリストを押すと、改行されて表示される | RQ-F-WRT-38 | `gui/screen/read.js ~ landAfter\(at, stay\)` |
+| 280 | 2026-09-06 | iPhone の表示モードで、升の行で改行すると箇条書きになる | RQ-F-WRT-38 | `gui/screen/paper.js ~ セルの行で改行したら、次もセル` |
 | 281 | 2026-09-06 | iPhone の表示モードにも入力サポートの帯を | RQ-F-WRT-08 | `ios/Cian/Writing.swift ~ 書式のボタンの列は、「表示」画面にも表示する` |
-| 282 | 2026-09-06 | 表の見本に、項目の列にも中身を入れて | RQ-F-WRT-46 | `gui/renderer.js ~ セルを空で出さない` |
-| 283 | 2026-09-06 | 太字・斜体などのショートカットを Inkdrop から | RQ-F-WRT-11 | `gui/renderer.js ~ 表は一つ（\`MARKS\`）` |
-| 284 | 2026-09-06 | 表の中で Tab を押したら次の升へ | RQ-F-WRT-40 | `gui/renderer.js ~ 表の中の Tab は、次のセルへ` |
-| 285 | 2026-09-06 | 窓もiPhoneも、升の行で改行したら次も升に（空でもう一度押したら何も無い行） | RQ-F-WRT-38 | `gui/renderer.js ~ セルの行で改行したら、次もセル` |
-| 286 | 2026-09-06 | ショートカットはどうやって確認したらいい（マークダウンのぶんも） | RQ-F-WRT-11 | `gui/renderer.js ~ ショートカットの一覧（⌘⇧/）` |
+| 282 | 2026-09-06 | 表の見本に、項目の列にも中身を入れて | RQ-F-WRT-46 | `gui/screen/marks.js ~ セルを空で出さない` |
+| 283 | 2026-09-06 | 太字・斜体などのショートカットを Inkdrop から | RQ-F-WRT-11 | `gui/screen/note.js ~ 表は一つ（\`MARKS\`）` |
+| 284 | 2026-09-06 | 表の中で Tab を押したら次の升へ | RQ-F-WRT-40 | `gui/screen/read.js ~ 表の中の Tab は、次のセルへ` |
+| 285 | 2026-09-06 | 窓もiPhoneも、升の行で改行したら次も升に（空でもう一度押したら何も無い行） | RQ-F-WRT-38 | `gui/screen/paper.js ~ セルの行で改行したら、次もセル` |
+| 286 | 2026-09-06 | ショートカットはどうやって確認したらいい（マークダウンのぶんも） | RQ-F-WRT-11 | `gui/screen/commands.js ~ ショートカットの一覧（⌘⇧/）` |
 | 298 | 2026-09-06 | 「保存しました」が出ると、取り消し・やり直しを連続して押せない | RQ-F-WRT-13 | `gui/index.html ~ \*\*文字数と状態の表示には、固定の幅を割り当てる。\*\*` |
-| 299 | 2026-09-06 | 太字などで飾ったあと、続けて打つ字まで飾られる | RQ-F-WRT-44 | `gui/renderer.js ~ caret が書式の終わりにある場合は、caret を書式の外へ移動する` |
-| 300 | 2026-09-06 | 引用の中で、何も書かずに Enter を押したら引用から抜けたい | RQ-F-WRT-39 | `gui/renderer.js ~ 空の行で Enter を押下した場合は、\*\*引用・注記の外に新しい行を作成し、caret を移動する\*\*` |
+| 299 | 2026-09-06 | 太字などで飾ったあと、続けて打つ字まで飾られる | RQ-F-WRT-44 | `gui/screen/paper.js ~ caret が書式の終わりにある場合は、caret を書式の外へ移動する` |
+| 300 | 2026-09-06 | 引用の中で、何も書かずに Enter を押したら引用から抜けたい | RQ-F-WRT-39 | `gui/screen/paper.js ~ 空の行で Enter を押下した場合は、\*\*引用・注記の外に新しい行を作成し、caret を移動する\*\*` |
 | 301 | 2026-09-06 | 注記が「表示」モードで直せなかった | RQ-F-WRT-46 | `gui/index.html ~ \*\*注記と表には、編集できないブロックの見た目（カーソルの形と枠）を付けない。\*\*` |
 | 303 | 2026-09-06 | 一つ戻す・やり直すを電話にも（置き場所は電話の都合で決める） | RQ-F-WRT-14 | `ios/Cian/Desk.swift ~ \*\*「一つ戻す」と「やり直す」のボタンは、ナビゲーションバーではなく書式のボタンの列に置く。\*\*` |
 | 306 | 2026-09-06 | マークダウンの書き方と amber について を電話の設定にも | RQ-F-WRT-12 | `ios/Cian/Syntax.swift ~ iPhone では\*\*入れる\*\*のではなく\*\*見せる\*\*だけ` |
-| 310 | 2026-09-06 | フローの各オブジェクトの色を、右クリックから変えたい | RQ-F-WRT-55 | `gui/renderer.js ~ 図形そのものを右クリックして、色を変更する` |
+| 310 | 2026-09-06 | フローの各オブジェクトの色を、右クリックから変えたい | RQ-F-WRT-55 | `gui/screen/read-menu.js ~ 図形そのものを右クリックして、色を変更する` |
 | 311 | 2026-09-06 | その色が、ノートの字として往復すること | RQ-F-WRT-55 | `scripts/diagram-test.js ~ 往復しても同じ文字` |
 | 312 | 2026-09-06 | 箱の色を、電話の工房からも変えられること | RQ-F-WRT-55 | `ios/Cian/Studio.swift ~ \*\*図形の色を、iPhone 版でも変更できるようにする。\*\*` |
-| 324 | 2026-09-07 | 面を行き来していたら、マーメイドの図が丸ごと消えた（鍵盤では消していない） | RQ-F-WRT-56 | `gui/renderer.js ~ \*\*一度持たせたら、二度と作り直さない。\*\*` |
+| 324 | 2026-09-07 | 面を行き来していたら、マーメイドの図が丸ごと消えた（鍵盤では消していない） | RQ-F-WRT-56 | `gui/screen/paper.js ~ \*\*一度持たせたら、二度と作り直さない。\*\*` |
 | 338 | 2026-09-07 | 「表示」で開くと、左の余白が大きすぎる（並べて・コードでは気にならない） | RQ-F-WRT-28 | `gui/index.html ~ \*\*本文の幅は1つの値で決め、すべてのブロックの左端を揃える。\*\*` |
-| 344 | 2026-09-07 | チェックリストの最後で改行しても、升が出てこない（箇条書きと番号付きは出る） | RQ-F-WRT-38 | `gui/renderer.js ~ \*\*キーボードの右にもう一つある。\*\*` |
-| 345 | 2026-09-07 | Ctrl+Z で、caret が関係のない上のほうへぐいーんと動く（表示でもコードでも） | RQ-F-WRT-13 | `gui/renderer.js ~ \*\*戻したら、戻った場所へ連れていく。\*\*` |
-| 346 | 2026-09-07 | ⌘E で面を行き来すると、見ていない場所に飛ぶ。行き来しても同じ場所・同じ caret に居てほしい | RQ-F-WRT-04 | `gui/renderer.js ~ \*\*画面を切り替える前に、表示していた位置を記録する。\*\*` |
-| 347 | 2026-09-07 | マーメイドの書き損じで「Syntax error」が画面上部に大量に出て、ノートが左へ潰れる。⌘Z でも戻らず、閉じて開いたら直った | RQ-F-WRT-51 | `gui/renderer.js ~ \*\*書き損じの絵を、mermaid に描かせない。\*\*` |
+| 344 | 2026-09-07 | チェックリストの最後で改行しても、升が出てこない（箇条書きと番号付きは出る） | RQ-F-WRT-38 | `gui/screen/base.js ~ \*\*キーボードの右にもう一つある。\*\*` |
+| 345 | 2026-09-07 | Ctrl+Z で、caret が関係のない上のほうへぐいーんと動く（表示でもコードでも） | RQ-F-WRT-13 | `gui/screen/note.js ~ \*\*戻したら、戻った場所へ連れていく。\*\*` |
+| 346 | 2026-09-07 | ⌘E で面を行き来すると、見ていない場所に飛ぶ。行き来しても同じ場所・同じ caret に居てほしい | RQ-F-WRT-04 | `gui/screen/marks.js ~ \*\*画面を切り替える前に、表示していた位置を記録する。\*\*` |
+| 347 | 2026-09-07 | マーメイドの書き損じで「Syntax error」が画面上部に大量に出て、ノートが左へ潰れる。⌘Z でも戻らず、閉じて開いたら直った | RQ-F-WRT-51 | `gui/screen/mermaid.js ~ \*\*書き損じの絵を、mermaid に描かせない。\*\*` |
 | 348 | 2026-09-07 | 工房の「色」の列だけ真ん中寄せ。ほかの列と同じ左揃えに。線の言葉は（なくてもいい）ではなく（なし）に | RQ-F-WRT-54 | `gui/index.html ~ \*\*色の列も、ほかの列と同じ左揃え。\*\*` |
 | 349 | 2026-09-07 | 窓で直した六つのうち、電話にも効くものを電話にも | RQ-F-WRT-33 | `ios/Cian/Paper.swift ~ \*\*いまどこを見ているかを、こまめに伝えておく。\*\*` |
-| 380 | 2026-09-08 | 会社の Windows で amb\\ər からノートを読んだら、**絵が見られない**（「この絵は読めません: attachments/01_rag_start.png」） | RQ-F-WRT-18 | `gui/renderer.js ~ const fileURL = ` |
-| 381 | 2026-09-08 | （同上）読む面では出るのに、コードの面でだけ「読めません」と言っていた | RQ-F-WRT-18 | `gui/renderer.js ~ function showPicture` |
-| 382 | 2026-09-08 | 撮った画面を貼ったら、`attachments/` に置かれるか（問い） | RQ-F-WRT-17 | `gui/renderer.js ~ if \(onRead\(\)\) await readPut\(\`!\[\]\(\$\{r.link\}\)\`\);` |
+| 380 | 2026-09-08 | 会社の Windows で amb\\ər からノートを読んだら、**絵が見られない**（「この絵は読めません: attachments/01_rag_start.png」） | RQ-F-WRT-18 | `gui/screen/base.js ~ const fileURL = ` |
+| 381 | 2026-09-08 | （同上）読む面では出るのに、コードの面でだけ「読めません」と言っていた | RQ-F-WRT-18 | `gui/screen/paper.js ~ function showPicture` |
+| 382 | 2026-09-08 | 撮った画面を貼ったら、`attachments/` に置かれるか（問い） | RQ-F-WRT-17 | `gui/screen/marks.js ~ if \(onRead\(\)\) await readPut\(\`!\[\]\(\$\{r.link\}\)\`\);` |
 | 383 | 2026-09-08 | 「表示」の面のまま書けるのが amb\\ər の芯だから、そこを違和感なく・バグなく・美しく極めたい | RQ-F-WRT-43 | `scripts/round-test.js ~ 二周目` |
 | 384 | 2026-09-08 | （同上）段落の中の改行が、空白になって保存される | RQ-F-WRT-34 | `crates/amber-core/src/markdown.rs ~ fn breaks` |
 | 385 | 2026-09-08 | （同上）人が書いた記号を、丸めずにそのまま戻すこと | RQ-F-WRT-34 | `crates/amber-core/src/markdown.rs ~ let mark_at = format!` |
-| 386 | 2026-09-08 | （同上）行頭の全角空白（字下げ）が消える | RQ-F-WRT-34 | `gui/renderer.js ~ const edges = ` |
+| 386 | 2026-09-08 | （同上）行頭の全角空白（字下げ）が消える | RQ-F-WRT-34 | `gui/screen/paper.js ~ const edges = ` |
 | 387 | 2026-09-08 | （同上）`~~~` の枠が枠にならず、中身が Markdown として解釈される | RQ-F-WRT-34 | `crates/amber-core/src/markdown.rs ~ for mark in \["```", "~~~"\]` |
-| 388 | 2026-09-08 | （同上）引用の中のコード枠が壊れ、保存のたびに形が変わり続ける | RQ-F-WRT-34 | `gui/renderer.js ~ return !!node.querySelector\('pre, .mermaid'\);` |
-| 389 | 2026-09-08 | 「表示」の面で Tab を押したら、一覧は一段深く・段落は字下げ（`PAPER.ja.md` 六章の乙） | RQ-F-WRT-40 | `gui/renderer.js ~ function checkTab` |
-| 390 | 2026-09-08 | （同上）行頭の Backspace は、その行の記号を一つ外す | RQ-F-WRT-41 | `gui/renderer.js ~ function checkBack` |
+| 388 | 2026-09-08 | （同上）引用の中のコード枠が壊れ、保存のたびに形が変わり続ける | RQ-F-WRT-34 | `gui/screen/paper.js ~ return !!node.querySelector\('pre, .mermaid'\);` |
+| 389 | 2026-09-08 | 「表示」の面で Tab を押したら、一覧は一段深く・段落は字下げ（`PAPER.ja.md` 六章の乙） | RQ-F-WRT-40 | `gui/screen/paper.js ~ function checkTab` |
+| 390 | 2026-09-08 | （同上）行頭の Backspace は、その行の記号を一つ外す | RQ-F-WRT-41 | `gui/screen/paper.js ~ function checkBack` |
 | 392 | 2026-09-08 | （鍵の続き）電話でも同じ押し心地にすること | RQ-F-WRT-50 | `ios/Cian/Paper.swift ~ deleteContentBackward` |
-| 393 | 2026-09-08 | （鍵の続き）Enter ── 見出しの次は段落、表のセルは下へ、`⇧Enter` は段落の中の改行 | RQ-F-WRT-39 | `gui/renderer.js ~ function checkReturn` |
-| 394 | 2026-09-08 | （同上）行が見つからないところで、箱そのものを行として扱わないこと | RQ-F-WRT-39 | `gui/renderer.js ~ return line && line !== box \? line : null;` |
+| 393 | 2026-09-08 | （鍵の続き）Enter ── 見出しの次は段落、表のセルは下へ、`⇧Enter` は段落の中の改行 | RQ-F-WRT-39 | `gui/screen/paper.js ~ function checkReturn` |
+| 394 | 2026-09-08 | （同上）行が見つからないところで、箱そのものを行として扱わないこと | RQ-F-WRT-39 | `gui/screen/paper.js ~ return line && line !== box \? line : null;` |
 | 395 | 2026-09-08 | 電話の升の中に、小さいチェックがもう一つ見えて気持ち悪い | RQ-F-WRT-37 | `ios/Cian/Paper.swift ~ box\[aria-pressed=true\]::after` |
 | 398 | 2026-09-08 | 電話の「表示」の面に、caret を動かす矢印が欲しい（iOS の caret 移動が指では難しい） | RQ-F-WRT-50 | `ios/Cian/Paper.swift ~ const move = \(dir\) =>` |
-| 402 | 2026-09-08 | （鍵の続き）矢印で、触れないかたまりを跨ぐこと | RQ-F-WRT-48 | `gui/renderer.js ~ function headStop` |
-| 403 | 2026-09-08 | 触れないかたまりとリンクは、**押すと吹き出し**（図・枠・絵・リンクで同じ形） | RQ-F-WRT-48 | `gui/renderer.js ~ function dropBlock` |
-| 404 | 2026-09-08 | 日本語の変換中に、打っている字が保存されないこと（`PAPER.ja.md` 六章の丁） | RQ-F-WRT-49 | `gui/renderer.js ~ let composing = false;` |
-| 405 | 2026-09-08 | （同上）選んで消すとき、表のセルの数が変わらないこと | RQ-F-WRT-42 | `gui/renderer.js ~ function checkCut` |
-| 406 | 2026-09-08 | （`PAPER.ja.md` 六章の丙）同じボタンで、付けると外す | RQ-F-WRT-45 | `gui/renderer.js ~ function unwrapBlock` |
-| 407 | 2026-09-08 | （同上）一行は、見出しか項目か、どちらか一つ | RQ-F-WRT-45 | `gui/renderer.js ~ function flattenHeads` |
-| 408 | 2026-09-08 | （`PAPER.ja.md` 六章の己）升を押したら、その瞬間に裏返ること | RQ-F-WRT-37 | `gui/renderer.js ~ box.setAttribute\('aria-pressed', String\(done\)\);` |
+| 402 | 2026-09-08 | （鍵の続き）矢印で、触れないかたまりを跨ぐこと | RQ-F-WRT-48 | `gui/screen/paper.js ~ function headStop` |
+| 403 | 2026-09-08 | 触れないかたまりとリンクは、**押すと吹き出し**（図・枠・絵・リンクで同じ形） | RQ-F-WRT-48 | `gui/screen/read-menu.js ~ function dropBlock` |
+| 404 | 2026-09-08 | 日本語の変換中に、打っている字が保存されないこと（`PAPER.ja.md` 六章の丁） | RQ-F-WRT-49 | `gui/screen/editor.js ~ let composing = false;` |
+| 405 | 2026-09-08 | （同上）選んで消すとき、表のセルの数が変わらないこと | RQ-F-WRT-42 | `gui/screen/paper.js ~ function checkCut` |
+| 406 | 2026-09-08 | （`PAPER.ja.md` 六章の丙）同じボタンで、付けると外す | RQ-F-WRT-45 | `gui/screen/paper.js ~ function unwrapBlock` |
+| 407 | 2026-09-08 | （同上）一行は、見出しか項目か、どちらか一つ | RQ-F-WRT-45 | `gui/screen/paper.js ~ function flattenHeads` |
+| 408 | 2026-09-08 | （`PAPER.ja.md` 六章の己）升を押したら、その瞬間に裏返ること | RQ-F-WRT-37 | `gui/screen/read-menu.js ~ box.setAttribute\('aria-pressed', String\(done\)\);` |
 | 409 | 2026-09-08 | （同上）人が書いた生の HTML が、保存のたびに削られないこと | RQ-F-WRT-34 | `scripts/round-test.js ~ '生の HTML'` |
 | 410 | 2026-09-08 | （依頼 403 の電話版）表示の面で、触れないかたまりとリンクは**叩くと訊く** | RQ-F-WRT-48 | `ios/Cian/Paper.swift ~ messageHandlers.menu` |
 | 411 | 2026-09-08 | 電話の表示の面で打っても、**絵が消えないこと** | RQ-F-WRT-36 | `ios/Cian/Paper.swift ~ keepMark\(img, fig\)` |
 | 413 | 2026-09-08 | 絵の大きさを指せるようにしたい（本人・Inkdrop と揃える） | RQ-F-WRT-19 | `crates/amber-core/src/markdown.rs ~ fn picture_size` |
 | 418 | 2026-09-09 | **絵文字**を入れたい。補助の帯からも（本人・「絶対バズる」） | RQ-F-WRT-15 | `crates/amber-core/src/emoji.rs ~ pub const GROUPS` |
-| 419 | 2026-09-09 | 窓の道具の帯で、**絵文字のボタンだけは絵**（本人が甲を選んだ） | RQ-F-WRT-15 | `gui/renderer.js ~ if \(icon\) b.textContent = icon;` |
+| 419 | 2026-09-09 | 窓の道具の帯で、**絵文字のボタンだけは絵**（本人が甲を選んだ） | RQ-F-WRT-15 | `gui/screen/marks.js ~ if \(icon\) b.textContent = icon;` |
 | 420 | 2026-09-09 | **絵の大きさを、ビギナーでも変えられるように**（本人） | RQ-F-WRT-19 | `crates/amber-core/src/markdown.rs ~ pub fn set_picture_size` |
 | 438 | 2026-09-09 | 枠の絵は、**行間ゼロでないと読めない** | RQ-F-WRT-29 | `gui/index.html ~ 行間をゼロに` |
-| 461 | 2026-09-10 | ノートの**途中**にカーソルを置いて絵文字を入れたら、**ノートの頭に入った**（本人が見つけた） | RQ-F-WRT-15 | `gui/renderer.js ~ caret を連れてこない` |
+| 461 | 2026-09-10 | ノートの**途中**にカーソルを置いて絵文字を入れたら、**ノートの頭に入った**（本人が見つけた） | RQ-F-WRT-15 | `gui/screen/paper.js ~ caret を連れてこない` |
 | 465 | 2026-09-10 | 注記の五つを、**電話でも色で分ける** | RQ-F-WRT-27 | `ios/Cian/Paper.swift ~ 五つを色で分ける（デスクトップ版と同じ色）` |
-| 482 | 2026-09-10 | （481 の一）読む面で記号を押しても、**字が消えない**こと ── 段落で「番号リスト」を押すと段落が消え、一覧の途中の行頭で Backspace を押すと入れ子が消え、項目で「見出し」を押すと字が消え、表のセルで「箇条書き」を押すとセルが空になっていた（網が捕まえた） | RQ-F-WRT-45 | `gui/renderer.js ~ function tidyLists\(` |
-| 483 | 2026-09-10 | 網で見つかった決めごとの無いところ、本人の答え（2026-09-11）── ①注記を入れたら**打てる空の行を中に置き caret をそこへ**、③点の項目で番号（番号で点）は**その一行だけ種類を替える**、④チェックリストは**caret の一行だけ**（点・番号・引用・見出し・字下げは外して升に）、⑤項目で引用は**段落にしてから引用に**、⑥貼り付けは**セルには字だけ・項目には字だけ（改行ごとに項目）** | RQ-F-WRT-45 | `gui/renderer.js ~ function checkLine\(` |
-| 484 | 2026-09-11 | 網の決めごとの残り（本人の答え）── ②行末の Delete は**次が記号付きの行なら何も起きない**（段落と段落は繋がる）、⑦⑪**空の記号だけの行はファイルに書かない**（面には見えるが、字を打つまで）、⑧注記の途中の Enter は引用と同じ**改行**、⑨字下げた段落を項目にしたら字下げは外す、⑩表のセルで一覧・見出しのボタンは何もしない | RQ-F-WRT-41 | `gui/renderer.js ~ function quoteEnter\(` |
-| 485 | 2026-09-11 | （網の二周目）入れ子を持つ項目の行末で Delete を押すと入れ子を吸い込む／済んだ升の行頭で Enter を押すとチェックが空の行に移る | RQ-F-WRT-38 | `gui/renderer.js ~ function atOwnTail\(` |
-| 558 | 2026-09-14 | **会社の Windows で、書いたノートが真っ白に見える**（本人・検証二の二）。ファイルには残っているのに、画面からは消える | RQ-F-WRT-49 | `gui/renderer.js ~ 去るときは別` |
-| 559 | 2026-09-14 | 表の左上の升で下矢印を押すと**右上**へ行く。見た目どおり**左下**へ行ってほしい（本人・検証三） | RQ-F-WRT-46 | `gui/renderer.js ~ function checkCellArrow` |
-| 560 | 2026-09-14 | 表示の面で `⇧Enter` が**一回では効かず、二回押さないと改行しない**（本人・会社の Windows・検証三） | RQ-F-WRT-39 | `gui/renderer.js ~ const imeBusy` |
+| 482 | 2026-09-10 | （481 の一）読む面で記号を押しても、**字が消えない**こと ── 段落で「番号リスト」を押すと段落が消え、一覧の途中の行頭で Backspace を押すと入れ子が消え、項目で「見出し」を押すと字が消え、表のセルで「箇条書き」を押すとセルが空になっていた（網が捕まえた） | RQ-F-WRT-45 | `gui/screen/paper.js ~ function tidyLists\(` |
+| 483 | 2026-09-10 | 網で見つかった決めごとの無いところ、本人の答え（2026-09-11）── ①注記を入れたら**打てる空の行を中に置き caret をそこへ**、③点の項目で番号（番号で点）は**その一行だけ種類を替える**、④チェックリストは**caret の一行だけ**（点・番号・引用・見出し・字下げは外して升に）、⑤項目で引用は**段落にしてから引用に**、⑥貼り付けは**セルには字だけ・項目には字だけ（改行ごとに項目）** | RQ-F-WRT-45 | `gui/screen/paper.js ~ function checkLine\(` |
+| 484 | 2026-09-11 | 網の決めごとの残り（本人の答え）── ②行末の Delete は**次が記号付きの行なら何も起きない**（段落と段落は繋がる）、⑦⑪**空の記号だけの行はファイルに書かない**（面には見えるが、字を打つまで）、⑧注記の途中の Enter は引用と同じ**改行**、⑨字下げた段落を項目にしたら字下げは外す、⑩表のセルで一覧・見出しのボタンは何もしない | RQ-F-WRT-41 | `gui/screen/paper.js ~ function quoteEnter\(` |
+| 485 | 2026-09-11 | （網の二周目）入れ子を持つ項目の行末で Delete を押すと入れ子を吸い込む／済んだ升の行頭で Enter を押すとチェックが空の行に移る | RQ-F-WRT-38 | `gui/screen/paper.js ~ function atOwnTail\(` |
+| 558 | 2026-09-14 | **会社の Windows で、書いたノートが真っ白に見える**（本人・検証二の二）。ファイルには残っているのに、画面からは消える | RQ-F-WRT-49 | `gui/screen/read.js ~ 去るときは別` |
+| 559 | 2026-09-14 | 表の左上の升で下矢印を押すと**右上**へ行く。見た目どおり**左下**へ行ってほしい（本人・検証三） | RQ-F-WRT-46 | `gui/screen/read.js ~ function checkCellArrow` |
+| 560 | 2026-09-14 | 表示の面で `⇧Enter` が**一回では効かず、二回押さないと改行しない**（本人・会社の Windows・検証三） | RQ-F-WRT-39 | `gui/screen/base.js ~ const imeBusy` |
 | 575 | 2026-09-14 | **太字と斜体の重ねがけを、窓でも iPhone と同じに読む**（本人「iPhone に合わせて欲しい」） | RQ-F-WRT-26 | `crates/amber-core/src/markdown.rs ~ (?s)(?=.*fn 太字と斜体の同時指定は_両方として読む\(\))(?=.*fn 閉じない三連記号は_元の形に戻す\(\))` |
-| 607 | 2026-09-16 | **裸の URL がリンクにならない**（総ざらいで見つけ、本人が決めた「「表示」の面だけリンクにする」） | RQ-F-WRT-26 | `gui/renderer.js ~ c\.dataset\.bare` |
+| 607 | 2026-09-16 | **裸の URL がリンクにならない**（総ざらいで見つけ、本人が決めた「「表示」の面だけリンクにする」） | RQ-F-WRT-26 | `gui/screen/paper.js ~ c\.dataset\.bare` |
 | 609 | 2026-09-16 | **使われていない読み手を、電話から外す**（本人「いらない」） | RQ-F-WRT-32 | `ios/Cian/Reading.swift !~ struct Reading: View` |
-| 614 | 2026-09-16 | **コードの枠が狭くて横棒が出る／押すだけで写せる札がほしい**（本人「横幅にものすごく余裕があるのに、狭いコード表記になって横スクロールが表示されている」「押下するだけでコピーできるコピーボタンがあるといい」） | RQ-F-WRT-29 | `gui/renderer.js ~ function codeOf\(pre\)` |
-| 616 | 2026-09-16 | **Excel から貼ると絵になる／白いマーカーが付く／不思議なところで改行する**（本人） | RQ-F-WRT-20 | `gui/renderer.js ~ function justAPicture\(data\)` |
-| 618 | 2026-09-16 | **`` ``` `` を入れる札を、注記の右に**（本人「注記の右に、コードみたいな文言で ``` を入力できるボタンを設けてくれないかな」「囲みじゃなくて、コードブロックがいいな。長いけど入らない？」） | RQ-F-WRT-10 | `gui/renderer.js ~ function putFence\(\)` |
+| 614 | 2026-09-16 | **コードの枠が狭くて横棒が出る／押すだけで写せる札がほしい**（本人「横幅にものすごく余裕があるのに、狭いコード表記になって横スクロールが表示されている」「押下するだけでコピーできるコピーボタンがあるといい」） | RQ-F-WRT-29 | `gui/screen/paper.js ~ function codeOf\(pre\)` |
+| 616 | 2026-09-16 | **Excel から貼ると絵になる／白いマーカーが付く／不思議なところで改行する**（本人） | RQ-F-WRT-20 | `gui/screen/note.js ~ function justAPicture\(data\)` |
+| 618 | 2026-09-16 | **`` ``` `` を入れる札を、注記の右に**（本人「注記の右に、コードみたいな文言で ``` を入力できるボタンを設けてくれないかな」「囲みじゃなくて、コードブロックがいいな。長いけど入らない？」） | RQ-F-WRT-10 | `gui/screen/marks.js ~ function putFence\(\)` |
 | 619 | 2026-09-16 | **`<summary>` で文書を折りたたみたい／押して開け閉めしたい**（本人「コードがめちゃくちゃ長くて見にくいんだよね」「折り畳んだ文書はクリックしたりスマホでタップして開いたり閉じたりしたい」） | RQ-F-WRT-30 | `crates/amber-core/src/markdown.rs ~ pub fn is_details_open\(` |
-| 637 | 2026-09-18 | **取り込んだ画像が小さくて読めない／押したら原寸で見たい**（本人「OneNote の画像サイズが、インポートするとものすごく縮小されて…アンバーでは画像をクリックしたら、実際の画像サイズに拡大してポップアップ表示する、みたいなことはできないかなぁ」） | RQ-F-WRT-31 | `gui/renderer.js ~ function openLens\(fig\)` |
+| 637 | 2026-09-18 | **取り込んだ画像が小さくて読めない／押したら原寸で見たい**（本人「OneNote の画像サイズが、インポートするとものすごく縮小されて…アンバーでは画像をクリックしたら、実際の画像サイズに拡大してポップアップ表示する、みたいなことはできないかなぁ」） | RQ-F-WRT-31 | `gui/screen/read-menu.js ~ function openLens\(fig\)` |
 | 638 | 2026-09-18 | **電話でも原寸で見たい**（依頼 637 の電話側） | RQ-F-WRT-31 | `ios/Cian/Writing.swift ~ Button\("原寸で見る"\) \{ peeking = picURL\(held\?\.at \?\? ""\) \}` |
-| 644 | 2026-09-20 | **文字を範囲選択した状態で「コードブロック」を押下すると、選択した文字じゃなく、その文字の下側にコードブロックがでてくる。**さらに**表示モードでコードブロックの中身を編集できない**ぞ。IT 素人にむけ、**表示モードで操作が完結する思想**なんだから、これは修正してほしい | RQ-F-WRT-47 | `gui/renderer.js ~ (?s)(?=.*function readFence\(\))(?=.*function checkFenceReturn\(box\))(?=.*function fenceText\(box\))(?=.*const body = fenceText\()` |
+| 644 | 2026-09-20 | **文字を範囲選択した状態で「コードブロック」を押下すると、選択した文字じゃなく、その文字の下側にコードブロックがでてくる。**さらに**表示モードでコードブロックの中身を編集できない**ぞ。IT 素人にむけ、**表示モードで操作が完結する思想**なんだから、これは修正してほしい | RQ-F-WRT-47 | `gui/screen/*.js ~ (?s)\A(?=.*function readFence\(\))(?=.*function checkFenceReturn\(box\))(?=.*function fenceText\(box\))(?=.*const body = fenceText\()` |
 | 645 | 2026-09-21 | **iPhone にもコードブロックの道具を足してくれ** | RQ-F-WRT-10 | `ios/Cian/Writing.swift ~ (?s)(?=.*mark\("コードブロック")(?=.*hand\.mark\("fence"\))` |
-| 660 | 2026-10-01 | **表示画面で、コード枠の下にフォーカスを移せない**（本人）── 「改行を2回したら外にでるっていうルールがコードには適用されてなさそうだぞ」 | RQ-F-WRT-39 | `gui/renderer.js ~ (?s)(?=.*function checkFenceReturn\(box\))(?=.*if \(head\.toString\(\)\.endsWith\('.n'\) && after\.replace\(/.n\+\$/, ''\) === ''\) \{)(?=.*pre\.after\(out\);)` |
+| 660 | 2026-10-01 | **表示画面で、コード枠の下にフォーカスを移せない**（本人）── 「改行を2回したら外にでるっていうルールがコードには適用されてなさそうだぞ」 | RQ-F-WRT-39 | `gui/screen/paper.js ~ (?s)\A(?=.*function checkFenceReturn\(box\))(?=.*if \(head\.toString\(\)\.endsWith\('.n'\) && after\.replace\(/.n\+\$/, ''\) === ''\) \{)(?=.*pre\.after\(out\);)` |
 | 666 | 2026-10-17 | **大量の文書を他環境と行き来させると、一部が落ちたり変な文字に化けていないか**（本人「すごく怪しい気がする。いったん手元の環境で再現しないか試してみてくれないかな」） | RQ-F-WRT-35 | `crates/amber-core/src/markdown.rs ~ (?s)(?=.*fn uscore_ok\(chars: &\[char\], open: usize, close: usize, run: usize\) -> bool)(?=.*!before\.is_some_and\(char::is_alphanumeric\) && !after\.is_some_and\(char::is_alphanumeric\))(?=.*fn close_run\(chars: &\[char\], open: usize, from: usize, mark: char, run: usize\))(?=.*uscore_ok\(chars, open, end, run\))(?=.*fn 語の中のアンダースコアは_強調にしない\(\))(?=.*fn 本物の強調は_語の中の記号があっても生きる\(\))` |
-| 669 | 2026-10-27 | **大量の文書を他環境と行き来させたときの、写すと貼る**（依頼 666 の続き。本人「一部ロストしていたり、変な文字に化けていないか」） | RQ-F-WRT-21 | `gui/renderer.js ~ (?s)\A(?=.*el\('read'\)\.addEventListener\('copy',)(?=.*function selText\(sel, range\) \{)(?=.*const real = whole \? codeOf\(pre\) : screen\.replace\(/\\u00a0/g, ' '\);)(?=.*noNbsp\(webClean\(html, clipBase\(html\)\)\))(?=.*function noNbsp\(box\) \{)(?=.*for \(const b of box\.querySelectorAll\('\.cp'\)\) b\.remove\(\);)` |
-| 673 | 2026-10-28 | **行頭にタブや空白があっても消してよい**（依頼 669 で残した一件。本人が決めた） | RQ-F-WRT-21 | `gui/renderer.js ~ (?s)\A(?=.*function noHead\(intoCode, text\) \{)(?=.*return intoCode \? flat : flat\.replace\(/\^\[ \\t\]\+/gm, ''\);)(?=.*\*\*コードブロックの中へ貼るときは、行頭をそのままにする\*\*)(?=.*noHead\(intoCode, e\.clipboardData\.getData\('text/plain'\)\))` |
-| 674 | 2026-10-29 | **コード枠のまわりの一打で、文字が消えていた**（iPhone の総当たりが捕まえた一件を追って、三件に増えた） | RQ-F-WRT-47 | `gui/renderer.js ~ (?s)\A(?=.*function aroundFences\(box\) \{)(?=.*function isFence\(n\) \{)(?=.*function pickBlocks\(list\) \{)(?=.*const runs = aroundFences\(box\);)(?=.*\*\*コードブロックの隣でも、何も起きない\*\*（依頼 674）)` |
-| 746 | 2026-11-28 | **表示画面で、表のすぐ下の段落の行頭で Backspace を押したら、caret を表の最後のセルへ移す**（本人が決めた） | RQ-F-WRT-41 | `gui/renderer.js ~ (?s)\A(?=.*before\.tagName === 'TABLE' \? before)(?=.*r\.selectNodeContents\(last\);\s+r\.collapse\(false\);)` |
-| 770 | 2026-11-29 | （総当たりの報告を見て本人が決めた・C-3・C-5）複数のブロックにまたがる範囲を選択して Enter を押下したら、削除してから新しい段落を作る。表の外から中へ選択して削除したら（Backspace でも入力でも）、表の外は削除し、表のセルは空にする | RQ-F-WRT-42 | `gui/renderer.js ~ (?s)\A(?=.*function cutSpan\(box\) \{)(?=.*return cutAcross\(box, r, from, to\);)(?=.*if \(cellSpan\(el\('read'\)\)\) \{ e\.preventDefault\(\); return; \})(?=.*if \(cutSpan\(el\('read'\)\)\) \{ e\.preventDefault\(\); readChanged\(\); return; \})` |
-| 771 | 2026-11-29 | （同じく・C-6）注記の中で「引用」を押下すると、注記を外して普通の段落にする（表示画面と「コード」画面の両方） | RQ-F-WRT-45 | `gui/renderer.js ~ (?s)\A(?=.*if \(inside\(box, '\.alert'\)\) \{ unwrapBlock\(box, '\.alert'\); return true; \})(?=.*function outOf\(wrap, top\) \{)(?=.*const top = alertTop\(model, sel\.startLineNumber, sel\.endLineNumber\);)` |
-| 772 | 2026-11-29 | （同じく・C-10）「コード」画面の表と水平線は、caret の位置で行を分けずに、そのブロックの後ろに入れる | RQ-F-WRT-25 | `gui/renderer.js ~ (?s)\A(?=.*: putAfterBlock\('. 見出し . 見出し .\\n. --- . --- .\\n. 項目 . 項目 .', 2\)\])(?=.*: putAfterBlock\('---'\)\])(?=.*await ask\('blockEnd', \{ text: model\.getValue\(\), line: pos\.lineNumber - 1 \}\))` |
+| 669 | 2026-10-27 | **大量の文書を他環境と行き来させたときの、写すと貼る**（依頼 666 の続き。本人「一部ロストしていたり、変な文字に化けていないか」） | RQ-F-WRT-21 | `gui/screen/editor.js ~ (?s)\A(?=.*el\('read'\)\.addEventListener\('copy',)(?=.*function selText\(sel, range\) \{)(?=.*const real = whole \? codeOf\(pre\) : screen\.replace\(/\\u00a0/g, ' '\);)(?=.*noNbsp\(webClean\(html, clipBase\(html\)\)\))(?=.*function noNbsp\(box\) \{)(?=.*for \(const b of box\.querySelectorAll\('\.cp'\)\) b\.remove\(\);)` |
+| 673 | 2026-10-28 | **行頭にタブや空白があっても消してよい**（依頼 669 で残した一件。本人が決めた） | RQ-F-WRT-21 | `gui/screen/editor.js ~ (?s)\A(?=.*function noHead\(intoCode, text\) \{)(?=.*return intoCode \? flat : flat\.replace\(/\^\[ \\t\]\+/gm, ''\);)(?=.*\*\*コードブロックの中へ貼るときは、行頭をそのままにする\*\*)(?=.*noHead\(intoCode, e\.clipboardData\.getData\('text/plain'\)\))` |
+| 674 | 2026-10-29 | **コード枠のまわりの一打で、文字が消えていた**（iPhone の総当たりが捕まえた一件を追って、三件に増えた） | RQ-F-WRT-47 | `gui/screen/paper.js ~ (?s)\A(?=.*function aroundFences\(box\) \{)(?=.*function isFence\(n\) \{)(?=.*function pickBlocks\(list\) \{)(?=.*const runs = aroundFences\(box\);)(?=.*\*\*コードブロックの隣でも、何も起きない\*\*（依頼 674）)` |
+| 746 | 2026-11-28 | **表示画面で、表のすぐ下の段落の行頭で Backspace を押したら、caret を表の最後のセルへ移す**（本人が決めた） | RQ-F-WRT-41 | `gui/screen/paper.js ~ (?s)\A(?=.*before\.tagName === 'TABLE' \? before)(?=.*r\.selectNodeContents\(last\);\s+r\.collapse\(false\);)` |
+| 770 | 2026-11-29 | （総当たりの報告を見て本人が決めた・C-3・C-5）複数のブロックにまたがる範囲を選択して Enter を押下したら、削除してから新しい段落を作る。表の外から中へ選択して削除したら（Backspace でも入力でも）、表の外は削除し、表のセルは空にする | RQ-F-WRT-42 | `gui/screen/*.js ~ (?s)\A(?=.*function cutSpan\(box\) \{)(?=.*return cutAcross\(box, r, from, to\);)(?=.*if \(cellSpan\(el\('read'\)\)\) \{ e\.preventDefault\(\); return; \})(?=.*if \(cutSpan\(el\('read'\)\)\) \{ e\.preventDefault\(\); readChanged\(\); return; \})` |
+| 771 | 2026-11-29 | （同じく・C-6）注記の中で「引用」を押下すると、注記を外して普通の段落にする（表示画面と「コード」画面の両方） | RQ-F-WRT-45 | `gui/screen/*.js ~ (?s)\A(?=.*if \(inside\(box, '\.alert'\)\) \{ unwrapBlock\(box, '\.alert'\); return true; \})(?=.*function outOf\(wrap, top\) \{)(?=.*const top = alertTop\(model, sel\.startLineNumber, sel\.endLineNumber\);)` |
+| 772 | 2026-11-29 | （同じく・C-10）「コード」画面の表と水平線は、caret の位置で行を分けずに、そのブロックの後ろに入れる | RQ-F-WRT-25 | `gui/screen/marks.js ~ (?s)\A(?=.*: putAfterBlock\('. 見出し . 見出し .\\n. --- . --- .\\n. 項目 . 項目 .', 2\)\])(?=.*: putAfterBlock\('---'\)\])(?=.*await ask\('blockEnd', \{ text: model\.getValue\(\), line: pos\.lineNumber - 1 \}\))` |
 | 773 | 2026-11-29 | （総当たりで見つけた不具合・A-13）「コード」画面で、表の行で見出し・一覧・チェックリスト・引用を押下すると、表が2つに分かれる | RQ-F-WRT-25 | `crates/amber-core/src/markdown.rs ~ (?s)\A(?=.*fn is_row\(body: &str\) -> bool \{\s+body\.trim_start\(\)\.starts_with\('.'\))(?=.*let target = .l: &str. !l\.trim\(\)\.is_empty\(\) && !is_row\(parts\(l\)\.2\) && !is_label\(l\);)` |
 | 774 | 2026-11-29 | （同じく・C-11〜C-13 と A-14〜A-17）「コード」画面の書式のボタンの結果を、表示画面とそろえる | RQ-F-WRT-25 | `crates/amber-core/src/markdown.rs ~ (?s)\A(?=.*Some\(\(_, b, rest\)\) => format!\("\{indent\}\{q\}\{m\}\{b\}\{rest\}"\),)(?=.*Some\(\(m, _, rest\)\) => format!\("\{indent\}\{q\}\{m\}\[ \] \{rest\}"\),)(?=.*Some\(\(_, _, rest\)\) => \("", rest\),)(?=.*if \(kind == Kind::Quote && all\) .. kind == Kind::Check \{)(?=.*Some\(\(_, _, rest\)\) => format!\("> \{rest\}"\),)` |
-| 775 | 2026-11-29 | （同じく・C-4 と A-1・A-4・A-11）範囲を選択してチェックリストを押下したら、選択したすべての行をチェック項目にする。複数の行を選択してブロックの種類のボタンを押下したら、すべての行に効くようにする | RQ-F-WRT-45 | `gui/renderer.js ~ (?s)\A(?=.*return linesAs\(box, what, lines\);)(?=.*function joinLists\(items\) \{)(?=.*const items = targets\(box\)\.map\(\(line\) => \{)(?=.*if \(n\.tagName === 'PRE' .. n\.tagName === 'TABLE'\) return true;)(?=.*const own = \(n\) => !r\.collapsed && n\.tagName === 'LI')(?=.*if \(wrap\.classList\.contains\('alert'\)\) continue;)` |
-| 776 | 2026-11-29 | （同じく・C-7 と A-5・A-6・A-7・A-18）引用の1行目で箇条書きを押下したら、引用の中の項目にする。引用の中の1行で見出し・番号リスト・チェックリストを押下したら、その1行だけに効くようにする | RQ-F-WRT-45 | `gui/renderer.js ~ (?s)\A(?=.*function splitBr\(line, r\) \{)(?=.*if \(!hit\[i\] && last && !last\.hit\) last\.groups\.push\(g\);)(?=.*function headNow\(box\) \{)(?=.*const now = headNow\(el\('read'\)\);)` |
-| 777 | 2026-11-29 | （総当たりで見つけた不具合・A-9）見出しから段落の途中まで選択して太字を押下すると、選択していない文字まで太字になる | RQ-F-WRT-44 | `gui/renderer.js ~ (?s)\A(?=.*function dressRange\(box\) \{)(?=.*if \(last\.contains\(r0\.endContainer\)\) r\.setEnd\(r0\.endContainer, r0\.endOffset\);)(?=.*const r = dressRange\(box\);)` |
-| 778 | 2026-11-29 | （同じく・C-9）ほかのアプリで開くと構造が変わる形は、空行を入れて避ける | RQ-F-WRT-35 | `gui/renderer.js ~ (?s)\A(?=.*const para = \(n\) => \['P', 'DIV'\]\.includes\(n\.tagName\);)(?=.*if \(prev && para\(c\) && \(para\(prev\) .. list\(prev\)\)\) out\.push\(''\);)` |
-| 779 | 2026-11-29 | （同じく・C-2）インデントした段落の途中で Enter を押下したら、後ろの段落もインデントする | RQ-F-WRT-39 | `gui/renderer.js ~ (?s)\A(?=.*function padEnter\(box\) \{)(?=.*p\.append\(document\.createTextNode\(pad\[0\]\), cut\.extractContents\(\)\);)(?=.*&& !padEnter\(el\('read'\)\)\) return;)` |
-| 780 | 2026-11-29 | （同じく・C-8）見出しの途中にブラウザからコピーした内容を貼り付けたら、後ろの文字は段落にする | RQ-F-WRT-20 | `gui/renderer.js ~ (?s)\A(?=.*function headTail\(box\) \{)(?=.*headTail\(el\('read'\)\);\s+document\.execCommand\('insertHTML', false, clean\.innerHTML\);)` |
+| 775 | 2026-11-29 | （同じく・C-4 と A-1・A-4・A-11）範囲を選択してチェックリストを押下したら、選択したすべての行をチェック項目にする。複数の行を選択してブロックの種類のボタンを押下したら、すべての行に効くようにする | RQ-F-WRT-45 | `gui/screen/paper.js ~ (?s)\A(?=.*return linesAs\(box, what, lines\);)(?=.*function joinLists\(items\) \{)(?=.*const items = targets\(box\)\.map\(\(line\) => \{)(?=.*if \(n\.tagName === 'PRE' .. n\.tagName === 'TABLE'\) return true;)(?=.*const own = \(n\) => !r\.collapsed && n\.tagName === 'LI')(?=.*if \(wrap\.classList\.contains\('alert'\)\) continue;)` |
+| 776 | 2026-11-29 | （同じく・C-7 と A-5・A-6・A-7・A-18）引用の1行目で箇条書きを押下したら、引用の中の項目にする。引用の中の1行で見出し・番号リスト・チェックリストを押下したら、その1行だけに効くようにする | RQ-F-WRT-45 | `gui/screen/paper.js ~ (?s)\A(?=.*function splitBr\(line, r\) \{)(?=.*if \(!hit\[i\] && last && !last\.hit\) last\.groups\.push\(g\);)(?=.*function headNow\(box\) \{)(?=.*const now = headNow\(el\('read'\)\);)` |
+| 777 | 2026-11-29 | （総当たりで見つけた不具合・A-9）見出しから段落の途中まで選択して太字を押下すると、選択していない文字まで太字になる | RQ-F-WRT-44 | `gui/screen/*.js ~ (?s)\A(?=.*function dressRange\(box\) \{)(?=.*if \(last\.contains\(r0\.endContainer\)\) r\.setEnd\(r0\.endContainer, r0\.endOffset\);)(?=.*const r = dressRange\(box\);)` |
+| 778 | 2026-11-29 | （同じく・C-9）ほかのアプリで開くと構造が変わる形は、空行を入れて避ける | RQ-F-WRT-35 | `gui/screen/paper.js ~ (?s)\A(?=.*const para = \(n\) => \['P', 'DIV'\]\.includes\(n\.tagName\);)(?=.*if \(prev && para\(c\) && \(para\(prev\) .. list\(prev\)\)\) out\.push\(''\);)` |
+| 779 | 2026-11-29 | （同じく・C-2）インデントした段落の途中で Enter を押下したら、後ろの段落もインデントする | RQ-F-WRT-39 | `gui/screen/*.js ~ (?s)\A(?=.*function padEnter\(box\) \{)(?=.*p\.append\(document\.createTextNode\(pad\[0\]\), cut\.extractContents\(\)\);)(?=.*&& !padEnter\(el\('read'\)\)\) return;)` |
+| 780 | 2026-11-29 | （同じく・C-8）見出しの途中にブラウザからコピーした内容を貼り付けたら、後ろの文字は段落にする | RQ-F-WRT-20 | `gui/screen/*.js ~ (?s)\A(?=.*function headTail\(box\) \{)(?=.*headTail\(el\('read'\)\);\s+document\.execCommand\('insertHTML', false, clean\.innerHTML\);)` |
 | 781 | 2026-11-29 | （同じく・C-1 と B-1〜B-14）入れ子を持つ項目の末尾で Enter を押下したら、入れ子は新しい空の項目の下へ移る（今のまま）。普通の結果は決まりとして書き、総当たりで確認する | RQ-F-WRT-43 | `scripts/grid.mjs ~ (?s)\A(?=.*function expectSel\(label, op, before, md\) \{)(?=.*function expectCode\(kind, op, text, spot, base, now\) \{)(?=.*const want = expectSel\(label, op, before, st\.md\);)(?=.*has\('- ふたつ\\n- \\n  - 入れ子', '入れ子は新しい空の項目の下へ移る'\))` |
 | 785 | 2026-11-29 | （同じく）iPhone 版で、図の表示に必要なファイルのコピーに失敗しても、理由が残らない | RQ-F-WRT-57 | `ios/Cian/Drawing.swift ~ 描画に使うファイルを \\\(dir\.path\) にコピーできません` |
-| 786 | 2026-11-29 | （本人が決めた）全角空白でインデントした段落の末尾で Enter を押下したら、次の段落も同じインデントにする。Enter を押下した時点で全角空白だけの行が1行保存されることは了承する | RQ-F-WRT-39 | `gui/renderer.js ~ (?s)\A(?=.*if \(tail && pad\[0\]\.length === line\.textContent\.length\) \{)(?=.*if \(!tail\) cut\.setEndAfter\(line\.lastChild\);)` |
+| 786 | 2026-11-29 | （本人が決めた）全角空白でインデントした段落の末尾で Enter を押下したら、次の段落も同じインデントにする。Enter を押下した時点で全角空白だけの行が1行保存されることは了承する | RQ-F-WRT-39 | `gui/screen/paper.js ~ (?s)\A(?=.*if \(tail && pad\[0\]\.length === line\.textContent\.length\) \{)(?=.*if \(!tail\) cut\.setEndAfter\(line\.lastChild\);)` |
 | 787 | 2026-11-29 | （本人が決めた・B-6）表の複数のセルを選択して Enter を押下した場合は、今のまま何も起きない | RQ-F-WRT-42 | `scripts/grid.mjs ~ if \(op === 'Enter'\) return stay\('表の複数のセルを選択して Enter を押下した'\);` |
 
 ## 7. 未決事項
 
 | 論点 | 提起 | 状態 |
 | --- | --- | --- |
-| iPhone 版のコードの画面に、「文字色」のボタンが残っています | 設計書の作成時。依頼 217 でデスクトップ版の文字色のボタンは外しましたが、iPhone 版のコードの画面の「ほかの記号」の行には、文字色を選択するメニューがあります。依頼 217 の検査は、デスクトップ版（`gui/renderer.js`）のみを確認しています | 決定済み。本人の「9件とも直して」で、ボタンを外しました（依頼 792） |
+| iPhone 版のコードの画面に、「文字色」のボタンが残っています | 設計書の作成時。依頼 217 でデスクトップ版の文字色のボタンは外しましたが、iPhone 版のコードの画面の「ほかの記号」の行には、文字色を選択するメニューがあります。依頼 217 の検査は、デスクトップ版（`gui/screen/`）のみを確認しています | 決定済み。本人の「9件とも直して」で、ボタンを外しました（依頼 792） |
 | iPhone 版の矢印のボタンの並びが、画面によって異なります | 設計書の作成時。コードの画面は vim の並び（左・下・上・右）で、表示画面は左・上・下・右です。依頼 93 は vim の並びを頼んでいます | 決定済み（2026-12-03）。本人の決定により、表示画面も vim の並び（左・下・上・右）にそろえました（依頼 801） |
 | iPhone 版のコードの画面の書式のボタンは、core を通らずに Swift の処理で記号を入れています | 設計書の作成時。デスクトップ版のコードの画面は core（`markdown::marks`）が判断するため、依頼 772〜774 で直した結果（表の行に記号を付けない、など）が、iPhone 版のコードの画面には反映されていません。iPhone 版の2段目では「コード」と「コード枠」のボタンが同じアイコンで、ボタンの名前もデスクトップ版の「コードブロック」と異なります | 決定済み。本人の「9件とも直して」で、core を呼ぶようにしました（依頼 791） |
-| iPhone 版では、貼り付けの処理（依頼 616・669・673・780）を行っていません | 設計書の作成時。貼り付けの処理は、デスクトップ版の `gui/renderer.js` の、iPhone 版に切り出さない範囲にあります | 決定済み（2026-12-03）。本人の決定は「iPhone 版も同じにする」です。貼り付けの処理を、iPhone 版と共有する範囲に移します。実装はまだです |
+| iPhone 版では、貼り付けの処理（依頼 616・669・673・780）を行っていません | 設計書の作成時。貼り付けの処理は、デスクトップ版の `gui/screen/editor.js` にあり、iPhone 版と共用する `gui/screen/paper.js` の外にあります | 決定済み（2026-12-03）。本人の決定は「iPhone 版も同じにする」です。貼り付けの処理を、iPhone 版と共有する範囲に移します。実装はまだです |
 | 「確認状況が不明」の要件（RQ-F-WRT-01〜25）を、実機で確認済みとしてよいか | 設計書の作成時。この要件定義の作成では、本物のアプリとシミュレータを動かしていません。RQ-F-WRT-18 の Windows のパスは、Windows の端末での確認も必要です | 決定済み（2026-12-03）。本人の決定は「開発者が動かして確認する」です。開発者がアプリとシミュレータを動かして要件ごとに確認し、確認の方法を書いて状態を更新します |
 | 分類に迷った依頼を、EDT に入れました | 依頼の分類の作成時。依頼 61（副は PAP）・298（副は UI。UI の表示とも読めます）・380（副は CMN）・616・669・673・780・772〜774（副は PAP）を、EDT を主な領域としました | 決定済み（2026-12-03）。本人の決定で領域を8つに組み直し、「その機能が壊れたときに、利用者のどの作業が止まるか」で決める決め方を [ids.md](../00-intro/ids.md) に置きました。この依頼は、その決め方で今の記載のまま確定しました |
 | 図（mermaid）の要件を、表示画面とは別の領域にするか | 設計書の作成時。依頼の分類で、図の依頼 31 件を PAP に入れました。ids.md に図の領域が無いためです。図は表示画面に描画し、表示画面のメニューから図の編集画面を開きます | 決定済み（2026-12-03）。本人の決定で領域を8つに組み直し、「その機能が壊れたときに、利用者のどの作業が止まるか」で決める決め方を [ids.md](../00-intro/ids.md) に置きました。この依頼は、その決め方で今の記載のまま確定しました |

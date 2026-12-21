@@ -13,23 +13,10 @@
  *     node scripts/diagram-test.js
  */
 'use strict';
-const fs = require('fs');
-const path = require('path');
 
-// renderer.js はデスクトップ版の中でしか動かない（`el()` も `document` も必要）ため、
-// **図を読み書きする部分だけを切り出して**実行する。この部分は DOM を使わない。
-const file = path.join(__dirname, '..', 'gui', 'renderer.js');
-const src = fs.readFileSync(file, 'utf8');
-const from = src.indexOf('function mmdKind(');
-const to = src.indexOf('const FLOW_SHAPE');
-if (from < 0 || to < 0 || to < from) {
-    console.error('gui/renderer.js から図の読み書きを切り出せません'
-        + '（`mmdKind` から `FLOW_SHAPE` までの並びが変わりました）');
-    process.exit(2);
-}
-// **間接呼び出しの `eval` を使う。** そのまま `eval(...)` と書くと、切り出した関数が
-// このファイルのスコープの中に閉じ込められ（このファイルは strict）、下の試験から名前で呼び出せないため。
-(0, eval)(src.slice(from, to));
+// 図を読み書きする gui/screen/diagram.js だけを読み込んで実行する。このファイルは DOM を使わない。
+// 間接の eval を使う。直接の eval では、関数がこのファイルのスコープに閉じ、下の試験から呼び出せないため。
+(0, eval)(require('./gui-source').screenFile('diagram'));
 
 let bad = 0;
 const ok = (yes, what) => {

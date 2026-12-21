@@ -13,6 +13,7 @@
  * 確認するのは形ではなく**文字そのもの**。種類を増やす場合は、2か所とも直す必要がある。
  */
 'use strict';
+const { screenSource } = require('./gui-source');
 const fs = require('fs');
 const path = require('path');
 const root = path.join(__dirname, '..');
@@ -37,7 +38,7 @@ function fromCore() {
 
 /// デスクトップ版（JS）から、注記の種類を選択する一覧を読み取る。
 function fromWindow() {
-    const s = read('gui/renderer.js');
+    const s = screenSource();
     const out = {};
     for (const k of KINDS) {
         const m = new RegExp("\\{ name: '([^']+)',[^}]*value: '" + k.toUpperCase() + "' \\}").exec(s);
@@ -113,7 +114,7 @@ const quoted = (chunk) => [...chunk.matchAll(/say:\s*(?:'([^'\\]*(?:\\.[^'\\]*)*
     .map((m) => (m[1] === undefined ? m[2] : m[1]));
 
 {
-    const win = read('gui/renderer.js');
+    const win = screenSource();
     const phone = read('ios/Cian/Tour.swift');
     const a = lines(win, 'const TOUR = [', '\n];');
     const b = lines(phone, 'static let steps: [Step] = [', '\n    ]');
@@ -141,7 +142,7 @@ const phrases = (chunk) => [...chunk.matchAll(/'([^'\\]*(?:\\.[^'\\]*)*)'|"([^"\
     .map((m) => (m[1] === undefined ? m[2] : m[1]));
 
 {
-    const win = read('gui/renderer.js');
+    const win = screenSource();
     const phone = read('ios/Cian/Hello.swift');
     const a = lines(win, 'const HELLO_SELL = [', '\n];');
     const b = lines(phone, 'private static let sell: [(String, String)] = [', '\n    ]');

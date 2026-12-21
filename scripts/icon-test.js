@@ -5,7 +5,7 @@
  *
  * **記号の文字は、表示がフォントによって変わる。** `⚙` も `☰` も `‹` も、太さ・大きさ・向きが
  * 環境のフォントで変わる。隣に並ぶ SVG のアイコン（ベルのアイコン・矢印）と見た目がそろわないため、
- * `gui/renderer.js` の先頭に近いところに「矢印は文字ではなく線で描く」と書いてある。
+ * `gui/screen/note.js` の `STEP_ICON` の説明に「矢印は文字ではなく線で描く」と書いてある。
  * この試験は、設定・目次・ページ送り・閉じるのボタンのように、その決まりから漏れたものを検出する。
  *
  * **確認するのは「アイコンとして置かれた記号」だけ。** 文字の隣の `▾`（`ノート ▾`）や、
@@ -13,6 +13,7 @@
  * 読む文字の一部のため。
  */
 'use strict';
+const { screenFiles } = require('./gui-source');
 const fs = require('node:fs');
 const path = require('node:path');
 
@@ -77,7 +78,7 @@ function rows(file, text) {
 }
 
 function main() {
-    const files = ['gui/index.html', 'gui/renderer.js'];
+    const files = ['gui/index.html', ...screenFiles().map((f) => 'gui/' + f)];
     const bad = [];
     for (const f of files) {
         const text = fs.readFileSync(path.join(ROOT, f), 'utf8');

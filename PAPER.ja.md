@@ -37,7 +37,7 @@ amb**ə**r が Inkdrop に無い機能を1つだけ持っているとすれば�
 ### `paperToMd` を使っているところ
 
 `paperToMd` はデスクトップ版だけのものではありません。**iPhone 版も同じ処理を使っています**
-（`ios/Cian/Paper.swift` が `renderer.js` の切り出しをそのまま読み込みます）。そのため、次のことが言えます。
+（`ios/Cian/Paper.swift` が `gui/screen/paper.js` をそのまま読み込みます）。そのため、次のことが言えます。
 
 - この処理を直すと、**両方**が直ります。
 - この処理を壊すと、**両方**が壊れます。
@@ -164,7 +164,7 @@ iPhone 版のビルド段階が切り出す範囲は、`function richBlock(` の
 ## 三. 作業の決まり
 
 - **試験は `scripts/` に置きます。** 依存するパッケージを追加しません（`node scripts/…` で実行できるようにします）。
-  `paper-test.js` と同じく、試験は `renderer.js` から処理を**切り出して**実行します。
+  `paper-test.js` と同じく、試験は `gui/screen/paper.js` をそのまま読み込んで実行します。
   処理をコピーすると、コピーした側だけが直るためです。
 - **`jsdom` を追加しません。** 計画を立てた時点の `paper-test.js` は、自前の小さな DOM で動いていました。
   総当たりに耐えないと分かった場合は、その時点で本人に相談します。
@@ -196,7 +196,7 @@ iPhone 版のビルド段階が切り出す範囲は、`function richBlock(` の
 
 | ファイル | 内容 |
 |---|---|
-| `gui/renderer.js` | `richBlock` から「このデスクトップ版の『表示』画面を、上の切り出しに繋ぐ薄い包み。」のコメントの直前までが、iPhone 版の切り出しの範囲です（`paper-test.js` は `oneCell` から）。`richBlock`・`armPaper`・`paperToMd`・`blockToMd`・`fenceText`・`checkFenceReturn`・`fenceAs` が含まれます。**行番号は書きません。** 行番号は書いた日から毎日ずれるためです |
+| `gui/screen/paper.js` | iPhone 版と共用する範囲です（`paper-test.js` は、`gui/screen/editor.js` の `oneCell` から `clipBase` までも足して読み込みます）。`richBlock`・`armPaper`・`paperToMd`・`blockToMd`・`fenceText`・`checkFenceReturn`・`fenceAs` が含まれます。**行番号は書きません。** 行番号は書いた日から毎日ずれるためです |
 | `scripts/paper-test.js` | 「表示」画面の試験です。jsdom があれば使い、無ければその試験を飛ばします |
 | `scripts/switch-test.js` | ノートを切り替えたときの試験です（`data-of` のラベル） |
 | `ios/Cian/Paper.swift` | iPhone 版の画面の処理です。同じ切り出しを読み込みます（Xcode のビルド段階が `paper.js` として切り出します） |
@@ -211,7 +211,7 @@ iPhone 版のビルド段階が切り出す範囲は、`function richBlock(` の
 何が起きるべきかを決めています。実装する人は、この章だけ読めば作業できます。
 
 **読み取ったことと、確認していないこと。** この章の「決めた時点の実装」は、
-`gui/renderer.js`（`richBlock` 〜 `landAt`・`syncRead`・キーのハンドラ）と、
+`gui/screen/paper.js`（`richBlock` 〜 `landAt`）・`gui/screen/read.js`（`syncRead`・キーのハンドラ）と、
 `ios/Cian/Paper.swift`・`scripts/paper-test.js`・依頼 200〜370 を読んで分かったことです。
 **画面で操作して確認したものではありません。**
 決めた時点の実装と異なる行は、そのあとに実装しました（六章の末尾の「ひととおり実装したもの」の表を参照してください）。

@@ -8,7 +8,7 @@
  *
  * **切り出した関数を共有していても、前後の処理は別に書いてある。** テキストに戻す関数
  * （`paperToMd`／`blockToMd`）は両方が同じものを使うが、**その前後のつなぎの処理は
- * 別々に書いてある。** デスクトップ版は `gui/renderer.js`、iPhone 版は `ios/Cian/Paper.swift`
+ * 別々に書いてある。** デスクトップ版は `gui/screen/paper.js`、iPhone 版は `ios/Cian/Paper.swift`
  * の中の JS に書いてある。片方だけに処理を追加したり、追加を忘れたりすると、同じノートが端末によって
  * 別の文字で保存されるため。
  *
@@ -56,14 +56,10 @@ if (!engine) {
 
 /* 切り出した関数と、2つのつなぎの処理 */
 
-const src = fs.readFileSync(path.join(root, 'gui', 'renderer.js'), 'utf8');
-const from = src.indexOf('function richBlock(');
-const to = src.indexOf('/// このデスクトップ版の「表示」画面を、上の切り出しに繋ぐ薄い包み。');
-if (from < 0 || to < 0) {
-    console.error('gui/renderer.js から「表示」画面を切り出せません');
-    process.exit(2);
-}
-const slice = src.slice(from, to);
+const { screenSource, screenFile } = require('./gui-source');
+const src = screenSource();
+const paperSrc = screenFile('paper');
+const slice = paperSrc;
 
 /// デスクトップ版のつなぎの処理。`drawRead` が HTML を組み立てたあとに呼び出す。
 const grab = (head) => {

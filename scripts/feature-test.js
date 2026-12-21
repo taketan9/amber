@@ -10,7 +10,7 @@
  *   - ファイル（`gui/main.js` など、拡張子の付いたパス）: `git ls-files` にあること。
  *     それより後の名前は、そのファイルの中で定義されていることを確認する
  *   - 関数の名前: 直前に書いたファイルの中に定義があること。ファイルを書いていない場合は、
- *     デスクトップ版は `gui/renderer.js`、core は `crates/amber-core/src/api.rs` で確認する。
+ *     デスクトップ版は `gui/screen/` のいずれかのファイル、core は `crates/amber-core/src/api.rs` で確認する。
  *     iPhone 版はファイルを必ず書く（iPhone 版の画面はファイルが多く、既定のファイルを決められないため）
  *   - 名前の無いセルには「（なし）」か「（置かない）」と書く
  */
@@ -18,6 +18,7 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const { execFileSync } = require('node:child_process');
+const { screenSource } = require('./gui-source');
 
 const ROOT = path.join(__dirname, '..');
 const DOC = 'docs/feature-map.ja.md';
@@ -26,7 +27,9 @@ const DOC = 'docs/feature-map.ja.md';
 const HEAD = ['機能', 'デスクトップ版', 'iPhone 版', 'core'];
 
 /// 列ごとの既定のファイル。null の列は、ファイルを書かずに関数を書くと失敗にする。
-const DEFAULT_FILE = [null, 'gui/renderer.js', null, 'crates/amber-core/src/api.rs'];
+/// デスクトップ版の既定は gui/screen/ の全ファイルで、関数がどのファイルにあってもよい。
+const SCREEN = 'gui/screen/';
+const DEFAULT_FILE = [null, SCREEN, null, 'crates/amber-core/src/api.rs'];
 
 /// 表の行の数がこれより少ない場合は、表を読めていないとみなす。
 /// 表の形が変わって1行も読めなくなった状態を、合格と区別するため。
@@ -83,10 +86,10 @@ function definitions(file, name) {
 
 /// 1つの名前が、そのファイルに定義されているか。見つからない理由を返す（見つかれば null）。
 function missing(file, name) {
-    if (!tracked.has(file)) return `ファイル「${file}」がありません`;
+    if (file !== SCREEN && !tracked.has(file)) return `ファイル「${file}」がありません`;
     if (!/^[A-Za-z_$][\w$]*$/.test(name)) return '関数の名前として読めません';
-    const text = read(file);
-    return definitions(file, name).some((re) => re.test(text))
+    const text = file === SCREEN ? screenSource() : read(file);
+    return definitions(file === SCREEN ? 'screen.js' : file, name).some((re) => re.test(text))
         ? null : `「${file}」にこの名前の定義がありません`;
 }
 

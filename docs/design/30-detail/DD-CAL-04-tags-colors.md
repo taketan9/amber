@@ -153,7 +153,7 @@ core は、タグ行を書く際に、人の名前を先に、色と通知をあ
 | セピア | `#7a5c3a` |
 | スレート | `#5a6b7f` |
 
-同じ表を、core（`caltint.rs` の `COLORS`）・デスクトップ版（`renderer.js` の `CAL_COLORS`）・iPhone 版（`CalPrefs.swift` の `colors`）の3か所に持っています。
+同じ表を、core（`caltint.rs` の `COLORS`）・デスクトップ版（`gui/screen/calendar.js` の `CAL_COLORS`）・iPhone 版（`CalPrefs.swift` の `colors`）の3か所に持っています。
 画面が色を選ぶ一覧を描くのに使うためです。3か所が一致していない場合は、`scripts/colors-test.js` が失敗します。
 
 ## 4. エラー

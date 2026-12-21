@@ -11,6 +11,7 @@
  * を確認する**。cian 側で色が1つでも変わると、この試験が失敗する。
  */
 'use strict';
+const { screenSource } = require('./gui-source');
 const fs = require('node:fs');
 const path = require('node:path');
 
@@ -88,7 +89,7 @@ ${['hakuji', 'inei', 'terminal'].map(look).join('\n')}
 };
 
 /* cian の色を、amber の 15 の変数に変換する。
- * **色の計算はここにだけ書く。** デスクトップ版（renderer.js）も iPhone 版（Palettes.swift を作るとき）も
+ * **色の計算はここにだけ書く。** デスクトップ版（gui/screen/）も iPhone 版（Palettes.swift を作るとき）も
  * この関数を使う。二か所に書くと、片方だけを直した場合に、同じ配色が端末によって異なる色になるため。 */
 
 /// 明るい色かを判定する（cian-core の \`is_light\` と同じ・Rec. 601）。
@@ -200,7 +201,7 @@ const ok = (cond, what, extra) => {
     const swift = fs.readFileSync(OUT_SWIFT, 'utf8');
     ok(swift === renderSwift(require(OUT)), 'ios/Cian/Palettes.swift は同じ元から作られたまま');
     // デスクトップ版がすべての配色を表示しているか。
-    const renderer = fs.readFileSync(path.join(here, 'gui/renderer.js'), 'utf8');
+    const renderer = screenSource();
     for (const p of palettes) ok(renderer.includes("'" + p.name + "'") || renderer.includes('CIAN_PALETTES'), 'デスクトップ版に ' + p.name + ' がある');
     for (const k of ['hakuji', 'inei', 'terminal']) ok(renderer.includes("'" + k + "'"), 'デスクトップ版に装い ' + k + ' がある');
     console.log(bad ? '\n' + bad + ' 件ちがいます' : '\ncian と同じです（18 配色・3 装い）');

@@ -12,6 +12,7 @@
  *     node scripts/contract.js
  */
 'use strict';
+const { screenSource } = require('./gui-source');
 const fs = require('fs');
 const path = require('path');
 
@@ -68,7 +69,7 @@ console.log('エンジンの探し方');
 /* 3. 画面が参照しているマークの画像 */
 console.log('マークの画像の場所');
 {
-    ok(read('gui/renderer.js').includes('"../packaging/amber-mark.png"'),
+    ok(screenSource().includes('"../packaging/amber-mark.png"'),
         '画面は ../packaging/amber-mark.png を参照する',
         '同梱する側は gui/ の隣に packaging/ を置いています');
     ok(fs.existsSync(path.join(root, 'packaging/amber-mark.png')),

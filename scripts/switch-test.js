@@ -8,7 +8,7 @@
  * front matter だけがそのノートのまま、本文が別のノートの本文になる。同じ理由で、
  * 「コード」で入力した行が、ノートを切り替えたときに**組み立てた時点の文字へ戻される。**
  *
- * この試験は `gui/renderer.js` から `syncRead` と `drawRead`、「表示」画面がどのノートを表示しているかを記録・判定する関数
+ * この試験は `gui/screen/` から `syncRead` と `drawRead`、「表示」画面がどのノートを表示しているかを記録・判定する関数
  * （`readDrawn` / `readStale` / `readCurrent`）を切り出し、周りの関数を試験用の代わりの関数で
  * 置き換えて実行する。**組み直さずにノートを切り替える**（「コード」の画面の動作）ことが
  * 確認の要点で、その場合でも前の文字が書き戻されなければ合格とする。
@@ -16,6 +16,7 @@
  *     node scripts/switch-test.js
  */
 'use strict';
+const { screenSource } = require('./gui-source');
 const fs = require('fs');
 const path = require('path');
 
@@ -28,14 +29,14 @@ try {
     process.exit(0);
 }
 
-const src = fs.readFileSync(path.join(__dirname, '..', 'gui', 'renderer.js'), 'utf8');
+const src = screenSource();
 
 /// トップレベルの関数を1つ切り出す（`function 名(` から、行頭の `}` まで）。
 function cut(sig) {
     const from = src.indexOf(sig);
     const to = from < 0 ? -1 : src.indexOf('\n}\n', from);
     if (from < 0 || to < 0) {
-        console.error('gui/renderer.js から切り出せません: ' + sig);
+        console.error('gui/screen/ から切り出せません: ' + sig);
         process.exit(2);
     }
     return src.slice(from, to + 3);
@@ -45,7 +46,7 @@ function line(sig) {
     const from = src.indexOf(sig);
     const to = from < 0 ? -1 : src.indexOf('\n', from);
     if (from < 0 || to < 0) {
-        console.error('gui/renderer.js から切り出せません: ' + sig);
+        console.error('gui/screen/ から切り出せません: ' + sig);
         process.exit(2);
     }
     return src.slice(from, to + 1);
@@ -160,7 +161,7 @@ function fresh() {
         open(A);
         await drawRead();
         view = 'write';
-        // 入力すると、Monaco の変更で `readStale()` が呼ばれる（renderer.js の
+        // 入力すると、Monaco の変更で `readStale()` が呼ばれる（gui/screen/ の
         // `onDidChangeModelContent`。依頼の記録ファイルの 360 がそこを確認している）。
         editor.setValue(A.body + '足した一行\n');
         readStale();

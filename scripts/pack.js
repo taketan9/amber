@@ -41,6 +41,7 @@ const path = require('node:path');
 const os = require('node:os');
 const { execFileSync } = require('node:child_process');
 const { zipDir } = require('./zip');
+const { screenFiles } = require('./gui-source');
 
 const ROOT = path.join(__dirname, '..');
 
@@ -157,7 +158,8 @@ function fillApp(appDir, serverExe, exeName, calBin) {
 /** 最後に中身を確認し、欠けているファイルがあれば止める。中身が欠けた配布物を配布しないため。 */
 function verify(appDir, exe) {
     const must = [
-        'package.json', 'gui/main.js', 'gui/index.html', 'gui/renderer.js', 'gui/preload.js',
+        'package.json', 'gui/main.js', 'gui/index.html', 'gui/preload.js',
+        ...screenFiles().map((f) => 'gui/' + f),
         'gui/palettes.js', 'gui/drive.js', 'gui/engine.js', 'gui/vendor/monaco/vs/loader.js',
         'gui/vendor/mermaid', 'packaging/amber.png', 'packaging/welcome', 'packaging/templates',
         'gui/' + exe,

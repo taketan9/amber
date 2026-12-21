@@ -66,13 +66,9 @@ if (!engine) {
 
 /* 画面の処理（切り出したコードをそのまま実行する） */
 
-const src = fs.readFileSync(path.join(root, 'gui', 'renderer.js'), 'utf8');
-const from = src.indexOf('function richBlock(');
-const to = src.indexOf('/// このデスクトップ版の「表示」画面を、上の切り出しに繋ぐ薄い包み。');
-if (from < 0 || to < 0 || to < from) {
-    console.error('gui/renderer.js から「表示」画面を切り出せません');
-    process.exit(2);
-}
+const { screenSource, screenFile } = require('./gui-source');
+const src = screenSource();
+const paperSrc = screenFile('paper');
 const dom = new JSDOM('<!doctype html><body><div id="paper"></div></body>');
 global.window = dom.window;
 global.document = dom.window.document;
@@ -90,7 +86,7 @@ const grab = (head) => {
     return src.slice(at, end + 3);
 };
 // eslint-disable-next-line no-eval
-(0, eval)(src.slice(from, to)
+(0, eval)(paperSrc
     + grab('function findPictures(')
     // デスクトップ版にだけある関数のうち、画像のパスを作成するのに必要なものだけを用意する。
     // この試験は**画像の中身を確認しない**ため、パスの組み立ては実際の処理でなくてよい
@@ -142,7 +138,7 @@ async function trip(md) {
     return paperToMd(box, '');
 }
 
-/// 末尾の空行の数だけ違うか。`sameNote`（`gui/renderer.js`）と同じ考え。
+/// 末尾の空行の数だけ違うか。`sameNote`（`gui/screen/read.js`）と同じ考え。
 const nearly = (a, b) => String(a).replace(/\n+$/, '') === String(b).replace(/\n+$/, '');
 
 /// 食い違った位置を、行番号で返す。

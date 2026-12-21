@@ -395,7 +395,7 @@ struct NoteView: View {
         Group {
             if tab.reading {
                 // **デスクトップ版と同じ画面を使う。** HTML を組み立てるのは core の `to_html`、
-                // Markdown に書き戻すのは `gui/renderer.js` から切り出したコード（`paper.js`）である。
+                // Markdown に書き戻すのは、デスクトップ版と共用する `gui/screen/paper.js` である。
                 // iPhone 版だけ参照のみの画面にすると、同じ名前の画面が2つの amber で別のものに
                 // なるため。SwiftUI で書き直すと書き戻しの処理がもう1つでき、同じ
                 // ノートが端末によって別の文字列として保存される。

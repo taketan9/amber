@@ -8,7 +8,7 @@
   関数の名前を変更・削除した場合は、この文書も修正してください。修正しないと試験が失敗します。
 - 行番号は記載しません。コードを変更するとすぐに変わるためです。エディタで名前を検索してください。
 - 1つのセルの中では、ファイルの名前を書くと、それより後の関数はそのファイルの中の関数として確認されます。
-  ファイルを書かない場合は、デスクトップ版は `gui/renderer.js`、core は `crates/amber-core/src/api.rs` の関数として確認されます。
+  ファイルを書かない場合は、デスクトップ版は `gui/screen/` のいずれかのファイル、core は `crates/amber-core/src/api.rs` の関数として確認されます。
   iPhone 版のセルには、必ずファイルを書きます。
 - core の列の名前は、初期設定では `crates/amber-core/src/api.rs` の `call` が受け付ける操作の名前です。
   デスクトップ版は `window.amber.call`、iPhone 版は `Cian.call` で、この名前を指定して core を呼び出します。
@@ -17,7 +17,7 @@
 
 ## 全体に共通する処理の流れ
 
-デスクトップ版の画面（`gui/renderer.js`）は、`gui/preload.js` を経由して `gui/main.js` に依頼します。
+デスクトップ版の画面（`gui/screen/`）は、`gui/preload.js` を経由して `gui/main.js` に依頼します。
 `gui/main.js` は、`gui/engine.js` の `Engine` を使って `amber-server` を起動し、標準入出力で JSON を1行ずつ送受信します。
 iPhone 版は `ios/Cian/Bridge.swift` の `call` から、`amber-ffi` の `amber_call` を呼び出します。
 どちらの入口も、最後は `crates/amber-core/src/api.rs` の `call` が判断を行う仕組みです。

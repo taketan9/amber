@@ -11,10 +11,10 @@ amb**ə**r は **Advanced Markdown Browser & Editor for Readability** の略で�
 
 | 場所 | 役割 |
 | --- | --- |
-| `crates/amber-core` | すべての判断を行う部分（Rust） |
+| `crates/amber-core` | すべての判断を行う部分（Rust）。`api.rs` の `call` が操作の名前の対応表で、処理は `api/` の領域ごとのモジュールにある |
 | `crates/amber-ffi` | iPhone 版から core を呼び出す入口（`amber_call` / `amber_free`） |
 | `crates/amber-server` | デスクトップ版から core を呼び出す入口（標準入出力で JSON を1行ずつやり取りする） |
-| `gui/` | デスクトップ版（Electron）。フォルダ・ノート一覧・本文の三列の画面 |
+| `gui/` | デスクトップ版（Electron）。フォルダ・ノート一覧・本文の三列の画面。画面の処理は `gui/screen/` の領域ごとのファイルで、`index.html` が順に読み込む。`paper.js`・`diagram.js` は iPhone 版と共用する |
 | `ios/` | iPhone 版（SwiftUI）。プロジェクトは `ios/Cian.xcodeproj`（名前は互換性のためそのまま） |
 
 **入口は2つですが、判断は core の1か所で行います。** デスクトップ版と iPhone 版は、どちらも

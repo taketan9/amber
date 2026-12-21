@@ -184,7 +184,7 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 			shellPath = /bin/sh;
-			shellScript = "# 図のソースの読み込みと書き出しの処理を、デスクトップ版から切り出してバンドルに入れる。\n#\n# **処理のコピーを Swift で書かない。** 8 種類の図の処理を Swift で別に書くと、結果が\n# 2 通りになり、特に確認しにくい箇所（マインドマップの深さや予定表の日付）で\n# 結果が異なるためである。`scripts/diagram-test.js` が同じ切り出し方で、\n# 読み込んで書き出すと元に戻ることを確認しているため、iPhone 版が使うのは\n# **試験に合格した処理そのもの**である。\nset -e\nfrom=\"$SRCROOT/../gui/renderer.js\"\nto=\"$BUILT_PRODUCTS_DIR/$UNLOCALIZED_RESOURCES_FOLDER_PATH/diagram.js\"\npython3 - \"$from\" \"$to\" <<'PY'\nimport io, sys\nsrc = io.open(sys.argv[1], encoding='utf-8').read()\na = src.index('function mmdKind(')\nb = src.index('const FLOW_SHAPE')\nio.open(sys.argv[2], 'w', encoding='utf-8').write(src[a:b])\nPY\necho \"図の読み書きを入れました\"\n";
+			shellScript = "# 図のソースの読み込みと書き出しの処理（gui/screen/diagram.js）を、デスクトップ版からそのままバンドルに入れる。\n# 処理のコピーを Swift で書かない。8 種類の図の結果が端末ごとに 2 通りになるためである。\n# scripts/diagram-test.js が同じファイルを試験しているため、iPhone 版が使うのは試験に合格した処理そのものである。\nset -e\ncp \"$SRCROOT/../gui/screen/diagram.js\" \"$BUILT_PRODUCTS_DIR/$UNLOCALIZED_RESOURCES_FOLDER_PATH/diagram.js\"\necho \"図の読み書きを入れました\"\n";
 		};
 		1A0000000000000000000035 /* 表示画面 */ = {
 			isa = PBXShellScriptBuildPhase;
@@ -199,7 +199,7 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 			shellPath = /bin/sh;
-			shellScript = "# 「表示」画面の作成と Markdown への書き戻しの処理を、デスクトップ版から切り出してバンドルに入れる。\n#\n# **処理のコピーを Swift で書かない。** 書き戻しの処理を Swift で別に書くと、同じノートが\n# 端末によって別のテキストとして保存されるためである。失われやすいのは表・チェックボックス・図で、\n# 利用者が気づくのは何回か保存したあとになる。`scripts/paper-test.js` が同じ切り出し方で、\n# 作成して書き戻すと元に戻ることを確認しているため、iPhone 版が使うのは試験に合格した処理そのものである。\nset -e\nfrom=\"$SRCROOT/../gui/renderer.js\"\nto=\"$BUILT_PRODUCTS_DIR/$UNLOCALIZED_RESOURCES_FOLDER_PATH/paper.js\"\npython3 - \"$from\" \"$to\" <<'PY'\nimport io, sys\nsrc = io.open(sys.argv[1], encoding='utf-8').read()\na = src.index('function richBlock(')\nb = src.index('/// このデスクトップ版の「表示」画面を、上の切り出しに繋ぐ薄い包み。')\nio.open(sys.argv[2], 'w', encoding='utf-8').write(src[a:b])\nPY\necho \"表示画面を入れました\"\n";
+			shellScript = "# 「表示」画面の作成と Markdown への書き戻しの処理（gui/screen/paper.js）を、デスクトップ版からそのままバンドルに入れる。\n# 処理のコピーを Swift で書かない。同じノートが端末によって別のテキストとして保存されるためである。\n# scripts/paper-test.js が同じファイルを試験しているため、iPhone 版が使うのは試験に合格した処理そのものである。\nset -e\ncp \"$SRCROOT/../gui/screen/paper.js\" \"$BUILT_PRODUCTS_DIR/$UNLOCALIZED_RESOURCES_FOLDER_PATH/paper.js\"\necho \"表示画面を入れました\"\n";
 		};
 /* End PBXShellScriptBuildPhase section */
 

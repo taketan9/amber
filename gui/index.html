@@ -2343,6 +2343,23 @@ body.dropping::after {
   <div id="say"></div>
   <script src="vendor/monaco/vs/loader.js"></script>
   <script src="palettes.js"></script>
-  <script src="renderer.js"></script>
+  <!-- 画面の処理（gui/screen/）は、領域ごとのファイルを次の順に読み込む。前のファイルは、読み込みの時点で後のファイルの関数を呼ばない。 -->
+  <script src="screen/base.js"></script>
+  <script src="screen/list.js"></script>
+  <script src="screen/editor.js"></script>
+  <script src="screen/paper.js"></script>
+  <script src="screen/read.js"></script>
+  <script src="screen/mermaid.js"></script>
+  <script src="screen/marks.js"></script>
+  <script src="screen/diagram.js"></script>
+  <script src="screen/studio.js"></script>
+  <script src="screen/read-menu.js"></script>
+  <script src="screen/note.js"></script>
+  <script src="screen/calendar.js"></script>
+  <script src="screen/rail.js"></script>
+  <script src="screen/note-ops.js"></script>
+  <script src="screen/sync.js"></script>
+  <script src="screen/commands.js"></script>
+  <script src="screen/app.js"></script>
 </body>
 </html>

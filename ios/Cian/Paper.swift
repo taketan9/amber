@@ -8,7 +8,7 @@ import WebKit
 /// 入力できると思ってタップした利用者は、何も起きない画面を見て「壊れている」と判断するため。
 ///
 /// この画面は SwiftUI で書き直さない。HTML を作成するのは core の `to_html`、
-/// HTML を Markdown に書き戻すのは `gui/renderer.js` から切り出した処理（`paper.js`）である。
+/// HTML を Markdown に書き戻すのは、デスクトップ版と共用する `gui/screen/paper.js` である。
 /// **書き戻しの処理を Swift でもう 1 つ書くと、同じノートが端末によって別のテキストで保存される。**
 /// 失われるのは多くの場合、表とチェックボックスと図で、利用者が気づくのは何回か保存した後になるため。
 ///
@@ -289,7 +289,7 @@ struct Paper: UIViewRepresentable {
     /// 500ms の待ち時間が**変換の途中で終わる場合がある**。その時点で渡すと、未確定の
     /// 文字が保存される。同期先には「あいう」が送信され、次に「愛」が送信される。
     /// つまり、履歴に確定前のテキストが記録され、マージする側には相手が 2 回書いたように見えるため。
-    /// デスクトップ版と同じ規則である（`gui/renderer.js` の `composing`）。
+    /// デスクトップ版と同じ規則である（`gui/screen/editor.js` の `composing`）。
     box.addEventListener('input', () => {
       if (quiet) return;
       clearTimeout(hold);

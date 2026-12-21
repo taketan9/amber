@@ -119,52 +119,52 @@ amber がノートとフォルダについて記録する場所は、次のと�
 | 101 | 2026-09-05 | 新規作成すると title / created / tags が見えるノートができる。プログラムが見ているだけなら書く画面に出さないでほしい | RQ-F-NTE-04 | `crates/amber-core/src/api.rs ~ "split" =>` |
 | 102 | 2026-09-05 | 自動保存を既定に。設定で切って手動保存も選べるように | RQ-F-NTE-07 | `ios/Cian/Desk.swift ~ private var autosave = true` |
 | 104 | 2026-09-05 | 題を入れずに作ったときの既定のタイトルに、時分秒まで入れてほしい | RQ-F-NTE-03 | `crates/amber-core/src/note.rs ~ pub fn now_stamp\(` |
-| 106 | 2026-09-05 | フォルダを長押しで、色だけでなく名前の変更と削除もしたい。削除は「中のノートごと消していい？」と訊いてから | RQ-F-NTE-13 | `crates/amber-core/src/api.rs ~ 保存ディレクトリの外は操作できません` |
+| 106 | 2026-09-05 | フォルダを長押しで、色だけでなく名前の変更と削除もしたい。削除は「中のノートごと消していい？」と訊いてから | RQ-F-NTE-13 | `crates/amber-core/src/api/shelf.rs ~ 保存ディレクトリの外は操作できません` |
 | 110 | 2026-09-05 | お気に入りに階層を作りたい（棚が「いちばん上」しか無い） | RQ-F-NTE-22 | `ios/Cian/Stars.swift ~ 新しいブックマークグループ` |
-| 173 | 2026-09-06 | 「上に留める」は入れない。お気に入りが既にそれ | RQ-F-NTE-21 | `gui/renderer.js ~ class="sect"` |
+| 173 | 2026-09-06 | 「上に留める」は入れない。お気に入りが既にそれ | RQ-F-NTE-21 | `gui/screen/list.js ~ class="sect"` |
 | 174 | 2026-09-06 | 題を入力させるのをやめたい。「牛乳」だけ書きたいのに題とタグを訊かれるのは変。題を飛ばすと日付が出るのも変 | RQ-F-NTE-02・RQ-F-NTE-03 | `crates/amber-core/src/note.rs ~ fn first_line` |
-| 181 | 2026-09-06 | タグを文章で入力させるのはいただけない。一覧から選び、無いものだけ足す | RQ-F-NTE-19 | `gui/renderer.js ~ ＋ 新しいタグを作る` |
-| 183 | 2026-09-06 | フォルダ・タグ・お気に入りの作り方が分からない。削除もしたい | RQ-F-NTE-12・RQ-F-NTE-13 | `gui/renderer.js ~ function railMenu` |
+| 181 | 2026-09-06 | タグを文章で入力させるのはいただけない。一覧から選び、無いものだけ足す | RQ-F-NTE-19 | `gui/screen/list.js ~ ＋ 新しいタグを作る` |
+| 183 | 2026-09-06 | フォルダ・タグ・お気に入りの作り方が分からない。削除もしたい | RQ-F-NTE-12・RQ-F-NTE-13 | `gui/screen/rail.js ~ function railMenu` |
 | 185 | 2026-09-06 | 窓の削除は、消さずにゴミ箱へ | RQ-F-NTE-16 | `gui/main.js ~ amber:trash` |
-| 211 | 2026-09-06 | サブフォルダを「/」で一気に作らせたくない。右押しから作りたい | RQ-F-NTE-12 | `gui/renderer.js ~ この中にフォルダを作る` |
-| 212 | 2026-09-06 | 「お気に入り」を「ブックマーク」に。登録時に置き場所を選べて、その場で作れるように | RQ-F-NTE-20 | `gui/renderer.js ~ どこに登録しますか` |
+| 211 | 2026-09-06 | サブフォルダを「/」で一気に作らせたくない。右押しから作りたい | RQ-F-NTE-12 | `gui/screen/rail.js ~ この中にフォルダを作る` |
+| 212 | 2026-09-06 | 「お気に入り」を「ブックマーク」に。登録時に置き場所を選べて、その場で作れるように | RQ-F-NTE-20 | `gui/screen/rail.js ~ どこに登録しますか` |
 | 232 | 2026-09-06 | 題が「a」一文字になる | RQ-F-NTE-05 | `gui/index.html ~ min-width: 9ch` |
 | 249 | 2026-09-06 | 「お気に入り」は iPhone にも残っていた | RQ-F-NTE-20 | `ios/Cian/ContentView.swift ~ 依頼 212 で「お気に入り」から` |
-| 255 | 2026-09-06 | フォルダの左に、ノートやタグと違うと分かる印を | RQ-F-NTE-14 | `gui/renderer.js ~ const RAIL_MARKS` |
+| 255 | 2026-09-06 | フォルダの左に、ノートやタグと違うと分かる印を | RQ-F-NTE-14 | `gui/screen/list.js ~ const RAIL_MARKS` |
 | 256 | 2026-09-06 | ノートの履歴。何月何日の何時の姿に戻したい | RQ-F-NTE-25 | `crates/amber-core/src/history.rs ~ pub fn keep` |
-| 257 | 2026-09-06 | 自動保存だと世代がすぐ埋まる。⌘S のような明示保存は要るか | RQ-F-NTE-27 | `gui/renderer.js ~ async function cmdKeepNow` |
+| 257 | 2026-09-06 | 自動保存だと世代がすぐ埋まる。⌘S のような明示保存は要るか | RQ-F-NTE-27 | `gui/screen/sync.js ~ async function cmdKeepNow` |
 | 259 | 2026-09-06 | iPhone でも履歴を見て、戻したい | RQ-F-NTE-26 | `ios/Cian/Past.swift ~ struct Past` |
 | 260 | 2026-09-06 | 題なしで作ると、上に日付の入ったノートが起動する | RQ-F-NTE-02・RQ-F-NTE-03 | `crates/amber-core/src/note.rs ~ pub fn made_up_name` |
-| 263 | 2026-09-06 | 窓のフォルダの色が線にしか付かず、分かりづらい | RQ-F-NTE-15 | `gui/renderer.js ~ 色を付けたフォルダは、塗る` |
+| 263 | 2026-09-06 | 窓のフォルダの色が線にしか付かず、分かりづらい | RQ-F-NTE-15 | `gui/screen/list.js ~ 色を付けたフォルダは、塗る` |
 | 268 | 2026-09-06 | フォルダの色をカタカナ十一色に。グリーンはくすんでいる | RQ-F-NTE-15 | `crates/amber-core/src/notebook.rs ~ pub const PALETTE` |
 | 269 | 2026-09-06 | iPhone のフォルダ＋と「フォルダ」が同じ意味。統合して、既存から選ばせて | RQ-F-NTE-12 | `ios/Cian/ContentView.swift ~ フォルダのことは、この印一つに` |
-| 273 | 2026-09-06 | 「前の姿（履歴）」は日本語として変。過去バージョンに | RQ-F-NTE-26 | `gui/renderer.js ~ name: '過去バージョン'` |
+| 273 | 2026-09-06 | 「前の姿（履歴）」は日本語として変。過去バージョンに | RQ-F-NTE-26 | `gui/screen/rail.js ~ name: '過去バージョン'` |
 | 279 | 2026-09-06 | iPhone のノート長押しに「削除する」が無い | RQ-F-NTE-18 | `ios/Cian/ContentView.swift ~ 長押しからも消せる` |
-| 287 | 2026-09-06 | ノートを選んで Delete でゴミ箱の小窓を | RQ-F-NTE-16 | `gui/renderer.js ~ 消すのは、必ず訊いてから` |
-| 291 | 2026-09-06 | ブックマークの置き場所が削除できない | RQ-F-NTE-22 | `gui/renderer.js ~ \*\*グループの記録そのものも削除する。\*\*` |
-| 292 | 2026-09-06 | 左の列のタグの「#」が全角みたいで格好悪い | RQ-F-NTE-14 | `gui/renderer.js ~ \*\*ラベルの形。\*\*` |
-| 297 | 2026-09-06 | 新しいノートの題が、一行目を打っても（タイトルなし）のまま | RQ-F-NTE-02 | `gui/renderer.js ~ 開いたときだけでなく、保存のたびに書き直す` |
+| 287 | 2026-09-06 | ノートを選んで Delete でゴミ箱の小窓を | RQ-F-NTE-16 | `gui/screen/note.js ~ 消すのは、必ず訊いてから` |
+| 291 | 2026-09-06 | ブックマークの置き場所が削除できない | RQ-F-NTE-22 | `gui/screen/rail.js ~ \*\*グループの記録そのものも削除する。\*\*` |
+| 292 | 2026-09-06 | 左の列のタグの「#」が全角みたいで格好悪い | RQ-F-NTE-14 | `gui/screen/list.js ~ \*\*ラベルの形。\*\*` |
+| 297 | 2026-09-06 | 新しいノートの題が、一行目を打っても（タイトルなし）のまま | RQ-F-NTE-02 | `gui/screen/editor.js ~ 開いたときだけでなく、保存のたびに書き直す` |
 | 305 | 2026-09-06 | 現状バージョン保存を電話にも | RQ-F-NTE-27 | `ios/Cian/NotesStore.swift ~ \*\*現在の内容を、1つの世代として残す。\*\*` |
 | 327 | 2026-09-07 | 名前の付け直しを、窓と電話で二組書かない | RQ-F-NTE-08 | `ios/Cian/NotesStore.swift ~ \*\*名前の付け直しは core が決める。\*\*` |
-| 343 | 2026-09-07 | ゴミ箱へ入れられないと、そこで手が止まる | RQ-F-NTE-17 | `gui/renderer.js ~ \*\*断られたら、行き止まりにしない。\*\*` |
-| 351 | 2026-09-07 | ゴミ箱の無い置き場所で、消すたびに二度訊かれる | RQ-F-NTE-17 | `gui/renderer.js ~ \*\*ゴミ箱が無いと分かっているなら、初めからそう訊く。\*\*` |
-| 360 | 2026-09-08 | ノートを替えても、本文が別のノートに書き込まれないこと | RQ-F-NTE-06 | `gui/renderer.js ~ if \(!readCurrent\(\)\) return;` |
-| 369 | 2026-09-08 | ノートを開いたとき、上の帯で題を直したい。**タグを付けている人も付けていない人も `title: xxxx` として**、最初の見出しは勝手に変わらないこと | RQ-F-NTE-05 | `gui/renderer.js ~ key: 'title',` |
+| 343 | 2026-09-07 | ゴミ箱へ入れられないと、そこで手が止まる | RQ-F-NTE-17 | `gui/screen/note-ops.js ~ \*\*断られたら、行き止まりにしない。\*\*` |
+| 351 | 2026-09-07 | ゴミ箱の無い置き場所で、消すたびに二度訊かれる | RQ-F-NTE-17 | `gui/screen/note-ops.js ~ \*\*ゴミ箱が無いと分かっているなら、初めからそう訊く。\*\*` |
+| 360 | 2026-09-08 | ノートを替えても、本文が別のノートに書き込まれないこと | RQ-F-NTE-06 | `gui/screen/read.js ~ if \(!readCurrent\(\)\) return;` |
+| 369 | 2026-09-08 | ノートを開いたとき、上の帯で題を直したい。**タグを付けている人も付けていない人も `title: xxxx` として**、最初の見出しは勝手に変わらないこと | RQ-F-NTE-05 | `gui/screen/editor.js ~ key: 'title',` |
 | 396 | 2026-09-08 | ブックマークが空のときに、どうすれば登録できるかを言うこと | RQ-F-NTE-22 | `ios/Cian/ContentView.swift ~ ノートを右へ払って ★ を押すと登録できます` |
 | 412 | 2026-09-08 | ノートを**複製**したい（本人・Inkdrop と揃える） | RQ-F-NTE-28 | `crates/amber-core/src/note.rs ~ pub fn duplicate\(` |
-| 417 | 2026-09-09 | **テンプレート**が欲しい（本人・「今の見本ノートみたいな感じ」） | RQ-F-NTE-29 | `gui/renderer.js ~ async function cmdTemplate\(` |
+| 417 | 2026-09-09 | **テンプレート**が欲しい（本人・「今の見本ノートみたいな感じ」） | RQ-F-NTE-29 | `gui/screen/list.js ~ async function cmdTemplate\(` |
 | 449 | 2026-09-09 | **ノートから使われていない画像を削除する**（本人・甲／歯車の中だけ／今日のぶんも出す） | RQ-F-NTE-30 | `crates/amber-core/src/spare.rs ~ 数えるだけ。消さない。` |
 | 492 | 2026-09-11 | **ファイル名は題に合わせる**（乙）。Drive のファイル名と amber の題が合わず探しにくかった（`2026-09-06 19-18-30.md`）。決めごと: 改名は題の欄から出たとき／名前の元は一覧に出ている題（`title:`→見出し→一行目）で、見出し・一行目のノートは離れたとき／使えない字は全角に／同じ題は `買い物.2.md` で番号は加算／絵・履歴・憶えも付いてくる／同期は削除＋新規ではなく改名として運ぶ／時刻名のノートは一度だけ揃える | RQ-F-NTE-08 | `crates/amber-core/src/naming.rs ~ pub fn settle\(` |
 | 502 | 2026-09-12 | iPhone でも、ファイル名を題に合わせる | RQ-F-NTE-08 | `ios/Cian/Desk.swift ~ func settle\(` |
-| 506 | 2026-09-12 | 「テンプレートから新しいノート」を選んでも動かない（テンプレートが無いと帯に一言出るだけだった）。見本のノートをテンプレートにできないか、良い案は | RQ-F-NTE-29 | `gui/renderer.js ~ async function cmdToTemplate` |
-| 512 | 2026-09-12 | 窓にも自動保存の入切を（基本は入。自発的に切れるように・本人） | RQ-F-NTE-07 | `gui/renderer.js ~ function cmdAutoSave` |
+| 506 | 2026-09-12 | 「テンプレートから新しいノート」を選んでも動かない（テンプレートが無いと帯に一言出るだけだった）。見本のノートをテンプレートにできないか、良い案は | RQ-F-NTE-29 | `gui/screen/list.js ~ async function cmdToTemplate` |
+| 512 | 2026-09-12 | 窓にも自動保存の入切を（基本は入。自発的に切れるように・本人） | RQ-F-NTE-07 | `gui/screen/note.js ~ function cmdAutoSave` |
 | 513 | 2026-09-12 | 新しいノートは電話の形（先にタイトル・タグ・テンプレート。選ばなくても作れる）を窓にも。案内は初心者に優しく（本人） | RQ-F-NTE-01 | `gui/index.html ~ id="newform"` |
 | 576 | 2026-09-14 | **ノートを改名・移動しても、絵の名前は変えない**（本人「めちゃくちゃややこしくなりそうだし、バグの温床になりそう」） | RQ-F-NTE-09 | `crates/amber-core/src/naming.rs ~ pub\(crate\) fn bring_pictures\(` |
 | 629 | 2026-09-18 | **うっかり更新しないように、ロックがほしい**（本人「アンバーのノートやディレクトリにロック機能ってつけてくれたっけ？ 間違って更新しなくなるように 1 手間いれるような仕組みを期待している。すべてのノートやディレクトリは対象とせず、ユーザが自分で指定したものだけ」） | RQ-F-NTE-23・RQ-F-NTE-24 | `crates/amber-core/src/api.rs ~ fn keep_out\(p: &serde_json::Value, path: &std::path::Path\)` |
-| 630 | 2026-09-18 | **窓のロック**（依頼 629 の窓側） | RQ-F-NTE-23 | `gui/renderer.js ~ function canEdit\(\)[\s\S]{0,200}return !lockNow\.locked.{4}unlockedNow\.has\(state\.open\.path\)` |
+| 630 | 2026-09-18 | **窓のロック**（依頼 629 の窓側） | RQ-F-NTE-23 | `gui/screen/note.js ~ function canEdit\(\)[\s\S]{0,200}return !lockNow\.locked.{4}unlockedNow\.has\(state\.open\.path\)` |
 | 631 | 2026-09-18 | **電話のロック**（依頼 629 の電話側） | RQ-F-NTE-23 | `ios/Cian/Desk.swift ~ if tabs\[at\]\.locked && !tabs\[at\]\.freed \{ return nil \}` |
 | 632 | 2026-09-18 | **スマホからもフォルダをロックしたい**（本人「スマホ版でもロックできるようにして欲しいぞ」） | RQ-F-NTE-24 | `ios/Cian/ContentView.swift ~ Label\("このフォルダをロックする", systemImage: "lock"\)` |
-| 714 | 2026-11-12 | **会社の Windows で、フォルダがごみ箱へ入らない**（本人「最上位のフォルダ「次期情報」というフォルダを消そうとしました … 「はい」を押下しても消えませんでした」・一般権限と管理者権限の両方で試した） | RQ-F-NTE-13 | `gui/renderer.js ~ (?s)\A(?=.*function osPath\(at\))(?=.*const toBin = \(at\) => window\.amber\.trash\(osPath\(at\)\))(?=.*const revealAt = \(at\) => window\.amber\.reveal\(osPath\(at\)\))(?=.*このまま消しますか)` |
+| 714 | 2026-11-12 | **会社の Windows で、フォルダがごみ箱へ入らない**（本人「最上位のフォルダ「次期情報」というフォルダを消そうとしました … 「はい」を押下しても消えませんでした」・一般権限と管理者権限の両方で試した） | RQ-F-NTE-13 | `gui/screen/*.js ~ (?s)\A(?=.*function osPath\(at\))(?=.*const toBin = \(at\) => window\.amber\.trash\(osPath\(at\)\))(?=.*const revealAt = \(at\) => window\.amber\.reveal\(osPath\(at\)\))(?=.*このまま消しますか)` |
 | 716 | 2026-11-13 | **フォルダの色の名前を、小洒落たものにしてほしい**（本人「ブルー、パープル、グリーンが普通すぎるので、ベルガモットやカーマインみたいな小洒落た名称に変更して欲しい」） | RQ-F-NTE-15 | `crates/amber-core/src/notebook.rs ~ (?s)\A(?=.*\("#3D7FA8", "ラピス"\))(?=.*\("#9A6FB5", "ウィステリア"\))(?=.*\("#3FA05C", "バジル"\))(?=.*\("#7A7A7A", "アッシュ"\))` |
 | 722 | 2026-11-28 | **（稼働確認の総ざらいで見つけた）iPhone で「タグ設定」で付けたタグと、「通知設定」で決めたことが、ファイルに保存されない**（シミュレータで、タグを付けて一覧へ戻ってもファイルの更新時刻が動かなかった。本人は「見つけたら全部その場で」直すと決めている） | RQ-F-NTE-19 | `ios/Cian/Desk.swift ~ (?s)\A(?=.*var dirty: Bool \{ loaded && \(text != saved \x7c\x7c head != savedHead\) \})(?=.*\.onChange\(of: here\?\.whole)` |
 | 730 | 2026-11-28 | **（同じく総ざらいで見つけた）iPhone で、開いているノートをフォルダへ移す・一覧から移す・フォルダの名前を変える・消すと、開いているタブが古い場所のまま残る** | RQ-F-NTE-11 | `ios/Cian/NotesStore.swift ~ (?s)\A(?=.*if let to = got\["path"\] as\? String, to != note\.path \{ relink\?\(note\.path, to\) \})(?=.*dropped\?\(note\.path\))(?=.*relink\?\(root\.appendingPathComponent\(book\)\.path)` |

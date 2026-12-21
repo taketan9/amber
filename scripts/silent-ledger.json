@@ -8,21 +8,21 @@
  },
  "箇所": [
   {
-   "ファイル": "crates/amber-core/src/api.rs",
-   "関数": "call",
+   "ファイル": "crates/amber-core/src/api/history.rs",
+   "関数": "backup",
+   "行の中身": "let _ = std::fs::remove_file(&at);",
+   "番号": 1
+  },
+  {
+   "ファイル": "crates/amber-core/src/api/sync.rs",
+   "関数": "synced",
    "行の中身": "let _ = std::fs::write(&at, bytes);",
    "番号": 1
   },
   {
-   "ファイル": "crates/amber-core/src/api.rs",
-   "関数": "call",
+   "ファイル": "crates/amber-core/src/api/sync.rs",
+   "関数": "synced",
    "行の中身": "let _ = std::fs::remove_file(e.path());",
-   "番号": 1
-  },
-  {
-   "ファイル": "crates/amber-core/src/api.rs",
-   "関数": "call",
-   "行の中身": "let _ = std::fs::remove_file(&at);",
    "番号": 1
   },
   {
@@ -290,255 +290,255 @@
    "番号": 1
   },
   {
-   "ファイル": "gui/renderer.js",
-   "関数": "catchUp",
-   "行の中身": "catch { /* 失敗した保存ディレクトリは省いて次へ進む */ }",
+   "ファイル": "gui/screen/app.js",
+   "関数": "boot",
+   "行の中身": "} catch { /* 改名できなくても起動は続ける */ }",
    "番号": 1
   },
   {
-   "ファイル": "gui/renderer.js",
-   "関数": "ringAllday",
-   "行の中身": "try { got = await window.amber.call('allday', { path: p.dir }); } catch { continue; }",
-   "番号": 1
-  },
-  {
-   "ファイル": "gui/renderer.js",
-   "関数": "ringAllday",
-   "行の中身": "try { shown = await ringNow(n.title, '今日の予定（終日）'); } catch { /* 下の say で知らせる */ }",
-   "番号": 1
-  },
-  {
-   "ファイル": "gui/renderer.js",
-   "関数": "cmdClip",
-   "行の中身": "} catch { /* 読めなくても、利用者が入力すればよい */ }",
-   "番号": 1
-  },
-  {
-   "ファイル": "gui/renderer.js",
-   "関数": "saveTab",
-   "行の中身": "} catch { /* 保存できなくても、閉じる処理は止めない（ファイルには前の内容が残っている） */ }",
-   "番号": 1
-  },
-  {
-   "ファイル": "gui/renderer.js",
-   "関数": "openNote",
-   "行の中身": "} catch { /* 色が付かなくても編集はできる */ }",
-   "番号": 1
-  },
-  {
-   "ファイル": "gui/renderer.js",
-   "関数": "loadVim",
-   "行の中身": "} catch {",
-   "番号": 1
-  },
-  {
-   "ファイル": "gui/renderer.js",
-   "関数": "clipText",
-   "行の中身": "} catch { /* 変換できない HTML の場合は、`text/plain` の文字を貼り付ける */ }",
-   "番号": 1
-  },
-  {
-   "ファイル": "gui/renderer.js",
-   "関数": "",
-   "行の中身": "} catch { /* 古い API のため、実行を拒否されても入力はできる */ }",
-   "番号": 1
-  },
-  {
-   "ファイル": "gui/renderer.js",
-   "関数": "atHead",
-   "行の中身": "} catch {",
-   "番号": 1
-  },
-  {
-   "ファイル": "gui/renderer.js",
-   "関数": "atTail",
-   "行の中身": "} catch {",
-   "番号": 1
-  },
-  {
-   "ファイル": "gui/renderer.js",
-   "関数": "atOwnTail",
-   "行の中身": "} catch {",
-   "番号": 1
-  },
-  {
-   "ファイル": "gui/renderer.js",
-   "関数": "cmd",
-   "行の中身": "try { document.execCommand(name, false, arg); } catch { /* 試験用の簡易な DOM には execCommand が無いため */ }",
-   "番号": 1
-  },
-  {
-   "ファイル": "gui/renderer.js",
-   "関数": "outOfDress",
-   "行の中身": "} catch { /* 解除できなくても、caret が書式の外にあることは変わらない */ }",
-   "番号": 1
-  },
-  {
-   "ファイル": "gui/renderer.js",
-   "関数": "addEventListener('error')",
-   "行の中身": "} catch { /* 読み込めない場合は、下で onFail を呼ぶ */ }",
-   "番号": 1
-  },
-  {
-   "ファイル": "gui/renderer.js",
-   "関数": "paintCode",
-   "行の中身": "} catch {",
-   "番号": 1
-  },
-  {
-   "ファイル": "gui/renderer.js",
-   "関数": "addEventListener('click')",
-   "行の中身": "try { id = decodeURIComponent(id); } catch { /* そのまま使う */ }",
-   "番号": 1
-  },
-  {
-   "ファイル": "gui/renderer.js",
-   "関数": "mergeIn",
-   "行の中身": "try { await ask('keep', { root: rootOf(path), path, text: ours, gap: 0, force: true }); } catch { /* 履歴を保存できなくても統合を続ける */ }",
-   "番号": 1
-  },
-  {
-   "ファイル": "gui/renderer.js",
-   "関数": "loadLock",
-   "行の中身": "} catch { /* 問い合わせに失敗したときはロックなしとして扱う（編集できないより、編集できるほうが利用者が困らないため） */ }",
-   "番号": 1
-  },
-  {
-   "ファイル": "gui/renderer.js",
-   "関数": "save",
-   "行の中身": "} catch { /* 履歴を保存できなくても、ノートの保存は続ける */ }",
-   "番号": 1
-  },
-  {
-   "ファイル": "gui/renderer.js",
+   "ファイル": "gui/screen/calendar.js",
    "関数": "refreshShelfColors",
    "行の中身": "} catch { /* 色を読めなくても、予定そのものは表示する */ }",
    "番号": 1
   },
   {
-   "ファイル": "gui/renderer.js",
+   "ファイル": "gui/screen/calendar.js",
    "関数": "paintAll",
    "行の中身": "} catch { /* 色が決まらなくても、予定そのものは表示する */ }",
    "番号": 1
   },
   {
-   "ファイル": "gui/renderer.js",
+   "ファイル": "gui/screen/calendar.js",
    "関数": "readCalTags",
    "行の中身": "} catch { /* タグを読めなくても、予定そのものは表示する */ }",
    "番号": 1
   },
   {
-   "ファイル": "gui/renderer.js",
+   "ファイル": "gui/screen/calendar.js",
    "関数": "cmdCalendar",
    "行の中身": "findGroupCal().catch(() => { /* 見つからなくても、カレンダーを開く処理は止めない */ });",
    "番号": 1
   },
   {
-   "ファイル": "gui/renderer.js",
+   "ファイル": "gui/screen/calendar.js",
    "関数": "calAdd",
    "行の中身": "} catch { /* タグを書けなくても、予定そのものは登録する */ }",
    "番号": 1
   },
   {
-   "ファイル": "gui/renderer.js",
+   "ファイル": "gui/screen/calendar.js",
    "関数": "calAdd",
    "行の中身": "} catch { /* 変換できなければアラームを付けない。誤った時刻に通知するよりよいため */ }",
    "番号": 1
   },
   {
-   "ファイル": "gui/renderer.js",
+   "ファイル": "gui/screen/calendar.js",
    "関数": "findGroupCal",
    "行の中身": "} catch { return; }",
    "番号": 1
   },
   {
-   "ファイル": "gui/renderer.js",
+   "ファイル": "gui/screen/calendar.js",
    "関数": "awayFor",
    "行の中身": "} catch { /* 取得できなかった予定表は飛ばす */ }",
    "番号": 1
   },
   {
-   "ファイル": "gui/renderer.js",
+   "ファイル": "gui/screen/calendar.js",
    "関数": "hereSlots",
    "行の中身": "try { got = await ask('calspread', { from, to, events }); } catch { return []; }",
    "番号": 1
   },
   {
-   "ファイル": "gui/renderer.js",
-   "関数": "drawToc",
+   "ファイル": "gui/screen/editor.js",
+   "関数": "saveTab",
+   "行の中身": "} catch { /* 保存できなくても、閉じる処理は止めない（ファイルには前の内容が残っている） */ }",
+   "番号": 1
+  },
+  {
+   "ファイル": "gui/screen/editor.js",
+   "関数": "openNote",
+   "行の中身": "} catch { /* 色が付かなくても編集はできる */ }",
+   "番号": 1
+  },
+  {
+   "ファイル": "gui/screen/editor.js",
+   "関数": "loadVim",
    "行の中身": "} catch {",
    "番号": 1
   },
   {
-   "ファイル": "gui/renderer.js",
-   "関数": "dropShelf",
-   "行の中身": "try { await ask('shelf', { path: p.dir, name, drop: true }); } catch { /* 記録が無い保存ディレクトリもある */ }",
+   "ファイル": "gui/screen/editor.js",
+   "関数": "clipText",
+   "行の中身": "} catch { /* 変換できない HTML の場合は、`text/plain` の文字を貼り付ける */ }",
    "番号": 1
   },
   {
-   "ファイル": "gui/renderer.js",
+   "ファイル": "gui/screen/editor.js",
+   "関数": "",
+   "行の中身": "} catch { /* 古い API のため、実行を拒否されても入力はできる */ }",
+   "番号": 1
+  },
+  {
+   "ファイル": "gui/screen/list.js",
+   "関数": "catchUp",
+   "行の中身": "catch { /* 失敗した保存ディレクトリは省いて次へ進む */ }",
+   "番号": 1
+  },
+  {
+   "ファイル": "gui/screen/list.js",
+   "関数": "ringAllday",
+   "行の中身": "try { got = await window.amber.call('allday', { path: p.dir }); } catch { continue; }",
+   "番号": 1
+  },
+  {
+   "ファイル": "gui/screen/list.js",
+   "関数": "ringAllday",
+   "行の中身": "try { shown = await ringNow(n.title, '今日の予定（終日）'); } catch { /* 下の say で知らせる */ }",
+   "番号": 1
+  },
+  {
+   "ファイル": "gui/screen/list.js",
+   "関数": "cmdClip",
+   "行の中身": "} catch { /* 読めなくても、利用者が入力すればよい */ }",
+   "番号": 1
+  },
+  {
+   "ファイル": "gui/screen/note-ops.js",
    "関数": "moveNote",
    "行の中身": "} catch { /* 記録に失敗しても、共有は止めない */ }",
    "番号": 1
   },
   {
-   "ファイル": "gui/renderer.js",
+   "ファイル": "gui/screen/note-ops.js",
    "関数": "inlinePictures",
    "行の中身": "} catch { /* 読み込めない画像は、パスのまま残す */ }",
    "番号": 1
   },
   {
-   "ファイル": "gui/renderer.js",
+   "ファイル": "gui/screen/note-ops.js",
    "関数": "pickOneNote",
    "行の中身": "try { found = (await window.amber.onenote('onenote_find', { dirs })).found || []; } catch { /* 探せない場合も、利用者は自分でファイルを選択できる */ }",
    "番号": 1
   },
   {
-   "ファイル": "gui/renderer.js",
+   "ファイル": "gui/screen/note-ops.js",
    "関数": "runOneNote",
    "行の中身": "window.amber.onenote('onenote_close', {}).catch(() => {});",
    "番号": 1
   },
   {
-   "ファイル": "gui/renderer.js",
+   "ファイル": "gui/screen/note-ops.js",
    "関数": "runOneNote",
    "行の中身": "window.amber.onenote('onenote_close', { key: got.key }).catch(() => {});",
    "番号": 1
   },
   {
-   "ファイル": "gui/renderer.js",
+   "ファイル": "gui/screen/note-ops.js",
    "関数": "runOneNote",
    "行の中身": "await window.amber.onenote('onenote_close', { key: got.key }).catch(() => {});",
    "番号": 1
   },
   {
-   "ファイル": "gui/renderer.js",
+   "ファイル": "gui/screen/note.js",
+   "関数": "mergeIn",
+   "行の中身": "try { await ask('keep', { root: rootOf(path), path, text: ours, gap: 0, force: true }); } catch { /* 履歴を保存できなくても統合を続ける */ }",
+   "番号": 1
+  },
+  {
+   "ファイル": "gui/screen/note.js",
+   "関数": "loadLock",
+   "行の中身": "} catch { /* 問い合わせに失敗したときはロックなしとして扱う（編集できないより、編集できるほうが利用者が困らないため） */ }",
+   "番号": 1
+  },
+  {
+   "ファイル": "gui/screen/note.js",
+   "関数": "save",
+   "行の中身": "} catch { /* 履歴を保存できなくても、ノートの保存は続ける */ }",
+   "番号": 1
+  },
+  {
+   "ファイル": "gui/screen/paper.js",
+   "関数": "atHead",
+   "行の中身": "} catch {",
+   "番号": 1
+  },
+  {
+   "ファイル": "gui/screen/paper.js",
+   "関数": "atTail",
+   "行の中身": "} catch {",
+   "番号": 1
+  },
+  {
+   "ファイル": "gui/screen/paper.js",
+   "関数": "atOwnTail",
+   "行の中身": "} catch {",
+   "番号": 1
+  },
+  {
+   "ファイル": "gui/screen/paper.js",
+   "関数": "cmd",
+   "行の中身": "try { document.execCommand(name, false, arg); } catch { /* 試験用の簡易な DOM には execCommand が無いため */ }",
+   "番号": 1
+  },
+  {
+   "ファイル": "gui/screen/paper.js",
+   "関数": "outOfDress",
+   "行の中身": "} catch { /* 解除できなくても、caret が書式の外にあることは変わらない */ }",
+   "番号": 1
+  },
+  {
+   "ファイル": "gui/screen/paper.js",
+   "関数": "addEventListener('error')",
+   "行の中身": "} catch { /* 読み込めない場合は、下で onFail を呼ぶ */ }",
+   "番号": 1
+  },
+  {
+   "ファイル": "gui/screen/rail.js",
+   "関数": "drawToc",
+   "行の中身": "} catch {",
+   "番号": 1
+  },
+  {
+   "ファイル": "gui/screen/rail.js",
+   "関数": "dropShelf",
+   "行の中身": "try { await ask('shelf', { path: p.dir, name, drop: true }); } catch { /* 記録が無い保存ディレクトリもある */ }",
+   "番号": 1
+  },
+  {
+   "ファイル": "gui/screen/read-menu.js",
+   "関数": "addEventListener('click')",
+   "行の中身": "try { id = decodeURIComponent(id); } catch { /* そのまま使う */ }",
+   "番号": 1
+  },
+  {
+   "ファイル": "gui/screen/studio.js",
+   "関数": "paintCode",
+   "行の中身": "} catch {",
+   "番号": 1
+  },
+  {
+   "ファイル": "gui/screen/sync.js",
    "関数": "syncPlace",
    "行の中身": "try { await ask('syncprint', { path: beside }); } catch { break; }",
    "番号": 1
   },
   {
-   "ファイル": "gui/renderer.js",
+   "ファイル": "gui/screen/sync.js",
    "関数": "syncPlace",
    "行の中身": "try { await ask('keep', { root, path: at, text: ours, gap: 0, force: true }); } catch { /* 履歴を保存できなくてもマージする */ }",
    "番号": 1
   },
   {
-   "ファイル": "gui/renderer.js",
+   "ファイル": "gui/screen/sync.js",
    "関数": "run",
    "行の中身": "try { await window.amber.driveSignOut(); } catch { /* 認証情報はすでに無効になっている */ }",
    "番号": 1
   },
   {
-   "ファイル": "gui/renderer.js",
+   "ファイル": "gui/screen/sync.js",
    "関数": "pickPlaceDir",
    "行の中身": "try { found = await window.amber.clouds(); } catch { /* クラウドのフォルダが一つも無い環境 */ }",
-   "番号": 1
-  },
-  {
-   "ファイル": "gui/renderer.js",
-   "関数": "boot",
-   "行の中身": "} catch { /* 改名できなくても起動は続ける */ }",
    "番号": 1
   },
   {
@@ -763,6 +763,16 @@
    "日付": "2026-11-29",
    "件数": 134,
    "理由": "検査を作成した時点で既にあった箇所を記録した"
+  },
+  {
+   "日付": "2026-12-21",
+   "件数": 42,
+   "理由": "gui/renderer.js を領域ごとの gui/screen/*.js に分けた（中身は移しただけで、件数の合計は変わらない）"
+  },
+  {
+   "日付": "2026-12-21",
+   "件数": 3,
+   "理由": "crates/amber-core/src/api.rs の call の分岐を、領域ごとの api/*.rs の関数に移した（中身は移しただけ）"
   }
  ]
 }

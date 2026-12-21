@@ -36,7 +36,7 @@ flowchart LR
 | 部品 | 場所 | 受け持つこと |
 | --- | --- | --- |
 | core | `crates/amber-core` の `month`・`ics`・`team`・`caltag`・`caltint`・`callist` | 予定を日ごとに並べる、ics と CSV を読む、よその予定表の URL を読み替える、予定を登録してよいかを判断する、アラームの言葉を分に換算する、メモ欄の最後の行を読み書きする、色を決める、予定表の一覧の名前を決める、繰り返しのノートの複製を作成する（`note`） |
-| デスクトップ版の画面 | `gui/renderer.js` | 月・週・日の表と並べて表示を描く。予定の登録・修正のダイアログ。ics の取得 |
+| デスクトップ版の画面 | `gui/screen/calendar.js` | 月・週・日の表と並べて表示を描く。予定の登録・修正のダイアログ。ics の取得 |
 | デスクトップ版の入口 | `gui/main.js` | `amber-cal` の起動、Google カレンダーとの通信（`gui/gcal.js`）、通知の表示 |
 | amber-cal | `mac/amber-cal.swift` | macOS の予定表（EventKit）を読み書きする小さな実行ファイルです。Electron から EventKit を呼べないため、別の実行ファイルにしています |
 | iPhone 版の画面 | `ios/Cian/Calendaring.swift`・`Timeline.swift`・`EventEdit.swift`・`CalPrefs.swift`・`Away.swift` | 月の表、週と日の目盛りの表（`Timeline.swift`）、登録の画面、修正の画面（`EventEdit.swift`）、表示設定、よその予定表の登録 |

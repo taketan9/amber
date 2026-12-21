@@ -16,6 +16,7 @@
 // **持たせたうえで、ずれたら試験を失敗させる。**
 'use strict';
 
+const { screenSource } = require('./gui-source');
 const fs = require('fs');
 const path = require('path');
 
@@ -49,11 +50,11 @@ function fromPhone() {
     return [...block[1].matchAll(/\("(#[0-9a-f]{6})",\s*"([^"]+)"\)/g)].map((m) => [m[1], m[2]]);
 }
 
-/// デスクトップ版の表（`gui/renderer.js` の `CAL_COLORS`）。
+/// デスクトップ版の表（`gui/screen/calendar.js` の `CAL_COLORS`）。
 function fromWindow() {
-    const src = read('gui/renderer.js');
+    const src = screenSource();
     const block = src.match(/const CAL_COLORS = \[([\s\S]*?)\n\];/);
-    if (!block) { no('デスクトップ版の8色の表が見つかりません（renderer.js の CAL_COLORS）'); return null; }
+    if (!block) { no('デスクトップ版の8色の表が見つかりません（gui/screen/calendar.js の CAL_COLORS）'); return null; }
     return [...block[1].matchAll(/\['(#[0-9a-f]{6})',\s*'([^']+)'\]/g)].map((m) => [m[1], m[2]]);
 }
 
@@ -84,9 +85,9 @@ for (const [who, got] of [['iPhone', phone], ['デスクトップ版', win]]) {
 // デスクトップ版の `LANE_COLORS` と iPhone 版の `laneColors` の順が違うと、同じタグが
 // 端末によって違う色になるため。どれも8色の中の色であることも確認する。
 const lane = (src, re) => { const m = src.match(re); return m ? [...m[1].matchAll(/'(#[0-9a-f]{6})'|"(#[0-9a-f]{6})"/g)].map((x) => x[1] || x[2]) : null; };
-const laneWin = lane(read('gui/renderer.js'), /const LANE_COLORS = \[([^\]]*)\]/);
+const laneWin = lane(screenSource(), /const LANE_COLORS = \[([^\]]*)\]/);
 const lanePhone = lane(read('ios/Cian/CalPrefs.swift'), /static let laneColors = \[([^\]]*)\]/);
-if (!laneWin) no('デスクトップ版のタグの色の表が見つかりません（renderer.js の LANE_COLORS）');
+if (!laneWin) no('デスクトップ版のタグの色の表が見つかりません（gui/screen/calendar.js の LANE_COLORS）');
 if (!lanePhone) no('iPhone のタグの色の表が見つかりません（CalPrefs.swift の laneColors）');
 if (laneWin && lanePhone && laneWin.join() !== lanePhone.join()) {
     no(`タグに割り当てる色の順が違います: デスクトップ版 ${laneWin.join(' ')} ／ iPhone ${lanePhone.join(' ')}`);

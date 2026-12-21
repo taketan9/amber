@@ -14,7 +14,7 @@
     python3 scripts/requests.py --list   # 各行が何を確認しているかを表示する
 
 各行の検査の欄は `path ~ 正規表現`（一致すること）か `path !~ 正規表現`
-（ファイルのどこにも現れないこと）で書く。
+（ファイルのどこにも現れないこと）で書く。path は ` + ` で複数並べられ、`*` を書くと一致するファイルをすべて調べる。
 
 **否定を別の演算子にしてあるのは、意図的である。** 否定の先読み
 （`^(?!.*やめる).*$`）で書くと、**その語を含まない行が一行でも
@@ -69,6 +69,17 @@ def rows() -> list[dict]:
     return out
 
 
+def read_target(path: str) -> str | None:
+    """検査の対象の中身を返す。` + ` で並べたパスと、`*` で一致するファイルは、すべてつないで返す。"""
+    files: list[Path] = []
+    for part in path.split(" + "):
+        found = sorted(ROOT.glob(part)) if "*" in part else [ROOT / part]
+        if not found or not all(f.is_file() for f in found):
+            return None
+        files += found
+    return "\n".join(f.read_text(encoding="utf-8") for f in files)
+
+
 def main() -> int:
     listing = "--list" in sys.argv
     entries = rows()
@@ -81,8 +92,8 @@ def main() -> int:
         if "error" in e:
             bad.append((e, e["error"]))
             continue
-        f = ROOT / e["path"]
-        if not f.exists():
+        text = read_target(e["path"])
+        if text is None:
             bad.append((e, f"{e['path']} がありません"))
             continue
         try:
@@ -90,9 +101,9 @@ def main() -> int:
         except re.error as err:
             bad.append((e, f"正規表現が壊れています: {err}"))
             continue
-        hit = rx.search(f.read_text(encoding="utf-8"))
+        hit = rx.search(text)
         if e["negate"] and hit:
-            line = f.read_text(encoding="utf-8")[: hit.start()].count("\n") + 1
+            line = text[: hit.start()].count("\n") + 1
             bad.append((e, f"{e['path']}:{line} に、含まれてはいけない文字列があります"))
         elif not e["negate"] and not hit:
             bad.append((e, f"{e['path']} が条件を満たしていません"))

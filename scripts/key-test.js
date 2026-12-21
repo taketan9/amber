@@ -47,20 +47,16 @@ if (!engine) {
     process.exit(0);
 }
 
-const src = fs.readFileSync(path.join(root, 'gui', 'renderer.js'), 'utf8');
-const from = src.indexOf('function richBlock(');
-const to = src.indexOf('/// このデスクトップ版の「表示」画面を、上の切り出しに繋ぐ薄い包み。');
-if (from < 0 || to < 0 || to < from) {
-    console.error('gui/renderer.js から「表示」画面を切り出せません');
-    process.exit(2);
-}
+const { screenSource, screenFile } = require('./gui-source');
+const src = screenSource();
+const paperSrc = screenFile('paper');
 const dom = new JSDOM('<!doctype html><body><div id="paper"></div></body>');
 global.window = dom.window;
 global.document = dom.window.document;
 global.Node = dom.window.Node;
 global.getSelection = () => dom.window.getSelection();
 // eslint-disable-next-line no-eval
-(0, eval)(src.slice(from, to));
+(0, eval)(paperSrc);
 const box = document.getElementById('paper');
 
 const child = spawn(engine, [], { stdio: ['pipe', 'pipe', 'inherit'] });

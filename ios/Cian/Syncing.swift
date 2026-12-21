@@ -1,7 +1,7 @@
 import Foundation
 import SwiftUI
 
-/// **iPhone 版の同期を実行する**（依頼 500）。デスクトップ版の `syncNow`（`gui/renderer.js`）と同じ処理である。
+/// **iPhone 版の同期を実行する**（依頼 500）。デスクトップ版の `syncNow`（`gui/screen/sync.js`）と同じ処理である。
 ///
 /// **何をするかの判断は core（`syncplan`）が行い、ファイルの送受信はこのクラスが行う。**
 /// このクラスは、Google Drive のファイルの一覧を取得し、core から手順の一覧を受け取り、

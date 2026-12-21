@@ -120,4 +120,4 @@ amber のソースのコメント・文書・画面の文言・ログを書く�
 - 試験データ（ノートの中身・絵文字の名前・単語の並び）。直すと試験の入力と期待値がずれます
 - `packaging/welcome/` の本文（利用者が読むサンプルのノートで、本人が確認済みです）
 - 識別子（変数・関数・型・ファイル名）。名前を変える場合は別の作業として行います
-- 他のファイルや試験が文字列で探している行（`scripts/agree-test.js`・`scripts/paper-test.js`・`scripts/diagram-test.js`・Xcode のビルド段が `gui/renderer.js` の切り出しの目印にしている行など）
+- 他のファイルや試験が文字列で探している行（`scripts/agree-test.js`・`scripts/paper-test.js`・`scripts/diagram-test.js`など）

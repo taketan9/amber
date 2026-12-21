@@ -17,6 +17,7 @@
  * 一緒に消すと、会社でいちばん必要な機能が消えるため。
  */
 'use strict';
+const { screenSource } = require('./gui-source');
 const fs = require('fs');
 const path = require('path');
 
@@ -26,7 +27,7 @@ function readSource(...parts) {
     return fs.readFileSync(path.join(__dirname, '..', ...parts), 'utf8').replace(/\r\n/g, '\n');
 }
 
-const src = readSource('gui', 'renderer.js');
+const src = screenSource().replace(/\r\n/g, '\n');
 
 let bad = 0;
 const ok = (yes, what, got) => {
@@ -42,7 +43,7 @@ function cutOut(head, tail) {
     const from = src.indexOf(head);
     const to = src.indexOf(tail, from);
     if (from < 0 || to < 0) {
-        console.error('gui/renderer.js から切り出せません: ' + head);
+        console.error('gui/screen/ から切り出せません: ' + head);
         process.exit(2);
     }
     return src.slice(from, to + tail.length);
@@ -175,7 +176,7 @@ async function pickTest() {
 }
 
 {
-    // **renderer.js の実際の分岐を確認する。** 「OFFICE と書いてある」ことだけを確認する検査は、
+    // **gui/screen/ の実際の分岐を確認する。** 「OFFICE と書いてある」ことだけを確認する検査は、
     // コメントの中の文字に一致して、分岐が無くても成功するため。
     //
     // 会社向けのビルドでは、**ようこそ画面を表示しない**（本人が決めた）。
@@ -197,11 +198,11 @@ async function pickTest() {
 
 console.log('会社向けのビルドの、はじめの案内（依頼 656）');
 {
-    // ここも **renderer.js の実際の分岐を実行する。** 「3つ目が外れる」という判定を検査の側にも書くと、
+    // ここも **gui/screen/ の実際の分岐を実行する。** 「3つ目が外れる」という判定を検査の側にも書くと、
     // 画面の側だけを直したときに、検査が誤りを検出しないため。
     const tourSrc = cutOut('const TOUR = [', '\n];');
     const m = /TOUR\.filter\(\(r\) => [^)]*\)\)/.exec(src);
-    if (!m) { console.error('gui/renderer.js から案内を絞り込む処理を切り出せません'); process.exit(2); }
+    if (!m) { console.error('gui/screen/ から案内を絞り込む処理を切り出せません'); process.exit(2); }
     const run = (office) => (0, eval)('(function () {\n'
         + 'const OFFICE = ' + (office ? 'true' : 'false') + ';\n'
         + tourSrc + '\nreturn ' + m[0] + ';\n})')();
@@ -220,10 +221,10 @@ console.log('会社向けのビルドの、はじめの案内（依頼 656）');
 
 console.log('会社向けのビルドの、初回の同期の確認画面（依頼 655）');
 {
-    // **renderer.js の実際の判定を実行する。** 「OFFICE と書いてある」ことだけを確認する検査は、
+    // **gui/screen/ の実際の判定を実行する。** 「OFFICE と書いてある」ことだけを確認する検査は、
     // コメントの中の文字に一致して、判定が無くても成功するため。
     const m = /if \(!place[^\n]*OFFICE\) return false;/.exec(src);
-    if (!m) { console.error('gui/renderer.js から初回の同期の確認画面（firstSyncSheet）の判定を切り出せません'); process.exit(2); }
+    if (!m) { console.error('gui/screen/ から初回の同期の確認画面（firstSyncSheet）の判定を切り出せません'); process.exit(2); }
     const run = (office, places) => (0, eval)(
         '(function (place, state, OFFICE) {\n' + m[0] + '\nreturn "出す";\n})'
     )(places[0], { places }, office);

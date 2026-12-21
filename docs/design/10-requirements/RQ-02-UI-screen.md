@@ -163,25 +163,25 @@
 | 131 | 2026-09-05 | 「この iPhone の中に戻す」が分からない。どこなのかを言ってほしい | RQ-F-UI-38 | `ios/Cian/NotesStore.swift ~ var trail: \[String\]` |
 | 133 | 2026-09-05 | 電話に入れたものを、窓版にも持っていける作りで | RQ-F-UI-39 | `crates/amber-core/src/notebook.rs ~ pub fn migrate\(` |
 | 150 | 2026-09-05 | cian と amber を完全に分ける。amber は `~/workspace/amber` で独立 | RQ-F-UI-34 | `crates/amber-ffi/src/lib.rs ~ pub unsafe extern "C" fn amber_call` |
-| 151 | 2026-09-06 | amber の窓版を作る（Mac / Windows）。cian の amber モードを外す前に | RQ-F-UI-34 | `gui/renderer.js ~ amber-core` |
-| 154 | 2026-09-06 | F12 でノートだけを最大化、F12 か Esc で戻る（Inkdrop の distraction free） | RQ-F-UI-04 | `gui/renderer.js ~ function setZen` |
-| 160 | 2026-09-06 | アプリの中の印も、渡したアイコンをベースにしたい | RQ-F-UI-09 | `gui/renderer.js ~ amber-mark.png` |
+| 151 | 2026-09-06 | amber の窓版を作る（Mac / Windows）。cian の amber モードを外す前に | RQ-F-UI-34 | `gui/screen/base.js ~ amber-core` |
+| 154 | 2026-09-06 | F12 でノートだけを最大化、F12 か Esc で戻る（Inkdrop の distraction free） | RQ-F-UI-04 | `gui/screen/marks.js ~ function setZen` |
+| 160 | 2026-09-06 | アプリの中の印も、渡したアイコンをベースにしたい | RQ-F-UI-09 | `gui/screen/list.js ~ amber-mark.png` |
 | 161 | 2026-09-06 | iPhone のアクセントを ayu-light / ayu-dark のような黄色に | RQ-F-UI-08 | `ios/Cian/Assets.xcassets/AccentColor.colorset/Contents.json ~ "red" : "0.902"` |
-| 165 | 2026-09-06 | 字の大きさを変えたい（⌘+ / ⌘− / ⌘0） | RQ-F-UI-10 | `gui/renderer.js ~ function setFont` |
-| 167 | 2026-09-06 | 窓に足りていなかった機能を全部入れる（iPhone にはあった） | RQ-F-UI-13 | `gui/renderer.js ~ const CMDS` |
-| 168 | 2026-09-06 | 命令を名前で探せるように（コマンドパレット ⌘⇧P） | RQ-F-UI-13 | `gui/renderer.js ~ function sheet` |
-| 169 | 2026-09-06 | 目次がほしい（⌘⇧O） | RQ-F-UI-05 | `gui/renderer.js ~ function drawToc` |
+| 165 | 2026-09-06 | 字の大きさを変えたい（⌘+ / ⌘− / ⌘0） | RQ-F-UI-10 | `gui/screen/marks.js ~ function setFont` |
+| 167 | 2026-09-06 | 窓に足りていなかった機能を全部入れる（iPhone にはあった） | RQ-F-UI-13 | `gui/screen/commands.js ~ const CMDS` |
+| 168 | 2026-09-06 | 命令を名前で探せるように（コマンドパレット ⌘⇧P） | RQ-F-UI-13 | `gui/screen/app.js ~ function sheet` |
+| 169 | 2026-09-06 | 目次がほしい（⌘⇧O） | RQ-F-UI-05 | `gui/screen/rail.js ~ function drawToc` |
 | 175 | 2026-09-06 | 左上の amber のアイコンと名前は要らない（Inkdrop にも無い） | RQ-F-UI-09 | `gui/index.html ~ \*\*名前だけ置く。マークは置かない。\*\*` |
-| 176 | 2026-09-06 | いろんなテーマで表示できるようにしたい（育ててきた琥珀も取り込んで） | RQ-F-UI-07 | `gui/renderer.js ~ const THEMES` |
+| 176 | 2026-09-06 | いろんなテーマで表示できるようにしたい（育ててきた琥珀も取り込んで） | RQ-F-UI-07 | `gui/screen/rail.js ~ const THEMES` |
 | 184 | 2026-09-06 | 「見た目を変える」がノートの右押しに出るのはおかしい | RQ-F-UI-15 | `gui/index.html ~ id="gear"` |
-| 192 | 2026-09-06 | 「xxx…」で終わる札が多すぎる。3点リーダーを一律で無くす | RQ-F-UI-24 | `gui/renderer.js ~ このフォルダを削除` |
+| 192 | 2026-09-06 | 「xxx…」で終わる札が多すぎる。3点リーダーを一律で無くす | RQ-F-UI-24 | `gui/screen/rail.js ~ このフォルダを削除` |
 | 193 | 2026-09-06 | ⋯ と ⚙ の違いが分からない。歯車が小さすぎる | RQ-F-UI-17 | `gui/index.html ~ ノート ▾` |
-| 210 | 2026-09-06 | 変換の Enter で、小窓まで確定してしまう | RQ-F-UI-16 | `gui/renderer.js ~ e.isComposing` |
-| 213 | 2026-09-06 | 献立の名前を、することの名前に揃える | RQ-F-UI-24 | `gui/renderer.js ~ 保存ディレクトリの追加・変更・削除` |
+| 210 | 2026-09-06 | 変換の Enter で、小窓まで確定してしまう | RQ-F-UI-16 | `gui/screen/base.js ~ e.isComposing` |
+| 213 | 2026-09-06 | 献立の名前を、することの名前に揃える | RQ-F-UI-24 | `gui/screen/note-ops.js ~ 保存ディレクトリの追加・変更・削除` |
 | 221 | 2026-09-06 | 幕の上に出したボタンが、押しても効かない | RQ-F-UI-17 | `gui/index.html ~ z-index. で上に重ねても、上部のバーがクリックを受け取る` |
 | 223 | 2026-09-06 | 「新しいノート ＋」が絶妙にダサい | RQ-F-UI-17 | `gui/index.html ~ #new:active` |
 | 225 | 2026-09-06 | 「新しいノート ＋」が絶妙にダサい。案を見せてから作ってほしい | RQ-F-UI-17 | `gui/index.html ~ #new .ring` |
-| 226 | 2026-09-06 | 歯車の「いま：」は要らない。右詰めに。vim はオン／オフで | RQ-F-UI-21 | `gui/renderer.js ~ vimOn \? 'オン' : 'オフ'` |
+| 226 | 2026-09-06 | 歯車の「いま：」は要らない。右詰めに。vim はオン／オフで | RQ-F-UI-21 | `gui/screen/commands.js ~ vimOn \? 'オン' : 'オフ'` |
 | 227 | 2026-09-06 | 初回起動時に、既定のノートを同梱して表示してほしい（Inkdrop のように） | RQ-F-UI-29 | `gui/main.js ~ function seedWelcome` |
 | 228 | 2026-09-06 | 見本の中身は『覚悟の磨き方』から。図はデザインパターン（ストラテジー） | RQ-F-UI-29 | `packaging/welcome/覚悟の磨き方.md ~ 士規七則` |
 | 246 | 2026-09-06 | iPhone の画面が窓と全然違う。最上段は歯車だけ、そこに小さな印 | RQ-F-UI-02 | `ios/Cian/ContentView.swift ~ ナビゲーションバーに置くボタンは、歯車のボタンだけにする` |
@@ -190,90 +190,90 @@
 | 252 | 2026-09-06 | 外のファイルが反映されるようにしてほしい | RQ-F-UI-42 | `gui/main.js ~ function watch` |
 | 253 | 2026-09-06 | iPhone の置き場所も窓と同じく一つに | RQ-F-UI-40 | `ios/Cian/Where.swift ~ この iPhone の中にする` |
 | 262 | 2026-09-06 | iPhone にブックマークとタグの段が初期表示で無い。フォルダ＋をボタン一つで | RQ-F-UI-02 | `ios/Cian/ContentView.swift ~ ブックマークが1つも無くても、ブックマークの区画は表示する` |
-| 265 | 2026-09-06 | 見本のノートを、いまの Mac と iPhone にも入れたい | RQ-F-UI-29 | `gui/renderer.js ~ async function cmdWelcome` |
+| 265 | 2026-09-06 | 見本のノートを、いまの Mac と iPhone にも入れたい | RQ-F-UI-29 | `gui/screen/sync.js ~ async function cmdWelcome` |
 | 271 | 2026-09-06 | 一覧から右→左のフリックで、開いていたノートへ | RQ-F-UI-26 | `ios/Cian/ContentView.swift ~ 右から左は「開いていたノートへ戻る」` |
 | 272 | 2026-09-06 | 見本のノートに絵の例を。フォルダもタグも作らないで | RQ-F-UI-29 | `packaging/welcome/ambər へようこそ.md ~ attachments/amber.png` |
 | 274 | 2026-09-06 | はい／いいえの小窓に、謎の入力欄が出る | RQ-F-UI-16 | `gui/index.html ~ #sheet.bare input` |
 | 275 | 2026-09-06 | 窓の鐘・戻す・やり直す・歯車が小さくて見にくい | RQ-F-UI-17 | `gui/index.html ~ \*\*ボタンの大きさを、歯車と同じ高さ（30px）に揃える。\*\*` |
-| 276 | 2026-09-06 | 歯車から「フィルタ」は要らない | RQ-F-UI-21 | `gui/renderer.js ~ \*\*絞り込みは、命令ではなくなった。\*\*` |
-| 278 | 2026-09-06 | はい／いいえの小窓は一律おかしい（ゴミ箱・見本・タグ外し） | RQ-F-UI-16 | `gui/renderer.js ~ 選択肢が4つ以下の場合は、入力欄を表示しない` |
-| 288 | 2026-09-06 | 下の道具箱に絵かアイコンを → **やめた**（2026-09-08） | RQ-F-UI-18 | `gui/renderer.js ~ b.textContent = name;` |
-| 289 | 2026-09-06 | ノートを打っているとき、一覧や左の列は一度押しても移らない（二度押しで移る） | RQ-F-UI-01 | `gui/renderer.js ~ \*\*マウスのボタンを押した時点（.mousedown.）で開く。\*\*` |
+| 276 | 2026-09-06 | 歯車から「フィルタ」は要らない | RQ-F-UI-21 | `gui/screen/commands.js ~ \*\*絞り込みは、命令ではなくなった。\*\*` |
+| 278 | 2026-09-06 | はい／いいえの小窓は一律おかしい（ゴミ箱・見本・タグ外し） | RQ-F-UI-16 | `gui/screen/app.js ~ 選択肢が4つ以下の場合は、入力欄を表示しない` |
+| 288 | 2026-09-06 | 下の道具箱に絵かアイコンを → **やめた**（2026-09-08） | RQ-F-UI-18 | `gui/screen/marks.js ~ b.textContent = name;` |
+| 289 | 2026-09-06 | ノートを打っているとき、一覧や左の列は一度押しても移らない（二度押しで移る） | RQ-F-UI-01 | `gui/screen/list.js ~ \*\*マウスのボタンを押した時点（.mousedown.）で開く。\*\*` |
 | 302 | 2026-09-06 | 電話版は窓版を正として、機能を揃えてほしい（⋯ の献立） | RQ-F-UI-14 | `ios/Cian/Desk.swift ~ \*\*⋯ のメニューの項目は、デスクトップ版の「ノート ▾」と同じにする。\*\*` |
 | 304 | 2026-09-06 | 目次を電話にも | RQ-F-UI-06 | `ios/Cian/Touring.swift ~ iPhone 版では常には表示せず、シートで開く` |
 | 309 | 2026-09-06 | 窓にあって電話に要らないものを決めた（並べて表示・拡大・前後のノート・字数） | RQ-F-UI-14 | `ios/Cian/Desk.swift ~ \*\*iPhone に置かないと決めたもの\*\*` |
-| 314 | 2026-09-06 | 置き場所を変えたら、いままでのノートも付いていくこと | RQ-F-UI-39 | `gui/renderer.js ~ \*\*保存ディレクトリを変更しても、いままでのノートは自動では移動しない。\*\*` |
+| 314 | 2026-09-06 | 置き場所を変えたら、いままでのノートも付いていくこと | RQ-F-UI-39 | `gui/screen/sync.js ~ \*\*保存ディレクトリを変更しても、いままでのノートは自動では移動しない。\*\*` |
 | 325 | 2026-09-07 | ノートを最大化したときの巻物の摘みが、妙に真ん中に近い | RQ-F-UI-04 | `gui/index.html ~ \*\*表示画面で幅を狭めるのは文字だけで、スクロールする領域（.#read.）は狭めない。\*\*` |
-| 328 | 2026-09-07 | 「見本のノートを入れる」が、⚙ の列で探せない | RQ-F-UI-29 | `gui/renderer.js ~ \*\*入れる三つを、並べて置く。\*\*` |
+| 328 | 2026-09-07 | 「見本のノートを入れる」が、⚙ の列で探せない | RQ-F-UI-29 | `gui/screen/commands.js ~ \*\*入れる三つを、並べて置く。\*\*` |
 | 329 | 2026-09-07 | 表記を `ambər` に。意味は Advanced Markdown Browser & Editor for Readability | RQ-F-UI-09 | `gui/main.js ~ \*\*画面に表示する名前は .ambər. とし、保存領域（.userData.）のフォルダ名は .amber. のままにする。\*\*` |
-| 331 | 2026-09-07 | 名前のシュワだけ琥珀色にしたい | RQ-F-UI-09 | `gui/renderer.js ~ \*\*ここだけ HTML を通す。\*\*` |
+| 331 | 2026-09-07 | 名前のシュワだけ琥珀色にしたい | RQ-F-UI-09 | `gui/screen/app.js ~ \*\*ここだけ HTML を通す。\*\*` |
 | 332 | 2026-09-07 | 明るい地では濃い琥珀、暗い地では明るい琥珀 | RQ-F-UI-09 | `gui/index.html ~ \*\*このセレクタでのみ、.--brand-s. に色の値を直接指定する。\*\*` |
 | 333 | 2026-09-07 | 見本のノートの中でも色を付けたい | RQ-F-UI-29 | `packaging/welcome/ambər へようこそ.md !~ <span style` |
 | 339 | 2026-09-07 | ノートの目次を右に出すやつが消えている。めっちゃ便利なので戻してほしい | RQ-F-UI-05 | `gui/index.html ~ \*\*目次はボタンで表示する。\*\*` |
-| 350 | 2026-09-07 | 小窓に `**戻せません**` と星がそのまま出ている | RQ-F-UI-16 | `gui/renderer.js !~ このまま消しますか ── \\*\\*` |
+| 350 | 2026-09-07 | 小窓に `**戻せません**` と星がそのまま出ている | RQ-F-UI-16 | `gui/screen/*.js !~ このまま消しますか ── \\*\\*` |
 | 364 | 2026-09-07 | （同上）見張りが自分の書き込みで起きる | RQ-F-UI-42 | `gui/main.js ~ moved.add\(path.join\(root, name\)\)` |
 | 365 | 2026-09-07 | 片付けシリーズ ── 隠しフォルダを一つにする | RQ-F-UI-41 | `crates/amber-core/src/notebook.rs ~ root.join\("\.amber"\).join\("settings\.json"\)` |
-| 366 | 2026-09-07 | （同上）色もブックマークも同期の憶えも、失わない | RQ-F-UI-41 | `crates/amber-core/src/api.rs ~ crate::notebook::tidy\(&dir\);` |
-| 373 | 2026-09-08 | Inkdrop と同じく、いちばん左だけ／二枚目だけ畳めるようにしたい。**歯車からもできること** | RQ-F-UI-03 | `gui/renderer.js ~ document.body.classList.toggle\('nolist', listOff\);` |
-| 374 | 2026-09-08 | amb\\ər のあらゆる場所で右押しできるようにしたい（Inkdrop を踏襲） | RQ-F-UI-15 | `gui/renderer.js ~ function popMenu\(items, at\) \{` |
-| 375 | 2026-09-08 | （同上）「表示」の面の右押しは、指した先で変わること | RQ-F-UI-15 | `gui/renderer.js ~ const cell = t.closest\('td, th'\);` |
-| 376 | 2026-09-08 | 窓でも複数のノートを開きたい（タブ） | RQ-F-UI-25 | `gui/renderer.js ~ function restoreTab` |
+| 366 | 2026-09-07 | （同上）色もブックマークも同期の憶えも、失わない | RQ-F-UI-41 | `crates/amber-core/src/api/notes.rs ~ crate::notebook::tidy\(&dir\);` |
+| 373 | 2026-09-08 | Inkdrop と同じく、いちばん左だけ／二枚目だけ畳めるようにしたい。**歯車からもできること** | RQ-F-UI-03 | `gui/screen/list.js ~ document.body.classList.toggle\('nolist', listOff\);` |
+| 374 | 2026-09-08 | amb\\ər のあらゆる場所で右押しできるようにしたい（Inkdrop を踏襲） | RQ-F-UI-15 | `gui/screen/commands.js ~ function popMenu\(items, at\) \{` |
+| 375 | 2026-09-08 | （同上）「表示」の面の右押しは、指した先で変わること | RQ-F-UI-15 | `gui/screen/read-menu.js ~ const cell = t.closest\('td, th'\);` |
+| 376 | 2026-09-08 | 窓でも複数のノートを開きたい（タブ） | RQ-F-UI-25 | `gui/screen/editor.js ~ function restoreTab` |
 | 377 | 2026-09-08 | （同上）押すたびにタブが増えないこと | RQ-F-UI-25 | `ios/Cian/Desk.swift ~ 押したぶんだけ、タブが増える` |
-| 378 | 2026-09-08 | （同上）同梱先（crmaine）と鍵がぶつからないこと | RQ-F-UI-25 | `gui/renderer.js ~ 同梱先（crmaine）が` |
-| 379 | 2026-09-08 | （同上）閉じたら書きかけを捨てないこと・開いていた机に戻ること | RQ-F-UI-25 | `gui/renderer.js ~ async function closeTab` |
+| 378 | 2026-09-08 | （同上）同梱先（crmaine）と鍵がぶつからないこと | RQ-F-UI-25 | `gui/screen/list.js ~ 同梱先（crmaine）が` |
+| 379 | 2026-09-08 | （同上）閉じたら書きかけを捨てないこと・開いていた机に戻ること | RQ-F-UI-25 | `gui/screen/editor.js ~ async function closeTab` |
 | 397 | 2026-09-08 | 電話の文字が全般的に小さい | RQ-F-UI-11 | `ios/Cian/CianApp.swift ~ enum Size` |
 | 399 | 2026-09-08 | いつか端末の言葉に合わせて世界へ配りたい。**言葉にしなくていいところは言葉にせず、手ぶりと絵で案内したい** | RQ-F-UI-19 | `ios/Cian/Desk.swift ~ chevron.left.forwardslash.chevron.right` |
-| 400 | 2026-09-08 | Windows の窓で `⌘` が出ていて「なんか違う」 | RQ-F-UI-12 | `gui/renderer.js ~ const keyText = ` |
-| 401 | 2026-09-08 | 「たたむ」の置き場所をもっと近くに（絵にする話は、同じ日に取り下げになった） | RQ-F-UI-18 | `gui/renderer.js ~ more.textContent = moreMarks \? 'たたむ' : 'ほかの記号';` |
-| 414 | 2026-09-09 | 「何をしますか」から、**ノート・フォルダ・タグ・見出し**にも飛べるように（本人） | RQ-F-UI-13 | `gui/renderer.js ~ head\('フォルダを開く'\)` |
-| 415 | 2026-09-09 | 小窓の一覧は、**絞るのは全部から・描くのは頭だけ** | RQ-F-UI-13 | `gui/renderer.js ~ const SHEET_ROWS` |
-| 416 | 2026-09-09 | 小窓の**束の見出しには、選び目が止まらない** | RQ-F-UI-13 | `gui/renderer.js ~ const pickable = shown.filter` |
+| 400 | 2026-09-08 | Windows の窓で `⌘` が出ていて「なんか違う」 | RQ-F-UI-12 | `gui/screen/base.js ~ const keyText = ` |
+| 401 | 2026-09-08 | 「たたむ」の置き場所をもっと近くに（絵にする話は、同じ日に取り下げになった） | RQ-F-UI-18 | `gui/screen/marks.js ~ more.textContent = moreMarks \? 'たたむ' : 'ほかの記号';` |
+| 414 | 2026-09-09 | 「何をしますか」から、**ノート・フォルダ・タグ・見出し**にも飛べるように（本人） | RQ-F-UI-13 | `gui/screen/commands.js ~ head\('フォルダを開く'\)` |
+| 415 | 2026-09-09 | 小窓の一覧は、**絞るのは全部から・描くのは頭だけ** | RQ-F-UI-13 | `gui/screen/app.js ~ const SHEET_ROWS` |
+| 416 | 2026-09-09 | 小窓の**束の見出しには、選び目が止まらない** | RQ-F-UI-13 | `gui/screen/app.js ~ const pickable = shown.filter` |
 | 437 | 2026-09-09 | 初めて開いた人に、**名前の絵**を見せる（本人・「かっこいいのは丙」「色はつけておしゃれしたい」） | RQ-F-UI-29 | `packaging/welcome/ambər へようこそ.md ~ \u0060\u0060\u0060amber` |
 | 443 | 2026-09-09 | **画面に出る言葉は、凝った言い換えをしない**（本人・「道 とか 持ち物 とか 独創的だなｗ」） | RQ-F-UI-23 | `ios/Cian/Where.swift !~ 道を貼って` |
-| 450 | 2026-09-09 | 画面では**「絵」ではなく「画像」**と言う（本人・「絵って言われもなぁ」） | RQ-F-UI-23 | `gui/renderer.js !~ '絵の大きさ'` |
-| 451 | 2026-09-09 | **読めない字を使わない**（本人・「釦ってなんだい？読めなくてさｗｗ」） | RQ-F-UI-23 | `gui/renderer.js !~ 釦` |
-| 458 | 2026-09-09 | 画面の言葉を**総ざらいして、独特な言い回しを外す**（本人・「君独自の言い回しがないかもチェックして欲しい」） | RQ-F-UI-23 | `gui/renderer.js !~ の面で直して` |
+| 450 | 2026-09-09 | 画面では**「絵」ではなく「画像」**と言う（本人・「絵って言われもなぁ」） | RQ-F-UI-23 | `gui/screen/*.js !~ '絵の大きさ'` |
+| 451 | 2026-09-09 | **読めない字を使わない**（本人・「釦ってなんだい？読めなくてさｗｗ」） | RQ-F-UI-23 | `gui/screen/*.js !~ 釦` |
+| 458 | 2026-09-09 | 画面の言葉を**総ざらいして、独特な言い回しを外す**（本人・「君独自の言い回しがないかもチェックして欲しい」） | RQ-F-UI-23 | `gui/screen/*.js !~ の面で直して` |
 | 459 | 2026-09-09 | **私の造語を、普通の言葉に**（本人が名前を決めた） | RQ-F-UI-23 | `ios/Cian/Stars.swift ~ 新しいブックマークグループ` |
 | 463 | 2026-09-10 | 注記の見出しを**普通の言葉に**、バージョンの印を**保護**に（本人が名前を決めた） | RQ-F-UI-23 | `scripts/words-test.js ~ 同じものを、同じ名前で呼んでいるか` |
 | 480 | 2026-09-10 | 電話が、**戻ってきたときに読み直す**こと（479 の一） | RQ-F-UI-44 | `ios/Cian/ContentView.swift ~ 戻ってきたら、読み直す` |
 | 495 | 2026-09-12 | 隣の cian は選べるテーマが三倍以上ある。**全テーマを全く同一に合わせたい**（amber も cian と同じに） | RQ-F-UI-07 | `gui/palettes.js ~ const CIAN_PALETTES` |
 | 499 | 2026-09-12 | iPhone の配色も cian と同じ二十一に揃える（本人「進めておいて」） | RQ-F-UI-07 | `ios/Cian/Palettes.swift ~ enum Palettes` |
 | 503 | 2026-09-12 | iPhone の設定の文言を窓版に合わせる | RQ-F-UI-22 | `ios/Cian/Where.swift ~ Picker\("テーマ"` |
-| 505 | 2026-09-12 | 並びを決めた。iPhone: ノートを探す → タグ／フォルダ／期間 → 同期の様子 → カレンダー → ＋新しいノート → すべてのノート → ブックマーク → フォルダ。窓の左の列: カレンダーをノートと切り離していちばん上に | RQ-F-UI-01 | `gui/renderer.js ~ カレンダーは、いちばん上に一つ` |
-| 507 | 2026-09-12 | ⌘⇧P／Ctrl+Shift+P の表から「カレンダー」「このノートの見出し」「ノートを開く」を外す | RQ-F-UI-13 | `gui/renderer.js !~ ── このノートの見出し` |
+| 505 | 2026-09-12 | 並びを決めた。iPhone: ノートを探す → タグ／フォルダ／期間 → 同期の様子 → カレンダー → ＋新しいノート → すべてのノート → ブックマーク → フォルダ。窓の左の列: カレンダーをノートと切り離していちばん上に | RQ-F-UI-01 | `gui/screen/list.js ~ カレンダーは、いちばん上に一つ` |
+| 507 | 2026-09-12 | ⌘⇧P／Ctrl+Shift+P の表から「カレンダー」「このノートの見出し」「ノートを開く」を外す | RQ-F-UI-13 | `gui/screen/*.js !~ ── このノートの見出し` |
 | 508 | 2026-09-12 | iPhone: カレンダー・新しいノート・すべてのノートの三つの段は、大きさと色を揃える（すべてのノートの印だけ色が無い・字の大きさがばらばら） | RQ-F-UI-02 | `ios/Cian/ContentView.swift ~ 3つの行（「カレンダー」「新しいノート」「すべてのノート」）は、同じ大きさ・同じ色` |
 | 509 | 2026-09-12 | 窓の左の列でも、カレンダー・新しいノート・すべてのノートの大きさと色を揃える | RQ-F-UI-01 | `gui/index.html ~ 同じ大きさ・同じ色\*\*（本人・2026-09-12）` |
-| 511 | 2026-09-12 | **保存ディレクトリを複数に**（本人が決めた乙・案ア・案B）。会社の SharePoint（WebDAV）と家の Drive のように、同期する場所としない場所を並べたい。同期の入れる切るは保存ディレクトリごと（この保存ディレクトリは Drive、これは同期なし ── iCloud・OneDrive はこれから）。入口は ⚙「保存ディレクトリの追加・変更・削除」一つで全部（一覧 → 一つ → 同期先／名前／場所／外す） | RQ-F-UI-40 | `gui/renderer.js ~ name: '保存ディレクトリの追加・変更・削除'` |
+| 511 | 2026-09-12 | **保存ディレクトリを複数に**（本人が決めた乙・案ア・案B）。会社の SharePoint（WebDAV）と家の Drive のように、同期する場所としない場所を並べたい。同期の入れる切るは保存ディレクトリごと（この保存ディレクトリは Drive、これは同期なし ── iCloud・OneDrive はこれから）。入口は ⚙「保存ディレクトリの追加・変更・削除」一つで全部（一覧 → 一つ → 同期先／名前／場所／外す） | RQ-F-UI-40 | `gui/screen/commands.js ~ name: '保存ディレクトリの追加・変更・削除'` |
 | 518 | 2026-09-12 | パソコン版のノートの上の帯に、最大化・最小化の印を（本人「めっちゃ使う気がする」）。前に見た／次に見たノートは窓からも外す。「全部まとめて見る」は「すべてのノート」と同じなので消す | RQ-F-UI-04 | `gui/index.html ~ id="zenbtn"` |
-| 522 | 2026-09-12 | タブの増えすぎに VS Code の**プレビュータブ**の決まりを（本人「いい感じ」・絵で決めた）。× で閉じる、献立は「このタブを残す／このノートを閉じる／このノートより右のものを閉じる／このノート以外をすべて閉じる」、説明は人の言葉で | RQ-F-UI-25 | `gui/renderer.js ~ このノートより右のものを閉じる` |
-| 555 | 2026-09-14 | **仮のタブをやめる**（本人・「あー。。仮のタブってことか。やめようかな。実際にうごかしてみて分かりにくかったんだ」） | RQ-F-UI-25 | `gui/renderer.js ~ 押したぶんだけ、タブが増える` |
-| 556 | 2026-09-14 | タブの上限（本人・「古いタブから自動で閉じるなら50個とかかなぁ。。やりすぎ？」） | RQ-F-UI-25 | `gui/renderer.js ~ この値はタブの数の上限であり、タブを整理する機能ではない` |
-| 596 | 2026-09-15 | **保存ディレクトリが道のまま出る／パネルの幅を変えたい／巻き物の棒が浮いて見える**（本人・現場から） | RQ-F-UI-03 | `gui/renderer.js ~ function leafOf\(` |
+| 522 | 2026-09-12 | タブの増えすぎに VS Code の**プレビュータブ**の決まりを（本人「いい感じ」・絵で決めた）。× で閉じる、献立は「このタブを残す／このノートを閉じる／このノートより右のものを閉じる／このノート以外をすべて閉じる」、説明は人の言葉で | RQ-F-UI-25 | `gui/screen/editor.js ~ このノートより右のものを閉じる` |
+| 555 | 2026-09-14 | **仮のタブをやめる**（本人・「あー。。仮のタブってことか。やめようかな。実際にうごかしてみて分かりにくかったんだ」） | RQ-F-UI-25 | `gui/screen/editor.js ~ 押したぶんだけ、タブが増える` |
+| 556 | 2026-09-14 | タブの上限（本人・「古いタブから自動で閉じるなら50個とかかなぁ。。やりすぎ？」） | RQ-F-UI-25 | `gui/screen/editor.js ~ この値はタブの数の上限であり、タブを整理する機能ではない` |
+| 596 | 2026-09-15 | **保存ディレクトリが道のまま出る／パネルの幅を変えたい／巻き物の棒が浮いて見える**（本人・現場から） | RQ-F-UI-03 | `gui/screen/base.js ~ function leafOf\(` |
 | 602 | 2026-09-15 | **会社向けの一枚では、同期とカレンダーの同期を閉じる**（本人「会社でビルドする際には、『同期』に関する機能や表示はすべてクローズにしたい」「『Google カレンダー』なども同様会社の環境では見えなくて良い」「Asset にアップしてもらう資材には見えないまたは機能を削ぎ落としたものにしてほしい」） | RQ-F-UI-47 | `scripts/office-test.js ~ '会社向けのビルドに「' \+ id \+ '」は無い'` |
 | 603 | 2026-09-15 | **保存ディレクトリが横に長すぎる**（本人「２つ３つ４つと増やしたときに保存ディレクトリの見た目が横に長くなりすぎない？」「設定の amber についてや、保存ディレクトリの追加・変更・削除に見えているぞ」） | RQ-F-UI-38 | `scripts/win-test.js ~ Windows のホームフォルダの下は ~ に置き換えて表示する` |
 | 604 | 2026-09-15 | **F5 で読み直す**（本人「保存ディレクトリの中身をごっそり削除したときなど、表示がなかなかアンバー側に伝わらない。F5 で更新するとかの機能はほしいね」） | RQ-F-UI-43 | `scripts/win-test.js ~ F5 で読み直す` |
-| 605 | 2026-09-16 | **読みにくい言い回しを画面から外す**（本人「AI的な表現・文言・案内があれば修正をお願いしたい。題・鳴る・釦など」） | RQ-F-UI-23 | `gui/renderer.js ~ name: 'タイトルを直す'` |
-| 612 | 2026-09-16 | **ゴミ箱に捨てたノートがタブに残り続ける**（本人）／**右押しの献立が、押した場所で違う**（本人「どちらも同じポップアップにできる？」） | RQ-F-UI-15 | `gui/renderer.js ~ function dropGoneTabs\(` |
-| 613 | 2026-09-16 | **マウスを乗せても選び目が動かない／乗せたときの手応えを全般に**（本人「↑や↓ボタンで はい や いいえ の選択が変わってハイライトも変わるが、マウスがオンボードされても選択のハイライトが変わらない」「マウスが上に乗っている時の挙動を全般的に見直し」） | RQ-F-UI-16 | `gui/renderer.js ~ row\.onmouseenter = \(\) => \{` |
-| 615 | 2026-09-16 | **注記の小窓に絞り込みの入力欄は要らない**（本人） | RQ-F-UI-16 | `gui/renderer.js ~ GitHub でも同じ形で表示されます., true\)` |
-| 622 | 2026-09-16 | **Ctrl＋「＋」で文字が大きくならない**（本人「Ctrl+「＋」で文字を大きく、Ctrl+「ー」で文字を小さくって実装してくれてたっけ？」） | RQ-F-UI-10 | `gui/renderer.js ~ e\.code === 'Equal' .. e\.code === 'Semicolon' .. e\.code === 'NumpadAdd'` |
-| 623 | 2026-09-16 | **文字を大きく・小さくするボタンを、ノートの上とカレンダーに**（本人「ノートの画面上部ってまだ余裕あるかな？もしあれば、文字サイズを大きくするボタン、小さくするボタンを設けてもらえないかな」「カレンダーのページにも…サイズ的に難しければ無理にいれなくてよい」） | RQ-F-UI-10 | `gui/renderer.js ~ closest\('\.fup'\)\) \{ setCalFont\(calFontStep \+ 1\)[\s\S]*const seg = e\.target\.closest\('\.seg button'\)` |
-| 625 | 2026-09-17 | **窓: タブが溢れると、見切れたタブへ行けない**（本人「ノートを開きまくって、タブが溢れかえっている時、見切れているタブにアクセスできず不便だ。タブを右や左にスクロールまたはフリックして動かせるようにできないかい？」） | RQ-F-UI-27 | `gui/renderer.js ~ box\.addEventListener\('wheel'[\s\S]*box\.scrollLeft \+= e\.deltaY` |
+| 605 | 2026-09-16 | **読みにくい言い回しを画面から外す**（本人「AI的な表現・文言・案内があれば修正をお願いしたい。題・鳴る・釦など」） | RQ-F-UI-23 | `gui/screen/commands.js ~ name: 'タイトルを直す'` |
+| 612 | 2026-09-16 | **ゴミ箱に捨てたノートがタブに残り続ける**（本人）／**右押しの献立が、押した場所で違う**（本人「どちらも同じポップアップにできる？」） | RQ-F-UI-15 | `gui/screen/editor.js ~ function dropGoneTabs\(` |
+| 613 | 2026-09-16 | **マウスを乗せても選び目が動かない／乗せたときの手応えを全般に**（本人「↑や↓ボタンで はい や いいえ の選択が変わってハイライトも変わるが、マウスがオンボードされても選択のハイライトが変わらない」「マウスが上に乗っている時の挙動を全般的に見直し」） | RQ-F-UI-16 | `gui/screen/app.js ~ row\.onmouseenter = \(\) => \{` |
+| 615 | 2026-09-16 | **注記の小窓に絞り込みの入力欄は要らない**（本人） | RQ-F-UI-16 | `gui/screen/read.js ~ GitHub でも同じ形で表示されます., true\)` |
+| 622 | 2026-09-16 | **Ctrl＋「＋」で文字が大きくならない**（本人「Ctrl+「＋」で文字を大きく、Ctrl+「ー」で文字を小さくって実装してくれてたっけ？」） | RQ-F-UI-10 | `gui/screen/note.js ~ e\.code === 'Equal' .. e\.code === 'Semicolon' .. e\.code === 'NumpadAdd'` |
+| 623 | 2026-09-16 | **文字を大きく・小さくするボタンを、ノートの上とカレンダーに**（本人「ノートの画面上部ってまだ余裕あるかな？もしあれば、文字サイズを大きくするボタン、小さくするボタンを設けてもらえないかな」「カレンダーのページにも…サイズ的に難しければ無理にいれなくてよい」） | RQ-F-UI-10 | `gui/screen/calendar.js ~ closest\('\.fup'\)\) \{ setCalFont\(calFontStep \+ 1\)[\s\S]*const seg = e\.target\.closest\('\.seg button'\)` |
+| 625 | 2026-09-17 | **窓: タブが溢れると、見切れたタブへ行けない**（本人「ノートを開きまくって、タブが溢れかえっている時、見切れているタブにアクセスできず不便だ。タブを右や左にスクロールまたはフリックして動かせるようにできないかい？」） | RQ-F-UI-27 | `gui/screen/editor.js ~ box\.addEventListener\('wheel'[\s\S]*box\.scrollLeft \+= e\.deltaY` |
 | 626 | 2026-09-17 | **スマホ: 開いたノートのタブが見切れている**（本人「タブを右や左にスクロールまたはフリックして動かせるようにできないかい？ PC版もスマホ版もだ」） | RQ-F-UI-28 | `ios/Cian/Desk.swift ~ \.onAppear \{ to\.scrollTo\(desk\.showing, anchor: \.center\) \}` |
-| 627 | 2026-09-17 | **窓: 開いているノートの一覧**（本人「PC版でも一覧は出せるかい？」） | RQ-F-UI-27 | `gui/renderer.js ~ el\('stripall'\)\.onclick = \(\) => cmdTabList\(\)` |
+| 627 | 2026-09-17 | **窓: 開いているノートの一覧**（本人「PC版でも一覧は出せるかい？」） | RQ-F-UI-27 | `gui/screen/editor.js ~ el\('stripall'\)\.onclick = \(\) => cmdTabList\(\)` |
 | 628 | 2026-09-17 | **スマホ: 開いているノートの一覧**（本人「実装してほしいぞ」） | RQ-F-UI-28 | `ios/Cian/Desk.swift ~ 件）"\) \{\s*ForEach\(desk\.tabs\) \{ tab in\s*Button \{\s*desk\.showing = tab\.id` |
-| 634 | 2026-09-18 | **Ctrl＋ホイールで文字の拡大・縮小**（本人「無意識に実施したんだけど有効じゃなかったので、ちょっと違和感があった」） | RQ-F-UI-10 | `gui/renderer.js ~ if \(!e\.ctrlKey && !e\.metaKey\) return;[\s\S]{0,120}e\.preventDefault\(\)` |
+| 634 | 2026-09-18 | **Ctrl＋ホイールで文字の拡大・縮小**（本人「無意識に実施したんだけど有効じゃなかったので、ちょっと違和感があった」） | RQ-F-UI-10 | `gui/screen/marks.js ~ if \(!e\.ctrlKey && !e\.metaKey\) return;[\s\S]{0,120}e\.preventDefault\(\)` |
 | 642 | 2026-09-20 | そのうえで **AI 的な表現が残っていないかスクロールして**もらえない？ 判断に困る部分は僕に聞いて欲しい。（壁打ちの中で）**窓、走らせられない機械、口、扉、通りすがりに何も決めない、など大体全部変だぞ。日本語として自然な文書を期待したい**／**どこかにだけ今までの言葉を残すと君が混乱するだろう？基本は全部普通の日本語にしたい**／試験の名前も**日本語に揃える** | RQ-F-UI-23 | `scripts/plain-test.js ~ (?s)(?=.*const PLAIN = \[)(?=.*\[.窓., .画面／デスクトップ版.\])(?=.*function englishProse\()(?=.*const ROOTS = \[)` |
-| 652 | 2026-09-27 | （crmaine から・本人経由）**帯の右の設定が、文字の `⚙` のまま**。隣の鐘・戻す・やり直すは手で描いた SVG なので、並ぶと明らかに別人に見える。目次の `☰` も同じ。**帯のボタンに記号文字を書けないよう関門を一つ**。（本人）歯車は**六歯**を選び、**他もあれば探して欲しい** | RQ-F-UI-17 | `gui/renderer.js ~ (?s)(?=.*const GEAR_ICON = )(?=.*const CHEV_ICON = )(?=.*const X_ICON = )(?=.*const ZEN_ICON = )(?=.*const ALIGN_ICON = )(?=.*function drawIcons\(\) \{)` |
+| 652 | 2026-09-27 | （crmaine から・本人経由）**帯の右の設定が、文字の `⚙` のまま**。隣の鐘・戻す・やり直すは手で描いた SVG なので、並ぶと明らかに別人に見える。目次の `☰` も同じ。**帯のボタンに記号文字を書けないよう関門を一つ**。（本人）歯車は**六歯**を選び、**他もあれば探して欲しい** | RQ-F-UI-17 | `gui/screen/note.js ~ (?s)\A(?=.*const GEAR_ICON = )(?=.*const CHEV_ICON = )(?=.*const X_ICON = )(?=.*const ZEN_ICON = )(?=.*const ALIGN_ICON = )(?=.*function drawIcons\(\) \{)` |
 | 653 | 2026-09-27 | **ノートの中のチェックボックスを揃えて欲しい**（依頼 652 を直しているときに見つけて、本人が決めた）。あわせて「基本 codicon に統一だよね？」 | RQ-F-UI-20 | `gui/index.html ~ (?s)(?=.*#read \.box\[aria-pressed="true"\] \{ background: var\(--amber\))(?=.*border-width: 0 \.15em \.15em 0)` |
-| 654 | 2026-09-28 | **初回起動で、半ば無理やり同期の設定まで進めさせたい**（本人・壁打ちで決めた）── 「amber って一般のユーザーに売るためには設定がやっぱり難しいと思うんだ」。ようこそ画面の文は本人が書いた。逃げ道は**小さい文字リンク**で置く | RQ-F-UI-30 | `gui/renderer.js ~ (?s)(?=.*const HELLO_SELL = )(?=.*function showHello\(\))(?=.*if \(OFFICE\) \{\n        window\.amber\.remember\(\{ greeted: true \}\);)(?=.*async function officeFirstPlace\(\))(?=.*await placeMove\(p\))(?=.*async function signInNow\(\))(?=.*helloOn && helloShut)` |
-| 656 | 2026-09-28 | **設定のあとに、簡単なデモというかレクチャーがあった方がいい**（本人・壁打ちで決めた）。吹き出しは五つ、順番は**カレンダー・ノート**から。**次へを押すまで進めない**（強め）。文は本人が書いた | RQ-F-UI-31 | `gui/renderer.js ~ (?s)(?=.*const TOUR = \[)(?=.*async function startTour\(forced\))(?=.*if \(r\.at && !document\.querySelector\(r\.at\)\) continue;)(?=.*if \(view !== .read.\) await setView\(.read.\);)(?=.*veil\.hidden = true;)(?=.*name: .はじめの案内.)(?=.*tourOn && tourStop)` |
+| 654 | 2026-09-28 | **初回起動で、半ば無理やり同期の設定まで進めさせたい**（本人・壁打ちで決めた）── 「amber って一般のユーザーに売るためには設定がやっぱり難しいと思うんだ」。ようこそ画面の文は本人が書いた。逃げ道は**小さい文字リンク**で置く | RQ-F-UI-30 | `gui/screen/*.js ~ (?s)\A(?=.*const HELLO_SELL = )(?=.*function showHello\(\))(?=.*if \(OFFICE\) \{\n        window\.amber\.remember\(\{ greeted: true \}\);)(?=.*async function officeFirstPlace\(\))(?=.*await placeMove\(p\))(?=.*async function signInNow\(\))(?=.*helloOn && helloShut)` |
+| 656 | 2026-09-28 | **設定のあとに、簡単なデモというかレクチャーがあった方がいい**（本人・壁打ちで決めた）。吹き出しは五つ、順番は**カレンダー・ノート**から。**次へを押すまで進めない**（強め）。文は本人が書いた | RQ-F-UI-31 | `gui/screen/*.js ~ (?s)\A(?=.*const TOUR = \[)(?=.*async function startTour\(forced\))(?=.*if \(r\.at && !document\.querySelector\(r\.at\)\) continue;)(?=.*if \(view !== .read.\) await setView\(.read.\);)(?=.*veil\.hidden = true;)(?=.*name: .はじめの案内.)(?=.*tourOn && tourStop)` |
 | 657 | 2026-09-28 | **iPhone の初回も、同じように**（本人・壁打ちで決めた）── ようこそ画面とサインイン、それと**同じ五つをiPhone の置き場に当て直す** | RQ-F-UI-31 | `ios/Cian/Tour.swift ~ (?s)(?=.*static let steps: \[Step\] = \[)(?=.*static let touredKey = "amber\.toured")(?=.*@Published private\(set\) var moved = 0)(?=.*@Published private\(set\) var waiting = false)(?=.*if tour\.on, !tour\.waiting, let step = tour\.step)(?=.*struct TourAnchor: ViewModifier)` |
 | 661 | 2026-10-01 | **ほかのアプリを使ってから amber に戻したら、画面が真っ黒になった**（本人）── 会社の Windows（AVD で組んだ office 版）、一時間ほど放置したあと。フルスクリーンではなかった | RQ-F-UI-45 | `gui/main.js ~ (?s)(?=.*if \(edition\(\) === .office.\) app\.disableHardwareAcceleration\(\);)(?=.*win\.on\('focus', \(\) => \{ try \{ win\.webContents\.invalidate\(\); \})(?=.*app\.on\('child-process-gone')` |
-| 662 | 2026-10-01 | **画面の「向こう」をやめたい**（本人「AI 的なので変更したいな」）。**Google Drive 以外に広げることを見据えて、汎用的な言い方に** | RQ-F-UI-23 | `gui/renderer.js ~ (?s)(?=.*同期先にあるノート )(?=.*同期先のノートを読めません)(?=.*選ぶと、カレンダーの同期が止まります（同期先の予定表は何も変わりません）)(?=.*who: 'ほかの端末',)` |
-| 663 | 2026-10-02 | **ほかにも日本語の言い回しを見たい**（本人「君が気にならないレベルのものでも、サンプルで５０個くらいピックアップしてもらえない？僕が気になったものをベースに壁打ちして日本語を整えたい」） | RQ-F-UI-23 | `gui/renderer.js ~ (?s)(?=.*フォルダを右クリック→「グループへ招待」から後でも設定できます)(?=.*いまの文字は表にできません（コード画面で直してください）)(?=.*ほかのアプリが書き出した予定表を、人ごとに並べます)(?=.*「日」「週」「並べて」に表示する時間の幅)(?=.*この画面からは書き戻せません)(?=.*await askPick\('グループカレンダーを作りますか')` |
-| 664 | 2026-10-02 | **三点リーダーを全面的に見直したい**（本人「基本ない方がいい気がする」） | RQ-F-UI-24 | `gui/renderer.js ~ (?s)(?=.*say\('取得しています'\);)(?=.*name: '場所を変更する')(?=.*name: 'ファイルを選ぶ')(?=.*保存ディレクトリは、少なくとも一つ必要です。)(?=.*線を引くには、図形が2つ必要です)(?=.*そのほか<span class="arw">)(?!.*読んでいます…)(?!.*同期しています…)` |
-| 665 | 2026-10-02 | **Windows では Windows の言い方に**（本人「メタキーの表示だったりマック固有の表記が見える。マックの場合は今のままでよいが、Windows の場合は Windows 用に表現を変更してほしい」） | RQ-F-UI-12 | `gui/renderer.js ~ (?s)(?=.*const BIN = MAC \? 'ゴミ箱' : 'ごみ箱';)(?=.*MAC \? 'Finder で表示' : 'エクスプローラーで表示',)(?=.*const group = k\.split\(/\\s\+/\)\.filter\(Boolean\);)(?=.*group\.every\(\(g\) => /\^\[⌘⌃⇧⌥\]/\.test\(g\)\)\))(?=.*keyText\('⇧Tab'\))` |
+| 662 | 2026-10-01 | **画面の「向こう」をやめたい**（本人「AI 的なので変更したいな」）。**Google Drive 以外に広げることを見据えて、汎用的な言い方に** | RQ-F-UI-23 | `gui/screen/*.js ~ (?s)\A(?=.*同期先にあるノート )(?=.*同期先のノートを読めません)(?=.*選ぶと、カレンダーの同期が止まります（同期先の予定表は何も変わりません）)(?=.*who: 'ほかの端末',)` |
+| 663 | 2026-10-02 | **ほかにも日本語の言い回しを見たい**（本人「君が気にならないレベルのものでも、サンプルで５０個くらいピックアップしてもらえない？僕が気になったものをベースに壁打ちして日本語を整えたい」） | RQ-F-UI-23 | `gui/screen/*.js ~ (?s)\A(?=.*フォルダを右クリック→「グループへ招待」から後でも設定できます)(?=.*いまの文字は表にできません（コード画面で直してください）)(?=.*ほかのアプリが書き出した予定表を、人ごとに並べます)(?=.*「日」「週」「並べて」に表示する時間の幅)(?=.*この画面からは書き戻せません)(?=.*await askPick\('グループカレンダーを作りますか')` |
+| 664 | 2026-10-02 | **三点リーダーを全面的に見直したい**（本人「基本ない方がいい気がする」） | RQ-F-UI-24 | `gui/screen/*.js ~ (?s)\A(?=.*say\('取得しています'\);)(?=.*name: '場所を変更する')(?=.*name: 'ファイルを選ぶ')(?=.*保存ディレクトリは、少なくとも一つ必要です。)(?=.*線を引くには、図形が2つ必要です)(?=.*そのほか<span class="arw">)(?!.*読んでいます…)(?!.*同期しています…)` |
+| 665 | 2026-10-02 | **Windows では Windows の言い方に**（本人「メタキーの表示だったりマック固有の表記が見える。マックの場合は今のままでよいが、Windows の場合は Windows 用に表現を変更してほしい」） | RQ-F-UI-12 | `gui/screen/*.js ~ (?s)\A(?=.*const BIN = MAC \? 'ゴミ箱' : 'ごみ箱';)(?=.*MAC \? 'Finder で表示' : 'エクスプローラーで表示',)(?=.*const group = k\.split\(/\\s\+/\)\.filter\(Boolean\);)(?=.*group\.every\(\(g\) => /\^\[⌘⌃⇧⌥\]/\.test\(g\)\)\))(?=.*keyText\('⇧Tab'\))` |
 | 681 | 2026-10-30 | 同じ総点検（依頼 675）── **憶えごと（`amber.json`）が、書いている途中を読まれると丸ごと消える** | RQ-F-UI-41 | `gui/main.js ~ (?s)\A(?=.*const tmp = `\$\{STATE\}\.\$\{process\.pid\}\.part`;)(?=.*fs\.renameSync\(tmp, STATE\);)` |
 | 761 | 2026-11-28 | **旗、鐘、鳴る、束、節、〜が正解です など AI 的な表現は徹底的に自然な日本語にしてほしい。**ドキュメント、ソース、コメント、ログ、画面上に表示されるもの、画面に表示されないもの、すべて見直そう。ここを修正しないと君の話し言葉に影響していそうだからね。（crmaine のセッションで教えた書き方から情報をとってきてほしい） | RQ-F-UI-23 | `scripts/plain-test.js ~ (?s)\A(?=.*\[.旗., .起動オプション)(?=.*\[.黙., .通知せずに)(?=.*画面の文言とログも見る)(?=.*docs/writing-style\.ja\.md)` |
 | 766 | 2026-11-29 | （依頼 761 の残り）**ソース・検査の正規表現を一緒に直してくれ。光る・帯・歯止め などは AI 的で嫌だ**。「──」も削除し、推測で書いているコメントは直し、書式のボタンの列で統一してほしい | RQ-F-UI-23 | `docs/writing-style.ja.md ~ (?s)\A(?=.*帯（書式のボタンが並ぶ部分） . 書式のボタンの列)(?=.*帯（ノートの上に表示するお知らせ・.#band.） . お知らせ欄)(?=.*歯止め . 上限・制限)` |

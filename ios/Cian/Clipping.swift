@@ -169,7 +169,7 @@ final class Clipping: NSObject {
     /// このため、大きさを 0 にして、利用者に見えない状態でウィンドウに追加しておく。
     private func ready() throws -> WKWebView {
         if let web { return web }
-        // `paper.js` はデスクトップ版の `gui/renderer.js` から切り出したもの（ビルドの際にコピーしている）。
+        // `paper.js` はデスクトップ版の `gui/screen/paper.js` をビルドの際にコピーしたもの。
         let slice = Bundle.main.url(forResource: "paper", withExtension: "js")
             .flatMap { try? String(contentsOf: $0, encoding: .utf8) } ?? ""
         let setup = WKWebViewConfiguration()

@@ -14,7 +14,7 @@
 | デスクトップ版の依頼 | `amber:cal`（引数の1つ目が `amber-cal` のコマンド名です） |
 | iPhone 版の画面 | 該当なし（`Calendaring.swift` と `CalPrefs.swift` が呼びます） |
 | core の操作 | `calspread`（日ごとに並べる。DD-CAL-01）、`callist`（予定表の一覧の名前。DD-CAL-09） |
-| 中心の関数 | デスクトップ版は `mac/amber-cal.swift`・`gui/main.js` の `amber:cal`・`calPath()`・`gui/renderer.js` の `hereAsk()`・`hereFor()`・`hereSlots()`、iPhone 版は `Phone.swift` の `ask()`・`month()`・`add()`・`update()`・`rename()`・`setNotes()`・`drop()`・`find()`・`before()`・`shelves` |
+| 中心の関数 | デスクトップ版は `mac/amber-cal.swift`・`gui/main.js` の `amber:cal`・`calPath()`・`gui/screen/calendar.js` の `hereAsk()`・`hereFor()`・`hereSlots()`、iPhone 版は `Phone.swift` の `ask()`・`month()`・`add()`・`update()`・`rename()`・`setNotes()`・`drop()`・`find()`・`before()`・`shelves` |
 
 ## 2. 処理の手順
 

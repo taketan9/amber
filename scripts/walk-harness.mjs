@@ -224,7 +224,7 @@ export const tally = { ran: 0 };
 /// そのあと、自動の同期を止める。同期の項目は同期を手動で呼び出すので、自動の同期が動くと件数が変わるため。
 export async function ready() {
     await step('読み込み直す', `
-        // 起動直後は renderer.js がまだ評価されていない場合がある（reload is not defined）。
+        // 起動直後は gui/screen/ のスクリプトがまだ評価されていない場合がある（reload is not defined）。
         for (let i = 0; i < 40 && typeof reload !== 'function'; i += 1) {
             await new Promise((g) => setTimeout(g, 250));
         }
@@ -267,3 +267,26 @@ export function report(times = []) {
     ws.close();
     process.exit(1);
 }
+
+/// ウィンドウの中で、保存ディレクトリの下のファイルのパスを作る式を返す。
+export const path = (n) => `state.root + '/${n}'`;
+
+/// **入力を求める命令には、このスクリプトが応答する。** `await` すると、ダイアログが閉じられるのを
+/// 待つため応答が返らない。そのため、命令を呼び出したあとは待たずに、表示されたダイアログに応答する。
+/// 応答しないと、その先の処理を一度も実行できないため。
+///
+/// **応答は1回では足りない場合がある。** 「家族と共有する」はフォルダを作成するかを確認したあと、
+/// もう一度**名前**の入力を求める。そのため、最大5回まで応答する。
+/// 選択するダイアログの場合は1つ目の候補を押下し、入力するダイアログの場合は文字を入力する。
+export const answering = (call, then) => `
+    ${call}
+    for (let i = 0; i < 5; i += 1) {
+        await new Promise((g) => setTimeout(g, 450));
+        if (el('veil').hidden) break;
+        const first = document.querySelector('#veil #sheet .items .it');
+        if (first) { first.click(); continue; }
+        const box = document.querySelector('#veil input');
+        closeSheet(box && box.value ? box.value : '試し');
+    }
+    await new Promise((g) => setTimeout(g, 900));
+    ${then}`;
