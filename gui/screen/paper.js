@@ -248,10 +248,7 @@ function blockToMd(node, depth = 0) {
 /// 注記を `> [!NOTE]` の形に戻す。種類は class から取得し、種類の見出し（`.alert-h`）は書き出さない。
 function alertToMd(node) {
     const kind = [...node.classList].find((c) => c !== 'alert') || 'note';
-    const body = [...node.children]
-        .filter((c) => !c.classList.contains('alert-h'))
-        .map((c) => blockToMd(c))
-        .filter((x) => x !== null).join('\n\n');
+    const body = innerBlocks(node).map((b) => b.md).join('\n\n');
     // 内容が空なら、種類の行だけを書く。`>` の行を追加すると、注記を入れただけのノートで、
     // 次の保存のときに同期先との差分が生じるためである。
     if (!body.trim()) return '> [!' + kind.toUpperCase() + ']';
@@ -333,23 +330,41 @@ function preToMd(node) {
     return fence + lang + '\n' + body + '\n' + fence;
 }
 
+/// 行の中に書く要素。引用・注記の直下にある場合は、前後の文字とつなげて1つの段落として読む。
+const INLINE_TAGS = /^(?:A|B|BR|CODE|DEL|EM|FONT|I|IMG|KBD|MARK|S|SMALL|SPAN|STRIKE|STRONG|SUB|SUP|U)$/;
+
+/// 引用・注記の中身を、ブロックごとの `{ tag, md }` の一覧で返す。
+/// 要素だけを読むと、書式の付いていない文字が保存されずに消えるため、直下の文字も段落として返す。
+function innerBlocks(node) {
+    const out = [];
+    let loose = [];
+    const flush = () => {
+        const md = edges(inlineToMd({ childNodes: loose }));
+        if (md) out.push({ tag: 'P', md });
+        loose = [];
+    };
+    for (const c of node.childNodes) {
+        if (c.nodeType === 1 && (c.classList.contains('gadget') || c.classList.contains('alert-h'))) continue;
+        if (c.nodeType === 3 || INLINE_TAGS.test(c.tagName)) { loose.push(c); continue; }
+        flush();
+        const md = blockToMd(c);
+        if (md !== null) out.push({ tag: c.tagName, md });
+    }
+    flush();
+    return out;
+}
+
+/// 引用の中身を、行の一覧で返す。引用の記号は付けない。
 function blockLines(node) {
     const out = [];
     let prev = null;
-    for (const c of node.children) {
-        const md = blockToMd(c);
-        if (md === null) continue;
+    for (const { tag, md } of innerBlocks(node)) {
         // 段落と段落の間、一覧と段落の間に、空の行（`>`）を入れる（依頼 778）。空の行が無いと、
         // 段落が1つにつながり、ほかのアプリでは一覧の下の段落が項目の続きとして表示されるためである。
-        const list = (n) => ['UL', 'OL'].includes(n.tagName);
-        const para = (n) => ['P', 'DIV'].includes(n.tagName);
-        if (prev && para(c) && (para(prev) || list(prev))) out.push('');
+        const para = ['P', 'DIV'];
+        if (para.includes(tag) && [...para, 'UL', 'OL'].includes(prev)) out.push('');
         out.push(...md.split('\n'));
-        prev = c;
-    }
-    if (!out.length) {
-        const t = edges(inlineToMd(node));
-        if (t) out.push(t);
+        prev = tag;
     }
     return out;
 }
@@ -1241,6 +1256,17 @@ function linesAs(box, what, lines) {
     return true;
 }
 
+/// 1行だけを引用にし、caret を元の文字の位置に戻す。項目の行は、段落にしてから引用にする。
+/// `formatBlock` は、段落の中身を `<blockquote>` の直下に置くか、段落の中に `<blockquote>` を作るため使わない。
+function quoteLine(box, line) {
+    const at = getSelection().isCollapsed ? caretIn(line) : -1;
+    linesAs(box, 'blockquote', [line]);
+    // `linesAs` は、引用にした段落の全体を選択する。選択範囲が無かった場合は、caret に戻す。
+    const p = getSelection().anchorNode;
+    if (at >= 0 && p) landBackIn(p, at);
+    return true;
+}
+
 /// ブロックの種類を変える（見出し・箇条書き・番号付きリスト・引用）。同じボタンで、付ける操作と外す操作をする。
 /// 決まりは `PAPER.ja.md` 6章の丙にある。一覧を書けない表のセルでは、何もせずに `false` を返す。
 function blockAs(box, what) {
@@ -1280,6 +1306,7 @@ function blockAs(box, what) {
     // 複数の行と、`<br>` で分けた行は、DOM を直接組み替える（依頼 775・776）。
     // 1行だけの場合は、隣の一覧の続きになる動作を使うため、`execCommand` で処理する。
     if (lines.length > 1 || lines.split || raw.length > 1) return linesAs(box, what, lines);
+    if (what === 'blockquote') return quoteLine(box, lines[0]);
     // 選択範囲を、対象の1行の中だけにする。
     // 注記のラベルまで選択していると、`execCommand` がラベルの段落まで変えるためである。
     if (sel && sel.rangeCount && !sel.isCollapsed) {
@@ -1300,12 +1327,6 @@ function blockAs(box, what) {
         tidyLists(box);
         // インデントを外す。項目にはインデントを付けないためである（本人が決めた・`PAPER.ja.md` 6章の丙）。
         for (const li of pickedLines(box).filter((l) => l.tagName === 'LI')) dropPad(li);
-        return true;
-    }
-    if (what === 'blockquote') {
-        // 項目の行は、段落にしてから引用にする。一覧は、項目があった位置で分かれる。
-        lineToPara(box);
-        cmd('formatBlock', 'blockquote');
         return true;
     }
     if (/^h[1-6]$/.test(what) || what === 'p') {
@@ -2044,17 +2065,29 @@ function bestPart(html) {
     if (!body) return '';
     // 不要なタグを先に削除する。スクリプトなどの文字の量が、本文より多い場合があるためである。
     webDrop(body);
+    const size = (n) => n.textContent.trim().length;
+    const whole = size(body);
+    // 名前の付いた本文は、十分に長いか、ページの文字の6割以上を占める場合に選ぶ。
+    // 長さだけで判定すると、短いページで選ばれず、見出しと短い段落が失われるためである。
     const named = body.querySelector('article, [role="main"], main');
-    if (named && named.textContent.trim().length > 200) return named.outerHTML;
+    if (named && (size(named) > 200 || size(named) > whole * 0.6)) return named.outerHTML;
     let best = body;
-    let most = body.textContent.trim().length;
+    let most = whole;
     for (const n of body.querySelectorAll('*')) {
-        const len = n.textContent.trim().length;
-        // 文字の量が6割以下になる要素は選ばない。
-        // 長い段落を1つだけ選び、前後の段落が失われることを防ぐためである。
-        if (len > most * 0.6 && len < most) { best = n; most = len; }
+        const len = size(n);
+        // 複数のブロックをまとめている要素だけを候補にし、文字の量が6割以下になる要素は選ばない。
+        // 長い段落を1つだけ選び、前後の見出しと段落が失われることを防ぐためである。
+        if (len > most * 0.6 && len < most && holdsBlocks(n)) { best = n; most = len; }
     }
     return best === body ? body.innerHTML : best.outerHTML;
+}
+
+/// 複数のブロックをまとめている要素か（ページの本文を囲む `<div>` など）を返す。
+/// `<br>` で行を区切ったページもあるため、改行が2つ以上ある `<div>` も含める。
+function holdsBlocks(n) {
+    if (!/^(?:DIV|SECTION|ARTICLE|MAIN|TD)$/.test(n.tagName)) return false;
+    const blocks = [...n.children].filter((c) => !INLINE_TAGS.test(c.tagName));
+    return blocks.length >= 2 || n.querySelectorAll(':scope > br').length >= 2;
 }
 
 /// 貼り付けた HTML を `webClean` で整形し、Markdown の文字に変換する（依頼 421）。`base` はコピー元の URL である。
@@ -2062,14 +2095,8 @@ function bestPart(html) {
 function webToMd(html, base) {
     const body = webClean(html, base);
     if (!body) return '';
-    // 整形したあとの、最上位の要素の並びを文字にする。
-    const out = [];
-    for (const n of [...body.childNodes]) {
-        const md = n.nodeType === 3
-            ? (edges(n.data) || null)
-            : (n.nodeType === 1 ? blockToMd(n) : null);
-        if (md !== null && md !== '') out.push(md);
-    }
+    // 整形したあとの、最上位の要素の並びを文字にする。段落の無い文は、途中の書式とつなげて1つの段落にする。
+    const out = innerBlocks(body).map((b) => b.md);
     // 連続する空行を1つにする。ほかのページには空の要素が多く、そのままでは、
     // 貼り付けたノートの大半が空行になる場合があるためである。
     return out.join('\n\n').replace(/\n{3,}/g, '\n\n').trim();

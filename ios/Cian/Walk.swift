@@ -589,6 +589,10 @@ enum Walk {
                 let got = try await hand.clip(url)
                 if got.title.isEmpty { return "タイトルが取れません" }
                 if !got.body.contains("出典:") { return "出典の行がありません" }
+                // 短い段落と見出しも残ることを確認する。長い段落だけを選ぶと、失われるためである。
+                if !got.body.contains("本文の一段落目。") || !got.body.contains("# 取り込みの試し") {
+                    return "見出しか短い段落が失われました: \(got.body)"
+                }
                 if !got.body.contains("本文らしいところだけ採るか") { return "本文を取り込めていません: \(got.body)" }
                 // ページの案内（`nav`）と足（`footer`）の文字は、本文に入れない。
                 for extra in ["戻る", "足の文字。"] where got.body.contains(extra) {

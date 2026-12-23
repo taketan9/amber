@@ -381,7 +381,7 @@ function dropGoneTabs() {
     const here = new Set(state.notes.map((n) => n.path));
     const troubled = Object.keys(state.placeTrouble || {});
     const gone = tabs.filter((t) => !here.has(t.path)
-        && !troubled.some((d) => t.path.startsWith(d + "/")));
+        && !troubled.some((d) => within(t.path, d)));
     if (!gone.length) return;
     const lost = new Set(gone.map((t) => t.path));
     const at = tabs.findIndex((t) => t.path === showing);

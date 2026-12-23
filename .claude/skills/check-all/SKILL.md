@@ -68,8 +68,9 @@ python3 scripts/shipped.py      # 未リリースの数
 ## 2. デスクトップ版の総ざらい（自動）
 
 ```bash
-./scripts/walk.sh        # 332 件（約6分。Drive の模擬サーバーとの同期も含む）
+./scripts/walk.sh        # 383 件（約6分。Drive の模擬サーバーとの同期も含む）
 ./scripts/walk.sh walk-sync   # 同期の項目だけ（約1分。同期を直した場合）
+./scripts/walk.sh walk-blocks # 段落の種類の項目だけ（引用・見出し・箇条書きの処理を直した場合）
 ./scripts/first-run.sh   # ノートが1本も無い状態からの起動
 ```
 
@@ -85,10 +86,10 @@ python3 scripts/shipped.py      # 未リリースの数
 改名を確認する項目だけが `nameAuto = true` にして、`finally` で元に戻します（依頼 492）。
 
 アプリとの通信・`step`・記録を行うコードは、`scripts/walk-harness.mjs` の1か所にあります。
-`walk.mjs`（全部）と、項目を機能ごとに分けた `walk-calendar.mjs`・`walk-files.mjs`・`walk-roundtrip.mjs`・`walk-sync.mjs` が同じコードを使います。
+`walk.mjs`（全部）と、項目を機能ごとに分けた `walk-blocks.mjs`・`walk-calendar.mjs`・`walk-files.mjs`・`walk-roundtrip.mjs`・`walk-sync.mjs` が同じコードを使います。
 項目を追加する際は、単独でも実行できるように別のスクリプトにして、`walk.mjs` から呼び出します。
 
-総ざらいは 332 件の操作を実際に実行し、次の3つを確認します。実行した件数が下限（`walk.mjs` の末尾）より少ない場合も失敗します。
+総ざらいは 383 件の操作を実際に実行し、次の3つを確認します。実行した件数が下限（`walk.mjs` の末尾）より少ない場合も失敗します。
 
 1. 例外が発生しないこと
 2. `console.error` が出力されないこと
@@ -238,7 +239,7 @@ ONLY='Backspace|絵文字' ./scripts/walk.sh grid    # 名前で絞る（正規�
 ## 3. iPhone 版
 
 ```bash
-./scripts/walk-phone.sh    # 981 件（ビルドを含めて約5分・依頼 448）
+./scripts/walk-phone.sh    # 1001 件（ビルドを含めて約5分・依頼 448）
 ```
 
 **iPhone 版の総ざらいは、デスクトップ版と同じ考え方です。** 画面の画素ではなく、画面の下にある関数（`NotesStore` と `Cian` と `Clipping`）を呼び出します。

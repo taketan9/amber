@@ -4,6 +4,7 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 import { step, run, bad, tally, sleep, ready, needEnv, report, NOTES, path, answering } from './walk-harness.mjs';
 import { syncWalk } from './walk-sync.mjs';
+import { blocksWalk } from './walk-blocks.mjs';
 
 /* 総ざらいの項目 */
 
@@ -458,8 +459,7 @@ for (const name of pressing) {
         await MARKS.flat().find((m) => m[0] === ${JSON.stringify(name)})[2]();
         await new Promise((g) => setTimeout(g, 300));
         return [was, paperToMd(el('read'), state.head)];`,
-    // 「引用」は、例外が発生しないことだけを確認する。行内の書式がある段落を引用にすると、書式の外の文字が失われるためである。
-    name === '引用' ? undefined : grewFor(name));
+    grewFor(name));
 }
 await step('書式のボタン：ノートを元に戻す', `
     ${REBASE}
@@ -1237,6 +1237,9 @@ const { times } = await import('./walk-roundtrip.mjs');
 // 二十の三。同期：偽の Drive とのアップロード・ダウンロード（`walk-sync.mjs`）。
 await syncWalk();
 
+// 二十の四。書式や改行を含む行の種類を変えても、文字と書式が保存されることを確認する。
+await blocksWalk();
+
 // 二十の四と十九の三〜十九の五。保存ディレクトリを2つにする・外のファイルを開いて直す（`walk-files.mjs`）。
 await import('./walk-files.mjs');
 
@@ -1317,4 +1320,4 @@ await step('片づける', `
     return true;`, true);
 
 /* 結果の報告。項目を減らした場合は、件数の下限（2つ目の引数）も下げる。 */
-report(times, 332);
+report(times, 383);

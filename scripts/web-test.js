@@ -21,6 +21,9 @@ const BASE = 'https://example.com/記事/段取り';
 
 /// [名前, 入力する HTML, 期待する .md]
 const CASES = [
+    ['段落の無い文の途中の書式', '前の文<b>太字</b>後ろの文', '前の文**太字**後ろの文'],
+    ['引用の直下の文と書式', '<blockquote>前の文<b>太字</b>と<a href="https://example.com/a">リンク</a>の後</blockquote>',
+        '> 前の文**太字**と[リンク](https://example.com/a)の後'],
     ['見出しと段落',
         '<h2>段取り</h2><p>本文です。</p>',
         '## 段取り\n\n本文です。'],
@@ -115,6 +118,18 @@ const PARTS = [
         + '</script><div><h2>本題</h2><p>' + 'は'.repeat(200)
         + '</p><p>' + 'に'.repeat(200) + '</p></div>',
         '## 本題\n\n' + 'は'.repeat(200) + '\n\n' + 'に'.repeat(200)],
+    ['短い article でも、見出しと短い段落を残す',
+        '<nav>案内</nav><article><h1>お知らせ</h1><p>短い段落。</p><p>' + 'ほ'.repeat(60) + '</p></article><footer>足</footer>',
+        '# お知らせ\n\n短い段落。\n\n' + 'ほ'.repeat(60)],
+    ['article の無い短いページでも、見出しと短い段落を残す',
+        '<h1>お知らせ</h1><p>短い段落。</p><p>' + 'ほ'.repeat(60) + '</p>',
+        '# お知らせ\n\n短い段落。\n\n' + 'ほ'.repeat(60)],
+    ['長い段落が1つあるページでも、前後の段落を残す',
+        '<div><h1>本題</h1><p>前の段落。</p><p>' + 'へ'.repeat(400) + '</p><ul><li>項目</li></ul></div>',
+        '# 本題\n\n前の段落。\n\n' + 'へ'.repeat(400) + '\n\n- 項目'],
+    ['関連記事のような小さい article ではなく、本文のブロックを選ぶ',
+        '<article><p>関連記事</p></article><div><h2>本題</h2><p>' + 'と'.repeat(200) + '</p><p>' + 'ち'.repeat(200) + '</p></div>',
+        '## 本題\n\n' + 'と'.repeat(200) + '\n\n' + 'ち'.repeat(200)],
 ];
 
 // caret の位置を記録する関数と戻す関数が、iPhone 版と共用する paper.js にあることを確認する（依頼 461）。

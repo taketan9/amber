@@ -60,6 +60,7 @@ enum Mesh {
                              "return await __mesh.runSel(html, md, op)",
                              ["html": listHtml, "md": listMd, "op": op], &out)
         }
+        await dressed(web, &out)
         // 行のどこで実行しても同じ結果かを確認する。
         for (key, byWhere) in seen where byWhere.count > 1 {
             out.ran += 1
@@ -70,6 +71,25 @@ enum Mesh {
             }
         }
         return out
+    }
+
+    /// 書式と改行を含む行の種類を変えても、文字と書式が失われないことを確認する（デスクトップ版の `walk-blocks.mjs`）。
+    private static func dressed(_ web: WKWebView, _ out: inout Outcome) async {
+        let texts = [
+            ("前の文。**太字**と*斜体*と`コード`と[リンク](https://example.com/a)の後ろ。",
+             ["前の文。", "**太字**", "*斜体*", "`コード`", "[リンク](https://example.com/a)", "の後ろ。"]),
+            ("一行目の**太字**の後。\n二行目の文。", ["一行目の", "**太字**", "の後。", "二行目の文。"]),
+            ("- 項目の**太字**と後ろの文", ["項目の", "**太字**", "と後ろの文"]),
+            ("## 見出しの**太字**と後ろの文", ["見出しの", "**太字**", "と後ろの文"]),
+        ]
+        for (md, keep) in texts {
+            let html = (try? Cian.call("html", ["text": md]))?["html"] as? String ?? ""
+            for op in ["quote", "head", "ul", "ol", "check"] {
+                _ = await runOne(web, "iPhone の総当たり：書式のある行 / \(op) / \(md.prefix(12))",
+                                 "return await __mesh.runDressed(html, md, op, keep)",
+                                 ["html": html, "md": md, "op": op, "keep": keep], &out)
+            }
+        }
     }
 
     /// 総当たりに使う画面を、`Paper.makeUIView` と同じ構成で作る。
@@ -552,7 +572,28 @@ enum Mesh {
         return { why };
       }
 
-      return { plan, run, runSel, runShape };
+      /// 書式を含む行で、行の種類を変えるボタンを押下する。`keep` の文字列が、1回ずつ残ることを確認する。
+      async function runDressed(html, md, op, keep) {
+        const why = [];
+        for (const at of [0, 5, 99]) {
+          errors = [];
+          window.show(html, md, false);
+          await pause(20);
+          const line = box.querySelector('li, p, h2');
+          box.focus();
+          landBackIn(line, Math.min(at, line.textContent.length));
+          window.mark(op);
+          await pause(40);
+          if (errors.length) why.push(...errors.map((x) => '例外: ' + x));
+          const now = String(paperToMd(box, head));
+          const lost = keep.filter((k) => now.split(k).length !== 2);
+          if (lost.length) why.push(at + ' 文字目: 失われた文字 ' + lost.join(' / ') + ' → ' + show(now));
+          if (op === 'quote' && !now.trim().split('\n').every((l) => l.startsWith('>'))) why.push(at + ' 文字目: 引用になりません → ' + show(now));
+        }
+        return { why };
+      }
+
+      return { plan, run, runSel, runShape, runDressed };
     })();
     """#
 }

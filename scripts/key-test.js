@@ -455,8 +455,31 @@ async function press(md, where, at, hit) {
         await draw('- ひとつ\n- ふたつ\n  - 入れ子\n- みっつ');
         caretAt(find('入れ子'), 0);
         blockAs(box, 'blockquote');
-        // jsdom には `formatBlock` が無いため、段落になるところまでを確認する。
-        ok(paperToMd(box, '') === '- ひとつ\n- ふたつ\n\n入れ子\n\n- みっつ\n', '入れ子の項目でも文字は消えず、一覧の外へ出る', paperToMd(box, ''));
+        ok(paperToMd(box, '') === '- ひとつ\n- ふたつ\n\n> 入れ子\n\n- みっつ\n', '入れ子の項目でも文字は消えず、一覧の外へ出て引用になる', paperToMd(box, ''));
+    }
+
+    say('書式を含む行で「引用」を押下しても、書式の外の文字と caret の位置が残る');
+    {
+        for (const [md, want] of [
+            ['前の**太字**と[リンク](https://example.com/a)の後', '> 前の**太字**と[リンク](https://example.com/a)の後\n'],
+            ['一行目の**太字**の後\n二行目の*斜体*の後', '> 一行目の**太字**の後\n> 二行目の*斜体*の後\n'],
+            ['# 見出しの**太字**の後', '> 見出しの**太字**の後\n'],
+            ['- 項目の`コード`の後', '> 項目の`コード`の後\n'],
+        ]) {
+            await draw(md);
+            caretAt(box.querySelector('p, li, h1'), 1);
+            blockAs(box, 'blockquote');
+            ok(paperToMd(box, '') === want, md.replace('\n', '⏎'), paperToMd(box, ''));
+            ok(caretIn(box.querySelector('blockquote')) === 1, '　caret は元の文字の位置に残る', caretIn(box.querySelector('blockquote')));
+        }
+    }
+
+    say('引用と注記の直下にある、書式の無い文字も保存する');
+    {
+        box.innerHTML = '<blockquote>前の<b>太字</b>と<i>斜体</i>の後<br>次の行</blockquote>';
+        ok(paperToMd(box, '') === '> 前の**太字**と*斜体*の後\n> 次の行\n', '引用の直下', paperToMd(box, ''));
+        box.innerHTML = '<div class="alert note"><p class="alert-h">注記</p>前の<b>太字</b>の後<p>段落</p></div>';
+        ok(paperToMd(box, '') === '> [!NOTE]\n> 前の**太字**の後\n>\n> 段落\n', '注記の直下', paperToMd(box, ''));
     }
 
     say('空の注記に、入力できる1行を置く（本人が決めた動作）');
