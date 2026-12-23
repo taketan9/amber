@@ -109,7 +109,7 @@ function askedCell(file, section, line) {
     return out;
 }
 
-/// その場所が、直さないと決めたものの中に入っているか。
+/// 行の中の語の位置が、例外（KEEP）に一致した範囲に含まれるかを返す。
 function kept(line, at, word) {
     for (const k of KEEP) {
         const re = new RegExp(k.source, 'g');

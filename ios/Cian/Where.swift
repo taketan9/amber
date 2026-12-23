@@ -99,7 +99,7 @@ struct Where: View {
     @Environment(\.dismiss) private var dismiss
     @State private var zip: URL?
     @State private var trouble: String?
-    /// Web から取り込む際の URL と、取り込み中かどうか（依頼 421 の乙）。
+    /// Web から取り込む際の URL と、取り込み中かどうか（依頼 421・439）。
     @State private var clipping = false
     @State private var clipUrl = ""
     @State private var clipBusy = false
@@ -320,13 +320,14 @@ struct Where: View {
             } label: {
                 Label("バックアップから戻す", systemImage: "clock.arrow.circlepath")
             }
-            // 使われていない画像を削除するボタン（依頼 449）。
-            // ノートを削除しても画像は `attachments/` に残り、フォルダの容量が増えるためである。
+            // 購読する予定表を追加・削除する画面を開くボタン（依頼 456）。
             Button {
                 feeding = true
             } label: {
                 Label("カレンダー設定追加", systemImage: "calendar.badge.plus")
             }
+            // 使われていない画像を削除する画面を開くボタン（依頼 449）。
+            // ノートを削除しても画像は `attachments/` に残り、フォルダの容量が増えるためである。
             Button {
                 sparing = true
             } label: {

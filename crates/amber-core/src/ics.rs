@@ -44,7 +44,7 @@ fn lines(text: &str) -> Vec<String> {
     out
 }
 
-/// `\,` `\;` `\n` `\\` を元の文字に戻す。
+/// `\,` `\;` `\\` を元の文字に戻し、改行を表す `\n` は空白に変える。
 fn unescape(s: &str) -> String {
     let mut out = String::with_capacity(s.len());
     let mut it = s.chars();
@@ -257,7 +257,7 @@ impl VEvent {
         }
     }
 
-    /// 予定が from から to までに当たる日を、out に足す。
+    /// `from` から `to` までのうち、予定に当たる日を `out` に追加する。
     fn push_days(&self, from: NaiveDate, to: NaiveDate, out: &mut Vec<Event>) {
         let Some((day, at)) = self.start else { return };
         let name = if self.title.is_empty() { "（タイトルなし）".to_string() } else { self.title.clone() };
@@ -429,8 +429,8 @@ END:VEVENT\r\nEND:VCALENDAR\r\n";
             "{:?}", got.iter().map(|e| &e.title).collect::<Vec<_>>());
     }
 
-    /// 隔週の繰り返しが、年をまたいでもずれないことを確認する。週番号で引き算すると
-    /// 1 月にずれるため。
+    /// 隔週の繰り返しが、年をまたいでもずれないことを確認する。
+    /// 週番号の差で判定すると、年が変わる 1 月にずれるためである。
     #[test]
     fn 隔週の繰り返しが年をまたいでも続く() {
         let text = "BEGIN:VCALENDAR\nBEGIN:VEVENT\nDTSTART:20251217T090000Z\n\
@@ -520,7 +520,7 @@ RRULE:FREQ=DAILY\nSUMMARY:毎日\nEND:VEVENT\nEND:VCALENDAR\n";
 
 #[cfg(test)]
 mod tests_675 {
-    // 依頼 679: 何年も前から繰り返している予定が、今の月にも表示されることを確認する
+    // 依頼 679: 何年も前から繰り返している予定が、今の月にも表示されることを確認する。
     fn cal(dtstart: &str, rrule: &str) -> String {
         format!("BEGIN:VCALENDAR\r\nBEGIN:VEVENT\r\nSUMMARY:x\r\nDTSTART;VALUE=DATE:{dtstart}\r\nRRULE:{rrule}\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n")
     }
@@ -530,7 +530,7 @@ mod tests_675 {
         assert_eq!(super::month(&cal("19900101", "FREQ=YEARLY"), 2026, 1).len(), 1);
         let weekly = super::month(&cal("20140106", "FREQ=WEEKLY"), 2026, 10);
         assert_eq!(weekly.len(), 4, "2026年10月の月曜は4回");
-        // COUNT がある場合は開始日から数える（3 回で終わった繰り返しは、今は表示されない）
+        // `COUNT` がある場合は、開始日から数える。3 回で終わった繰り返しは、今の月には表示されない。
         assert!(super::month(&cal("20200101", "FREQ=YEARLY;COUNT=3"), 2026, 1).is_empty());
         assert_eq!(super::month(&cal("20200101", "FREQ=YEARLY;COUNT=10"), 2026, 1).len(), 1);
     }

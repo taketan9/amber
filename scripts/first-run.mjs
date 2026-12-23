@@ -65,13 +65,13 @@ await sleep(2500);
 await ok('保存ディレクトリが決まる',
     `return state.root.endsWith('/Documents/amber');`, true);
 
-// 二。サンプルのノートが入る。空のデスクトップ版を表示しないため。
+// 二。サンプルのノートが入る。ノートが1つも無い画面を、初めて開いた人に見せないためである。
 await ok('サンプルのノートが入っている',
     `return state.notes.length > 0;`, true);
 await ok('「ようこそ」がある',
     `return state.notes.some((n) => /ようこそ/.test(n.title || ''));`, true);
 
-// 三。サンプルが読める形で表示される。表示に失敗して白いままの画面を許さないため。
+// 三。サンプルが読める形で表示される。表示に失敗し、画面が白いままになる不具合を検出するためである。
 await ok('サンプルが読める形で表示される', `
     const one = state.notes.find((n) => /ようこそ/.test(n.title || ''));
     if (!one) return 'ようこそがありません';

@@ -149,8 +149,8 @@ pub(super) fn caltagset(p: &serde_json::Value) -> anyhow::Result<serde_json::Val
     Ok(serde_json::json!({ "notes": crate::caltag::set_marks(notes, &m) }))
 }
 
-/// 今日が終日の予定の日であるノートを返す。画面の側は、amber を開いた時点で通知する。
-/// 通知済みかどうかは端末ごとに記録する。ノートに書くと、通知するだけで同期の差分になる。
+/// 終日の予定が当日に当たるノートを返す。画面の側は、amber を開いた時点で通知する。
+/// 通知済みかどうかは端末ごとに記録する。ノートに書くと、通知するだけで同期の差分になるためである。
 pub(super) fn allday(p: &serde_json::Value) -> anyhow::Result<serde_json::Value> {
     let dir = std::path::PathBuf::from(arg(p, "path"));
     if !dir.is_dir() {
@@ -360,7 +360,7 @@ pub(super) fn remind(p: &serde_json::Value) -> anyhow::Result<serde_json::Value>
     }))
 }
 
-/// 保存フォルダのすべてのノートについて、期日の来た繰り返しを複製する（依頼 747）。
+/// 保存ディレクトリのすべてのノートについて、期日の来た繰り返しを複製する（依頼 747）。
 /// デスクトップ版と iPhone 版が、アプリを開いた際と日付が変わった際に呼ぶ。
 pub(super) fn catchup(p: &serde_json::Value) -> anyhow::Result<serde_json::Value> {
     let (_, walk) = survey_all(p)?;

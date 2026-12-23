@@ -21,7 +21,7 @@ function say(text) {
 
 // 行き先（左）
 
-/// フォーカスがノートの中（表示画面か編集画面）にあるかを返す。真の場合は、一覧を押下してもフォーカスを移さない。
+/// フォーカスがノートの中（表示画面かコードの画面）にあるかを返す。真の場合は、一覧を押下してもフォーカスを移さない。
 /// フォーカスが外れると、保存で一覧が作り直され、押下した行の `click` が発生しないためである。
 function inNote(at) {
     return !!at && (el('read').contains(at) || el('ed').contains(at));
@@ -57,13 +57,13 @@ function drawRail() {
         + ' stroke-linecap="round"/></svg></span>'
         + '<span>新しいノート</span></button>');
 
-    // 「ノート」という見出しは置かない。すぐ下が「すべてのノート」なので、見出しの意味が無いため。
-    // 「すべてのノート」は見出しの無い一行として置く。
+    // 「すべてのノート」の行には、見出しを付けない。「ノート」という見出しを付けても、意味が重なるためである。
     rows.push(dest('all', '', 'すべてのノート', state.notes.length, on('all', '')));
 
     const stars = state.notes.filter(starred);
     {
-        // ブックマークが無い場合も、見出しは表示する。最初のブックマークグループを作る入口のためである。
+        // ブックマークが無い場合も、見出しは表示する。
+        // 見出しの「＋」から、最初のブックマークグループを作成できるようにするためである。
         rows.push(head('ブックマーク', 'star'));
         rows.push(dest('star', '', 'すべて', stars.length, on('star', '')));
         for (const sh of state.stars) {
@@ -109,8 +109,8 @@ function railFolders(rows, on) {
             // 共有しているフォルダは「共有」の見出しの下に並べるため、フォルダの一覧には表示しない。
             if (state.shares.some((sh) => sh.at !== rootOf(sh.at) && (b === sh.at || b.startsWith(sh.at + '/')))) continue;
             const n = state.notes.filter((x) => x.book === b || x.book.startsWith(b + '/')).length;
-            // ロックしたフォルダには 🔒 を付ける（依頼 629）。右クリックの
-            // メニューを開くまで分からないと、ロックしたことを利用者が忘れるため。
+            // ロックしたフォルダと、中のフォルダには 🔒 を付ける（依頼 629）。
+            // 右クリックのメニューを開かなくても、ロックの状態が分かるようにするためである。
             const shut = state.locks.some((l) => b === l || b.startsWith(l + '/'));
             rows.push(dest('book', b, leafOf(b) + (shut ? ' 🔒' : ''), n, on('book', b),
                            relOf(b).split('/').length - 1 + base, state.colors[b]));
@@ -127,7 +127,8 @@ function railWire() {
         b.onclick = (e) => { e.stopPropagation(); railPlus(b.dataset.plus); };
     }
     for (const d of el('rail').querySelectorAll('.dest')) {
-        // 一覧の行と同じ理由で、ボタンを押した時点で処理する（`.row` のコメントを参照）。
+        // 行は、ボタンを押した時点（`mousedown`）で処理する。`click` を待つと、フォーカスが外れて保存が実行され、
+        // 左の列が作り直されて、1回目の押下が反映されない場合があるためである。
         d.onmousedown = (e) => {
             if (e.button !== 0) return;
             if (inNote(document.activeElement)) e.preventDefault();
@@ -169,8 +170,8 @@ const RAIL_MARKS = {
         + 'M3.2 6.2 4.6 2.9h6.8l1.4 3.3M6.4 9.8h3.2"/>',
 };
 
-/// 保存ディレクトリの一行を作る（依頼 511）。右に同期先のラベル（Drive の場合のみ）とノートの数を表示する。
-/// 読めなかった場合は薄く表示して「見つかりません」と表示する。行ごと消して、消えたように見せないため。
+/// 保存ディレクトリの行を1つ作る（依頼 511）。右に同期先のラベル（Drive の場合のみ）とノートの数を表示する。
+/// 読めなかった場合も、削除されたように見えないように行を残し、薄く表示して「見つかりません」と書く。
 function placeRow(p, isOn) {
     const n = state.notes.filter((x) => x.root === p.dir).length;
     const lost = state.placeTrouble[p.dir];
@@ -293,14 +294,14 @@ async function ringAllday() {
     }
     if (!day) return;
     alldayOn = day;
-    // 今日の分だけ残す。記録が際限なく増えないようにするため。
+    // 今日の分だけ残す。保存する記録が増え続けるのを防ぐためである。
     for (const k of Object.keys(rang)) if (rang[k] !== day) delete rang[k];
     rangAllday = rang;
     window.amber.remember({ rangAllday: rang });
 }
 
 /// 検索の1語がノートに一致するかを返す。語の項目の指定（`tag:`・`book:`・`title:`）と否定は、core が分けて渡す。
-/// 一覧が持つ本文は先頭の100文字だけのため、`body:` の指定は無い。本文全体は `find` で検索する。
+/// 一覧が持つ本文は先頭の120文字までのため、`body:` の指定は無い。本文の全体を検索する操作は、core の `find` にある。
 function hitTerm(n, t) {
     let hay;
     switch (t.field) {
@@ -441,8 +442,8 @@ function drawList() {
             state.anchor = at;
             openNote(at);
         };
-        // 右クリックでも、⋯ と同じメニューを表示する。
-        // 操作の対象が画面で分かるように、ノートを開いてから表示する。
+        // 行の右クリックでも、「ノート ▾」と同じメニューを表示する。
+        // 操作の対象が画面で分かるように、メニューは、行のノートを開いてから表示する。
         r.oncontextmenu = async (e) => {
             e.preventDefault();
             const at = r.dataset.path;
@@ -450,7 +451,7 @@ function drawList() {
             if (state.picked.has(at)) { pickedMenu({ x: e.clientX, y: e.clientY }); return; }
             if (state.picked.size) unpickAll();
             // 開いていないノートでは、先に「開く」と「新しいタブで開く」を表示する。
-            // ノートを開いた後では、現在のタブの内容が既に入れ替わっているためである。
+            // ノートを開く前に、開き方を選択できるようにするためである。
             if (!state.open || state.open.path !== at) {
                 popMenu([
                     { name: '開く', run: () => openNote(at) },
@@ -484,7 +485,7 @@ el('list').addEventListener('contextmenu', (e) => {
     ], at);
 });
 
-/// 左の列の行の無い場所を右クリックしたときのメニュー。行き先の上ではないので、「この列」に対する操作を表示する。
+/// 左の列の、行の無い場所を右クリックしたときに、左の列に対する操作のメニューを表示する。
 el('rail').addEventListener('contextmenu', (e) => {
     if (e.target.closest('.dest, .plus')) return;  // 行き先の上は `railMenu` が処理する
     e.preventDefault();
@@ -505,8 +506,8 @@ el('title').addEventListener('contextmenu', (e) => {
 /// Web ページの本文を取り込み、新しいノートを1つ作成する（依頼 421）。
 /// 本文は `article` 要素を使い、無い場合は最も文字の多い要素を使う。
 async function cmdClip() {
-    // クリップボードに URL があれば、最初から入力欄に入れておく。URL は入力するものではなく、
-    // たいていコピー済みであるため。
+    // クリップボードに URL がある場合は、入力欄の初期値にする。
+    // 利用者は、ブラウザで URL をコピーしてから取り込むことが多いためである。
     let seed = '';
     try {
         const t = (await navigator.clipboard.readText()).trim();
@@ -706,7 +707,7 @@ function drawPicked() {
     el('pickoff').onclick = unpickAll;
 }
 
-/// 選択したノートの行を返す（一覧に無いものは除く。amber の外で削除されていることがあるため）。
+/// 選択したノートの行を返す。amber の外で削除され、一覧に無くなったノートは除く。
 function pickedNotes() {
     return state.notes.filter((n) => state.picked.has(n.path));
 }
@@ -915,7 +916,7 @@ function when(secs) {
     return d.getFullYear() + '/' + (d.getMonth() + 1) + '/' + d.getDate();
 }
 
-/// 左の列を畳む。
+/// 左の列を折りたたんでいるかどうか。
 let railOff = false;
 function toggleRail() {
     railOff = !railOff;
@@ -924,7 +925,7 @@ function toggleRail() {
     if (editor) setTimeout(() => editor.layout(), 0);
 }
 
-/// ノートの一覧（二列目）を折りたたむ。本文だけを表示する専用の操作は作らない。
+/// ノートの一覧（二列目）を折りたたんでいるかどうか。本文だけを表示する専用の操作は作らない。
 /// 左の列と一覧を両方折りたたむ操作と、`F12` で同じ表示にできるためである。
 let listOff = false;
 function toggleList() {
@@ -943,5 +944,5 @@ function trailPush(path) {
     trail.push(path);
     trailAt = trail.length - 1;
 }
-// 「前へ／次へ」の操作（`walk`）は作らない（本人「要らない」）。履歴（`trail`）は、
-// 開き直しの `walking` の目印のために残している。
+// 「前へ／次へ」の操作（`walk`）は作らない（本人「要らない」）。
+// `openNote` の `walking` は、改名や同期の後に開き直したノートを、履歴（`trail`）に追加しないための指定である。

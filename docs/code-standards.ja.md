@@ -16,7 +16,7 @@ amber のソースを、ファイルとモジュールに分ける基準と、�
 | 入口 | 画面からの依頼を受け取り、core を呼び出して結果を返す | `crates/amber-server`（デスクトップ版）・`crates/amber-ffi`（iPhone 版）・`gui/main.js` と `gui/preload.js` |
 | ドメイン | 業務の判断を行う（タイトル・front matter・マージ・繰り返しの予定・同期の計画など） | `crates/amber-core` |
 | 画面 | 表示と操作。判断は core に任せる | `gui/`（デスクトップ版）・`ios/Cian/`（iPhone 版） |
-| インフラ | 外部の仕組みとの入出力 | Google Drive（`gui/drive.js`・`ios/Cian/Drive.swift`）・カレンダー（`gui/gcal.js`・`ios/Cian/Calendaring.swift`・`mac/amber-cal.swift`）・ファイルの読み書き（core） |
+| インフラ | 外部の仕組みとの入出力 | Google Drive（`gui/drive.js`・`ios/Cian/Drive.swift`）・カレンダー（`gui/gcal.js`・`ios/Cian/Phone.swift`・`mac/amber-cal.swift`）・ファイルの読み書き（core） |
 
 判断を画面の側に書きません。同じ操作の結果が Mac と iPhone で異なる不具合が、1回の編集で生じるためです。
 
@@ -39,7 +39,7 @@ amber のソースを、ファイルとモジュールに分ける基準と、�
 
 | パターン | 使う場所 | 理由 |
 | --- | --- | --- |
-| レジストリ | core の呼び出しの振り分け（`api::call`） | `call` を操作の名前と処理の関数の対応表だけにし、処理は業務の領域ごとのモジュール（`api/`）が受け持つためです。対応表を読めば、操作の処理がどのファイルにあるかが分かります |
+| レジストリ | core の呼び出しの振り分け（`api::call`） | `call` を操作の名前と処理の関数の対応表だけにし、処理は業務の領域ごとのモジュール（`api/`）に置きます。対応表を読めば、操作の処理がどのファイルにあるかが分かります |
 | アダプター | Google Drive・カレンダーの接続 | 接続先の違いをインフラの層に閉じ込め、画面が接続方法を知らずに済むためです |
 | 共用のスクリプト | 表示画面と図の処理（デスクトップ版と iPhone 版） | 同じ処理を Swift で別に書くと、同じノートが端末によって別のテキストとして保存されるためです |
 

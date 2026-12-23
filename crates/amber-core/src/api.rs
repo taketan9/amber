@@ -272,8 +272,8 @@ mod tests {
     fn 今日が終日の日のノートだけを返す() {
         let d = tempfile::tempdir().unwrap();
         let today = chrono_today();
-        // ほかの日には、同じ月の別の日を使う。月末に翌日を使うと来月になり、今月の一覧に最初から入らない。
-        // 翌日では、当日の予定だけに絞り込む処理を確認できない。
+        // ほかの日には、同じ月の別の日を使う。月末に翌日を使うと来月の予定になり、
+        // 当日に絞り込む処理が無くても一覧に入らないため、絞り込みを確認できない。
         use chrono::Datelike;
         let other = today.with_day(if today.day() == 1 { 2 } else { 1 }).unwrap();
         let put = |name: &str, body: String| std::fs::write(d.path().join(name), body).unwrap();
@@ -371,7 +371,7 @@ mod tests {
         assert_eq!(m("line", "- ", "- あ\n- い"), "あ\nい");
         // 1 行でも付いていない行がある場合は、すべての行に付けてそろえる。
         assert_eq!(m("line", "- ", "- あ\nい"), "- あ\n- い");
-        // 別の記号は付け替える。`> - もの` は、たいてい利用者が意図した結果ではないため。
+        // 別の記号が付いている行では、記号を付け替える。`> - もの` のように記号が重なるのを防ぐためである。
         assert_eq!(m("line", "> ", "- あ"), "> あ");
         // チェックボックスは `[x]` の状態でも「付いている」と判定する。外すのはチェックボックスだけで、
         // 項目は残す（表示画面と同じ・依頼 774）。
@@ -448,8 +448,8 @@ mod tests {
         let r = call("notes", &serde_json::json!({ "path": d.path().to_str().unwrap() })).unwrap();
         let books: Vec<String> = r["books"].as_array().unwrap()
             .iter().map(|b| b.as_str().unwrap().to_string()).collect();
-        // 中身がまだ無くても、フォルダは一覧に表示される必要がある。そうでないと、利用者は
-        // フォルダが作成されたのか作成されなかったのかを区別できないため。
+        // 中身がまだ無いフォルダも、一覧に表示する。表示しないと、利用者は、
+        // フォルダが作成されたかどうかを確認できないためである。
         assert!(books.contains(&"仕事".to_string()), "{books:?}");
         // `attachments` は画像の保存場所であり、ノートブックではない。
         let note = d.path().join("a.md");
@@ -485,13 +485,13 @@ mod tests {
             })).unwrap();
             let at = std::path::PathBuf::from(r["path"].as_str().unwrap());
             assert!(at.is_file(), "{scope}: {at:?}");
-            // 名前に中身と日付を入れる。`backup.zip` という名前ばかりだと、
-            // どれがどのバックアップかを区別できないため。
+            // 名前に中身と日付を入れる。`backup.zip` のような名前では、
+            // 利用者がバックアップを見分けられないためである。
             assert!(at.to_string_lossy().contains(&crate::note::today()), "{at:?}");
             assert!(std::fs::metadata(&at).unwrap().len() > 0, "{scope} は空でした");
         }
 
-        // どのノートにも付いていないタグはエラーにする。中身の無い zip を、バックアップとして作成しないためである。
+        // どのノートにも付いていないタグを指定した場合は、エラーにする。空の zip を作成しないためである。
         assert!(call("backup", &serde_json::json!({
             "path": root, "scope": "tag", "what": "ない",
             "into": out.path().to_str().unwrap(),
@@ -522,8 +522,8 @@ mod tests {
         let link = r["link"].as_str().unwrap();
         assert_eq!(r["bytes"], 2);
         assert_eq!(std::fs::read(d.path().join(link)).unwrap(), b"hi");
-        // 添付する中身が無い場合は、ノートのリンクが参照する空のファイルを、
-        // 通知せずに作成しない。
+        // 添付する中身が無い場合は、エラーにする。空のファイルを作成すると、
+        // ノートのリンクが、表示できない画像を参照するためである。
         assert!(call("image", &serde_json::json!({ "note": note, "b64": "" })).is_err());
     }
 
@@ -533,8 +533,7 @@ mod tests {
         let note = d.path().join("a.md").to_str().unwrap().to_string();
         assert_eq!(call("delete", &serde_json::json!({ "path": note })).unwrap()["ok"], true);
         assert!(!d.path().join("a.md").exists());
-        // 2 回目はエラーにし、通知せずに成功を返さない。呼び出し側は、存在しない
-        // ファイルの削除を求めているため。
+        // 2 回目はエラーにする。呼び出し側は、存在しないファイルの削除を求めているためである。
         assert!(call("delete", &serde_json::json!({ "path": note })).is_err());
     }
 
@@ -545,8 +544,8 @@ mod tests {
         let notes = r["notes"].as_array().unwrap();
         assert_eq!(notes.len(), 1, "Markdown のファイルだけがノートである");
         assert_eq!(notes[0]["title"], "段取り");
-        // デスクトップ版が絞り込みに使う文字列と同じものを返すため、`#仕事` で両方の版で同じノートに
-        // 絞り込める。iPhone 版で作成させると、端末によって結果が異なるようになるため。
+        // デスクトップ版が絞り込みに使う文字列を、iPhone 版にも渡す。
+        // 端末ごとに作成すると、`#仕事` と入力したときに見つかるノートが、端末によって異なるためである。
         let search = notes[0]["search"].as_str().unwrap();
         assert!(search.contains("#仕事"), "{search}");
         assert!(search.contains("段取り"), "{search}");
@@ -637,7 +636,7 @@ mod tests {
         assert_eq!(runs[1]["text"], "シアン");
         assert_eq!(runs[1]["color"], "#0e93a8");
 
-        // 書き込む処理も、同じ 1 か所を使う。
+        // 色を付ける側の記法も core が作成し、読み取る側の記法と一致させる。
         let out = call("paint", &serde_json::json!({ "text": "ここ", "color": "#d9822b" })).unwrap();
         assert_eq!(out["text"], "<span style=\"color:#d9822b\">ここ</span>");
     }
@@ -905,8 +904,8 @@ mod tests {
 
         let (all, n) = take("all", "");
         assert_eq!(n, 4, "すべて: {all}");
-        // 名前は、何が入っているかを表す。`backup.zip` という名前ばかりだと、
-        // どれがどのバックアップかを区別できないため。
+        // zip の名前に、中身と日付を入れる。`backup.zip` のような名前では、
+        // 利用者がバックアップを見分けられないためである。
         assert!(all.contains("amber-"), "全体の zip の名前: {all}");
 
         let (book, n) = take("book", "仕事");
@@ -951,11 +950,11 @@ mod tests {
         // 戻す先は、中身もフォルダの構造も異なる、別の保存ディレクトリである。
         let to = d.path().join("いま");
         std::fs::create_dir_all(to.join("日記")).unwrap();
-        std::fs::write(to.join("a.md"), "いまの a\n").unwrap();          // 同じ名前
-        std::fs::write(to.join("知らない.md"), "触るな\n").unwrap();     // 向こうに無い
+        std::fs::write(to.join("a.md"), "いまの a\n").unwrap();          // zip の中と同じ名前のノート
+        std::fs::write(to.join("知らない.md"), "触るな\n").unwrap();     // zip に無いノート
         std::fs::create_dir_all(to.join("仕事")).unwrap();
-        std::fs::write(to.join("仕事/c.md"), "いまの c\n").unwrap();     // 同じフォルダの別のファイル
-        std::fs::write(to.join("日記/9月.md"), "晴れ\n").unwrap();       // 向こうに無い棚
+        std::fs::write(to.join("仕事/c.md"), "いまの c\n").unwrap();     // zip にあるフォルダの、別のノート
+        std::fs::write(to.join("日記/9月.md"), "晴れ\n").unwrap();       // zip に無いフォルダのノート
 
         let back = call("restore", &serde_json::json!({
             "zip": zip, "to": to.display().to_string(),
@@ -1146,7 +1145,7 @@ mod tests {
         std::fs::write(d.path().join("両方.md"), "本文\n").unwrap();
         let root = d.path().to_string_lossy().to_string();
 
-        // 1 回目は同期の記録が無いため、手元のファイルはアップロードし、同期先のファイルはダウンロードする。
+        // 1 回目は同期の記録が無いため、端末のファイルはアップロードし、同期先のファイルはダウンロードする。
         let out = call("syncplan", &serde_json::json!({
             "path": root, "who": "drive",
             "remote": [
@@ -1473,14 +1472,14 @@ mod tests {
 mod tests_675 {
     use super::call;
 
-    // 依頼 675: 同期の途中で入力した文字を「同期済み」として記録しない
+    // 依頼 675: 同期の途中で入力した文字を、「同期済み」として記録しないことを確認する。
     #[test]
     fn 同期の途中で書き換わったノートは次の同期で上がる() {
         let d = tempfile::tempdir().unwrap();
         let root = d.path();
         std::fs::write(root.join("週報.md"), "一行目\n").unwrap();
         let carried = crate::sync::fingerprint("一行目\n".as_bytes());
-        // アップロードしたあと、synced の前に 1 行追加された
+        // アップロードしたあと、`synced` を呼ぶ前に、1 行追加された。
         std::fs::write(root.join("週報.md"), "一行目\n二行目\n").unwrap();
         call("synced", &serde_json::json!({
             "path": root.display().to_string(), "who": "drive",
@@ -1489,9 +1488,9 @@ mod tests_675 {
         })).unwrap();
         let was = crate::sync::recall(root, "drive");
         assert_eq!(was[0].hash, carried, "同期した内容のハッシュを記録する");
-        // ディスクの内容は同期した版と異なるため、分かれる前の版として保存しない
+        // ディスクの内容は同期した版と異なるため、分かれる前の版として保存しない。
         assert!(!root.join(".amber/base").join(&carried).exists());
-        // 次の同期の手順では、追加した行をアップロードする
+        // 次の同期の手順では、追加した行をアップロードする。
         let plan = call("syncplan", &serde_json::json!({
             "path": root.display().to_string(), "who": "drive",
             "remote": [{ "rel": "週報.md", "id": "X1", "tag": "t1" }],
@@ -1513,12 +1512,12 @@ mod tests_675 {
 mod tests_691 {
     use super::call;
 
-    // 依頼 691: すべてを数えられない場合は、同期の手順を作成しない（削除の手順を作成しない）
+    // 依頼 691: すべてのノートを数えられない場合は、削除の手順を作成しないように、同期の手順全体をエラーにする。
     #[test]
     fn 数え切れないときは同期を組まない() {
         let d = tempfile::tempdir().unwrap();
         let root = d.path();
-        // 深すぎるフォルダは数えられない（項目の数の上限は外した・依頼 692）
+        // フォルダが深すぎて数えられない場合を確認する。項目の数には上限が無い（依頼 692）。
         let deep = root.join("1/2/3/4/5/6/7/8");
         std::fs::create_dir_all(&deep).unwrap();
         std::fs::write(deep.join("奥.md"), "x\n").unwrap();
@@ -1529,7 +1528,7 @@ mod tests_691 {
         assert!(format!("{:#}", r.unwrap_err()).contains("同期を止めています"));
     }
 
-    // 依頼 692: 4,000 項目を超えても、一覧から消えず、同期の手順も作成できる
+    // 依頼 692: 項目が 4,000 件を超えても、すべて一覧に入り、同期の手順も作成できることを確認する。
     #[test]
     fn 四千本を超えても全部が出て同期も組める() {
         let d = tempfile::tempdir().unwrap();

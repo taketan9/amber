@@ -33,7 +33,7 @@ pub struct Field {
 }
 
 impl Merged {
-    /// 利用者の確認が必要か。つまり、競合した場所があるかどうか。
+    /// 利用者の確認が必要かを返す。競合した場所か、front matter で競合したキーがある場合は、必要とする。
     pub fn needs_eyes(&self) -> bool {
         !self.spots.is_empty() || !self.fields.is_empty()
     }
@@ -301,8 +301,8 @@ fn regions(s1: &[Change], s2: &[Change], base: &[&str], ours: &[&str], theirs: &
     list
 }
 
-/// `xdl_fill_merge_buffer`。自分の内容を基に、相手だけの区画と競合した
-/// 区間を差し込む。印は付けない。
+/// `xdl_fill_merge_buffer`。自分の内容をもとに、相手だけの区画と競合した区画を差し込む。
+/// マーカーは入れない。
 fn fill<'a>(list: &[Region], ours: &[&'a str], theirs: &[&'a str], w: &mut Woven<'a>) {
     let mut i: isize = 0;
     for m in list {
@@ -611,7 +611,7 @@ fn conquer<'a>(
     out.extend(tail);
 }
 
-/// 中央のスネークの先端。前方から伸ばす経路と後方から伸ばす経路が出会う点。
+/// 中央のスネーク（一致する行が続く区間）の位置を返す。前方と後方から伸ばした経路が出会う点である。
 #[allow(clippy::too_many_arguments)]
 fn middle(
     a: &[&str], a0: usize, a1: usize,
@@ -811,8 +811,8 @@ mod tests {
 
     #[test]
     fn 隣接する変更は_git_と同じように競合する() {
-        // 隣り合う行を別々に修正した場合。あいだに変更されていない行が無いため、
-        // Git は競合と判定する。amber も同じにする。
+        // 隣り合う行を別々に修正した場合は、あいだに変更されていない行が無いため、
+        // Git と同じように競合と判定する。
         let m = merge("a\nb\nc\n", "a\nB\nc\n", "a\nb\nC\n");
         assert_eq!(m.text, "a\nB\nc\nb\nC\n");
         assert_eq!(m.spots, vec![Spot { ours: (1, 2), theirs: (3, 2) }]);

@@ -44,7 +44,7 @@ enum Mesh {
                 seen["\(target) / \(op)", default: [:]][whereAt] = after
             }
         }
-        // 段落の先頭の `# ` と `- [ ] ` を、入力した時点で形にする（依頼 805）。
+        // 段落の先頭に記号と空白を入力した時点で、見出しとチェックボックスの書式になることを確認する（依頼 805）。
         let shapeMd = "上の段落。\n\nあ\n"
         let shapeHtml = (try? Cian.call("html", ["text": shapeMd]))?["html"] as? String ?? ""
         for (mark, want) in [("#", "# "), ("##", "## "), ("- [ ]", "- [ ] ")] {
@@ -52,7 +52,7 @@ enum Mesh {
                              "return await __mesh.runShape(html, md, mark, want)",
                              ["html": shapeHtml, "md": shapeMd, "mark": mark, "want": want], &out)
         }
-        // 項目を2つ選択して文字を入力する（依頼 770）。
+        // 項目を2つ選択して文字を入力した結果を確認する（依頼 770）。
         let listMd = "- ひとつ\n- ふたつ\n  - 入れ子\n- みっつ\n"
         let listHtml = (try? Cian.call("html", ["text": listMd]))?["html"] as? String ?? ""
         for op in ["あ", "絵文字"] {
@@ -119,7 +119,8 @@ enum Mesh {
         return true
     }
 
-    /// 操作を1つ実行し、返された why を失敗として out に記録する。返す値は、スクリプトが返した辞書。
+    /// 操作を1つ実行し、スクリプトが不合格の理由（`why`）を返した場合は、`out` に記録する。
+    /// 戻り値は、スクリプトが返した辞書である。
     private static func runOne(_ web: WKWebView, _ name: String, _ js: String,
                                _ args: [String: Any], _ out: inout Outcome) async -> [String: Any] {
         out.ran += 1
@@ -345,7 +346,7 @@ enum Mesh {
               case 'q2': return md.includes('引用の一行目引用の二行目') ? true : '前の行と繋がるはずが: ' + diff(was, md);
               case 'alert': return line(text) === true && !md.includes('[!NOTE]') ? true : '注記から出るはずが: ' + diff(was, md);
               case 'after': return stay('枠のすぐ下の行頭で Backspace');
-              // 表のすぐ下の行頭では、何も変えずに caret を表の最後のセルへ（依頼 746）。
+              // 表のすぐ下の行頭では、何も変えずに、caret を表の最後のセルへ移動する（依頼 746）。
               case 'before': return stay('表のすぐ下の行頭で Backspace');
               case 'cell': case 'cellN': return shape(md) === shape(was) ? undefined : '表の形が変わりました';
               case 'p': case 'last': case 'pad': {

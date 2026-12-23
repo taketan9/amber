@@ -189,7 +189,7 @@ struct Spanning: View {
         .padding(.vertical, 4)
     }
 
-    /// 日付を 1 つも選択していない間の、「どちらの日付で」絞り込むかの設定。
+    /// 日付を選択する前に、作成日と更新日のどちらを選択したか（true は作成日）。
     @State private var held = false
 
     private var title: String {

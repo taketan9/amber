@@ -87,8 +87,8 @@ function mermaidCss(v) {
             + 'filter:drop-shadow(0 2px 5px rgba(0,0,0,.28))}'
         + '.mindmap-node.section--1 .nodeLabel{color:#fff;font-weight:700;font-size:15px}'
         + FAMILY.map((c, n) =>
-            // 色が淡いため、枝の背景を 14% の濃さにすると背景と区別できない。
-            // 塗りを濃くし、枠線は一段暗くして形がはっきり見えるようにする。
+            // 枝の色は淡く、14% の濃さで塗ると背景と区別できないため、46% の濃さで塗る。
+            // 枠線は1段暗くし、枝の形がはっきり見えるようにする。
             '.mindmap-node.section-' + n + ' .node-bkg{fill:color-mix(in srgb,' + c
                 + ' 46%,' + v('--paper', '#fffdf8') + ');stroke:color-mix(in srgb,'
                 + c + ' 78%,#6b5a41)}'
@@ -122,15 +122,15 @@ function mermaidOpts() {
         flowchart: { curve: 'basis', padding: 14, nodeSpacing: 44, rankSpacing: 46, htmlLabels: true },
         pie: { textPosition: 0.62, useMaxWidth: true },
         sequence: { actorMargin: 44, mirrorActors: false },
-        // 年表は、既定ではラベルが小さく、中の文字が読めない。「いつ何があった
-        // か」を見る図のため、ラベルを広げて文字に余白を持たせる。
+        // 年表は、初期設定ではラベルが小さく、中の文字を読めない。
+        // いつ何があったかを読み取れるように、ラベルを広げて余白を付ける。
         timeline: {
             useMaxWidth: true, width: 168, height: 66,
             padding: 10, boxMargin: 12, boxTextMargin: 8,
             diagramMarginX: 22, diagramMarginY: 18, leftMargin: 70,
         },
-        // 予定表は、既定では狭い幅に目盛りが詰まり、日付が重なって読めない。
-        // 横幅いっぱいまで広げ、棒と余白を広げて、目盛りの文字の間隔を空ける。
+        // 予定表は、初期設定の幅では目盛りが詰まり、日付が重なって読めない。
+        // 横幅いっぱいに広げ、棒と余白も広げて、目盛りの文字の間隔を空ける。
         gantt: {
             // 広い幅で描画し、`useMaxWidth` で表示の幅まで縮小する。
             // 初期設定の幅では、目盛りの日付が重なって読めないためである（`09/1009/12…` と表示される）。
@@ -145,7 +145,7 @@ function mermaidOpts() {
     };
 }
 
-// 入力された項目を、読点・コンマ・矢印のどれでも区切る。利用者が区切りの文字を迷わずに入力できる。
+// 入力された項目を、矢印・読点・コンマのどれでも区切る。区切りの文字を、利用者が迷わずに入力できるようにするため。
 const diagramParts = (v) => v.split(/\s*(?:→|->|、|,)\s*/).filter(Boolean);
 const diagramName = (n) => String.fromCharCode(65 + n);
 
@@ -325,7 +325,7 @@ async function drawDiagrams() {
             sweepMermaid(id);
         }
     }
-    // 置き換えたあとの要素にも、caret を置けないことを示す印と元の文字を付ける。
+    // 置き換えたあとの要素も編集できないようにし、元の文字を持たせる。
     if (seq === readSeq) armRead();
 }
 

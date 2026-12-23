@@ -55,7 +55,7 @@ function definitions(file, name) {
     if (ext === '.rs') {
         return [
             new RegExp(`\\bfn\\s+${n}\\s*[(<]`),
-            // core の操作の名前（`call` の match の腕）。
+            // core の操作の名前（`call` の match の分岐）。
             new RegExp(`^\\s*(\\|\\s*)?"${n}"\\s*(=>|\\|)`, 'm'),
             new RegExp(`\\|\\s*"${n}"`),
         ];

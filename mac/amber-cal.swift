@@ -20,7 +20,7 @@ func guardOnly(_ e: EKEvent) {
     }
 }
 
-/// 読み込む予定表を返す。試験のときは、試験の予定表だけを返す（本人の予定を試験の画面に表示しないため）。
+/// 読み込む予定表を返す。試験のときは、試験の予定表だけを返す（利用者の予定を試験の画面に表示しないため）。
 func shelves() -> [EKCalendar] {
     let all = store.calendars(for: .event)
     guard let only else { return all }

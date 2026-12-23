@@ -26,8 +26,7 @@ pub enum Inline {
 }
 
 impl Inline {
-    /// 記号を除いた文字列を返す。強調が関係なく、プレーンテキストが必要な用途
-    /// （幅の計測や検索）で使う。
+    /// 記号を除いた文字列を返す。強調の種類が要らない、幅の計測や検索で使う。
     pub fn text(&self) -> &str {
         match self {
             Inline::Text(t)
@@ -279,7 +278,6 @@ pub fn slug(text: &str) -> String {
             out.extend(c.to_lowercase());
         }
         // それ以外の文字（`.`・`(`・`:`・絵文字など）は、GitHub と同じように除く。
-        //
     }
     out
 }
@@ -310,8 +308,7 @@ pub fn fence_lang(line: &str) -> Option<String> {
     let t = line.trim_start();
     for mark in ["```", "~~~"] {
         if let Some(rest) = t.strip_prefix(mark) {
-            // 記号がさらに続く場合は、4 つ以上のフェンス（``````）である。記号をすべて
-            // 除いてから言語を読む。
+            // 記号を 4 つ以上書いたフェンスもあるため、続く記号をすべて除いてから言語を読む。
             let rest = rest.trim_start_matches(mark.chars().next().unwrap());
             return Some(rest.trim().to_string());
         }
@@ -411,8 +408,8 @@ fn safe_url(url: &str) -> Option<String> {
     if lower.starts_with("http://") || lower.starts_with("https://") || lower.starts_with("mailto:") {
         return Some(esc(u));
     }
-    // 相対パスはスキームを持たない。`foo:bar` はスキームの可能性があるため、
-    // 最初のスラッシュより前にコロンがあるものは拒否する。
+    // 相対パスはスキームを持たない。最初のスラッシュより前にコロンがあるもの（`foo:bar` など）は、
+    // スキームの付いた URL の可能性があるため、リンクにしない。
     let scheme_ish = u.split('/').next().unwrap_or("").contains(':');
     if !scheme_ish && !u.is_empty() {
         return Some(esc(u));
@@ -487,7 +484,7 @@ fn inline_html(text: &str) -> String {
                 Some(href) => {
                     out.push_str(&format!("<a href=\"{href}\">{}</a>", esc(&text)));
                 }
-                // 隠さずに表示する。ただし、クリックはできない。
+                // リンクにできない URL の場合は、表示する文字列だけを、クリックできないテキストとして出力する。
                 None => out.push_str(&esc(&text)),
             },
             // `data-bare` は、書き戻す側（`inlineToMd`）が参照する目印である。
@@ -603,8 +600,8 @@ pub mod marks {
             _ => Kind::Other,
         };
         let lines: Vec<&str> = text.split('\n').collect();
-        // 表の行と注記のラベルは、記号を付ける対象にしない。
-        // 空行・表の行・注記のラベルは数に入れない。空行が 1 行あるだけで記号を外せなくなることを防ぐため。
+        // 空行・表の行・注記のラベルは、記号を付ける対象から除き、数にも入れない。
+        // 数に入れると、空行が 1 行あるだけで、記号を外せなくなるためである。
         let target = |l: &str| !l.trim().is_empty() && !is_row(parts(l).2) && !is_label(l);
         let has = |l: &str| -> bool {
             let (_, q, body) = parts(l);
@@ -960,7 +957,7 @@ impl Html {
     }
 }
 
-/// コードブロックを出力する。 該当しない行では何も出力せず None を返す。
+/// コードブロックを出力する。該当しない行では何も出力せず None を返す。
 fn code_block(o: &mut Html, lines: &[String], mut i: usize) -> Option<usize> {
     let raw = &lines[i];
     // コードブロックは、閉じるフェンスまでの内容をそのまま取り込む。
@@ -985,7 +982,7 @@ fn code_block(o: &mut Html, lines: &[String], mut i: usize) -> Option<usize> {
     None
 }
 
-/// 空行で、開いているリストを閉じる。 該当しない行では何も出力せず None を返す。
+/// 空行で、開いているリストを閉じる。該当しない行では何も出力せず None を返す。
 fn blank_line(o: &mut Html, lines: &[String], mut i: usize) -> Option<usize> {
     let raw = &lines[i];
     let t = raw.trim();
@@ -997,7 +994,7 @@ fn blank_line(o: &mut Html, lines: &[String], mut i: usize) -> Option<usize> {
     None
 }
 
-/// 水平線を出力する。 該当しない行では何も出力せず None を返す。
+/// 水平線を出力する。該当しない行では何も出力せず None を返す。
 fn rule_block(o: &mut Html, lines: &[String], mut i: usize) -> Option<usize> {
     let raw = &lines[i];
     let t = raw.trim();
@@ -1012,7 +1009,7 @@ fn rule_block(o: &mut Html, lines: &[String], mut i: usize) -> Option<usize> {
     None
 }
 
-/// 見出しを出力する。 該当しない行では何も出力せず None を返す。
+/// 見出しを出力する。該当しない行では何も出力せず None を返す。
 fn heading_block(o: &mut Html, lines: &[String], mut i: usize) -> Option<usize> {
     let raw = &lines[i];
     if let Some((level, text)) = heading(raw) {
@@ -1029,11 +1026,11 @@ fn heading_block(o: &mut Html, lines: &[String], mut i: usize) -> Option<usize> 
     None
 }
 
-/// 表を出力する。 該当しない行では何も出力せず None を返す。
+/// 表を出力する。該当しない行では何も出力せず None を返す。
 fn table_block(o: &mut Html, lines: &[String], mut i: usize) -> Option<usize> {
     let raw = &lines[i];
     let t = raw.trim();
-    // 表。ヘッダー行・区切り行・`|` で始まる行が続くかぎりの本体からなる。
+    // 表は、ヘッダー行・区切り行と、続く `|` で始まる行からなる。
     if t.starts_with('|') && i + 1 < lines.len() && is_table_separator(&lines[i + 1]) {
         o.close_lists();
         let head = split_cells(raw);
@@ -1071,7 +1068,7 @@ fn table_block(o: &mut Html, lines: &[String], mut i: usize) -> Option<usize> {
     None
 }
 
-/// 画像だけの行を出力する。 該当しない行では何も出力せず None を返す。
+/// 画像だけの行を出力する。該当しない行では何も出力せず None を返す。
 fn image_block(o: &mut Html, lines: &[String], mut i: usize) -> Option<usize> {
     let raw = &lines[i];
     let t = raw.trim();
@@ -1098,7 +1095,7 @@ fn image_block(o: &mut Html, lines: &[String], mut i: usize) -> Option<usize> {
     None
 }
 
-/// 折りたたみ（<details>）を出力する。 該当しない行では何も出力せず None を返す。
+/// 折りたたみ（<details>）を出力する。該当しない行では何も出力せず None を返す。
 fn details_block(o: &mut Html, lines: &[String], mut i: usize) -> Option<usize> {
     let raw = &lines[i];
     let t = raw.trim();
@@ -1157,7 +1154,7 @@ fn details_block(o: &mut Html, lines: &[String], mut i: usize) -> Option<usize> 
     None
 }
 
-/// GitHub と同じ形式の注記を出力する。 該当しない行では何も出力せず None を返す。
+/// GitHub と同じ形式の注記を出力する。該当しない行では何も出力せず None を返す。
 fn alert_block(o: &mut Html, lines: &[String], mut i: usize) -> Option<usize> {
     let raw = &lines[i];
     let t = raw.trim();
@@ -1190,7 +1187,7 @@ fn alert_block(o: &mut Html, lines: &[String], mut i: usize) -> Option<usize> {
     None
 }
 
-/// 引用を出力する。 該当しない行では何も出力せず None を返す。
+/// 引用を出力する。該当しない行では何も出力せず None を返す。
 fn quote_block(o: &mut Html, lines: &[String], mut i: usize) -> Option<usize> {
     let raw = &lines[i];
     let t = raw.trim();
@@ -1211,14 +1208,14 @@ fn quote_block(o: &mut Html, lines: &[String], mut i: usize) -> Option<usize> {
     None
 }
 
-/// リストの項目を出力する。 該当しない行では何も出力せず None を返す。
+/// リストの項目を出力する。該当しない行では何も出力せず None を返す。
 fn list_block(o: &mut Html, lines: &[String], mut i: usize) -> Option<usize> {
     let raw = &lines[i];
     if let Some((mark, text, indent)) = list_item(raw) {
         // `list_item` は記号をそのまま返す。黒丸なら "•"、番号なら "1." である。
         let ord = mark != "•";
-        // 1 から始まらない番号は `start` で渡す。書いた番号で表示しないと、
-        // 途中から続ける番号付きのリスト（手順の続き）が毎回 1 に戻るため。
+        // 1 から始まらない番号は `start` で渡す。渡さないと、途中の番号から書いた
+        // 番号付きのリスト（手順の続き）が、1 から表示されるためである。
         let open_tag = |o: bool| -> String {
             if !o {
                 return "<ul>\n".to_string();
@@ -1277,7 +1274,7 @@ fn list_block(o: &mut Html, lines: &[String], mut i: usize) -> Option<usize> {
     None
 }
 
-/// 段落を出力し、次の行番号を返す。段落は、ほかのどのブロックでもない行が続くかぎりである。
+/// 段落を出力し、次の行番号を返す。ほかのどのブロックにも当たらない行の連続を、1 つの段落とする。
 fn paragraph(o: &mut Html, lines: &[String], mut i: usize) -> usize {
     // 段落の中の改行は `<br>` にし、空白でつながない（`PAPER.ja.md` 六章）。
     // 空白でつなぐと、表示画面から書き戻す際（`paperToMd`）に、3 行の段落が 1 行になって保存されるためである。
@@ -1358,7 +1355,7 @@ fn length(v: &str) -> Option<String> {
 /// 代替テキストは変えない。書き込む形は、利用者が入力する記法（`![猫 w:200px](…)`）と同じである。
 pub fn set_picture_size(line: &str, width: Option<&str>) -> String {
     let Some(crate::note::Block::Image { alt, link }) = crate::note::lone_image(line.trim()) else {
-        // 画像の行でない場合は、何も変えない。読めないものを書き換えないため。
+        // 画像の行でない場合は、何も変えない。
         return line.to_string();
     };
     let mut words: Vec<&str> = alt
@@ -1663,10 +1660,10 @@ mod tests {
                 "見出しの書式が出ない: {got}");
         // 折りたたみの中のコードブロックも、通常どおり組み立てる。
         assert!(got.contains("<pre") && got.contains("const a = 1;"), "中の枠が出ない: {got}");
-        // 山括弧が文字（`&lt;details&gt;`）として表示されていないこと。
+        // 山括弧が、文字（`&lt;details&gt;`）として表示されないことを確認する。
         assert!(!got.contains("&lt;details"), "文字のまま出ている: {got}");
 
-        // 見出しを書かなかった場合も、押下する場所があること。
+        // 見出しを書かなかった場合も、押下する場所があることを確認する。
         let bare = to_html(&lines("<details>\n\n中身\n\n</details>\n"));
         assert!(bare.contains("<summary>詳しく</summary>"), "{bare}");
 
@@ -1680,7 +1677,7 @@ mod tests {
         ));
         assert_eq!(nest.matches("<details").count(), 2, "{nest}");
         assert!(nest.contains("<p data-line") || nest.contains("そと側の段"), "{nest}");
-        // 外側の折りたたみの中に、内側の折りたたみが入っていること。
+        // 外側の折りたたみの中に、内側の折りたたみが入っていることを確認する。
         let outer = &nest[nest.find("<details").unwrap()..];
         assert!(outer.find("なか").unwrap() < outer.find("</details>").unwrap(), "{nest}");
 
@@ -1702,8 +1699,7 @@ mod tests {
 
     #[test]
     fn コードが強調より優先される() {
-        // バッククォートの中の `*` はアスタリスクとして表示する。利用者が `*` をバッククォートで
-        // 囲むのは、そのためである。
+        // バッククォートの中の `*` は、強調の記号として扱わず、文字として表示する。
         assert_eq!(inline("`a*b*c`"), vec![Inline::Code("a*b*c".into())]);
     }
 
@@ -1747,8 +1743,8 @@ mod tests {
 
     #[test]
     fn かたまりは元の行を持って出る() {
-        // 表示画面で直接編集するために必要である。クリックしたブロックの元のテキストを
-        // 取得できないと、表示画面は閲覧専用のままになるため。
+        // 各ブロックに、元のファイルの行番号と行数が付くことを確認する。
+        // 表示画面が、編集するブロックの元のテキストを取得するために使う。
         let out = super::to_html(&lines("---\ntitle: t\n---\n\n# 題\n\n本文。\n続き。\n"));
         assert!(out.contains("<h1 id=\"題\" data-line=\"4\" data-span=\"1\">"), "{out}");
         // 2 行にわたる段落は、1 つのブロックとして 2 行分を数える。
@@ -1804,8 +1800,8 @@ mod tests {
 
     #[test]
     fn javascript_のリンクはリンクにしない() {
-        // `javascript:` は古くからある攻撃の手口であり、README は外部から来たファイルのため。
-        // テキストは表示されるが、クリックしてもどこへも移動しない。
+        // `javascript:` のリンクを、クリックできないテキストとして表示することを確認する。
+        // 外部から受け取ったノートに書かれていても、実行しないためである。
         let html = to_html(&lines("[click](javascript:alert(1))"));
         assert!(html.contains("click"), "{html}");
         assert!(!html.contains("<a "), "{html}");
@@ -1968,8 +1964,8 @@ mod tests {
 
     #[test]
     fn 行頭の全角空白は_落とさない() {
-        // インデントは利用者が入力した文字である。`trim()` は全角空白も削るため、削るものを
-        // 半角の空白と tab に限っている。
+        // 行頭の全角空白を残すことを確認する。
+        // `trim()` を使うと全角空白も削られるため、削る文字を半角の空白と tab に限っている。
         let html = to_html(&lines("　字下げた段落。"));
         assert!(html.contains("<p>　字下げた段落。</p>"), "{html}");
     }

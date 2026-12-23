@@ -169,7 +169,7 @@ await step('カレンダー：端末の予定表の予定も、メモ欄に書�
     if (読み.body !== '駅前で待ち合わせ。') return '利用者の文章が変わっています: ' + JSON.stringify(読み.body);
     if (読み.alarmMin !== 10) return '何分前かを読めていません: ' + JSON.stringify(読み.alarmMin);
     if ((読み.tags || []).length) return '色を人の名前として読んでいます: ' + JSON.stringify(読み.tags);
-    // 色がそのままラベルの色になることを確認する。色を書いていない場合は、何も追加しないこと。
+    // メモ欄の色が、ラベルの色になることを確認する。色を書いていない場合に、何も追加しないことも確認する。
     const 塗り = evPaint(一本[0]);
     if (!塗り.includes('c0392b')) return 'ラベルの色になっていません: ' + JSON.stringify(塗り);
     return evPaint({ color: '' }) === '' ? true : '色を書いていないのに色が付いています';`, true);
@@ -754,7 +754,7 @@ if (process.env.TEAMCSV) {
         return true;
     `, true);
 
-    // 中身の見えない予定の縞模様（依頼 471）が、実際に画面に表示されるかを計算後の見た目で確認する（依頼 561）。
+    // 中身の見えない予定の縞模様（依頼 471）が表示されるかを、計算後のスタイルで確認する（依頼 561）。
     // 段の色を `background:` の一括指定で書くと、縞模様の `background-image` も消えるためである。
     await step('チームの予定表：中身の見えない予定は、本当に縞になっている', `
         calView = 'week'; calGroup = true; calDay = '2026-09-09';
@@ -771,7 +771,7 @@ if (process.env.TEAMCSV) {
         return true;
     `, true);
 
-    // 人の出し入れ・並び順・自分・時間帯の設定が、次に開いても残るかを確認する（依頼 562）。
+    // 人の表示と非表示・並び順・「自分はこの人」・時間帯の設定が、次に開いたときも残るかを確認する（依頼 562）。
     // デスクトップ版は起動し直さず、設定を保存する `remember` に値が渡っているかを見る。
     await step('カレンダー：人の出し入れ・並び・自分・時間帯を憶える', `
         const 元 = { calHide: calHide.slice(), calOrder: calOrder.slice(),

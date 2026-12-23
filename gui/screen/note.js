@@ -72,8 +72,8 @@ async function stepBack(forward) {
 /// 変わった行が無い場合（`-1`）は、移動しない。
 function landBack(at) {
     if (at < 0) return;
-    // 編集画面が表示されているときは、Monaco の caret を移動する（`gotoHead` と同じ条件）。
-    // 条件を `!== 'write'` と書くと、編集画面だけのときに移動しないため。
+    // コード画面が表示されているときは、Monaco の caret を移動する（`gotoHead` と同じ条件）。
+    // 条件を `!== 'write'` と書くと、コード画面だけのときに移動しないため。
     if (view !== 'read' && editor) {
         const line = at + 1;
         editor.revealLineNearTop(line);
@@ -358,7 +358,7 @@ async function putWhole(text) {
     await save();
 }
 
-/// 衝突した場所の一つについて、反映する側を決める。`which` は ours / theirs / both。
+/// 衝突した場所の1つについて、反映する側を決める。`which` は ours / theirs / both。
 async function chooseSpot(n, which) {
     if (!incoming || !incoming.spots || !incoming.spots[n]) return;
     const spot = incoming.spots[n];
@@ -671,7 +671,7 @@ async function save() {
             // どちらか一方を選択させると、もう一方の端末で書いた内容が失われるためである。
             const merged = await mergeIn(path, text, ancestor);
             if (merged === null) {
-                // 統合できなかった場合（同期先を読めないなど）は、ノートを開き直してファイルの内容を表示する。
+                // マージできなかった場合（同期先を読めないなど）は、ノートを開き直してファイルの内容を表示する。
                 state.dirty = false;
                 await openNote(path);
                 return;
@@ -679,7 +679,7 @@ async function save() {
             text = merged;
         }
         if (r && r.stamp) state.stamp = r.stamp;
-        // 書き込めた時点で画面とファイルが一致したので、統合の基準（`state.base`）を更新する。
+        // 書き込めた時点で画面とファイルが一致するため、マージの基準（`state.base`）を更新する。
         state.base = text;
         state.dirty = false;
         el('state').textContent = '保存しました';
@@ -702,7 +702,7 @@ async function save() {
 }
 
 /// 作成したノートの本文に入力位置を置く。表示画面では描き終えてから本文の末尾に置き、コード画面ではエディタに置く。
-/// 表示画面のまま隠れたエディタに置くと、入力した文字が失われ、`n` が別のノートを作るため。
+/// 表示画面のまま隠れたエディタに置くと、入力した文字が失われ、`n` キーで別のノートが作られるためである。
 async function caretToNew() {
     if (view === 'write' || !state.open) { if (editor) editor.focus(); return; }
     await drawRead();
@@ -737,7 +737,7 @@ async function newNote(title) {
 }
 
 /// 新しいノートのダイアログを表示する（依頼 513）。タイトル・タグ・テンプレートを選択できる。
-/// 何も入力しなくても作成できる。タイトルが空の場合は、本文の一行目をタイトルにする。
+/// 何も入力しなくても作成できる。タイトルが空の場合は、本文の1行目をタイトルにする。
 let nnDone = null;
 function askNewNote() {
     const box = el('newform');
@@ -961,8 +961,8 @@ document.addEventListener('keydown', (e) => {
 function anywhereKey(e) {
     // F12 の画面の切り替えは、エディタで入力しているときも動作させる。
     if (e.code === 'F12') { e.preventDefault(); setZen(!zen); return true; }
-    // F5 は、どこで入力していても動作させる。外部でフォルダごと削除されたときに
-    // 押下するキーなので、エディタの中にいるときに動作しないと意味がないため。
+    // F5 は、どこで入力していても動作させる。外部でフォルダごと削除されたときに押下するキーのため、
+    // エディタに入力位置がある場合も、読み直せるようにする。
     if (e.code === 'F5' || ((e.metaKey || e.ctrlKey) && e.code === 'KeyR' && !e.shiftKey)) {
         e.preventDefault(); cmdRefresh(); return true;
     }
@@ -1019,7 +1019,7 @@ function modifierKey(e, inField, inEditor) {
     if ((e.metaKey || e.ctrlKey) && e.shiftKey && e.code === 'Slash') {
         e.preventDefault(); cmdKeys(); return true;
     }
-    // 左の列を畳む（Inkdrop の ⌘/ と同じ）。狭い画面では二列分の幅を本文に使えるため。
+    // 左の列を畳む（Inkdrop の ⌘/ と同じ）。狭い画面では2列分の幅を本文に使えるため。
     if ((e.metaKey || e.ctrlKey) && e.code === 'Slash') {
         e.preventDefault();
         // `⌥` を加えた場合は、ノートの一覧の列を畳む（依頼 447）。

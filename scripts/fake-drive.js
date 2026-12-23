@@ -101,7 +101,7 @@ function fakeOps(s, u, body, json) {
     return undefined;
 }
 
-/// Drive の API（amber が使うものだけ）に応答する。接続できない状態では、応答せずに切断する。
+/// Drive の API（amber が使うものだけ）に応答する。
 function driveApi(s, req, res, u, body, bodyBytes, json) {
     // 接続できない状態では、応答せずに切断する（デスクトップ版には fetch failed として見える）。
     if (s.broken) { req.socket.destroy(); return; }

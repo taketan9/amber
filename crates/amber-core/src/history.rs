@@ -48,8 +48,7 @@ pub fn keep(
     };
     let mine = list_shelf(&shelf);
     if let Some(last) = mine.last() {
-        // 同じ内容を 2 回保存しない。開いて閉じただけで 1 世代増えると、
-        // 履歴が「開いた回数」の記録になってしまうため。
+        // 同じ内容を 2 回保存しない。保存すると、開いて閉じるだけで 1 世代増えるためである。
         let at = shelf.join(last);
         if std::fs::read_to_string(&at).map(|s| s == text).unwrap_or(false) {
             return Ok(None);
@@ -90,12 +89,12 @@ pub fn list(root: &Path, at: &Path) -> Result<Vec<Version>> {
         anyhow::bail!("ノートの置き場所の外です");
     };
     let mut out = Vec::new();
-    // `at` がノート 1 つのディレクトリ（中に `<stamp>.md` が並ぶ）でも、フォルダ（中にディレクトリが
-    // 並ぶ）でも、同じ走査の方法で集められる。
+    // `at` がノートの場合は世代のファイルが、フォルダの場合はノートごとのディレクトリが、中に並ぶ。
+    // どちらの場合も、同じ走査で集められる。
     if shelf.is_dir() {
         walk(&shelf, &home(root), &mut out, 0);
     }
-    // 新しい順に並べる。`stamp` がそのまま時刻のため、`stamp` で並べれば時刻順になる。
+    // 新しい順に並べる。`stamp` は、文字列の順が時刻の順と一致する。
     out.sort_by(|a, b| b.stamp.cmp(&a.stamp));
     Ok(out)
 }

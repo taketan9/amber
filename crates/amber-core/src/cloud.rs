@@ -50,9 +50,7 @@ pub fn shape(name: &str) -> Option<Spot> {
     if !is_note(name) {
         return None;
     }
-    // 競合コピー
-    //
-    // Syncthing: `買い物リスト.sync-conflict-20260906-210400-ABCDEFG.md`
+    // Syncthing の競合コピー。`買い物リスト.sync-conflict-20260906-210400-ABCDEFG.md` の形である。
     let (stem, ext) = match name.rsplit_once('.') {
         Some((s, e)) => (s, e),
         None => return None,
@@ -151,7 +149,7 @@ mod tests {
         assert_eq!(n.of, "買い物リスト.md");
         assert_eq!(n.by, "");
 
-        // Syncthing。
+        // Syncthing の競合コピーの名前。
         let y = shape("買い物リスト.sync-conflict-20260906-210400-ABCDEFG.md").unwrap();
         assert_eq!(y.kind, Kind::Clash);
         assert_eq!(y.of, "買い物リスト.md");

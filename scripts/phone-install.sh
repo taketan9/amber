@@ -23,7 +23,7 @@ done <<< "$rows"
 
 hit=0
 failed=0
-# ビルドするはずの版。入れるアプリの版と異なる場合は、入れずに失敗とする。
+# Xcode のプロジェクトに書いた版。ビルドしたアプリの版と異なる場合は、端末に入れずに失敗とする。
 version=$(sed -n 's/.*MARKETING_VERSION = \([0-9.]*\);.*/\1/p' ios/Cian.xcodeproj/project.pbxproj | head -1)
 while IFS=$'\t' read -r name ident udid model trouble; do
     [ -z "$ident" ] && continue

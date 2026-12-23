@@ -26,7 +26,7 @@ pub(super) fn syncplan(p: &serde_json::Value) -> anyhow::Result<serde_json::Valu
         .iter()
         .map(|f| crate::sync::Here {
             rel: f.rel.clone(),
-            // 変わっていないファイルは読み直さない（読み直すと、30 秒ごとにすべてのファイルを読むことになるため）
+            // 変更されていないファイルは読み直さない。読み直すと、30 秒ごとにすべてのファイルを読むためである。
             hash: crate::sync::print_of(&f.note.path),
         })
         .collect();
@@ -65,7 +65,7 @@ pub(super) fn syncplan(p: &serde_json::Value) -> anyhow::Result<serde_json::Valu
     if !skip.is_empty() {
         was.retain(|w| !crate::notebook::skipped(&w.rel, &skip));
     }
-    // 手元で改名し、まだ同期先に反映していないファイル（依頼 492）。
+    // 端末で改名し、まだ同期先に反映していないファイル（依頼 492）。
     let moves = crate::sync::moves(&root, who);
     let steps: Vec<serde_json::Value> = crate::sync::plan_with_moves(&here, &there, &was, &moves)
         .into_iter()
@@ -74,7 +74,7 @@ pub(super) fn syncplan(p: &serde_json::Value) -> anyhow::Result<serde_json::Valu
     Ok(serde_json::json!({ "steps": steps }))
 }
 
-/// 同期の手順の1つを、画面に渡す形にする。競合の手順には、分かれる前の版の指紋（`base`）を付ける。
+/// 同期の手順の1つを、画面に渡す形にする。競合の手順には、分かれる前の版のハッシュ（`base`）を付ける。
 fn step_json(s: crate::sync::Step, was: &[crate::sync::Was]) -> serde_json::Value {
     let from = match &s {
         crate::sync::Step::MoveThere { from, .. }
@@ -91,7 +91,7 @@ fn step_json(s: crate::sync::Step, was: &[crate::sync::Was]) -> serde_json::Valu
         | crate::sync::Step::MoveHere { id, to, .. } => (Some(id.clone()), to.clone()),
     };
     // 競合した場合は、分かれる前の版のハッシュを付ける。
-    // 呼び出し側は、`baseread` で分かれる前の中身を取得し、三方向マージを行う。
+    // 呼び出し側は、ハッシュを `baseread` に渡して分かれる前の中身を取得し、三方向マージを行う。
     let base = match &s {
         crate::sync::Step::Clash { .. } => was
             .iter()
@@ -135,7 +135,7 @@ pub(super) fn syncmove(p: &serde_json::Value) -> anyhow::Result<serde_json::Valu
     Ok(serde_json::json!({ "path": to.display().to_string(), "rel": rel, "deviated": deviated, "rewrote": rewrote }))
 }
 
-/// 作成時刻の名前のまま残っているノートを、一度だけタイトルの名前にそろえる（決めごと 7）。
+/// ファイル名が作成日時のままのノートを、一度だけ、タイトルに合わせて改名する（依頼 492）。
 pub(super) fn tidynames(p: &serde_json::Value) -> anyhow::Result<serde_json::Value> {
     let root = std::path::PathBuf::from(arg(p, "path"));
     let done: Vec<serde_json::Value> = crate::naming::tidy_names(&root)
@@ -145,7 +145,7 @@ pub(super) fn tidynames(p: &serde_json::Value) -> anyhow::Result<serde_json::Val
     Ok(serde_json::json!({ "renamed": done }))
 }
 
-/// ファイル 1 件の指紋（`sync::fingerprint`）を返す。アップロードの際に、同期先へメタデータとして付ける。
+/// ファイル 1 件のハッシュ（`sync::fingerprint`）を返す。アップロードの際に、同期先へメタデータとして付ける。
 pub(super) fn syncprint(p: &serde_json::Value) -> anyhow::Result<serde_json::Value> {
     let bytes = std::fs::read(arg(p, "path")).unwrap_or_default();
     Ok(serde_json::json!({ "print": crate::sync::fingerprint(&bytes) }))
@@ -164,7 +164,7 @@ pub(super) fn syncdown(p: &serde_json::Value) -> anyhow::Result<serde_json::Valu
     std::fs::rename(&tmp, &path)?;
     Ok(serde_json::json!({
         "ok": true,
-        // 書き込んだ中身の指紋（`synced` に渡すため・依頼 675）
+        // 書き込んだ中身のハッシュ。呼び出し側が `synced` に渡す（依頼 675）。
         "print": crate::sync::fingerprint(text.as_bytes()),
         "stamp": crate::stamp::of(&path).as_ref().map(stamp_json),
     }))
@@ -216,7 +216,7 @@ pub(super) fn synced(p: &serde_json::Value) -> anyhow::Result<serde_json::Value>
         let dir = root.join(".amber").join("base");
         std::fs::create_dir_all(&dir)?;
         for d in &done {
-            // 画像の分かれる前の版は保存しない（画像はマージしないため不要である）。
+            // 画像はマージしないため、分かれる前の版を保存しない。
             if crate::sync::is_asset(&d.rel) {
                 continue;
             }
@@ -240,7 +240,7 @@ pub(super) fn synced(p: &serde_json::Value) -> anyhow::Result<serde_json::Value>
         .unwrap_or_default();
     crate::sync::forget_moves(&root, who, &moved);
     if keep_base {
-        // どの記録からも参照されていない版は削除する。`.amber/base` の容量が増え続けないようにするため。
+        // 同期先（`who`）の記録から参照されていない版は削除する。`.amber/base` の容量が増え続けるのを防ぐためである。
         let live: std::collections::HashSet<String> =
             crate::sync::recall(&root, who).into_iter().map(|w| w.hash).collect();
         if let Ok(rd) = std::fs::read_dir(root.join(".amber").join("base")) {
@@ -310,7 +310,7 @@ pub(super) fn merge(p: &serde_json::Value) -> anyhow::Result<serde_json::Value> 
         "spots": m.spots.iter().map(|s| serde_json::json!({
             "ours": [s.ours.0, s.ours.1], "theirs": [s.theirs.0, s.theirs.1],
         })).collect::<Vec<_>>(),
-        // front matter で競合したキー（本文には手元の値を入れてある）。
+        // front matter で競合したキー（本文には端末の値を入れてある）。
         "fields": m.fields.iter().map(|f| serde_json::json!({
             "key": f.key, "ours": f.ours, "theirs": f.theirs,
         })).collect::<Vec<_>>(),

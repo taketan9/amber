@@ -133,7 +133,7 @@ final class Clipping: NSObject {
     }
 
     /// `paper.js` を読み込んだ `WKWebView` を返す。HTML に埋め込むと `</script` で切れるため、`WKUserScript` で読み込む。
-    /// ウィンドウに無いと `evaluateJavaScript` の結果が返らない場合があり、大きさ 0 で追加する。
+    /// ウィンドウに追加しないと `evaluateJavaScript` の結果が返らない場合があるため、大きさ 0 で追加する。
     private func ready() throws -> WKWebView {
         if let web { return web }
         // `paper.js` はデスクトップ版の `gui/screen/paper.js` をビルドの際にコピーしたもの。

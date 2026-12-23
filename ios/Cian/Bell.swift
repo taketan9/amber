@@ -152,7 +152,7 @@ enum Bell {
 @MainActor
 final class Ring: NSObject, ObservableObject, UNUserNotificationCenterDelegate {
     static let shared = Ring()
-    /// タップされた通知のノートのパス。処理した側が消す。
+    /// タップされた通知のノートのパス。一覧の画面が、ノートを開くときに `nil` に戻す。
     @Published var wanted: String?
 
     /// 通知の受け取りを開始する。アプリの起動が終わる前に設定しなければならない。

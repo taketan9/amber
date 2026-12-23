@@ -18,7 +18,7 @@ final class Drive {
     static let calScope = "https://www.googleapis.com/auth/calendar.app.created"
     static let homeName = "ambər"
 
-    /// 試験のための接続先の差し替え（`walk-phone.sh` が偽の Drive を指定する）。通常の利用では使わない。
+    /// 試験のための接続先の差し替え（`walk-phone.sh` が試験用の Drive を指定する）。通常の利用では使わない。
     private let env = ProcessInfo.processInfo.environment
     private var apiUrl: String { env["AMBER_DRIVE_URL"] ?? "https://www.googleapis.com" }
     private var tokenUrl: String { env["AMBER_DRIVE_URL"].map { $0 + "/token" } ?? "https://oauth2.googleapis.com/token" }
@@ -162,7 +162,7 @@ final class Drive {
         return Who(name: user?["displayName"] as? String ?? "", email: user?["emailAddress"] as? String ?? "")
     }
 
-    /// 現在使えるアクセスキーを返す。期限が切れている場合は、利用者に確認せずに更新する。キーが無い場合は nil を返す。
+    /// 現在使えるキーを返す。期限が切れている場合は、利用者に確認せずに更新する。キーが無い場合は nil を返す。
     private func token() async throws -> String? {
         guard var kept = load() else { return nil }
         if Date().timeIntervalSince1970 < kept.until { return kept.access }
@@ -408,12 +408,12 @@ final class Drive {
         return got["id"] as? String ?? (id ?? "")
     }
 
-    /// 1 件のファイルをダウンロードする（文字列として）。
+    /// ファイルを1件ダウンロードし、文字列で返す（ノート用）。
     func download(_ id: String) async throws -> String {
         let (data, _) = try await api("/drive/v3/files/" + Self.q(id) + "?alt=media")
         return String(data: data, encoding: .utf8) ?? ""
     }
-    /// 1 件のファイルをダウンロードする（画像・バイト列のまま）。
+    /// ファイルを1件ダウンロードし、バイト列のまま返す（画像用）。
     func downloadBytes(_ id: String) async throws -> Data {
         let (data, _) = try await api("/drive/v3/files/" + Self.q(id) + "?alt=media")
         return data

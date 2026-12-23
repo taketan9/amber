@@ -1,5 +1,5 @@
 //! ノートを読み込み、読み込んだときと同じ文字コード・BOM・改行コードで書き戻す。
-//! クラウドにしか無いファイルは、同期サービスにダウンロードさせてから開く。
+//! 書き込みの途中で失敗しても元の内容が残るように、一時ファイルを経由する。
 
 use std::path::Path;
 
@@ -50,7 +50,7 @@ impl Encoding {
 pub enum Eol {
     Lf,
     Crlf,
-    /// 古い Mac の改行コード。ほとんど使われないが、LF と CRLF を扱うなら、CR を追加する手間はほとんど無いため対応する。
+    /// 古い Mac の改行コード。
     Cr,
 }
 
@@ -78,8 +78,8 @@ impl Eol {
 /// 読み込むファイルの大きさの上限。人が書いたノートは、写真を埋め込んでも上限より十分に小さい。
 const MAX_BYTES: u64 = 32 * 1024 * 1024;
 
-/// `path` を文章として読み込む。タブはタブのまま読み込む。画面で桁を揃えるための
-/// タブの展開は表示側が行う処理で、保存に含めると編集していない行が書き換わるため。
+/// `path` をテキストとして読み込む。タブは空白に展開しない。
+/// 展開して保存すると、編集していない行が書き換わるためである。
 pub fn read(path: &Path) -> Result<TextFile> {
     let meta = std::fs::metadata(path).with_context(|| format!("{} の情報を取得できません", path.display()))?;
     if meta.is_dir() {
@@ -97,8 +97,8 @@ pub fn read(path: &Path) -> Result<TextFile> {
         _ if bytes.starts_with(&[0xFF, 0xFE]) => (Encoding::Utf16Le, true),
         _ if bytes.starts_with(&[0xFE, 0xFF]) => (Encoding::Utf16Be, true),
         _ => {
-            // 先に UTF-8 として読み込み、読み込めない場合は Shift_JIS として読み込む。grep と同じ順で、
-            // 古いファイルには Shift_JIS のものがまだあるため。
+            // 先に UTF-8 として読み込み、読み込めない場合は Shift_JIS として読み込む。
+            // 古いノートには、Shift_JIS で保存したものがあるためである。
             let (_, _, bad) = encoding_rs::UTF_8.decode(&bytes);
             if bad {
                 let (_, _, sjis_bad) = encoding_rs::SHIFT_JIS.decode(&bytes);
@@ -233,7 +233,7 @@ mod tests {
 mod tests_675 {
     use super::*;
 
-    // 依頼 677: Shift_JIS に無い文字は、書き込まずにエラーを返す（`&#128512;` に置き換えない）
+    // 依頼 677: Shift_JIS に無い文字は、`&#128512;` に置き換えて書き込まず、エラーを返すことを確認する。
     #[test]
     fn shift_jis_に無い字は書かずに断る() {
         let d = tempfile::tempdir().unwrap();
@@ -247,7 +247,7 @@ mod tests_675 {
         assert_eq!(read(&p).unwrap().lines, vec!["あい".to_string()], "元のまま残る");
     }
 
-    // 依頼 677: 一時的な名前のファイルを経由して書き込む（途中で異常終了しても 0 バイトにしない）
+    // 依頼 677: 一時ファイルを経由して書き込み、書き込んだ後に一時ファイルが残らないことを確認する。
     #[test]
     fn 仮の名を経て書き_残骸を残さない() {
         let d = tempfile::tempdir().unwrap();
@@ -260,7 +260,7 @@ mod tests_675 {
         let names: Vec<_> = std::fs::read_dir(d.path()).unwrap().flatten()
             .map(|e| e.file_name().to_string_lossy().into_owned()).collect();
         assert_eq!(names, vec!["n.md".to_string()]);
-        // 書き込めない場所の場合も、元のファイルは残る
+        // 書き込めない場所を渡した場合は、エラーを返す。
         assert!(put(&d.path().join("無い/x.md"), b"x").is_err());
     }
 }

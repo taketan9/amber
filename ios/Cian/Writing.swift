@@ -13,18 +13,18 @@ struct NoteView: View {
     /// 表を作成するシートを、親の画面に表示させる処理。
     /// `TabView` のページに付けたシートは、ページが作り直されると開かない場合があるためである。
     let table: () -> Void
-    /// 写真の選択画面も、同じ理由で親の画面に表示してもらう。
+    /// 写真の選択画面を、親の画面に表示させる処理。親の画面に表示させる理由は `table` と同じである。
     let photo: () -> Void
     /// 「コード」画面の書式のボタンの列で、あまり使わないボタンの行を開いているか。
     @State private var more = false
     @State private var trouble: String?
     /// 長押しされた図の、元の文字列（コードブロックごと）。
     @State private var fixingText: Fixing?
-    /// 競合した箇所を選択するダイアログ（依頼 501）。
+    /// 競合した箇所を選択するシートを表示しているか（依頼 501）。
     @State private var choosing = false
     /// 絵文字の一覧を表示しているか（依頼 418）。
     @State private var facing = false
-    /// 画像の大きさを確認しているか（依頼 420）。
+    /// 画像の大きさを選択するダイアログを表示しているか（依頼 420）。
     @State private var sizing = false
     /// 画像の説明文を入力している間の文字（依頼 806）。`nil` の間はダイアログを表示しない。
     @State private var altering: String?
@@ -38,7 +38,7 @@ struct NoteView: View {
     @State private var held: Tapped?
     /// 「表示」画面へ操作の指示を渡すオブジェクト。
     @StateObject private var hand = PaperHand()
-    /// 「表示」画面でキーボードが表示されているか。書式のボタンの列を表示するかどうかの判定に使う。
+    /// 「表示」画面に、書式のボタンの列を表示するか。値を変える処理は無く、常に表示する。
     @State private var reading = true
 
     /// 「表示」画面の書式のボタンの列。「コード」画面より項目が少ない。
@@ -205,7 +205,7 @@ struct NoteView: View {
         UIApplication.shared.open(u)
     }
 
-    /// ` ```mermaid ` の中身。
+    /// ` ```mermaid ` のコードブロックの中身を返す。
     private func fence(_ md: String) -> String {
         var lines = md.components(separatedBy: "\n")
         if lines.first?.hasPrefix("```") == true { lines.removeFirst() }
@@ -367,7 +367,7 @@ struct NoteView: View {
         }
     }
 
-    /// 「表示」の画面の本体（Paper）と、選択と図の編集のシート。
+    /// 「表示」の画面の本体（`Paper`）と、競合した箇所の選択と図の編集のシート。
     private var paperView: some View {
         // 「表示」画面はデスクトップ版と同じ処理を使い、端末によって違う文字列が保存されることを防ぐ。
         // HTML は core の `to_html` が作り、Markdown へは共用の `gui/screen/paper.js` が書き戻す。
@@ -409,7 +409,7 @@ struct NoteView: View {
         }
     }
 
-    /// 「表示」の画面（デスクトップ版と共用する paper.js の画面）と、ブロックを押下したときの選択肢。
+    /// 「表示」の画面（デスクトップ版と共用する `paper.js` の画面）と、ブロックをタップしたときの選択肢。
     private var readingView: some View {
         paperView
         // 直接編集できないブロックとリンクをタップすると、操作を選択するダイアログを表示する（依頼 403）。
@@ -514,8 +514,8 @@ struct NoteView: View {
                 .padding(.horizontal, 10)
                 .padding(.top, 6)
             }
-            // 移動のボタンは独立した行の右側に置く。親指のある側で、記号のボタンから
-            // 離してある。片方をタップしたつもりで、もう片方に当たらないようにするため。
+            // カーソルを動かすボタンは、記号のボタンとは別の行の、親指に近い右側に置く。
+            // 記号のボタンをタップするつもりで、誤ってタップしないようにするため。
             HStack(spacing: 6) {
                 Button("閉じる") { writing = false }.font(.callout)
                 Spacer(minLength: 0)
@@ -555,8 +555,8 @@ struct NoteView: View {
         return row.prefix(while: { $0 == "#" }).count
     }
 
-    /// 書式のボタンの結果を core に訊いて入れる（`Marks.mark`）。core が断った場合は、理由を表示する。
-    /// 通知せずに何も起きないボタンは、押下できるのに動作しないボタンと区別できないため。
+    /// 書式のボタンの結果を core（`Marks.mark`）から受け取り、本文に反映する。core が断った場合は、理由を表示する。
+    /// 表示しないと、利用者には、タップしても何も起きないボタンに見えるため。
     private func apply(_ kind: String, _ with: String = "") {
         do { put(try Marks.mark(tab.text, tab.pick, kind, with)) }
         catch { trouble = "書式を付けられません: " + error.localizedDescription }
@@ -581,9 +581,8 @@ struct NoteView: View {
         tab.pick = pick
     }
 
-    /// 「表示」画面でタップされたチェックボックスを切り替える。
-    ///
-    /// 本文に直接書き込む。保存は、ほかの入力と同じように、少しあとで親の画面が行う。
+    /// チェックボックスを切り替え、本文に反映する。
+    /// 保存は、ほかの入力と同じように、少し待ってから親の画面が行う。
     private func tick(_ b: Block) {
         guard b.line >= 0 else { return }
         do {
@@ -672,7 +671,7 @@ struct Crumbs: View {
     /// ルートからのパス。ルート自身は `""`。
     let at: String
     let root: String
-    /// 戻り先のパスを渡して呼ばれる。
+    /// 名前がタップされたときに、移動先のパスを渡して呼び出す処理。
     let go: (String) -> Void
 
     var body: some View {

@@ -63,8 +63,8 @@ fn under(root: &Path, rest: &str) -> Option<PathBuf> {
     (at != root).then_some(at)
 }
 
-/// 何のバックアップかを記録するため、zip の中に入れるファイルの名前。
-/// 復元の際に、先頭のフォルダを取り除くかを決める。保存場所全体の zip と、フォルダ 1 つの zip は、形が同じである。
+/// 何のバックアップかを記録するため、zip の中に入れるファイルの名前。復元の際に、先頭のフォルダを取り除くかを決める。
+/// 保存ディレクトリ全体の zip と、フォルダ 1 つの zip は、構造が同じで区別できないためである。
 pub const LABEL: &str = ".amber-backup.json";
 
 /// `sources` をすべて、フォルダの名前を先頭に付けて zip にする。
@@ -140,7 +140,7 @@ fn walk(root: &Path) -> Vec<(PathBuf, PathBuf)> {
     out
 }
 
-// zip の名前が `root` の外へ出ようとした場合に拒否することと、先頭のフォルダが取り除かれることを確認する。
+// zip の中の名前が `root` の外を指す場合に、書き込み先を返さないことを確認する。
 #[cfg(test)]
 mod tests {
     use super::*;

@@ -51,7 +51,7 @@ struct Hello: View {
                 Button {
                     start()
                 } label: {
-                    // ボタンの文言には、タップしたときに起きることを書く（文言は本人の決定）。
+                    // ボタンの文言には、タップしたときに起きることを書く（文言は利用者が決めた）。
                     Text(busy ? "ブラウザで許可してください" : "Google アカウント連携して始める")
                         .font(.headline)
                         .frame(maxWidth: .infinity)
@@ -59,7 +59,7 @@ struct Hello: View {
                 }
                 .buttonStyle(.borderedProminent)
                 .disabled(busy)
-                // サインインしない選択肢は、文字のリンクにする（本人の決定）。
+                // サインインしない選択肢は、文字のリンクにする（利用者の決定）。
                 // 同じ形のボタンにすると、2つの選択肢が同じ程度に勧められているように見えるため。
                 Button("いまはアカウント連携しない") { shut(false) }
                     .font(.footnote)
@@ -82,7 +82,7 @@ struct Hello: View {
                 shut(true)
             } catch {
                 // エラーは、数秒で消える通知ではなく、画面に残る文字で表示する（デスクトップ版と同じ）。
-                // サインインの再試行は勧めない（本人の決定）。
+                // サインインの再試行は勧めない（利用者の決定）。
                 said = "サインインできませんでした: " + error.localizedDescription
                 busy = false
             }

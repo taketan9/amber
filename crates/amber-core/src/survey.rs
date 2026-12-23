@@ -7,11 +7,11 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::SystemTime;
 
-/// 調査結果の 1 項目。
+/// 走査で見つかった 1 項目。
 #[derive(Debug, Clone)]
 pub struct Row {
-    /// 調査対象のルートから見た位置。区切りは常に `/` とする。どの OS でも同じ形で
-    /// 読めるようにし、呼び出し側に 2 通りの書き方を扱わせないため。
+    /// 走査を始めたフォルダからの相対パス。区切りは、どの OS でも `/` とする。
+    /// 呼び出し側が、OS ごとに異なる区切りを扱わずに済むようにするためである。
     pub rel: String,
     pub path: PathBuf,
     pub is_dir: bool,
@@ -30,15 +30,15 @@ pub struct Row {
 /// 件数で打ち切ると、一覧に無いノートを同期が削除されたものと判断し、Drive から削除する（依頼 691）。
 pub const ALL: usize = usize::MAX;
 
-/// 探索する範囲。どちらの上限も、1 回の呼び出しでホームディレクトリ全体を
-/// 走査させないために設ける。上限に達した場合は、どちらも報告される。
+/// 走査する範囲。1 回の呼び出しでホームディレクトリの全体を走査しないように、深さと項目の数に上限を設ける。
+/// 上限に達したことは、`Survey` の `unopened` と `stopped_at` で返す。
 #[derive(Debug, Clone, Copy)]
 pub struct Limits {
     /// ルートからの階層数。1 の場合は直下の一覧だけになる。
     pub depth: usize,
     /// 返す項目数の上限。
     pub rows: usize,
-    /// ドットで始まるディレクトリ（`.git` など）の中を調べるか。
+    /// 名前がドットで始まるファイルとディレクトリ（`.git` など）を、走査に含めるか。
     pub hidden: bool,
     /// 大きさの集計で参照してよい項目の数。1 回の走査の全体で共有する。
     /// フォルダごとに上限を設けると、入れ子のフォルダで同じファイルを何度も数え、時間がかかる。
@@ -47,8 +47,7 @@ pub struct Limits {
 
 impl Default for Limits {
     fn default() -> Self {
-        // 3 階層あれば、`project/src/module` や、ビルド成果物が置かれる典型的な
-        // 場所まで届く。1 回の呼び出しでディスク全体を走査することにもならない。
+        // 初期設定の 3 階層では、`project/src/module` の深さまでが一覧に入る。
         Self { depth: 3, rows: 600, hidden: false, size_budget: 120_000 }
     }
 }
@@ -60,18 +59,18 @@ pub struct Survey {
     /// 項目の数の上限に達した深さ。達していない場合は `None`。
     /// 浅い階層から順に走査するため、上限に達した深さより浅い階層は、すべて一覧に入っている。
     pub stopped_at: Option<usize>,
-    /// 深さの上限で打ち切られ、中を調べなかったディレクトリ。
+    /// 深さの上限で打ち切られ、中を調べなかったディレクトリの数。
     pub unopened: usize,
 }
 
 impl Survey {
-    /// どちらかの理由で、何かが抜けているか。
+    /// 深さか項目の数の上限によって、一覧に入っていない項目があるかを返す。
     pub fn partial(&self) -> bool {
         self.stopped_at.is_some() || self.unopened > 0
     }
 
-    /// 完全に列挙できたと分かっている、いちばん深い階層。最初の階層の途中で
-    /// 止まった場合は `None`（何も判断できないため）。
+    /// すべての項目が一覧に入っている、最も深い階層を返す。
+    /// 1 階層目の途中で打ち切った場合は、該当する階層が無いため、`None` を返す。
     pub fn whole_to(&self) -> Option<usize> {
         match self.stopped_at {
             None => self.rows.iter().map(|r| r.depth).max(),
@@ -103,8 +102,8 @@ pub fn survey(root: &Path, limits: Limits, cancel: &AtomicBool) -> Survey {
             }
             let path = e.path();
             let ft = e.file_type();
-            // シンボリックリンクはリンクそのものとして扱い、リンク先をたどらない。`du` と
-            // 同じ決まりで、調査が無限ループしないようにするためでもある。
+            // シンボリックリンクは、リンク先をたどらず、リンクそのものとして扱う（`du` と同じ決まり）。
+            // リンクが循環しているフォルダでも、走査が終わるようにするためである。
             let link = ft.as_ref().map(|t| t.is_symlink()).unwrap_or(false);
             let is_dir = !link && ft.as_ref().map(|t| t.is_dir()).unwrap_or(false);
             let meta = e.metadata().ok();
@@ -199,7 +198,7 @@ mod tests {
         s.rows.iter().find(|r| r.rel == rel).unwrap_or_else(|| panic!("no row {rel}: {:?}", s.rows.iter().map(|r| &r.rel).collect::<Vec<_>>()))
     }
 
-    /// ディレクトリは*配下*の合計サイズを持つことを確認する。
+    /// ディレクトリの大きさが、配下のファイルの合計になることを確認する。
     #[test]
     fn ディレクトリは配下の合計を持って返る() {
         let d = sandbox();
@@ -222,7 +221,7 @@ mod tests {
         assert!(shallow.unopened >= 2, "and it says which doors it did not open");
     }
 
-    /// `hidden` が off の場合は、ドットで始まるディレクトリ（`.git`）が除外されることを確認する。
+    /// `hidden` が偽の場合は `.git` が除外され、真の場合は含まれることを確認する。
     #[test]
     fn 隠しファイルを見るかどうかは選べる() {
         let d = sandbox();

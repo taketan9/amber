@@ -1,6 +1,6 @@
 #!/bin/zsh
-# Mac の実際の予定表に書き込む試験のために、許可を求められる Electron のコピーを作る（依頼 760）。
-# 実行: scripts/cal-electron.sh（試験の実行方法と仕組みの説明: docs/source-notes.ja.md）
+# Mac の実際の予定表に書き込む試験で使う、Electron のコピーを作る（依頼 760）。実行: scripts/cal-electron.sh
+# コピーした Electron は、予定表への許可を求める画面を表示できる。詳しい説明: docs/source-notes.ja.md
 set -e
 here="${0:A:h}"
 root="${here:h}"

@@ -36,7 +36,7 @@ xcrun devicectl device install app --device <UDID> ios/build/Debug-iphoneos/Cian
 **`Info.plist` は自動生成せず、手で書いています。** `GENERATE_INFOPLIST_FILE` は、Xcode に
 build setting があるキーしか扱えません。`UIFileSharingEnabled` には build setting が無いため、
 指定しても通知なく除外されます。一方、`LSSupportsOpeningDocumentsInPlace` は反映されるため、
-「ファイル」アプリ側の問題のように見えます。ノートのフォルダが「ファイル」アプリに表示されるのは、
+原因が「ファイル」アプリの側にあるように見えます。ノートのフォルダが「ファイル」アプリに表示されるのは、
 この 2 つの設定がそろった場合だけです。
 
 **Rust のビルドには `[profile.ios]` を使います（`release` ではありません）。** `release` は
@@ -49,14 +49,14 @@ Xcode より新しい LLVM のビットコードを残すためです。どち�
 Xcode だけでビルドすると、ビルドもインストールも起動も成功しますが、
 **新しいボタンをタップした時点で「知らない操作: remind」のようなエラーが表示されます。**
 エラーの内容が Swift 側の問題に見えるため、原因の特定に時間がかかります。
-これを防ぐため、`Engine freshness` というビルドフェーズ（`scripts/ios-fresh.sh`）を最初に実行し、
-Rust のソースがライブラリより新しい場合は、その場でビルドを失敗させる仕組みです。
+これを防ぐため、「エンジンが新しいか」というビルドフェーズ（`scripts/ios-fresh.sh`）を最初に実行します。
+Rust のソースがライブラリより新しい場合は、このフェーズがビルドを失敗させる仕組みです。
 ビルドフェーズを追加する場合、id には使われていない 24 桁の値を選んでください。
 既存の id と重複すると、Xcode は「プロジェクトを読めません」としか表示しません。
 
 **アクセントの色は `Assets.xcassets/AccentColor` です**（ライトとダークのそれぞれ）。
 `ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME` と、`CianApp` の `.tint` の両方で
-指定しています。前者は Xcode のプレビューとシステムの UI のため、後者はアプリの画面のための指定です。
+指定しています。前者は Xcode のプレビューとシステムの UI に、後者はアプリの画面に適用されます。
 
 **無料の Apple ID の署名は 7 日で切れます。** 切れた場合は、上のインストールをやり直してください。
 ノートは同期先と iPhone の中に残るため、入れ直してもノートは失われません。

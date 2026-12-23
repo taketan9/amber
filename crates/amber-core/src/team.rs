@@ -130,7 +130,7 @@ fn plain(s: &str) -> String {
 
 fn hit(head: &[String], names: &[&str]) -> Option<usize> {
     let flat: Vec<String> = head.iter().map(|h| plain(h)).collect();
-    // 完全に一致する見出しを先に探す。部分一致だけで探すと、「開始」を探す際に「開始日」が一致するためである。
+    // 完全に一致する見出しだけを探す。部分一致で探すと、「開始」を探す際に「開始日」が一致するためである。
     for n in names {
         if let Some(i) = flat.iter().position(|h| h == n) {
             return Some(i);
@@ -615,7 +615,7 @@ mod tests {
         assert_eq!(tabi.at, None, "終日は時刻を持たない");
         assert_eq!(tabi.show, "oof");
 
-        // 件名が公開されていない予定。
+        // 件名が公開されていない予定に、「非公開」と表示することを確認する。
         let hidden = got.plans.iter().find(|p| p.shut).unwrap();
         assert_eq!(hidden.title, "非公開");
         assert_eq!(hidden.who, "鈴木 一郎");
@@ -786,7 +786,7 @@ mod tests {
         assert!(of(csv, 2026, 9).plans.is_empty());
     }
 
-    /// 読めない行は飛ばし、読める行は表示することを確認する。1 行のせいで全部が表示されなくなることは無い。
+    /// 読めない行がある場合も、ほかの行の予定を表示することを確認する。
     #[test]
     fn 壊れた行が_ほかの行を巻き添えにしない() {
         let csv = format!("{HEAD}山田,こわれ,いつか,,\n山田,定例,2026-09-10 10:00,,\n");

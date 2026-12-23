@@ -44,7 +44,7 @@ pub(super) fn notes(p: &serde_json::Value) -> anyhow::Result<serde_json::Value> 
         .map(|r| r.rel.clone())
         .collect();
     books.sort();
-    // ロックされたフォルダを、走査の結果から集める（依頼 629）。保存フォルダのルートも確認する。
+    // ロックされたフォルダを、走査の結果から集める（依頼 629）。最上位のフォルダも確認する。
     // デスクトップ版がフォルダごとに問い合わせると、一覧を表示するたびに多数の呼び出しが発生する。
     let locks: Vec<String> = std::iter::once(String::new())
         .chain(books.iter().cloned())
@@ -211,8 +211,8 @@ pub(super) fn new(p: &serde_json::Value) -> anyhow::Result<serde_json::Value> {
     }))
 }
 
-/// ノートをブロックに分割して返す。iPhone 版の表示画面が使う。
-/// 行の種類は `crate::note` が決め、表示の方法は iPhone 版が決める。
+/// ノートをブロックに分割して返す。iPhone 版が、目次に表示する見出しを取得するために使う。
+/// 行の種類は `crate::note` が決める。
 pub(super) fn blocks(p: &serde_json::Value) -> anyhow::Result<serde_json::Value> {
     let text = if p["text"].is_string() {
         arg(p, "text")
@@ -313,7 +313,7 @@ pub(super) fn block_end(p: &serde_json::Value) -> anyhow::Result<serde_json::Val
     Ok(serde_json::json!({ "line": crate::markdown::marks::block_end(&text, line) }))
 }
 
-/// ファイルを 1 つだけ、ノートとして読む。保存フォルダの外にあるファイルにも使う。
+/// ファイルを 1 つだけ、ノートとして読む。保存ディレクトリの外にあるファイルにも使う。
 /// `notes` の一覧と同じ規則でタイトルを決めるため、`note::read` を使う。
 pub(super) fn note(p: &serde_json::Value) -> anyhow::Result<serde_json::Value> {
     let path = std::path::PathBuf::from(arg(p, "path"));
@@ -336,7 +336,7 @@ pub(super) fn note(p: &serde_json::Value) -> anyhow::Result<serde_json::Value> {
     }))
 }
 
-/// ノートを HTML に変換して返す。デスクトップ版の表示画面が使い、見た目は画面の側が決める。
+/// ノートを HTML に変換して返す。デスクトップ版と iPhone 版の表示画面が使い、見た目は画面の側が決める。
 /// 危険な HTML を除くエスケープの処理は、`markdown::to_html` だけで行う。
 pub(super) fn html(p: &serde_json::Value) -> anyhow::Result<serde_json::Value> {
     let text = if p["text"].is_string() {
@@ -423,8 +423,8 @@ pub(super) fn split(p: &serde_json::Value) -> anyhow::Result<serde_json::Value> 
     let text = arg(p, "text");
     let lines: Vec<String> = text.lines().map(str::to_string).collect();
     let n = crate::note::front(&lines).lines;
-    // バイト位置で切らず、行から組み立て直す。ノートは改行で終わらない場合があり、
-    // front matter の部分は自分の改行を保つ必要があるため。
+    // front matter は、行から組み立てて末尾に改行を付け、続きを本文とする。
+    // 閉じの `---` の後ろに改行が無いノートでは、範囲がテキストの終わりを越えるため、本文を空にする。
     let head = if n == 0 {
         String::new()
     } else {
@@ -445,7 +445,7 @@ pub(super) fn check(p: &serde_json::Value) -> anyhow::Result<serde_json::Value> 
     Ok(serde_json::json!({ "text": crate::note::set_check(&text, line, done) }))
 }
 
-/// 保存フォルダのノートについて、本文の全体を検索する。
+/// 保存ディレクトリのノートについて、本文の全体を検索する。
 /// 一覧の絞り込みは本文の先頭の文字だけが対象のため、本文の後ろにある語は `find` で検索する。
 pub(super) fn find(p: &serde_json::Value) -> anyhow::Result<serde_json::Value> {
     let root = std::path::PathBuf::from(arg(p, "path"));
@@ -456,8 +456,8 @@ pub(super) fn find(p: &serde_json::Value) -> anyhow::Result<serde_json::Value> {
         &root,
         &arg(p, "needle"),
         cap,
-        // 一覧と同じ深さで、件数の上限なしで検索する（依頼 692）。既定の上限（600 項目・3 階層）では、
-        // ノートの多い利用者の検索で、一致するはずのノートの一部しか見つからないため
+        // 一覧と同じ深さで、件数の上限なしで検索する（依頼 692）。初期設定の上限（600 項目・3 階層）では、
+        // ノートの多い利用者の検索で、一致するノートの一部しか見つからないためである。
         crate::survey::Limits { depth: 6, rows: crate::survey::ALL, ..Default::default() },
         &cancel,
     )

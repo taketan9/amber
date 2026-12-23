@@ -16,7 +16,7 @@ struct ContentView: View {
     @ObservedObject private var tour = Tour.shared
     @State private var naming = false
     @State private var booking = false
-    /// 1つだけあるファイルの選択画面を、今回は何のために開いているか。
+    /// ファイルの選択画面を開いている目的。`nil` の場合は、選択画面を閉じている。
     @State private var fetching: Fetching?
     /// ファイルの選択画面を開いた目的。完了処理は `fetching` ではなく `asked` を参照する。
     /// 選択画面が閉じると、完了処理が実行される前に `fetching` が `nil` に戻るため。
@@ -41,7 +41,7 @@ struct ContentView: View {
         CalPrefs.stay = true
         if path.first != .cal { path = [.cal] }
     }
-    /// 指がどのフォルダの行の上にあるか（`..` の場合も含む）。
+    /// ドラッグ中の指が、どのフォルダの行の上にあるか（`..` の行も含む）。
     @State private var into: String?
     @State private var outside = false
     @State private var needle = ""
@@ -176,8 +176,8 @@ struct ContentView: View {
     private var withSheets: some View {
         withHooks
         .sheet(isPresented: $picking) {
-            // 設定のシートが先に閉じ、ファイルの選択画面は少し遅れて、
-            // 画面が重なっていないこの位置から開く。
+            // ファイルの選択画面は、設定のシートが閉じてから開く。
+            // 設定のシートを表示している間は、別の画面を重ねて開けないため。
             Where(store: store,
                   choose: { id in DispatchQueue.main.async {
                       relocating = id
@@ -275,7 +275,7 @@ struct ContentView: View {
         .onChange(of: ring.wanted) { _, _ in answer() }
         .onChange(of: store.notes) { _, _ in answer() }
         .task {
-            // 前回カレンダーの画面から移動していない場合は、カレンダーの画面から始める（依頼 697）。
+            // 前回、カレンダーを開いたまま終了した場合は、カレンダーの画面から始める（依頼 697）。
             if CalPrefs.stay && path.isEmpty { path = [.cal] }
             store.restore()
             // 同期（依頼 500）。ノートの一覧と作業画面を渡し、サインインしている場合は定期的な同期を始める。
@@ -393,8 +393,8 @@ struct ContentView: View {
             } label: {
                     rowLabel(note)
                 }
-                // 行の文字は指定した色のまま表示する。リンクの青で表示した
-                // タイトルは、一覧のすべてのノートが「リンク」に見えるため。
+                // 行の文字は、指定した色のまま表示する。
+                // リンクの青で表示すると、利用者にはすべてのノートのタイトルがリンクに見えるため。
                 .buttonStyle(.plain)
                 // 行を長押ししてノートをドラッグできるようにする。ドラッグで渡すのはパスで、
                 // ドロップ先のどの処理もパスを受け取るため。
@@ -442,8 +442,8 @@ struct ContentView: View {
                         .foregroundStyle(.orange)
                 }
             }
-            // 検索した語が実際に見つかった行を表示する。代わりにノートの冒頭を
-            // 表示しても、利用者が探している情報にならないため。
+            // 検索中は、検索した語が見つかった行を表示する。
+            // ノートの冒頭を表示しても、ノートが検索の結果に含まれた理由が利用者に分からないため。
             if let hit = store.hits[note.path], !needle.isEmpty {
                 Text(hit).font(.caption).foregroundStyle(.secondary).lineLimit(1)
             } else if !note.excerpt.isEmpty {
@@ -499,7 +499,7 @@ struct ContentView: View {
             Label("このノートをテンプレートにする", systemImage: "doc.on.doc")
         }
         Divider()
-        // よく使う順に並べる。外へ出す操作（エクスポート）は常に最後に置く。
+        // ブックマーク・移動・エクスポート・共有・履歴の順に並べ、削除は区切り線の下に置く。
         Button { shelving = note } label: {
             Label(note.star == nil ? "ブックマークに登録する" : "ブックマークグループを変える", systemImage: "star")
         }
@@ -586,7 +586,8 @@ struct ContentView: View {
         }
     }
 
-    /// 共有フォルダを「ファイル」アプリで開く。クラウド側でグループと共有する設定は、利用者が行う。
+    /// グループへの招待を始める。Drive と同期している場合は、招待の画面を表示する。
+    /// 同期していない場合は、フォルダを「ファイル」アプリで開き、クラウド側の共有の設定は利用者が行う。
     private func invite(_ book: String) {
         if let place = store.place, place.sync == "drive", Syncing.shared.signedIn {
             inviting = (place.at.isEmpty ? "" : place.at + "/") + book
@@ -879,8 +880,7 @@ struct ContentView: View {
         // 開いているフォルダの中のフォルダを、ノートより上に表示する。
         // ツリー表示のときは、同じフォルダが2回表示されるため、表示しない。
         if !store.flat && needle.isEmpty && !treeing2 {
-            // `..` の行は、上の階層へ移動するボタンであり、ノートを上の階層へ
-            // ドロップする場所でもある。
+            // `..` の行は、タップすると上の階層へ移動するボタンである。ノートのドロップ先にもなる。
             if let up = store.up {
                 Button { go { store.leave(for: up) } } label: {
                     Label("..", systemImage: "arrow.up.left")
@@ -966,7 +966,7 @@ struct ContentView: View {
         }
     }
 
-    /// フォルダの1行（押下すると中へ移動し、ノートをドロップすると移動する）。
+    /// フォルダの1行。タップするとフォルダの中へ移動し、ノートをドロップするとノートが移動する。
     @ViewBuilder
     private func folderRow(_ b: (name: String, path: String, count: Int)) -> some View {
         Button {
@@ -995,8 +995,8 @@ struct ContentView: View {
             }
         }
         .buttonStyle(.plain)
-        // フォルダにドロップしたノートは、画像も含めてそのフォルダの中へ移動する。
-        // 移動の処理は `note::move_to` が行う。
+        // フォルダにドロップされたノートを、画像も含めて、ドロップ先のフォルダへ移動する。
+        // 移動の処理は、core の `note::move_to` が行う。
         .dropDestination(for: String.self) { paths, _ in
             drop(paths, into: b.path)
         } isTargeted: { over in into = over ? b.path : nil }
@@ -1107,10 +1107,9 @@ struct ContentView: View {
                 Color.clear.onChange(of: geo.size.width, initial: true) { _, w in wide = w }
             }
         }
-        // `go` 以外の理由でフォルダが変わることもある（フォルダの復元や、
-        // ノートの画面から戻ったとき）。その場合も `walked` を現在のフォルダに合わせる。
+        // `go` を使わずにフォルダが変わった場合も、`walked` を現在のフォルダに合わせる。
+        // フォルダを復元したときや、ノートの画面から戻ったときに、フォルダが変わるため。
         .onChange(of: store.at, initial: true) { _, now in if walked != now { walked = now } }
-        // 検索欄（`Seeking`）。
         .modifier(Seeking(needle: $needle, on: $seeking, tags: store.tagsHere))
         .onChange(of: needle) { _, now in
             store.read(now)
@@ -1246,7 +1245,7 @@ struct SyncLine: View {
     }
 }
 
-/// 招待の画面を表示する。本体の式に直接書くと、`body` の型の確認が時間内に終わらないため、分けている。
+/// 招待の画面を表示する。本体の式に直接書くと、Swift の型検査が時間内に終わらないため、分けている。
 private struct InviteSheet: ViewModifier {
     @Binding var inviting: String?
     func body(content: Content) -> some View {

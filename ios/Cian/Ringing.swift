@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// ノートの通知と、繰り返しの設定。
+/// ノートの通知と、繰り返しを設定するシート。
 struct Ringing: View {
     let note: Note
     @Binding var text: String

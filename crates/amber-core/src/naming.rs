@@ -132,10 +132,10 @@ pub fn relocate(root: &Path, from: &Path, to: &Path, record_move: bool) -> anyho
     let Some(to_dir) = to.parent() else { anyhow::bail!("パスがありません") };
     std::fs::create_dir_all(to_dir)?;
 
-    // 画像と、本文のリンク
+    // 本文が参照している画像を移す。
     let fresh = bring_pictures(from, to)?;
 
-    // ノートそのもの
+    // ノートを移動する。
     std::fs::rename(from, to)?;
     // 書き換えた本文は、ノートを移動した後に保存する。
     // 先に保存すると、移動に失敗した場合に、元のノートが移動先の画像を参照したまま残る。
@@ -187,8 +187,8 @@ pub(crate) fn bring_pictures(from: &Path, to: &Path) -> anyhow::Result<Option<St
         let free = free_picture_name(&att_to, &name, &taken);
         taken.push(free.clone());
         if free != name {
-            // 文字コードが UTF-8 でないノートは書き戻せない。リンクを修正できないまま
-            // 画像の名前だけを変えると、通知せずに画像を見失うため、エラーにする。
+            // UTF-8 でないノートは書き戻せないため、本文のリンクを修正できない。
+            // 画像の名前だけを変えると、画像が表示されなくなるため、エラーにする。
             if !utf8 {
                 anyhow::bail!("{} に同じ名前の画像があります: {}", att_to.display(), name);
             }
@@ -463,7 +463,7 @@ mod tests {
         }
     }
 
-    /// どのノートも参照していない画像は、一緒に移さないことを確認する。
+    /// 1 つのノートだけが参照している画像は一緒に移し、どのノートも参照していない画像は移さないことを確認する。
     #[test]
     fn 一本しか指していない画像は_連れて行く() {
         let d = root();

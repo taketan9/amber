@@ -10,15 +10,14 @@ const { box, ask, close } = startPaper();
 // eslint-disable-next-line no-eval
 (0, eval)(paperSrc);
 
-/// 画面をビルドする。
+/// Markdown を core で HTML に変換し、表示画面に描画する。
 async function draw(md) {
     const r = await ask('html', { text: md });
     box.innerHTML = r.ok.html || '';
     armPaper(box, md, true);
 }
 
-/// 指定したノード（画面に表示されている順の、いちばん外側のブロック）の中の
-/// `n` 文字目に caret を置く。
+/// `node` の中の、先頭から `n` 文字目の位置に caret を置く。
 function caretAt(node, n) {
     const walk = document.createTreeWalker(node, 4);
     let seen = 0;
@@ -193,8 +192,7 @@ async function press(md, where, at, hit) {
         ok(r.took === true, '図のすぐ下の行頭では、何も起きない（キーを処理して止める）', r.took);
         ok(r.md === md + '\n', '文字は一文字も動いていない', r.md);
 
-        // Delete も確認する。既定の動作では図を削除して下の行とつなぐため
-        // （総当たりで検出した不具合）。
+        // Delete も確認する。既定の動作では、図を削除して下の行をつなぐためである（総当たりで検出した不具合）。
         const up = 'そのまえ。\n\n```mermaid\nflowchart LR\n  A --> B\n```\n\nそのあと。';
         r = await press(up, 'そのまえ。', 5, () => checkDel(box));
         ok(r.took === true, '図のすぐ上の行末の Delete は、何も起きない（キーを処理して止める）', r.took);

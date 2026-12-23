@@ -42,7 +42,7 @@ class Engine {
             else waiting.resolve(msg.ok);
         });
         this.child.stderr.on('data', (b) => console.error('engine:', String(b).trimEnd()));
-        // エンジンが終了した場合は、待っている呼び出しをすべて失敗させる。呼び出し側を永久に待たせないため。
+        // エンジンが終了した場合は、待っている呼び出しをすべて失敗させる。応答が無いまま待ち続けるのを防ぐためである。
         this.child.on('exit', (code) => {
             this.gone = true;
             const dead = new Error(`エンジンが止まりました (exit ${code})`);

@@ -27,8 +27,8 @@ officeReady.then(() => { if (!OFFICE) loadSync(); });
 let nameAuto = true;
 let nameTimer = null;
 
-/// 改名したあと、パスで保持しているもの（タブ・戻る履歴・開いている
-/// ノート・マージの記録）を新しいパスに更新する。フォルダの中のもの（履歴・保存した状態）は core が移す。
+/// 改名した後に、パスで保持しているもの（タブ・戻る履歴・開いているノート・マージの記録）を新しいパスに更新する。
+/// フォルダの中のもの（履歴・保存した状態）は core が移す。
 function afterRename(from, to) {
     for (const t of tabs) {
         if (t.path !== from) continue;
@@ -73,7 +73,7 @@ async function settleName(path) {
     return r.path;
 }
 
-/// 入力が十秒止まったら、開いているノートの名前をタイトルに揃える。
+/// 入力が10秒止まったら、開いているノートの名前をタイトルに揃える。
 function nameSoon() {
     if (!nameAuto) return;
     clearTimeout(nameTimer);
@@ -96,12 +96,12 @@ let syncTick = null;
 let syncLast = null;
 let syncTrouble = '';
 let syncLastReport = null;
-/// 利用者が「あとで」を押下したか。デスクトップ版を開いているあいだだけ有効とし、
-/// 次に開いた際は、また列を表示する（本人が決めた案い）。
+/// 利用者が「あとで」を押下したか。値は保存しないため、デスクトップ版を次に開いた際は、
+/// 同期を始めていないことを示す色つきの欄を、再び表示する（本人が決めた）。
 let syncLater = false;
-/// 同期に失敗しはじめた時刻（列に「hh:mm から」と表示する）。
+/// 同期に失敗しはじめた時刻（色つきの欄に「hh:mm から」と表示する）。
 let syncTroubleSince = null;
-/// 同期した直後の件数（数秒だけ色つきの列に表示する）。
+/// 同期した直後の件数（6秒だけ色つきの欄に表示する）。
 let syncFresh = null;
 let syncFreshTimer = null;
 
@@ -245,7 +245,7 @@ async function syncStep(s, c) {
         one.down += 1;
         one.touched = true;
     } else if (s.do === 'drophere') {
-        // 同期先で削除され、端末の側では変更していないファイルは、完全に削除せずにごみ箱へ移す。
+        // 同期先で削除され、端末の側では変更していないファイルは、完全に削除せずにゴミ箱へ移す。
         await toBin(at);
         gone.push(s.rel);
         one.gone += 1;
@@ -375,8 +375,8 @@ function syncTroubleFace(t) {
     return { text: e, button: 'もう一度試す', go: 'retry' };
 }
 
-/// 同期の状態を、一覧の先頭に表示する（依頼 491）。通常は一行（`#syncmark`）で表示する。
-/// 同期を始めていない・失敗している・同期した直後の場合だけ、色つきの列（`#syncsay`）で表示する。
+/// 同期の状態を、一覧の先頭に表示する（依頼 491）。通常は1行（`#syncmark`）で表示する。
+/// 同期を始めていない・失敗している・同期した直後の場合だけ、色つきの欄（`#syncsay`）で表示する。
 function drawSyncState() {
     const box = el('syncsay');
     const mark = el('syncmark');
@@ -390,7 +390,7 @@ function drawSyncState() {
     if (state.guest || !state.places.length) { hide(box); hide(mark); return; }
     const who = syncAccount.who || {};
 
-    // どの保存ディレクトリも「同期しない」の場合は、灰色の一行を表示し、サインインを勧めない（依頼 511）。
+    // どの保存ディレクトリも「同期しない」の場合は、灰色の1行を表示し、サインインを勧めない（依頼 511）。
     if (!state.places.some((p) => p.sync === 'drive')) {
         hide(box);
         el('syncmark').innerHTML = '';
@@ -401,14 +401,14 @@ function drawSyncState() {
         return;
     }
 
-    // 一行で表示する場合。
+    // 1行で表示する場合。
     const line = (dot, text, act) => {
         mark.innerHTML = '<span class="dot ' + dot + '"></span><span class="t">' + escapeHtml(text) + '</span>'
             + (act ? '<button type="button">' + escapeHtml(act.name) + '</button>' : '');
         if (act) mark.querySelector('button').onclick = act.run;
         mark.hidden = false;
     };
-    // 色つきの列で表示する場合。
+    // 色つきの欄で表示する場合。
     const column = (cls, head, text, acts) => {
         box.className = cls;
         box.innerHTML = '<b>' + escapeHtml(head) + '</b>' + (text ? '<span>' + escapeHtml(text) + '</span>' : '')
@@ -687,7 +687,7 @@ function tourPlace(mark) {
 }
 
 /// 書式のボタンの列を指す項目のために、サンプルのノートを表示画面で開く。
-/// 編集画面で開くと、Monaco の `setValue` の変更イベントで、サンプルの更新時刻が変わるためである。
+/// コード画面で開くと、Monaco の `setValue` の変更イベントで、サンプルの更新時刻が変わるためである。
 async function tourOpenSample() {
     if (state.open) return true;
     const want = state.notes.find((n) => (n.title || '').includes('ようこそ')) || state.notes[0];
@@ -757,7 +757,7 @@ async function tourIfFirst(saved) {
 
 // ようこそ画面（依頼 654）
 
-/// ようこそ画面に表示する三行。Markdown を知らない利用者に向けて、Markdown の説明は最後に置く。
+/// ようこそ画面に表示する3行。Markdown を知らない利用者に向けて、Markdown の説明は最後に置く。
 /// 共有の説明を含むため、共有が無効な会社向けのビルドには表示しない（依頼 602）。
 const HELLO_SELL = [
     ['家族やグループと、同じカレンダーを。', '予定表を共有できます。'],
@@ -890,7 +890,7 @@ const SYNC_WORDS = { none: '同期しない', drive: 'Google Drive' };
 /// 一覧から1つを選択し、同期先・名前・場所の変更と、一覧から外す操作を行う。
 async function cmdPlaces() {
     for (;;) {
-        // パスは一行に収まる長さに縮める（依頼 603）。名前よりパスが目立つのを防ぐためである。
+        // パスは1行に収まる長さに縮める（依頼 603）。名前よりパスが目立つのを防ぐためである。
         // 同期先は、「同期しない」以外の場合だけ表示する。
         const items = state.places.map((p, i) => ({
             name: p.name,
@@ -911,7 +911,7 @@ async function cmdPlaces() {
     }
 }
 
-/// 一つの保存ディレクトリのダイアログ（二階層目）。
+/// 1つの保存ディレクトリのダイアログ（2階層目）。
 async function placeSheet(p) {
     const go = await askPick(p.name, [
         // 会社向けのビルドには、同期先の項目そのものを表示しない（依頼 602）。
@@ -1015,7 +1015,7 @@ async function putPlace(dir) {
     const leaf = leafOf(dir) || 'ambər';
     let name = leaf;
     for (let n = 2; state.places.some((x) => x.name === name); n += 1) name = leaf + ' ' + n;
-    // Drive 上の保存先（`ambər/<at>/`）。一つ目の保存ディレクトリのフォルダと名前が
+    // Drive 上の保存先（`ambər/<at>/`）。1つ目の保存ディレクトリのフォルダと名前が
     // 重なると、同期先の一覧で区別できないため、使われていない名前にする。
     const taken = new Set([
         ...state.places.map((x) => x.at),
@@ -1131,7 +1131,7 @@ async function cmdRefresh() {
 }
 
 /// サンプルのノートを、使用中の保存場所に入れる。
-/// 自動で入れるのは、ノートが1つも無い初回だけのためである。
+/// amber が自動で入れるのは、ノートが1つも無い初回だけのため、後から入れる操作を用意する。
 async function cmdWelcome() {
     const go = await askYes('サンプルのノートを、いまの保存場所に入れますか');
     if (!go) return;

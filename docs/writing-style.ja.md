@@ -1,7 +1,7 @@
 # 文章の書き方
 
 amber のソースのコメント・文書・画面の文言・ログを書く際の決まりです。
-利用者（本人）と 2026-11 に決めた決まりで、crmaine の書き方（crmaine の `docs/source-style.md` と `docs/manual-style.md`）と同じ内容です。
+2026-11 に利用者（本人）と決めたもので、crmaine の書き方（crmaine の `docs/source-style.md` と `docs/manual-style.md`）と同じ内容です。
 設計書（`docs/design/`）の書き方は [design/00-intro/writing-rules.md](design/00-intro/writing-rules.md) を参照してください。
 使わない語は、普通の日本語の検査（`scripts/plain-test.js`）が検出します。
 
@@ -120,4 +120,4 @@ amber のソースのコメント・文書・画面の文言・ログを書く�
 - 試験データ（ノートの中身・絵文字の名前・単語の並び）。直すと試験の入力と期待値がずれます
 - `packaging/welcome/` の本文（利用者が読むサンプルのノートで、本人が確認済みです）
 - 識別子（変数・関数・型・ファイル名）。名前を変える場合は別の作業として行います
-- 他のファイルや試験が文字列で探している行（`scripts/agree-test.js`・`scripts/paper-test.js`・`scripts/diagram-test.js`など）
+- 他のファイルや試験が文字列で探している行（`scripts/agree-test.js`・`scripts/paper-test.js`・`scripts/diagram-test.js` など）

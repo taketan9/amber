@@ -171,7 +171,7 @@ async function clipTest() {
     const box = {
         navigator: { clipboard: { readText: async () => '' } },
         askText: async () => '  example.com/a  ',
-        // core の代わりに、受け取った URL に印を付けて返す。cmdClip が答えを使ったことを確かめるため。
+        // core の代わりに、受け取った URL に印を付けて返す。cmdClip が core の返した URL を使ったかを確認するためである。
         ask: async (method, params) => { seen.asked.push([method, params]); return { url: 'core:' + params.url }; },
         window: { amber: { fetchPage: async (url) => { seen.fetched.push(url); return { error: '試験' }; } } },
         say: () => {},

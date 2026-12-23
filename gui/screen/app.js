@@ -141,16 +141,16 @@ function sheet({ title, value, placeholder, items, foot, bare, brand }) {
         // 入力した文字を、名前か補足のどこかに含む項目を残す。
         // 利用者が入力する語は、名前の先頭ではなく途中の語である場合が多いためである。
         const hit = items.filter((i) => {
-            // 合言葉のある項目は、利用者が合言葉を入力するまで表示しない（依頼 473）。合言葉は `word` にある。
+            // `word` のある項目は、利用者が `word` の語を入力するまで表示しない（依頼 473）。
             // 会社向けの項目を、初めて amber を使う利用者の一覧に表示しないためである。
             if (i.word) return q.includes(i.word);
             return !q || (i.name + ' ' + (i.sub || '')).toLowerCase().includes(q);
         });
-        // 全件から絞り込み、描画は先頭の `SHEET_ROWS` 行だけにする。「何をしますか」の一覧にはノートも含まれ
-        // （依頼 414）、全件を描画すると、1回のキー入力ごとに千行以上を組み立てる場合があるためである。
+        // 全件から絞り込み、描画は先頭の `SHEET_ROWS` 行だけにする。コマンドパレット（依頼 414）など、
+        // 項目の多い一覧を全件描画すると、1回のキー入力ごとに千行以上を組み立てる場合があるためである。
         const shown = hit.slice(0, SHEET_ROWS);
         // 見出しの行は選択の対象にしない。
-        // 見出しを選択していると、利用者が Enter キーを押しても何も実行されないためである。
+        // 見出しを選択していると、利用者が Enter キーを押下しても何も実行されないためである。
         const pickable = shown.filter((i) => !i.head);
         at = Math.min(at, Math.max(pickable.length - 1, 0));
         list.innerHTML = sheetHtml(shown, hit.length, at);
@@ -211,7 +211,7 @@ function closeSheet(v) {
 
 /// 文字を入力するダイアログ。
 const askText = (title, value, foot) => sheet({ title, value, foot });
-/// 一つ選ぶダイアログ。`items` は `{ name, sub, key, value }`。
+/// 1つ選ぶダイアログ。`items` は `{ name, sub, key, value }`。
 /// `bare` が真の場合は、文字を入力する欄を表示しない（押下して選ぶだけの一覧になる）。
 const askPick = (title, items, foot, bare, brand) =>
     sheet({ title, items, placeholder: '絞り込む', foot, bare, brand });
@@ -356,7 +356,7 @@ async function restoreTabs(saved) {
     noBins = Array.isArray(saved.noBins) ? saved.noBins : [];
     incomings = (saved.incomings && typeof saved.incomings === 'object') ? saved.incomings : {};
     // フォルダの監視を開始し、amber の外でファイルが変更されたら通知を受ける。
-    // 同じフォルダを二つの端末で使うことが前提のため、開き直さなくても変更を表示する必要がある。
+    // 同じフォルダを2つの端末で使うことが前提のため、開き直さなくても変更を表示する必要がある。
     await rewatch();
     // 時刻のファイル名のまま残っているノートを、起動時に一度だけタイトルの名前に改名する（依頼 492・決めごと 7）。
     for (const p of state.places) {
@@ -411,7 +411,7 @@ async function restoreTabs(saved) {
     // 未保存の変更がある場合は、閉じる前に保存する。
     window.addEventListener('beforeunload', (e) => {
         if (state.dirty) save();
-        // 表示画面の文字を保存できない場合は、閉じる前に main.js が確認する（PAPER.ja.md 六章の戊）。
+        // 表示画面の文字を保存できない場合は、閉じる前に main.js が確認する（PAPER.ja.md 6章の戊）。
         if (view !== 'write' && readCurrent() && readToMd() === null) e.returnValue = false;
     });
 })();

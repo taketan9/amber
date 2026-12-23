@@ -11,7 +11,7 @@ let sparePicked = new Set();
 /// 読めなかったノートがある場合は、使っている画像が一覧に混ざるため、ノートの名前を画面に表示する。
 async function cmdSpare() {
     if (!state.root) { say('保存場所がありません'); return; }
-    // すべての保存ディレクトリについて数え、一つの表にまとめる（依頼 511）。
+    // すべての保存ディレクトリについて数え、1つの表にまとめる（依頼 511）。
     const got = { pictures: [], unsure: [] };
     for (const p of state.places) {
         if (state.placeTrouble[p.dir]) continue;
@@ -116,7 +116,7 @@ function stepMonth({ y, m }, step) {
     return { y: d.getFullYear(), m: d.getMonth() };
 }
 
-/// 日付を一つも選択していない間の「どちらの日付で絞るか」の値。
+/// 日付を1つも選択していない間の「どちらの日付で絞るか」の値。
 let whichWhen = 'updated';
 
 /// 期間の絞り込みの、開始日か終了日を設定する。
@@ -127,7 +127,7 @@ function setWhen(edge, day) {
     w[edge] = day;
     if (w.from && w.to && w.from > w.to) { const t = w.from; w.from = w.to; w.to = t; }
     state.when = (w.from || w.to) ? w : null;
-    // 次に押下した日は、もう片方に入れる。二回押下すると範囲が決まる。
+    // 次に押下した日は、もう片方に入れる。2回押下すると範囲が決まる。
     if (day) calEdge = edge === 'from' ? 'to' : 'from';
     drawDrawers();
     drawDrawer();
@@ -422,7 +422,7 @@ async function cmdDelete() {
 }
 
 /// ノートの通知を設定する。設定はノートに書くため、同じフォルダを参照する iPhone 版も通知を出す。
-/// デスクトップ版が通知を出すのは、アプリを開いている間に来た時刻の分だけである。
+/// デスクトップ版が通知を出すのは、時刻の無い終日の予定だけである（依頼 649・`ringAllday`）。
 async function cmdRemind() {
     const kind = await askPick('いつ知らせるか', [
         { name: '一度だけ知らせる', value: 'once' },
@@ -541,7 +541,7 @@ async function loadPalette() {
         const r = await ask('palette', {});
         PALETTE = (r.colors || []).map((c) => [c.hex, c.name]);
     } catch {
-        // 色の表を取得できない場合は、色を付けられないだけにする。デスクトップ版の起動は止めないため。
+        // 色の表を取得できない場合は、フォルダに色を付けられないだけとし、デスクトップ版の起動は続ける。
         PALETTE = [];
     }
 }
@@ -571,7 +571,8 @@ async function cmdColor(folder) {
 /// 範囲は、すべて・フォルダ1つ・タグの付いたノート・開いているノートの4種類で、iPhone 版と同じである。
 async function cmdBackup() {
     const here = state.dest.kind === 'book' ? state.dest.what : '';
-    // zip には保存ディレクトリ一つぶんが入る。保存ディレクトリが二つ以上ある場合は、「すべて」も保存ディレクトリごとに出す。
+    // 1つの zip には、保存ディレクトリ1つ分が入る。
+    // 保存ディレクトリが2つ以上ある場合は、「すべて」の項目も保存ディレクトリごとに表示する。
     const items = state.places.map((p) => ({
         name: 'すべて' + (manyPlaces() ? '（' + p.name + '）' : ''),
         sub: 'ノートも画像も、まるごと一つに', value: ['all', p.dir, p.dir],
@@ -626,7 +627,7 @@ async function cmdBring() {
 /// 実行中の取り込み。大きいノートブックは数分かかるため、ダイアログを閉じても取り込みを続ける。
 /// 利用者がもう一度 ⚙ から開くと、進み具合のダイアログを再び表示する。
 let oneRun = null;
-/// 進み具合のダイアログを表示しているか（表示している場合は、ページを一つ書くたびに描き直す）。
+/// 進み具合のダイアログを表示しているか（表示している場合は、ページを1つ書くたびに描き直す）。
 let oneOpen = false;
 let oneShown = 0;
 

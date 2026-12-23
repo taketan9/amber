@@ -29,8 +29,8 @@ function mmdParseMind(live) {
     // 1段の空白の数は、図を書いた人によって2個の場合も4個の場合もあるためである。
     const steps = [...new Set(kids.map(deep))].sort((x, y) => x - y);
     const rows = kids.map((l) => ({ a: l.trim(), at: steps.indexOf(deep(l)) }));
-    // 深さが二段以上増える行（親の無い孫）は、そのまま保持すると書き戻したときに
-    // 形が変わるため、深さを詰めて親のある形にしておく。
+    // 深さが2段以上増える行（親の無い孫）は、深さを詰めて、親のある形に直す。
+    // そのまま保持すると、書き戻したときに図の形が変わるためである。
     let top = 0;
     for (const r of rows) {
         r.at = Math.min(r.at, top);
@@ -95,7 +95,7 @@ function mmdParse(src) {
             if (m) { rows.push({ a: m[1], b: m[2], c: m[3] }); continue; }
         } else if (kind === 'seq') {
             // 登場する人は行から作り直すので、`participant` の行は保持しない。
-            // 保持すると、名前を変更したときに古い名前の列がもう一つ表示されるため。
+            // 保持すると、名前を変更したときに古い名前の列がもう1つ表示されるため。
             if (/^participant\b/.test(l)) continue;
             const m = /^(\S+?)\s*(-->>|->>|-->|->)\s*(\S+?)\s*:\s*(.*)$/.exec(l);
             if (m) { rows.push({ a: m[1], b: m[3], c: m[4], dashed: m[2].startsWith('--') }); continue; }
@@ -112,7 +112,7 @@ function mmdParse(src) {
             const c = NODE_STYLE.exec(l);
             if (c) { paint[c[1]] = c[3]; continue; }
         }
-        return null;    // 読めない行が一つでもあれば、表にしない
+        return null;    // 読めない行が1つでもあれば、表にしない
     }
     if (!rows.length) return null;
     // 色はノードの行に持たせる。表の行と色の行を別々に持つと、ノードを削除したときに
@@ -135,7 +135,7 @@ function mmdBuild(d) {
             .filter((s) => s !== '').join('\n');
 
     if (d.kind === 'mind') {
-        // 深さ一段につき空白を二つ付ける。中心が空白二つなので、一段目の枝は空白四つにする。
+        // 深さ1段につき空白を2つ付ける。中心の空白が2つのため、1段目の枝の空白は4つにする。
         return 'mindmap\n  root((' + (plain(d.title) || 'まん中') + '))\n'
             + live.map((r) => ' '.repeat(4 + (r.at || 0) * 2) + plain(r.a)).join('\n');
     }
@@ -197,7 +197,7 @@ function soften(hex, keep) {
         .map((v) => mix(v).toString(16).padStart(2, '0')).join('').toUpperCase();
 }
 
-/// 一つのノードの `style` の行を作る。
+/// 1つのノードの `style` の行を作る。
 function nodeStyle(id, hex) {
     return '  style ' + id + ' fill:' + soften(hex, 0.22)
         + ',stroke:' + String(hex).toUpperCase() + ',color:' + NODE_INK;

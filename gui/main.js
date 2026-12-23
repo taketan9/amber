@@ -113,7 +113,7 @@ function remember(patch) {
         fs.writeFileSync(tmp, JSON.stringify(now, null, 2));
         fs.renameSync(tmp, STATE);
     } catch (e) {
-        // 設定を保存できなくても、デスクトップ版を終了させない。保存できないのは不便だが、使い続けることはできるため。
+        // 設定を保存できなくても、デスクトップ版を終了させない。ノートの編集は続けられるためである。
         console.error('設定を保存できませんでした:', e.message);
     }
     return now;
@@ -394,13 +394,13 @@ function watchOne(root) {
     // 変更されたファイルのパス。描画プロセスに渡し、変更されたノートだけを読み直せるようにする。
     let moved = new Set();
     try {
-        // `recursive` は mac と Windows では使えるが、Linux では使えない。
-        // Linux ではルートの直下だけを監視する（それでも監視しないよりよいため）。
+        // 下の階層の変更も検出するために、`recursive` を指定する。
+        // 監視できない環境では例外が発生し、`catch` の処理が理由を返す。
         const w = fs.watch(root, { recursive: true, persistent: false }, (_kind, name) => {
             // amber 自身の一時ファイルの変更では通知しない。
             if (name && /(^|[\\/])\.|\.tmp$|~$/.test(name)) return;
-            // OS によっては、ファイル名が渡されないことがある。その場合は
-            // 名前を記録せずに送る。受け取った側はフォルダ全体を再読み込みする。
+            // OS によっては、ファイル名が渡されないことがある。名前が1つも無い場合は空の一覧を送り、
+            // 描画プロセスにフォルダ全体を読み直させる。
             if (name) moved.add(path.join(root, name));
             clearTimeout(hold);
             hold = setTimeout(() => {
@@ -419,7 +419,7 @@ function watchOne(root) {
     }
 }
 
-/// ノートの読み書き（core）・設定・サンプルとひな形の受信処理を登録する。
+/// ノートの読み書き（core）・設定・サンプルのノートとテンプレートの受信処理を登録する。
 function registerCore() {
 ipcMain.handle('amber:call', async (_e, method, params) => engine.call(method, params));
 ipcMain.handle('amber:recall', () => ({ root: firstRoot(), ...recall() }));
@@ -491,7 +491,7 @@ ipcMain.handle('amber:calMake', async (_e, name) => {
     try {
         if (!drive.grants(CAL_SCOPE)) {
             // まだ Google に接続していない場合は、2つの権限をまとめて要求する。
-            // 「サインイン」と「カレンダーの許可」で、ブラウザを二度開かせないため。
+            // サインインとカレンダーの許可で、ブラウザを2回開かずに済むようにするためである。
             const want = drive.account().signedIn ? CAL_SCOPE : SCOPE + ' ' + CAL_SCOPE;
             const got = await drive.signIn({ scope: want });
             if (got.error) return got;
@@ -511,7 +511,7 @@ ipcMain.handle('amber:calDrop', async (_e, id) => {
     try { return await gcal.drop(id); } catch (e) { return { error: e.message }; }
 });
 /// 招待のために、Google カレンダーの共有設定の画面を開く。
-/// amber から直接招待するには、Google の審査が必要な権限が要るためである。
+/// amber から直接招待するには、Google の審査が必要な権限を使うことになるためである。
 ipcMain.handle('amber:calShare', (_e, id) => shell.openExternal(shareUrl(id)));
 
 ipcMain.handle('amber:driveSignIn', (_e, want) => drive.signIn(want || {}));
@@ -576,7 +576,7 @@ ipcMain.handle('amber:knownDirs', () => {
     return { documents: get('documents'), downloads: get('downloads'), desktop: get('desktop'), sep: path.sep };
 });
 
-// クラウドで共有するフォルダなど、指定された場所を、ファイルの一覧のアプリで選択した状態で表示する。
+// 指定された場所を、Finder かエクスプローラーで、選択した状態で表示する。
 ipcMain.handle('amber:reveal', (_e, at) => {
     // 区切り文字をそろえる。`showItemInFolder` は、受け付けないパスでも例外を出さずに何もしないためである。
     const target = osPath(at);
@@ -724,7 +724,7 @@ ipcMain.handle('amber:cal', async (_e, args) => {
 
 /// ゴミ箱・書き出し・通知・クリップボードの受信処理を登録する。
 function registerSystem() {
-/// ファイルかフォルダをゴミ箱へ移す。core の `delete` は完全に削除するため、デスクトップ版では先に使わない。
+/// ファイルかフォルダをゴミ箱へ移す。完全に削除する core の `delete` は、ゴミ箱へ移せない場合だけ使う。
 /// 成功した場合は `true`、失敗した場合は、利用者が対処できるように理由を `{ ok: false, why }` で返す。
 ipcMain.handle('amber:trash', async (_e, at) => {
     const target = osPath(at);

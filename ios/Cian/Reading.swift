@@ -14,8 +14,8 @@ struct Block: Identifiable {
     /// チェックボックスの状態と、チェックボックスが書かれているノートの行番号。
     let done: Bool
     let line: Int
-    /// 行を、色付きの部分と色無しの部分に分けたもの。分けるのは
-    /// `amber_core::note::spans` のため、デスクトップ版も同じ分け方で描画する。
+    /// 行を、色付きの部分と色無しの部分に分けたもの。
+    /// 分け方は core の `note::spans` が決めるため、デスクトップ版の表示と同じになる。
     let runs: [(String, String?)]
     /// 表のヘッダー、列ごとの寄せ方、本体の行。
     let head: [String]

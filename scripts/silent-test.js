@@ -33,7 +33,7 @@ function listFiles(langs) {
         .sort();
 }
 
-/// scan の字句の読み取り。位置 i から読み進め、kind に各文字の種類を書き込む。
+/// ソースを先頭から読み、kind に各文字の種類（コード・文字列・コメント）を書き込む。`scan` が使う。
 class Scanner {
     constructor(text, lang) {
         this.text = text;
@@ -341,7 +341,7 @@ function catches(masked, close, lang) {
     return hits;
 }
 
-/// 1行で書いた閉包（`{ try? f() } ?? x` など）の値を、閉包の外で使っているかを返す。
+/// 1行で書いたクロージャ（`{ try? f() } ?? x` など）の値を、クロージャの外で使っているかを返す。
 /// `Task { try? … }` は値を使わず、`.map { try? … } ?? x` は使うため、閉じる `}` の後ろの文字で区別する。
 function valueClosure(masked, close, o) {
     const c = close.get(o);

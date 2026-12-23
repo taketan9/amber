@@ -320,7 +320,7 @@ struct Paper: UIViewRepresentable {
     window.addEventListener('scroll', tellSoon, { passive: true });
     box.addEventListener('scroll', tellSoon, { passive: true });
 
-    /// チェックボックスは入力するものではなく、タップするものである。
+    /// チェックボックスがタップされたときに、完了と未完了を切り替える。
     /// 切り替える対象は、何番目かではなく行番号で指定する。
     box.addEventListener('click', (e) => {
       const mark = e.target.closest('.box');
@@ -520,8 +520,8 @@ struct Paper: UIViewRepresentable {
     /// iPhone のキーボードの delete は、`keydown` の `keyCode` が 229 になる場合があるため。
     const back = (e) => {
       if (e.isComposing) return;
-      // 選択範囲を削除する場合は、表を壊さず、どの操作でも同じ削除のしかたにする処理を先に通す
-      // （デスクトップ版と同じ・`cutSpan`・依頼 770）。
+      // 選択範囲がある場合は、先に `cutSpan` で削除する（デスクトップ版と同じ・依頼 770）。
+      // 表を壊さず、どの操作で削除しても同じ結果にするため。
       if (cutSpan(box)) { e.preventDefault(); box.dispatchEvent(new Event('input')); return; }
       if (!checkBack(box)) return;
       e.preventDefault();
@@ -572,7 +572,7 @@ struct Paper: UIViewRepresentable {
         box.dispatchEvent(new Event('input'));
         return;
       }
-      // `# ` と `- [ ] ` は入力した時点で形にする（デスクトップ版と同じ `shapeNow`・依頼 805）。
+      // `# ` と `- [ ] ` は、空白を入力した時点で書式にする（デスクトップ版と同じ `shapeNow`・依頼 805）。
       if (shapeNow(box, e.data)) {
         e.preventDefault();
         box.dispatchEvent(new Event('input'));

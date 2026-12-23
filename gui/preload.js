@@ -13,7 +13,7 @@ contextBridge.exposeInMainWorld('amber', {
     remember: (patch) => ipcRenderer.invoke('amber:remember', patch),
     /// Web ページを1件取得する（依頼 421・乙）。
     fetchPage: (url, want) => ipcRenderer.invoke('amber:fetchPage', url, want),
-    /// OS のダイアログを開く。描画プロセスからは直接開けないため、メインプロセスに依頼する。
+    /// OS のフォルダの選択ダイアログを開く。描画プロセスからは直接開けないため、メインプロセスに依頼する。
     pickFolder: () => ipcRenderer.invoke('amber:pickFolder'),
     clouds: () => ipcRenderer.invoke('amber:clouds'),
     // OneNote の取り込み（依頼 621）。取り込み専用のエンジンを呼び出す。
@@ -28,7 +28,7 @@ contextBridge.exposeInMainWorld('amber', {
     openLink: (url) => ipcRenderer.invoke('amber:openLink', url),
     /// 利用者が選択したファイルの中身（base64）と拡張子を返す。
     fileBytes: (file) => ipcRenderer.invoke('amber:fileBytes', file),
-    /// 外から渡された `.md`（コマンドラインまたは「このアプリケーションで開く」）を受け取る。
+    /// amber の外から渡されたファイルのパスを受け取る（コマンドの引数か「このアプリケーションで開く」）。
     onGuest: (fn) => ipcRenderer.on('amber:openGuest', (_e, at) => fn(at)),
     /// デスクトップ版にドロップされたファイルのパスを返す。取得できない場合は null を返す。
     /// Electron 32 以降は `File.path` が無いため、`webUtils` に問い合わせる。
@@ -51,15 +51,14 @@ contextBridge.exposeInMainWorld('amber', {
     ring: (title, body) => ipcRenderer.invoke('amber:ring', title, body),
     /// クリップボードの画像のデータ（base64）を返す。
     clipboardImage: () => ipcRenderer.invoke('amber:clipboardImage'),
-    // グループカレンダー（依頼 525）。1回の押下で作成する。サインインと
-    // 権限の追加も、メインプロセスが行う。
+    // グループカレンダーを作成する（依頼 525）。サインインと権限の追加も、続けてメインプロセスが行う。
     calMake: (name) => ipcRenderer.invoke('amber:calMake', name),
     calGet: (id) => ipcRenderer.invoke('amber:calGet', id),
     calDrop: (id) => ipcRenderer.invoke('amber:calDrop', id),
     calShare: (id) => ipcRenderer.invoke('amber:calShare', id),
 
     /// Google Drive との接続。サインイン・サインアウト・接続の状態の確認を行う。
-    /// キーそのものは描画プロセスに渡さない（メインプロセスが保持する）。
+    /// キーは描画プロセスに渡さず、メインプロセスが保持する。
     driveSignIn: (want) => ipcRenderer.invoke('amber:driveSignIn', want),
     driveSignOut: () => ipcRenderer.invoke('amber:driveSignOut'),
     driveAccount: () => ipcRenderer.invoke('amber:driveAccount'),
@@ -80,8 +79,8 @@ contextBridge.exposeInMainWorld('amber', {
     /// サンドボックスの preload では、`package.json` を `require` で読み込めないためである。
     appVersion: () => ipcRenderer.invoke('amber:appVersion'),
 
-    /// どの版か（`'full'` / `'office'`）を返す。会社向けのビルドでは、外のネットワークに
-    /// 接続する機能（同期・カレンダー）を画面に表示しない。
+    /// ビルドの種類（`'full'` か `'office'`）を返す。
+    /// 会社向けのビルドでは、外部のネットワークに接続する機能（同期・共有）を画面に表示しない。
     edition: () => ipcRenderer.invoke('amber:edition'),
 
     /// ノートのフォルダの監視を依頼する。変更があった場合は `onChanged` で通知を受け取る。
@@ -89,6 +88,7 @@ contextBridge.exposeInMainWorld('amber', {
     /// サンプルのノート・テンプレートを、指定した場所に作成する。
     welcome: (root) => ipcRenderer.invoke('amber:welcome', root),
     templates: (root) => ipcRenderer.invoke('amber:templates', root),
-    // 変更されたファイルの名前も渡す。自分が保存した分で、フォルダ全体を読み直さないため。
+    // ノートのフォルダに変更があったときに、変更されたファイルのパスを受け取る。
+    // デスクトップ版が保存した変更を見分け、フォルダ全体の読み直しを省くために使う。
     onChanged: (fn) => ipcRenderer.on('amber:changed', (_e, names) => fn(names || [])),
 });

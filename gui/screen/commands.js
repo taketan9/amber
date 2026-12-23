@@ -1,13 +1,13 @@
 'use strict';
 // コマンドの一覧（コマンドパレットと ⋯ のメニュー）と、メニューの表示。
 
-// デスクトップ版ができること、ひとつの表
+// デスクトップ版のコマンドの一覧
 
-/// チームの予定表の命令を、コマンドパレットに表示するための語（依頼 473）。
+/// チームの予定表のコマンドを、コマンドパレットに表示するための語（依頼 473）。
 /// 日本語の変換の途中で偶然に一致しないように、英字にする。
 const TEAM_WORD = 'csv';
 
-/// 命令の一覧。コマンドパレットと、⋯・⚙ のメニューが参照する。`menu` は ⋯、`app` は ⚙ のメニューに表示する命令である。
+/// コマンドの一覧。コマンドパレットと、⋯・⚙ のメニューが参照する。`menu` は ⋯、`app` は ⚙ のメニューに表示するコマンドである。
 /// `need` は実行の条件（`note` は開いているノートなど）、`word` は表示するために入力する語を表す。
 const CMDS = [
     { id: 'new', name: '新しいノート', key: '⌘N', run: () => cmdNewNote() },
@@ -31,7 +31,7 @@ const CMDS = [
       app: true, net: true, run: cmdSubscribe },
     { id: 'unsub', name: 'カレンダー設定解除', app: true, net: true, run: cmdUnsubscribe },
     { id: 'calset', name: 'カレンダー表示設定', sub: 'どの予定表を出すか・土日を出すか', app: true, run: cmdCalSettings },
-    // チームの予定表の命令は、コマンドパレットで `TEAM_WORD` を入力するまで表示しない（依頼 473）。
+    // チームの予定表のコマンドは、コマンドパレットで `TEAM_WORD` を入力するまで表示しない（依頼 473）。
     // ほかのアプリが書き出した CSV が必要で、使わない利用者には何の機能か分からないためである（依頼 471）。
     { id: 'team', name: 'チームの予定表を読む（CSV）', word: TEAM_WORD,
       sub: 'ほかのアプリが書き出した予定表を、人ごとに並べます', run: cmdTeam },
@@ -53,7 +53,7 @@ const CMDS = [
     { id: 'totmpl', name: 'このノートをテンプレートにする', sub: '「' + TEMPLATES + '」フォルダへコピーします',
       need: 'note', menu: true, run: cmdToTemplate },
     { id: 'export', name: 'エクスポート', need: 'note', menu: true, run: cmdExport },
-    // タイトル・一覧の右クリックと ⋯ のメニューに、同じ命令を表示する（依頼 612）。
+    // タイトル・一覧の右クリックと ⋯ のメニューに、同じコマンドを表示する（依頼 612）。
     { id: 'rename', name: 'タイトルを直す', need: 'note', menu: true, run: renameTitle },
     { id: 'copyname', name: 'ファイル名をコピー', need: 'note', menu: true,
       run: () => copyText(baseOf(state.open.path), 'ファイル名') },
@@ -102,11 +102,11 @@ const CMDS = [
     { id: 'unlock', name: 'このノートのロックをやめる', need: 'note', menu: true, run: () => cmdLock(false) },
     { id: 'history', name: '過去バージョン', need: 'note', menu: true, run: () => cmdHistory() },
     { id: 'keepnow', name: 'いまのバージョンを保護', key: '⌘S', need: 'note', menu: true, run: cmdKeepNow },
-    // `id` は重複させない。コマンドパレットで選択したときに、先に見つかった命令が実行されるためである。
+    // `id` は重複させない。メニューの補足の文言（`openMenu`）と試験が、`id` でコマンドを見分けるためである。
     { id: 'undo', name: '一つ戻す', key: '⌘Z', need: 'note', run: () => stepBack(false) },
     { id: 'redo', name: 'やり直す', key: '⌘⇧Z', need: 'note', run: () => stepBack(true) },
 
-    // 表には必要だが、メニューには表示しないもの
+    // コマンドパレットには表示するが、メニューには表示しないもの
     { id: 'mkbook', name: '新しいフォルダを作る', run: () => cmdMkBook() },
     { id: 'color', name: 'フォルダに色をつける', sub: 'フォルダを右クリックでも', run: () => cmdColor() },
     { id: 'tablist', name: '開いているノートの一覧', sub: 'タブが多いときに、名前で選ぶ', run: () => cmdTabList() },
@@ -115,7 +115,7 @@ const CMDS = [
     { id: 'font0', name: '文字の大きさを戻す', key: '⌘0', run: () => setFont(0) },
 ];
 
-/// 命令の表にも書式のボタンの列にも無いキー操作。ショートカットの一覧（`cmdKeys`）に表示する。
+/// コマンドの表にも書式のボタンの列にも無いキー操作。ショートカットの一覧（`cmdKeys`）に表示する。
 const LOOSE_KEYS = [
     ['一覧を上下する', '↑ ↓ / J K', '一覧を見ているとき'],
     ['そのノートを開いて入力する', 'Enter', '一覧を見ているとき'],
@@ -125,7 +125,7 @@ const LOOSE_KEYS = [
     ['次のマスへ', 'Tab', '表の中で（' + keyText('⇧Tab') + ' で前へ、最後で押すと行が増える）'],
 ];
 
-/// ショートカットの一覧（⌘⇧/）を表示し、選択した命令を実行する。
+/// ショートカットの一覧（⌘⇧/）を表示し、選択したコマンドを実行する。
 /// 書式のボタンの列とメニューに分かれているキーを、1か所で確認できるようにするためである。
 async function cmdKeys() {
     const rows = [];
@@ -163,10 +163,10 @@ const canRun = (c) => (c.need !== 'note' || !!state.open)
     // グループを持っていない人には「削除」を表示しない（依頼 535）。
     // 「削除」はグループの作成者だけが実行できる。招待された人は削除できない。
     && (c.need !== 'group' || !!(groupCal && groupCal.id))
-    // 会社向けのビルドでは、外部のネットワークに接続する命令（`net`）を、コマンドパレットにも表示しない。
+    // 会社向けのビルドでは、外部のネットワークに接続するコマンド（`net`）を、コマンドパレットにも表示しない。
     && !(OFFICE && c.net);
 
-/// コマンドパレット（⌘⇧P）を表示する。命令・フォルダ・タグを、1つの一覧から名前で検索できる（依頼 414）。
+/// コマンドパレット（⌘⇧P）を表示する。コマンド・フォルダ・タグを、1つの一覧から名前で検索できる（依頼 414）。
 async function palette() {
     const rows = [];
     const head = (name, sub) => rows.push({ name, sub, head: true });
@@ -216,12 +216,12 @@ async function palette() {
     if (hit && hit.run) await hit.run();
 }
 
-/// ⋯ のメニューを表示する。コマンドパレットと同じ `CMDS` から、ノートに関わる命令だけを表示する。
+/// ⋯ のメニューを表示する。コマンドパレットと同じ `CMDS` から、ノートに関わるコマンドだけを表示する。
 /// `which` が `app` の場合は、amber 全体の設定のメニューを表示する。
 function openMenu(at, which) {
     const key = which === 'app' ? 'app' : 'menu';
     const items = CMDS.filter((c) => c[key] && canRun(c)).map((c) => {
-        // 現在の設定値を、命令の名前の下に表示する。有効と無効は「オン」と「オフ」で表示する。
+        // 現在の設定値を、コマンドの名前の下に表示する。有効と無効は「オン」と「オフ」で表示する。
         if (c.id === 'theme') return { ...c, sub: themeName() };
         if (c.id === 'vim') return { ...c, sub: vimOn ? 'オン' : 'オフ' };
         if (c.id === 'lineno') return { ...c, sub: lineNo ? 'オン' : 'オフ' };
@@ -247,7 +247,7 @@ function openMenu(at, which) {
         }
         return c;
     });
-    // `sep` の付いた命令の手前に、区切り線を表示する。
+    // `sep` の付いたコマンドの手前に、区切り線を表示する。
     popMenu(items, at);
 }
 

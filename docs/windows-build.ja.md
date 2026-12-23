@@ -4,7 +4,7 @@
 
 GitHub の Release には、会社の環境で作成できないものだけを置いています。置いてあるのは次の 4 つです。
 
-| 資材 | | |
+| 資材 | 大きさ | 用途 |
 |---|---|---|
 | `amber-src.zip` | 10MB | **会社へ持ち込む一式。** ビルドに必要なものがすべて入っている |
 | `amber-dev.zip` | 30MB | 判断の処理（Rust）まで修正する場合に使う |
@@ -29,7 +29,7 @@ GitHub の Release には、会社の環境で作成できないものだけを�
 AMBER_EDITION=office ./gui/run.sh
 ```
 
-mac と Linux のエンジンと `amber-cal-mac` も置いていません。
+Mac と Linux のエンジンと `amber-cal-mac` も置いていません。
 手元の Mac には Rust と Xcode があり、その Mac でビルドすれば作成できるためです。
 CI はこれまでどおりすべてをビルドしているため、必要な場合は `gh run download` で取得できます。
 
@@ -54,7 +54,7 @@ node scripts\build-win.js --electron C:\electron-v33.4.11-win32-x64
 
 `dist\` に、次の**3 つ**が作成されます。
 
-| | |
+| ファイル | 内容 |
 |---|---|
 | `amber-gui.zip` | 同梱する側（crmaine）へ渡す画面一式 |
 | `amber-server-win-x64.exe.zip` | エンジンの実行ファイル |
@@ -71,17 +71,18 @@ node scripts\build-win.js --electron C:\electron-v33.4.11-win32-x64
 
 ```bash
 cd gui && npm ci && node vendor.js && cd ..
-gh release download --pattern amber-server-win-x64.exe --dir dist
+gh release download --pattern amber-server-win-x64.exe.zip --dir dist
+unzip dist/amber-server-win-x64.exe.zip -d dist
 node scripts/src-zip.js --engine dist/amber-server-win-x64.exe --out out/amber-src.zip
 ```
 
 **CI は、この一式から会社と同じコマンドでビルドし、3 つのファイルが作成されたかを数えて確認します**
 （`release.yml` の「一式から、会社と同じ手順でビルドしてみる」）。
-配布したあとで「会社でビルドしたら失敗した」と分かる場合が、いちばん手間がかかるためです。
+配布したあとに会社でビルドの失敗が分かると、一式の作成と持ち込みをやり直すことになるためです。
 
 ---
 
-## 修正までする方法：`amber-dev.zip`（依頼 640）
+## 会社でソースを修正する方法：`amber-dev.zip`（依頼 640）
 
 判断の処理（Rust）まで会社で修正する場合は、Release の `amber-dev.zip`（**30MB**）と **Rust 本体**を持ち込みます。
 
@@ -137,7 +138,8 @@ CI は毎回 gnu 版でエンジンをビルドし、起動を確認してから
 
 ```bash
 cd gui && npm install && node vendor.js   # エディタと図の実体（16MB・git には入らない）
-cd .. && gh release download --pattern amber-server-win-x64.exe --dir dist
+cd .. && gh release download --pattern amber-server-win-x64.exe.zip --dir dist
+unzip dist/amber-server-win-x64.exe.zip -d dist
 node scripts/offline-kit.js --out dist --zip
 ```
 
@@ -149,7 +151,7 @@ Electron の一式（`electron-v33.4.11-win32-x64`）がリポジトリと同じ
 
 中身は次のとおりです。
 
-| | |
+| 中身 | 説明 |
 |---|---|
 | `amber/` | 現在の **HEAD** の中身（`git archive`）＋ `gui/vendor/` |
 | `electron-v33.4.11-win32-x64/` | Electron の一式 |
@@ -159,7 +161,7 @@ Electron の一式（`electron-v33.4.11-win32-x64`）がリポジトリと同じ
 
 **コミットしていない変更は含まれません。** `git archive` は HEAD の内容のみを使うためです。
 修正したばかりの内容を持ち込む場合は、先にコミットしてください。
-コミットしていない変更がある場合は、`offline-kit.js` がまとめる際に「一式に入るのは HEAD の中身です」と表示します。そのため、その時点で気づけます。
+コミットしていない変更がある場合は、`offline-kit.js` がまとめる際に「一式に入るのは HEAD の中身です」と表示します。
 
 ---
 
@@ -190,7 +192,7 @@ node scripts\pack.js --out dist --platform win32 ^
 
 ## 失敗しやすいところ
 
-| 表示される内容・起きること | どうする |
+| 表示される内容・起きること | 原因と対処 |
 |---|---|
 | **`gui/vendor/` がありません** | 持ち込んだ一式の `amber\gui\vendor` が欠けていることが原因です。`gui/vendor/` は `npm install` が作成したものをコピーしたもので、git には含まれていないため、インターネットに接続できない環境では作成できません。一式を持ち込み直してください。`pack.js` は、Electron（200MB 程度）をコピーする前にこのエラーを表示する仕組みです |
 | **exe のアイコンが Electron のまま** | `--rcedit` を指定していないか、Windows 以外でビルドしていることが原因です。アイコンと名前は PE のリソースのため、**Windows でしか埋め込めません**。Windows で `--rcedit` を指定してビルドしてください |
@@ -204,5 +206,5 @@ node scripts\pack.js --out dist --platform win32 ^
 electron-builder は、ビルド中にインターネットからファイルを取得します。
 そのため、インターネットに接続できない環境では動作しません。
 接続できる環境でも、途中で失敗すると不完全な生成物が残り、その生成物は正常なものと区別できません
-（crmaine が whl と vsce で二度発生させています）。
+（crmaine の whl と vsce で、2回発生しています）。
 `scripts/pack.js` はファイルをコピーするだけで生成物を作成し、**最後に必ずファイルの数を確認して**、欠けている場合は失敗にします。

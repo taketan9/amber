@@ -58,8 +58,8 @@ console.log('試験用のホームフォルダを渡したとき、実際のフ�
         && dirs.downloads === path.join(home, 'Downloads') && dirs.desktop === path.join(home, 'Desktop'),
         '構成は crmaine と同じ（appData・Documents・Downloads・Desktop）', dirs);
 
-    // 前後の空白は除く。末尾の区切りもまとめる。パスに `//` が混ざると、パスを
-    // 文字列で比較する処理で、同じパスだと判定できなくなるため（`walk.sh` のコメント）。
+    // 前後の空白は除き、連続する区切りは1つにまとめる。パスに `//` が混ざると、
+    // 文字列で比較する処理で、同じパスだと判定できないためである（`walk.sh` のコメント）。
     const t = load({ AMBER_TEST_HOME: '  /tmp/試験の家/  ' }).TEST_HOME;
     ok(t === '/tmp/試験の家/' || t === '/tmp/試験の家', '前後の空白を除く', t);
 }

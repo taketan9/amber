@@ -39,7 +39,7 @@ for (const [name, want] of Object.entries(MADE)) {
     const got = mmdBuild(d);
     ok(got === want, name);
     if (got !== want) console.log('--- 元 ---\n' + want + '\n--- 戻 ---\n' + got);
-    // 2回目も同じ文字になることを確認する。
+    // もう一度読み込んで書き戻しても、同じ文字になることを確認する。
     if (d) ok(mmdBuild(mmdParse(got) || d) === got, name + '（2回目）');
 }
 

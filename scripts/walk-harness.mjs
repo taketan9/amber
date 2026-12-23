@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { openPage, noiseOf } from './cdp.mjs';
 
 export const PORT = process.env.PORT || 9333;
-/// 試し場のノートを置いたフォルダのパス（`walk.sh` が環境変数で渡す）。
+/// 試験用のノートを置いたフォルダのパス（`walk.sh` が環境変数で渡す）。
 export const NOTES = process.env.NOTES || '';
 
 /* デスクトップ版との接続 */
@@ -146,8 +146,8 @@ export async function step(name, src, want) {
     if (said.length) why.push(...said);
     if (back.value && back.value !== 'ok' && back.value !== 'skip') why.push(back.value);
     if (typeof want === 'function') {
-        // 確認する関数が渡された場合。速さのように、値そのものではなく
-        // 「値が範囲内か」を確認したいときに使う。
+        // 確認する関数が渡された場合は、返り値を関数で判定する。
+        // 所要時間のように、値が範囲内かどうかを確認する項目で使う。
         const said2 = want(r.value);
         if (said2 !== true) why.push(String(said2));
     } else if (want !== undefined && r.value !== want) {

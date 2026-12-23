@@ -85,7 +85,7 @@ struct Calendaring: View {
     @State private var newToGroup: Bool?
     /// だれの用事か（グループの予定表に追加する場合のみ使う）。
     @State private var newTags: [String] = []
-    /// いつまで・アラーム（依頼 700・701）。
+    /// 終わりの日・アラームの時刻・通知する相手（依頼 700・701）。設定しない場合は空。
     @State private var newUntil = ""
     @State private var newAlarm = ""
     @State private var newAlarmFor = ""
@@ -335,7 +335,7 @@ struct Calendaring: View {
                 }
                 .padding(.bottom, 86)
             }
-            // 横に払うと、前の月または次の月へ移動する（依頼 697）。横の移動量が縦の 1.5 倍を超えた場合に限る。
+            // 横にスワイプすると、前の月または次の月へ移動する（依頼 697）。横の移動量が縦の 1.5 倍を超えた場合に限る。
             // `simultaneousGesture` にしないと、縦に動かしても表がスクロールしなくなるため。
             .simultaneousGesture(
                 DragGesture(minimumDistance: 40)

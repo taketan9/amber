@@ -4,7 +4,8 @@ import JavaScriptCore
 /// 図のソースと表を相互に変換する。デスクトップ版と共用する `gui/screen/diagram.js` を実行する。
 /// 画面や DOM は不要なため、WebView ではなく `JSContext` を使う。図の描画は `Drawing` が行う。
 enum Mmd {
-    /// 図のソースを表に変換する。解釈できなければ `nil` を返す（その場合は、ソースを直接編集する画面になる）。
+    /// 図のソースを表に変換する。
+    /// 解釈できない場合は `nil` を返し、呼び出し側が、ソースを直接編集する画面にする。
     static func parse(_ src: String) -> [String: Any]? {
         guard let ctx = shared else { return nil }
         let out = ctx.objectForKeyedSubscript("mmdParse")?.call(withArguments: [src])

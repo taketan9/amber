@@ -3,19 +3,11 @@
  "下限": 3,
  "件数": {
   "js": 2,
-  "rs": 7,
-  "swift": 4
+  "rs": 3
  },
  "ファイル": {
-  "crates/amber-core/src/caltag.rs": 1,
-  "crates/amber-core/src/cloud.rs": 1,
   "crates/amber-core/src/markdown.rs": 1,
-  "crates/amber-core/src/note.rs": 2,
   "crates/amber-ffi/src/lib.rs": 2,
-  "ios/Cian/Desk.swift": 1,
-  "ios/Cian/NotesStore.swift": 1,
-  "ios/Cian/Stars.swift": 1,
-  "ios/Cian/Writing.swift": 1,
   "scripts/grid.mjs": 1,
   "scripts/walk-harness.mjs": 1
  },

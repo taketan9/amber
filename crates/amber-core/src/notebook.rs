@@ -386,7 +386,7 @@ pub struct Brought {
     pub failed: usize,
 }
 
-/// 外部の Markdown ファイルを、保存フォルダへコピーする。元のファイルは変更しない。
+/// 外部の Markdown ファイルを、保存ディレクトリへコピーする。元のファイルは変更しない。
 /// 同じ名前がある場合は `週報-2.md` とする。`週報 2.md` は同期の競合コピーと同じ形のため使わない（依頼 316）。
 pub fn bring(files: &[std::path::PathBuf], to: &Path) -> anyhow::Result<Brought> {
     std::fs::create_dir_all(to)?;
@@ -435,7 +435,7 @@ pub struct Adopted {
     pub renamed: bool,
 }
 
-/// 外部から開いたノートを、参照している画像と一緒に保存フォルダへ取り込み、元のノートを削除する（依頼 658）。
+/// 外部から開いたノートを、参照している画像と一緒に保存ディレクトリへ取り込み、元のノートを削除する（依頼 658）。
 /// 元の画像は、同じフォルダの別のノートが参照している場合があるため、削除しない。
 pub fn adopt(note: &Path, to: &Path) -> anyhow::Result<Adopted> {
     let Some(stem) = note.file_stem().map(|s| s.to_string_lossy().to_string()) else {
@@ -540,7 +540,7 @@ fn read_label(zip: &Path) -> Option<String> {
 pub fn restore(zip: &Path, to: &Path) -> anyhow::Result<(usize, usize)> {
     std::fs::create_dir_all(to)?;
 
-    // 展開途中のファイルが保存フォルダに混ざらないように、一時フォルダへ展開する。
+    // 展開途中のファイルが保存ディレクトリに混ざらないように、一時フォルダへ展開する。
     // 同時に 2 つ復元しても混ざらないように、一時フォルダの名前にはプロセスの番号と連番を付ける。
     static ROOM: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
     let nth = ROOM.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
@@ -552,7 +552,7 @@ pub fn restore(zip: &Path, to: &Path) -> anyhow::Result<(usize, usize)> {
     std::fs::create_dir_all(&hold)?;
 
     let members = crate::zipbox::list(zip)?;
-    // 保存フォルダ全体のバックアップの場合だけ、先頭のフォルダの名前を取り除く。
+    // 保存ディレクトリ全体のバックアップと、ラベルの無い zip では、先頭のフォルダの名前を取り除く。
     // 1 つのフォルダのバックアップも同じ構造のため、zip の中のラベル（`zipbox::LABEL`）で区別する。
     let scope = read_label(zip);
     let top = members
@@ -584,7 +584,7 @@ pub fn restore(zip: &Path, to: &Path) -> anyhow::Result<(usize, usize)> {
                 walk.push(at);
                 std::fs::create_dir_all(&dest)?;
             } else if at.file_name().is_some_and(|n| n == crate::zipbox::LABEL) {
-                // ラベルはノートではないため、ノートフォルダには展開しない。
+                // ラベルはノートではないため、保存ディレクトリには展開しない。
             } else if dest.exists() {
                 kept += 1;
             } else {
@@ -634,7 +634,7 @@ mod tests {
         let r = bring(&[one.clone(), two], &root).unwrap();
         assert_eq!(r, Brought { put: 2, renamed: 1, failed: 0 });
 
-        // 保存フォルダにあった同じ名前のノートは、変更しない。
+        // 保存ディレクトリにあった同じ名前のノートは、変更しない。
         assert_eq!(std::fs::read_to_string(root.join("週報.md")).unwrap(), "いま書いているほう");
         assert_eq!(std::fs::read_to_string(root.join("週報-2.md")).unwrap(), "よそから来たほう");
         assert!(root.join("献立.md").exists());
@@ -642,7 +642,7 @@ mod tests {
         // 元のファイルはそのまま残り、コピーされるだけであることを確認する。
         assert!(one.exists());
 
-        // 2 回取り込めば、3 つ目のノートになる（飛ばさない）。
+        // 同じファイルを 2 回取り込んだ場合も、別の名前で追加する。
         let r = bring(&[one], &root).unwrap();
         assert_eq!(r, Brought { put: 1, renamed: 1, failed: 0 });
         assert!(root.join("週報-3.md").exists());
@@ -674,7 +674,8 @@ mod tests {
         assert_eq!(b.colors.get("仕事").map(String::as_str), Some("#D9822B"));
         assert_eq!(b.stars, vec!["買い物".to_string(), "買い物/週次".to_string()]);
 
-        // 親を削除すると下も削除される。残った子は、たどり着けない場所になるため。
+        // 親のフォルダを外すと、下のフォルダも外れる。
+        // 下だけが残ると、一覧に親が無く、利用者が開けないためである。
         drop_star(root, "買い物").unwrap();
         assert!(read(root).stars.is_empty());
 
@@ -692,8 +693,8 @@ mod tests {
 
     #[test]
     fn 前の隠しフォルダに置いた色は_引き継がれて片付く() {
-        // `.cian` に色を置いていたフォルダを開いても、色は消えないことを確認する。また、
-        // 何かを書き込んだ時点で `.amber` へ移り、古いほうは残らない。
+        // `.cian` に設定があるフォルダでも、フォルダの色を読めることを確認する。
+        // 設定を書き込んだ時点で `.amber` へ移り、`.cian` のファイルが残らないことも確認する。
         let dir = tempfile::tempdir().unwrap();
         std::fs::create_dir_all(dir.path().join(".cian")).unwrap();
         std::fs::write(
@@ -752,8 +753,8 @@ mod tests {
 
     #[test]
     fn 古い方が居るあいだは_古い方を読む() {
-        // `.amber/settings.json` は、名前を替える前のさらに古い版が置いた
-        // ファイルである。新しい名前のほうを先に読むと、色が何世代か前に戻るため。
+        // `.cian` と `.amber` の両方に設定がある場合は、`.cian` を読むことを確認する。
+        // `.cian` が残っているフォルダでは、`.amber` の設定のほうが古いためである。
         let dir = tempfile::tempdir().unwrap();
         std::fs::create_dir_all(dir.path().join(".cian")).unwrap();
         std::fs::create_dir_all(dir.path().join(".amber")).unwrap();
@@ -804,7 +805,8 @@ mod tests {
         std::fs::create_dir_all(&root).unwrap();
         let note = out.join("買い物.txt");
         std::fs::write(&note, "たまご\nぎゅうにゅう\n").unwrap();
-        // そのままコピーすると、一覧に表示されず同期もされず、しかも元のファイルは削除されているため、確認する。
+        // `.txt` のノートを、`.md` に変えて取り込むことを確認する。
+        // `.txt` のままでは一覧にも同期にも含まれず、元のファイルも削除されるため、ノートが失われたように見える。
         let got = adopt(&note, &root).unwrap();
         assert_eq!(got.path, root.join("買い物.md"));
         assert_eq!(std::fs::read_to_string(&got.path).unwrap(), "たまご\nぎゅうにゅう\n");

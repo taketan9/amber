@@ -52,13 +52,13 @@ pub struct PageOut {
     pub title: String,
     /// OneNote のページ階層（1 が親、2 以上がサブページ）。
     pub level: i32,
-    /// 作った日（`YYYY-MM-DD`）。
+    /// 作成日（`YYYY-MM-DD`）。
     pub created: String,
     /// 本文。画像の場所には `PIC_OPEN` 番号 `PIC_CLOSE` が入っている。
     pub body: String,
     pub pictures: Vec<Picture>,
-    /// 添付ファイル（名前と中身）。中身も保持する。名前だけを残すと、取り込んだ
-    /// あとで元の OneNote が無くなったときに添付ファイルが失われるため。
+    /// 添付ファイル（名前と中身）。
+    /// 名前だけを残すと、元の OneNote が無くなったときに中身が失われるため、中身も保持する。
     pub files: Vec<Attached>,
 }
 
@@ -347,7 +347,7 @@ struct Writer {
 }
 
 impl Writer {
-    /// `pad` は、リストの中にいるときだけ長くする。
+    /// `pad` は行頭に付ける空白で、リストの中にいるときだけ長くする。
     /// OneNote の段落のインデントを空白で出力すると、4 つ目の空白から、Markdown のコードブロックになるためである。
     fn item(&mut self, item: &OutlineItem, pad: &str) {
         match item {
@@ -361,7 +361,7 @@ impl Writer {
     }
 
     fn element(&mut self, e: &OutlineElement, pad: &str) {
-        // 番号付きか箇条書きか。番号付きの目印は U+FFFD（one2html と同じ判定）。
+        // 番号付きのリストか、箇条書きかを判定する。番号付きの目印は U+FFFD である（one2html と同じ判定）。
         let mark = e.list_contents().first().map(|l| {
             if l.list_format().first() == Some(&'\u{fffd}') { "1. " } else { "- " }
         });
@@ -505,8 +505,8 @@ impl Writer {
         if width == 0 {
             return;
         }
-        // ヘッダー行は空にする（依頼 578・600）。1 行目をヘッダーにすると、1 行目が
-        // 本当にヘッダーかどうかを判断できないまま、データが 1 行減るため。
+        // ヘッダー行は空にする（依頼 578・600）。1 行目がヘッダーかどうかを判断できず、
+        // 1 行目をヘッダーにすると、データが 1 行減る場合があるためである。
         self.out.push_str(&format!("|{}\n", "  |".repeat(width)));
         self.out.push_str(&format!("|{}\n", " --- |".repeat(width)));
         for mut r in rows {
@@ -598,7 +598,7 @@ fn runs(t: &RichText) -> String {
         out.push_str(&dress(&String::from_utf16_lossy(&units[s..e]), style));
         i += 1;
     }
-    // パーサーが解釈できなかった制御文字（壊れたデータ）は、テキストとして残さない。
+    // パーサーが解釈できなかった制御文字（壊れたデータ）がある場合は、制御文字から後ろを取り除く。
     match out.find('\u{FDDF}') {
         Some(_) => out.split('\u{FDDF}').next().unwrap_or("").to_string(),
         None => out,
@@ -683,7 +683,7 @@ mod tests {
     /// 色と記号の順序と、白に近い色を引き継がないことを確認する（依頼 633）。
     #[test]
     fn 色は太字の内側に置き_白は落とす() {
-        // 色が外側、記号が内側。`<span>` を記号の内側に入れると文字のまま表示される。
+        // 色の span を外側、記号を内側にする。`<span>` を記号の内側に入れると、文字として表示されるためである。
         assert_eq!(wrap("hoge", true, false, false, Some("#c00000")),
                    "<span style=\"color:#c00000\">**hoge**</span>");
         assert_eq!(wrap("hoge", true, false, false, None), "**hoge**");
@@ -706,7 +706,7 @@ mod tests {
         assert_eq!(tidy("a\n\n\n\nb\n"), "a\n\nb\n");
     }
 
-    /// 実際のデータ（FSSHTTP 形式）を読み込む。自前のパーサーでは 1 ページも読み込めなかった形式である。
+    /// 実際のデータ（FSSHTTP 形式）を読み込めることを確認する。
     #[test]
     fn fsshttp_のサンプルから_タイトル_見出し_表_画像_数式が出る() {
         let got = open(&sample("fsshttp/New Section 1.one")).expect("開けない");
@@ -749,8 +749,8 @@ mod tests {
         assert_eq!(p.created.len(), 10, "{}", p.created);
     }
 
-    /// チェックボックス（依頼 635）。チェック済み・未チェックのどちらも。
-    /// OneNote ではチェックボックスも「ノートタグ」の一種で、種別名で判定する。
+    /// チェック済みと未チェックのチェックボックスを、どちらも変換できることを確認する（依頼 635）。
+    /// OneNote ではチェックボックスもノートタグの一種のため、種別名で判定する。
     #[test]
     fn チェックボックスはチェックボックスのまま変換する() {
         let got = open(&sample("checks/handwriting_recognition.one")).expect("開けない");
@@ -759,7 +759,7 @@ mod tests {
         assert!(body.contains("- [x] "), "チェック済みのチェックボックスが出ない: {body:.400}");
     }
 
-    /// 会社の環境からエクスポートしたファイルと同じ形式（公開仕様・MS-ONESTORE 2.3）を読み込む。
+    /// 会社の環境からエクスポートしたファイルと同じ形式（公開仕様・MS-ONESTORE 2.3）を読み込めることを確認する。
     #[test]
     fn 公開仕様のサンプルも読める() {
         let got = open(&sample("desktop/OneWithFileData.one")).expect("開けない");

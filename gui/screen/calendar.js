@@ -26,14 +26,14 @@ const GROUP_NAME = 'ambər グループ';
 /// 並べて表示で非表示にした段のキー（依頼 473）。値は保存する。
 /// 人数が多いと、見たい人の段を探しにくいためである。
 let calHide = [];
-/// 土日を表示するか（本人が決めた・設定で選択する）。初期設定では表示する。
+/// 土日を表示するか。設定で変更でき、初期設定では表示する（本人が決めた）。
 let calWeekend = true;
 /// Mac の予定表の予定に付ける色（依頼 498）。空の場合は、CSS で決めた淡い緑を使う。
 let calHereColor = '';
 /// 段ごとの色（段のキー → 色）。決めていない段には、並んだ順に `LANE_COLORS` の色を割り当てる。
 let calColors = {};
 
-/// 利用者が選択できる八色と、画面に表示する名前（依頼 540）。明るい背景でも暗い背景でも読める濃さにする。
+/// 利用者が選択できる8色と、画面に表示する名前（依頼 540）。明るい背景でも暗い背景でも読める濃さにする。
 /// 青は、amber で編集できないほかの予定表（`away`）の予定だけに使うため、一覧に入れない。
 const CAL_COLORS = [
     ['#e0669c', 'ローズ'], ['#d9a400', 'アンバー'], ['#2f8a52', 'リーフ'],
@@ -41,8 +41,8 @@ const CAL_COLORS = [
     ['#7a5c3a', 'セピア'], ['#5a6b7f', 'スレート'],
 ];
 const colorName = (hex) => (CAL_COLORS.find(([h]) => h === hex) || [])[1] || hex;
-/// 色の名前から色そのものへ（依頼 702）。知らない名前の場合は空を返す。
-/// 意図しない色で塗るより、通常の色のままのほうがよいため。
+/// 色の名前から、色のコードを返す（依頼 702）。一覧に無い名前の場合は空を返す。
+/// 意図しない色ではなく、通常の色で表示するためである。
 const colorHex = (name) => (CAL_COLORS.find(([, n]) => n === name) || [])[0] || '';
 /// 利用者が選んだ、予定表ごとの色（依頼 711）。`予定表の名前 → #rrggbb`。
 /// 一覧に無い予定表には、Mac の予定表に設定されている色を使う。
@@ -103,9 +103,9 @@ function evPaint(s) {
     const hex = colorHex(s.color || '');
     return hex ? ' style="color:' + escapeAttr(hex) + '"' : '';
 }
-/// 段やタグに自動で割り当てる五色（依頼 540）。並んだ順に割り当て、六人目からは先頭の色に戻る。
+/// 段やタグに自動で割り当てる5色（依頼 540）。並んだ順に割り当て、6人目からは先頭の色に戻る。
 const LANE_COLORS = ['#e0669c', '#d9a400', '#2f8a52', '#8e5cb3', '#1fa3a3'];
-/// 段の色を返す。利用者が決めた色が無い場合は、並んだ順（`n`）で五色を割り当てる。
+/// 段の色を返す。利用者が決めた色が無い場合は、並んだ順（`n`）で5色を割り当てる。
 function laneColor(key, n) {
     if (calColors[key]) return calColors[key];
     return LANE_COLORS[(Number(n) || 0) % LANE_COLORS.length];
@@ -143,7 +143,7 @@ const evId = (s) => ' data-ev="' + (calMarks.push(s) - 1) + '"';
 const evOf = (el) => (el && el.dataset.ev ? calMarks[Number(el.dataset.ev)] : null);
 
 /// タグの色を返す（依頼 539）。利用者が決めた色は `calColors` に保存し、同期はしない。
-/// 色を決めていないタグには、設定を開かなくても色分けされるように、五色を順に割り当てる。
+/// 色を決めていないタグには、設定を開かなくても色分けされるように、5色を順に割り当てる。
 const tagKey = (t) => 'tag:' + t;
 let tagOrder = [];
 function tagColor(t) {
@@ -405,7 +405,7 @@ function drawMonth(box) {
     for (let i = 0; i < lead; i += 1) cells.push(null);
     for (let d = 1; d <= days; d += 1) cells.push(ymd(calMonth.y, calMonth.m - 1, d));
     while (cells.length % 7) cells.push(null);
-    // 土日を隠す設定なら、七日のうち五日（月〜金）だけを並べる。
+    // 土日を隠す設定なら、7日のうち5日（月〜金）だけを並べる。
     const wide = calWeekend ? 7 : 5;
     const shownCells = calWeekend ? cells : cells.filter((_, i) => i % 7 < 5);
     box.querySelector('.dow').style.gridTemplateColumns = 'repeat(' + wide + ',1fr)';
@@ -447,7 +447,7 @@ function calTitle() {
 const weekName = (d) => ['月', '火', '水', '木', '金', '土', '日'][
     (new Date(d + 'T00:00:00').getDay() + 6) % 7];
 
-/// 指定した日を含む週の七日を返す（月曜始まり）。
+/// 指定した日を含む週の7日を返す（月曜始まり）。
 function weekOf(day) {
     const d = new Date(day + 'T00:00:00');
     d.setDate(d.getDate() - ((d.getDay() + 6) % 7));
@@ -632,8 +632,8 @@ function crowdLanes(days, whole) {
     return whole ? out : out.filter((l) => !calHide.includes(l.key));
 }
 
-/// 日の表示での一時間分の横幅。文字を読める幅を確保し、画面に収まらなければ
-/// 横にスクロールさせる。一日を画面幅に収めると、三十分の会議が線のように細くなるため。
+/// 日の表示での1時間分の横幅。文字を読める幅を確保し、画面に収まらない場合は横にスクロールさせる。
+/// 一日を画面の幅に収めると、30分の会議が細くなり、件名を読めないためである。
 const CROWD_HOUR = 168;
 
 /// 縦に人、横に時間（週の表示では日付）を並べた表を表示する。
@@ -641,7 +641,7 @@ function drawCrowd() {
     const box = el('cal');
     const days = calView === 'day' ? [calDay] : calDaysOf(weekOf(calDay));
     const lanes = crowdLanes(days);
-    // 日の表示は1時間の幅を固定して横にスクロールさせ、週の表示は七日を画面の幅に収める。
+    // 日の表示は1時間の幅を固定して横にスクロールさせ、週の表示は7日を画面の幅に収める。
     // 一日を画面の幅に収めると、30分の予定が細くなり、件名を読めないためである。
     const wide = calView === 'day' ? ' style="width:' + calHours().length * CROWD_HOUR + 'px"' : '';
     const cell = calView === 'day' ? ' style="width:' + CROWD_HOUR + 'px"' : '';
@@ -750,7 +750,7 @@ function crowdDay(lane, day) {
     return { html: hours + whole + bars, deep };
 }
 
-/// 予定を縦に重ねて並べるときの一行の高さ（依頼 574）。
+/// 予定を縦に重ねて並べるときの1行の高さ（依頼 574）。
 const CROWD_ROW = 22;
 
 /// 一人分・一週分の行を作る（横軸が日付）。
@@ -759,7 +759,7 @@ function crowdWeek(lane, days) {
         const mine = lane.slots.filter((s) => s.day === d);
         // 終日の予定を先に並べる。一日を通した不在などを、時刻つきの予定より先に確認できるようにするためである。
         const mine2 = mine.filter((s) => !s.at).concat(mine.filter((s) => s.at));
-        // 時刻を上、件名を下の2行に分けて表示する（依頼 562）。横に並べると、件名が三文字ほどで切れるためである。
+        // 時刻を上、件名を下の2行に分けて表示する（依頼 562）。横に並べると、件名が3文字ほどで切れるためである。
         const chips = mine2.slice(0, 4).map((s) =>
             '<div class="chip two ' + s.kind + (s.at ? '' : ' all')
             + evMark(s) + '"' + evId(s)
@@ -1117,7 +1117,7 @@ function evWhereSetup(f, edit) {
         // 誰の用事かは、グループに登録するときだけ選択させる。自分だけの予定では、ほかの人に示す必要が無いためである。
         who.hidden = !pick.toGroup;
         if (pick.toGroup) drawEvTags();
-        // 登録先を選択するまで登録できない（丙）。修正するときは、登録先はすでに決まっている。
+        // 登録先を選択するまで登録できないようにする（依頼 544）。修正するときは、登録先はすでに決まっている。
         el('evok').disabled = !edit && !!groupCal && pick.toGroup === null;
     };
     function drawEvTags() {
@@ -1154,7 +1154,7 @@ function evWhereSetup(f, edit) {
 
 /// 色とアラームの選択肢を、初めて開いたときだけ作る。
 async function evChoices(color, alarm) {
-    // 色の選択肢は、`CAL_COLORS` の八色から作る（依頼 711・713）。先頭の「自分の色」が初期値である。
+    // 色の選択肢は、`CAL_COLORS` の8色から作る（依頼 711・713）。先頭の「自分の色」が初期値である。
     if (color && !color.options.length) {
         color.innerHTML = ['<option value="">自分の色</option>']
             .concat(CAL_COLORS.map(([, n]) =>
@@ -1426,7 +1426,8 @@ function calStep(n) {
 
 /// カレンダーの上部のボタンの押下を処理する。処理した場合は true を返す。
 async function calTopClick(e) {
-    // 背景を押下しても、カレンダーは閉じない（依頼 478）。ダイアログではなく、画面の一つのためである。
+    // 背景を押下しても、カレンダーは閉じない（依頼 478）。
+    // ダイアログではなく、ノートと同じ場所に表示する画面のためである。
     if (e.target.closest('.x')) { calShut(); return true; }
     // 文字の大きさのボタン（依頼 623）。`.seg button` の判定より先に置く。
     // 同じ `.seg` の枠にあり、後に置くと、日・週・月の切り替えとして処理されるためである。
@@ -1627,7 +1628,8 @@ el('cal').addEventListener('contextmenu', async (e) => {
                 await drawCal();
             },
         });
-        // 「自分はこの人」は、チームの段だけに表示する（依頼 562）。ほかの段は、自分の端末から見える予定のためである。
+        // 「自分はこの人」は、チームの段だけに表示する（依頼 562）。
+        // ほかの段の予定は、指定しなくても日・週・月に表示されるためである。
         if (key.startsWith('team:')) {
             rows.push({
                 name: calMe === key ? '自分の指定をやめる' : '自分はこの人',
@@ -1644,7 +1646,7 @@ el('cal').addEventListener('contextmenu', async (e) => {
                 },
             });
         }
-        // 段の色の選択肢は、予定と同じ八色にする（依頼 748）。
+        // 段の色の選択肢は、予定と同じ8色にする（依頼 748）。
         popMenu(rows.concat(CAL_COLORS.map(([h, n]) => ({
             name: (h === now ? '● ' : '　 ') + n + '（' + 名 + '）',
             run: async () => { calColors = { ...calColors, [key]: h }; window.amber.remember({ calColors }); await drawCal(); },
@@ -1845,10 +1847,10 @@ async function cmdCalSettings() {
 /// 購読している予定表（`[{ url, name }]`）。端末の設定（`amber.json`）だけに保存し、ノートと `.amber/` には書かない。
 /// URL を知っている人は予定をすべて読めるため、同期で伝わることを防ぐ。
 let away = [];
-/// 取得した予定（月ごとに保持する。閉じれば破棄する）。
+/// ほかの予定表から取得した予定。表示を更新するたびに空にし、月ごとに取得し直す。
 let awaySlots = [];
 
-/// 購読する予定表を一つ追加する。
+/// 購読する予定表を1つ追加する。
 async function cmdSubscribe() {
     const typed = await askText('カレンダー設定追加', '',
         'Google カレンダーなら「設定 → カレンダーの統合 → 非公開 URL（iCal 形式）」');

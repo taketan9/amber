@@ -2,7 +2,7 @@ import SwiftUI
 import UIKit
 
 /// 「コード」画面の入力欄（`UITextView`）。SwiftUI の `TextEditor` と違い、カーソルの位置も受け取れる。
-/// IME の変換中は、入力欄と本文の間で受け渡さない。書き込むと、変換中の文字が消えるため。
+/// IME の変換中は、入力欄を書き換えず、本文にも反映しない。書き換えると、変換中の文字が消えるため。
 struct Editor: UIViewRepresentable {
     /// 入力欄そのもの。UIKit でしかできない処理（取り消しと、
     /// カーソルを 1 行ずつ移動すること）のために保持する。
@@ -86,7 +86,7 @@ struct Edit {
     let then: NSRange
 }
 
-/// 「コード」画面の書式のボタンの操作を、編集（`Edit`）に変換する関数。記号の付け外しは core が決める。
+/// 「コード」画面の書式のボタンの操作を、編集（`Edit`）に変換する。記号の付け外しは core が決める。
 /// core には位置でなく文字列を渡す。`NSRange` は UTF-16、core は文字の単位で数えるため（依頼 791）。
 enum Marks {
     /// カーソルのある行を、`text` 上の範囲として返す（末尾の改行を含む）。
@@ -122,7 +122,7 @@ enum Marks {
         return (lines, starts)
     }
 
-    /// `pick` の位置が何行目か（0 から数える）を返す。
+    /// `at` の位置が何行目か（0 から数える）を返す。
     private static func lineIndex(_ text: String, _ at: Int) -> Int {
         let s = text as NSString
         let upto = s.substring(to: min(max(0, at), s.length))

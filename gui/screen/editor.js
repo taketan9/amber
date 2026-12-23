@@ -6,7 +6,7 @@
 
 let editor = null;
 let saveTimer = null;
-/// 読み込み中は、変更を変更として扱わない。
+/// ノートの読み込み中かどうか。真の間は、エディタの変更を、利用者の入力として扱わない。
 let loading = false;
 
 /// IME の変換中かどうか。変換が確定するまでは、書き戻しと表示画面の作り直しを行わない。
@@ -56,7 +56,7 @@ function makeEditor() {
             editor.addCommand(KM.CtrlCmd | KC.KeyP, () => toggleSplit());
             editor.addCommand(KC.F12, () => setZen(!zen));
 
-            // コード画面に貼り付けるときも、HTML を Markdown に変換する（依頼 421）。Monaco の `onDidPaste` は
+            // コードの画面に貼り付けるときも、HTML を Markdown に変換する（依頼 421）。Monaco の `onDidPaste` は
             // 貼り付けた後に発生し、変換が間に合わないため、ブラウザの `paste` を先に受け取る。
             el('ed').addEventListener('paste', (e) => {
                 if (!e.clipboardData) return;
@@ -80,12 +80,12 @@ function makeEditor() {
     });
 }
 
-/// コード画面の内容が変わったときに、保存の予約と画面の更新を行う。
+/// コードの画面の内容が変わったときに、保存の予約と画面の更新を行う。
 function onEditorChange() {
     // 読み込みの `setValue` による変更は対象にしない。
     // 対象にすると、ノートを開いただけで自動保存が実行され、更新時刻が変わるためである。
     if (loading || !state.open) return;
-    // 入力したので、表示画面は最新の内容ではない（作り直すまで）。
+    // コードの画面の内容が変わったため、表示画面を、作り直すまでは古い内容として扱う。
     readStale();
     state.dirty = true;
     el('state').textContent = '書きかけ';
@@ -306,7 +306,7 @@ function stripEnds() {
     });
 }
 
-/// タブの数の上限（依頼 556・799）は、タブを整理する機能ではなく、開きすぎを防ぐための値である。
+/// タブの数には、開きすぎを防ぐための上限がある（依頼 556・799）。
 /// 上限の値と閉じるタブの決め方は、iPhone 版も呼び出す core の `tabtrim` が持つ。
 
 /// タブを最後に表示した順の番号。新しいタブは表示中のタブの右に入るため、並び順では古さが分からない。
@@ -504,7 +504,7 @@ async function openTab(path, opts) {
         tabs.splice(tabs.findIndex((t) => t.path === showing) + 1, 0, { path, keep: null });
         showing = path;
     } else if (showing) {
-        // 押したぶんだけ、タブが増える（依頼 555・522）。次のノートを開くと入れ替わる仮のタブは作らない。
+        // ノートを押下するたびに、タブを1つ追加する（依頼 555・522）。次のノートを開くと入れ替わる仮のタブは作らない。
         // 追加する位置は、`⌥` を押しながらの押下と同じ、表示中のタブのすぐ右である。
         clearTimeout(readTimer);
         await syncRead(true);
@@ -557,7 +557,8 @@ async function openNote(path, opts) {
     if (!note) return;
     // ファイルを読む前に、ノートを表示するタブを決める。
     if ((!opts || !opts.guest) && await openTab(path, opts)) return;
-    // 履歴を戻る・進む操作の最中は、履歴に追加しない。追加すると、さらに前へ戻れなくなるため。
+    // 改名や同期の後に、同じノートを開き直す場合（`walking`）は、履歴に追加しない。
+    // 利用者がノートを切り替えた操作ではないためである。
     if (!opts || !opts.walking) trailPush(path);
     // 開く前に、表示画面で入力した内容をエディタへ書き戻し、未保存の内容を保存する。
     // 書き戻さないと、`syncRead` を待っている間の入力が失われるためである。
@@ -574,7 +575,7 @@ async function openNote(path, opts) {
     // 前のノートの内容を、開いたノートへ戻せないようにするためである。
     if (!state.open || state.open.path !== path) {
         forgetSteps();
-        // 前のノートの内容を、表示画面から消す。コード画面では表示画面を作り直さないため、
+        // 前のノートの内容を、表示画面から消す。コードの画面では表示画面を作り直さないため、
         // 残しておくと、次の書き戻しで開いたノートに保存される。
         el('read').replaceChildren();
     }
@@ -586,13 +587,13 @@ async function openNote(path, opts) {
     state.dirty = false;
     loading = true;
     editor.setValue(body);
-    // コード画面の色を、拡張子に合わせる（依頼 668）。一覧に無い拡張子には色を付けない。
+    // コードの画面の色を、拡張子に合わせる（依頼 668）。一覧に無い拡張子には色を付けない。
     try {
         monaco.editor.setModelLanguage(editor.getModel(), langOf(note.path));
     } catch { /* 色が付かなくても編集はできる */ }
     loading = false;
     lastSaved = body;
-    // 履歴に渡すのは「保存する前の内容」で、開いた時点の内容である。
+    // `state.was` は、次に保存するときに過去バージョンとして残す内容である。最初は、開いた時点の内容とする。
     state.was = head + body;
     // マージの基準にする内容（同期先と分かれる前の内容）は、`state.was` とは別に持つ（依頼 355）。
     // `state.was` は保存のたびに変わり、基準に使うと、追加した行が同期先の内容で上書きされるためである。
@@ -740,9 +741,9 @@ async function setVim(on) {
     }
 }
 
-// 編集画面の画像
+// コードの画面の画像
 
-/// コード画面の `![](attachments/…)` の行の下に表示している、画像の領域（Monaco の view zone）の一覧。
+/// コードの画面の `![](attachments/…)` の行の下に表示している、画像の領域（Monaco の view zone）の一覧。
 /// パスを編集できるように、行の文字は画像に置き換えずに残す。
 let zones = [];
 let zoneTimer = null;
@@ -772,7 +773,7 @@ function drawZones() {
             const img = document.createElement('img');
             img.alt = w.alt;
             // 読み込めない画像は、貼り間違いが分かるようにパスを表示する。表示画面と同じ `showPicture` を使い、
-            // 表示画面で表示できる画像を、コード画面でも表示する。
+            // 表示画面で表示できる画像を、コードの画面でも表示する。
             if (/^file:/i.test(w.src)) img.src = w.src;
             else showPicture(img, absPath(w.src, dir), () => {
                 box.classList.add('bad');
@@ -794,12 +795,12 @@ function zonesSoon() {
     zoneTimer = setTimeout(drawZones, 350);
 }
 
-// 表示画面で書く
+// 表示画面での入力
 
 /// 表示画面の入力を Markdown に書き戻すタイマー。表示画面は `contenteditable` で、直接入力できる。
 /// Markdown に戻せないブロックは、入力が失われないように編集できない状態にする。
 let readTimer = null;
-/// 書き戻している間は、描き直しを止める。自分の保存処理で、編集中の内容を消さないため。
+/// 書き戻している間は、表示画面を描き直さない。保存に伴う描き直しで、入力中の内容が消えるのを防ぐためである。
 let syncing = false;
 
 /// 表示画面の内容がどのノートのものかを、`data-of` に記録する。ほかの理由で文字が変わったら、記録を消す。
@@ -808,7 +809,7 @@ function readDrawn(path) { el('read').dataset.of = path; }
 function readStale() { delete el('read').dataset.of; }
 function readCurrent() { return !!state.open && el('read').dataset.of === state.open.path; }
 
-/// 入力された内容を取得する。表示画面の全体が1つの入力欄のため、`input` のイベントは1か所で受け取る。
+/// 利用者の入力を受け取る。表示画面の全体が1つの入力欄のため、`input` のイベントは1か所で受け取る。
 el('read').addEventListener('input', () => { readChanged(); tableBar(); });
 document.addEventListener('selectionchange', () => {
     if (view !== 'write' && state.open) tableBar();
@@ -975,7 +976,7 @@ function oneCell(clean) {
     return cells[0].textContent.replace(/\s*\n\s*/g, ' ').trim();
 }
 
-/// 貼り付けられた内容を、コード画面に入れる Markdown の文字に変換する。
+/// 貼り付けられた内容を、コードの画面に入れる Markdown の文字に変換する。
 /// 書式だけの空の HTML を渡すブラウザがあるため、変換した結果が短すぎる場合は `text/plain` を使う。
 function clipText(data) {
     const plain = data.getData('text/plain');

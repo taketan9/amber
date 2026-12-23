@@ -10,10 +10,10 @@
 - 1つのセルの中では、ファイルの名前を書くと、それより後の関数はそのファイルの中の関数として確認されます。
   ファイルを書かない場合は、デスクトップ版は `gui/screen/` のいずれかのファイル、core は `crates/amber-core/src/api.rs` の関数として確認されます。
   iPhone 版のセルには、必ずファイルを書きます。
-- core の列の名前は、初期設定では `crates/amber-core/src/api.rs` の `call` が受け付ける操作の名前です。
+- core の列の名前は、ファイルを書いていない場合、`crates/amber-core/src/api.rs` の `call` が受け付ける操作の名前です。
   デスクトップ版は `window.amber.call`、iPhone 版は `Cian.call` で、この名前を指定して core を呼び出します。
 - 実装が無いセルは「（なし）」と書きます。iPhone 版に置かないと決めた機能は「（置かない）」と書きます。
-  置かない理由は `ios/Cian/Desk.swift` の `DeskView` の前のコメントに記載しています。
+  置かない理由は [source-notes.ja.md](source-notes.ja.md) に記載しています。
 
 ## 全体に共通する処理の流れ
 

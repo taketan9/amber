@@ -13,15 +13,14 @@ TABLE = ROOT / "REQUESTS.ja.md"
 
 
 def rows() -> list[dict]:
-    """Every data row of the one table in the register."""
+    """依頼の記録ファイルの表から、依頼の行をすべて読み取って返す。"""
     out: list[dict] = []
     for line in TABLE.read_text(encoding="utf-8").splitlines():
         line = line.strip()
         if not line.startswith("|"):
             continue
         cells = [c.strip() for c in line.strip("|").split("|")]
-        # 一つ目のセルが数字の行だけが依頼の行である。それ以外は見出しか区切りなので、
-        # 読み飛ばす。
+        # 一つ目のセルが数字の行だけを、依頼の行として読む。見出しと区切りの行は読み飛ばす。
         if not cells or not cells[0].isdigit():
             continue
         # セルの数が合わない行は、読み飛ばさずにエラーとして報告する。検査の欄に `|` を書くと表のセルが増え、

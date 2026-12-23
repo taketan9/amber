@@ -36,7 +36,7 @@ CUT_W = 8.0
 
 
 def ico(pngs):
-    """PNG を並べた .ico を返す（全部 PNG、32bpp）。`amber_icon.py` も使う。"""
+    """PNG の画像を1つの .ico にまとめたバイト列を返す。どの大きさも 32bpp の PNG のまま入れる。`amber_icon.py` も使う。"""
     n = len(pngs)
     head = struct.pack('<HHH', 0, 1, n)
     off = 6 + 16 * n
@@ -72,7 +72,7 @@ def leaf_poly():
 
 
 def disks(curve, r):
-    """丸端の線＝経路に沿って置いた円の和。128 点なら中心の間隔は半径よりずっと狭い。"""
+    """端の丸い線を、曲線に沿って並べた円で表す。円の間隔が半径より十分に狭いため、線は途切れない。"""
     return [(x, y, r) for x, y in flatten(curve, 128)]
 
 
@@ -185,7 +185,6 @@ def render(size, square=False):
     tail = disks(TAIL, TAIL_W / 2)
     cut = disks(CUTS[0], CUT_W / 2) + disks(CUTS[1], CUT_W / 2)
     r = 0.0 if square else RX
-    # 小さいサイズでは尻尾も文字も潰れる。線を細らせず、図形ごと少しだけ太らせる
     rgba = bytearray(n * n * 4)
     rgb = bytearray(n * n * 3)
     for py in range(n):
@@ -293,7 +292,7 @@ if __name__ == '__main__':
     (OUT / 'amber.png').write_bytes(dict(made)[256])
     print(f'amber.png  {len(dict(made)[256])} B  (256px、Dock 用)')
 
-    # iOS。角丸もアルファも付けない。付けると角が二重に丸くなり、審査を通らないため
+    # iOS のアイコンには、角丸もアルファも付けない。付けると、角が二重に丸くなり、App Store の審査を通らないためである。
     _, rgb = render(1024, square=True)
     big = png(1024, rgb, 3)
     dest = ROOT / 'ios/Cian/Assets.xcassets/AppIcon.appiconset/AppIcon.png'

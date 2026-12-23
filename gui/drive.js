@@ -168,7 +168,8 @@ class Drive {
         const j = await r.json().catch(() => ({}));
         if (!r.ok || !j.access_token) {
             const why = j.error_description || j.error || ('HTTP ' + r.status);
-            // Google の誤りの種類（`invalid_grant` など）を `code` に残す。`why` には説明の文が入り、種類が含まれないことがあるためである。
+            // Google が返したエラーの種類（`invalid_grant` など）を `code` に残す。
+            // `why` の説明の文には、種類が含まれない場合があるためである。
             throw Object.assign(new Error(why), { code: j.error || null });
         }
         return j;
@@ -290,7 +291,8 @@ class Drive {
     /// サインインの状態を返す。
     account() {
         const kept = this.load();
-        // 読み込めなかった理由（`unreadable`）は `why` で返す。画面が「サインインしていない」と区別して表示できるようにするためである。
+        // 読み込めなかった理由（`unreadable`）は、`why` で返す。
+        // 画面が「サインインしていない」状態と区別して表示できるようにするためである。
         if (kept) return { signedIn: true, who: kept.who, expired: Date.now() >= kept.until && !kept.refresh };
         return this.unreadable ? { signedIn: false, why: this.unreadable } : { signedIn: false };
     }
@@ -346,8 +348,8 @@ class Drive {
         return this.homeId;
     }
 
-    /// ノートのフォルダ（`グループ/買い物`）を Drive の上にも作成する。Drive の画面で
-    /// 参照する利用者のためである。ノートの場所を決めるのは各ファイルの `appProperties.rel` で、Drive 上のフォルダは表示のためだけにある。
+    /// ノートのフォルダ（`グループ/買い物`）を Drive にも作成する。利用者が Drive の画面でノートを探せるようにするためである。
+    /// ノートの場所は各ファイルの `appProperties.rel` で決まり、Drive 上のフォルダは表示だけに使う。
     async dir(relDir) {
         if (!relDir) return this.home();
         if (this.dirIds.has(relDir)) return this.dirIds.get(relDir);
@@ -385,7 +387,7 @@ class Drive {
         const theirs = new Set(dirs.filter((d) => d.ownedByMe === false).map((d) => d.id));
         const ours = new Set(dirs.filter((d) => d.ownedByMe !== false).map((d) => d.id));
         if (this.homeId) ours.add(this.homeId);
-        // 受け取る共有フォルダは1つだけにする。2つ目の共有フォルダは扱わないと、利用者が決めたためである。
+        // 受け取る共有フォルダは、1つだけにする。2つ目からは扱わないことを、利用者が決めたためである。
         const share = dirs.filter((d) => d.ownedByMe === false && (d.appProperties || {}).share === '1')
             .sort((a, b) => String(a.id).localeCompare(String(b.id)))[0];
         const shareRel = share ? String((share.appProperties || {}).rel || share.name || '') : '';
@@ -466,12 +468,12 @@ class Drive {
         return { id: got.id, tag: print };
     }
 
-    /// ファイルを1件ダウンロードする（文字）。
+    /// ファイルを1件ダウンロードし、文字で返す。
     async download(id) {
         return this.api('/drive/v3/files/' + encodeURIComponent(id) + '?alt=media', { raw: true });
     }
 
-    /// ファイルを1件ダウンロードする（画像。バイト列のまま返す）。
+    /// ファイルを1件ダウンロードし、バイト列のまま返す（画像に使う）。
     async downloadBytes(id) {
         return this.api('/drive/v3/files/' + encodeURIComponent(id) + '?alt=media', { bytes: true });
     }
@@ -502,7 +504,7 @@ class Drive {
     }
 }
 
-/// Google Drive との接続を作る。main.js と試験は createDrive から Drive を作る。
+/// Google Drive との接続を作成する。`main.js` と試験が呼び出す。
 function createDrive(opts) {
     return new Drive(opts);
 }

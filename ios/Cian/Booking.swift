@@ -3,7 +3,7 @@ import SwiftUI
 /// 新しいフォルダの名前を入力するシート。作成する場所も表示する。
 /// 入力欄を付けたアラートは、総ざらいから操作できず、動作を確認できないため使わない。
 struct Booking: View {
-    /// フォルダを作成する場所。画面の下にその場所を表示するために使う。
+    /// フォルダを作成する場所の名前。入力欄の下に表示する。
     let inside: String
     let make: (String) -> Void
     @Environment(\.dismiss) private var dismiss

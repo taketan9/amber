@@ -77,7 +77,7 @@ struct Faces: View {
     }
 
     /// グループを切り替えるタブの列。先頭は「最近使ったもの」とする。
-    /// 2 回目以降は、多くの場合この先頭のグループだけで目的の絵文字が見つかるため。
+    /// 2 回目以降は、多くの場合「最近使ったもの」だけで目的の絵文字が見つかるため。
     private func tabs(_ t: FaceTable) -> some View {
         HStack(spacing: 2) {
             ForEach(Array((["🕘"] + t.groups.map(\.icon)).enumerated()), id: \.offset) { n, icon in

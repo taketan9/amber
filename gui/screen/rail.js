@@ -45,11 +45,11 @@ async function drawToc() {
     }
 }
 
-/// 見出しへ移動する。コード画面ならその行へ、表示画面ならその見出しへ移動する。
+/// 見出しへ移動する。コードの画面では見出しの行へ、表示画面では見出しの位置へスクロールする。
 function gotoHead(h) {
     if (view !== 'read' && editor) {
-        // core の行番号は front matter を含むファイルの行番号である。エディタは本文だけを
-        // 保持しているので、front matter の行数を引く。
+        // core の行番号は、front matter を含むファイルの行番号である。
+        // エディタには本文だけがあるため、front matter の行数を引く。
         const cut = state.head ? state.head.split('\n').length - 1 : 0;
         const line = Math.max(h.line - cut, 0) + 1;
         editor.revealLineNearTop(line);
@@ -167,7 +167,8 @@ async function railPlus(kind) {
 function railMenu(kind, what, at) {
     if (!what) return;
     if (kind === 'place') {
-        // 保存ディレクトリの右クリックのメニューは、⚙ のダイアログと同じ4つの操作に、フォルダの作成を加えたもの（依頼 511）。
+        // 保存ディレクトリの右クリックのメニュー。⚙ のダイアログと同じ4つの操作（依頼 511）に、
+        // フォルダの作成と過去バージョンを加える。
         const p = state.places.find((x) => x.dir === what);
         if (!p) return;
         popMenu([
@@ -181,12 +182,12 @@ function railMenu(kind, what, at) {
         return;
     }
     const items = [];
-    // 下の階層のフォルダは、親のフォルダのメニューから作成する。「/」で区切る書き方を知らなくても作れるようにするため。
+    // 下の階層のフォルダは、親のフォルダのメニューから作成する。「/」で区切る書き方を知らなくても作れるようにするためである。
     if (kind === 'book') {
         items.push({ name: 'この中にフォルダを作る', run: () => cmdMkBook(what) });
         items.push({ name: 'フォルダに色をつける', run: () => cmdColor(what) });
         // フォルダのロックは、中のノートとサブフォルダのすべてに適用する（依頼 629）。
-        // ロックの印は、ロックしたフォルダだけに付ける。上のフォルダのロックは、上のフォルダで解除する。
+        // 「ロックをやめる」は、ロックを設定したフォルダのメニューだけに表示する。
         const shut = state.locks.includes(what);
         const above = state.locks.find((l) => l !== what && what.startsWith(l + '/'));
         items.push({
@@ -395,7 +396,7 @@ async function retagOne(n, kind, from, to) {
 let guestBack = null;
 
 /// パスを一行に収まる長さに縮める。ホームフォルダは `~` に置き換え、深いパスは途中を `…` にする（依頼 603）。
-/// Windows のパスも縮めるために、`/` と `\\` の両方で分割する（依頼 596）。
+/// Windows のパスも縮めるために、`/` と `\` の両方で分割する（依頼 596）。
 function shortPath(at) {
     const sep = /[\\/]/;
     const home = (state.root || '').match(/^(\/Users\/[^/]+|[A-Za-z]:\\Users\\[^\\]+)/i);
@@ -420,7 +421,7 @@ async function openGuest(path) {
         say('開けません: ' + why(e));
         return;
     }
-    // 書きかけの内容を保存してから開く。戻ったときに内容が消えていることを防ぐため。
+    // 書きかけの内容を保存してから開く。元のノートへ戻ったときに、入力した内容が残っているようにするためである。
     if (state.dirty) await save();
     // 戻り先は、ファイルを開く前に記録する。開く途中で失敗しても、元のノートへ戻れるようにするためである。
     if (!state.guest) {
@@ -435,7 +436,7 @@ async function openGuest(path) {
     document.body.classList.add('guest');
     el('guestbar').hidden = false;
     el('guestwhere').textContent = shortPath(path);
-    // Markdown 以外のファイルは、`.txt` も含めて編集画面で開く（依頼 658・668）。
+    // Markdown 以外のファイルは、`.txt` も含めてコードの画面で開く（依頼 658・668）。
     // 表示画面で開いて保存すると、`# ` が見出しに変わるなど、amber の書き方に変換されるためである。
     if (!isMd(path)) view = 'write';
     // 取り込めるのは Markdown だけとする（依頼 668）。
@@ -457,7 +458,7 @@ async function closeGuest() {
     el('guestbar').hidden = true;
     const back = guestBack;
     guestBack = null;
-    // 自動保存の設定を元に戻す。自動保存を切ったのは、保存場所の外のファイルを開いている間だけのため。
+    // 自動保存の設定を元に戻す。自動保存を切るのは、保存場所の外のファイルを開いている間だけのためである。
     if (back && typeof back.autoSave === 'boolean') autoSave = back.autoSave;
     state.dest = back?.dest || { kind: 'all', what: '' };
     if (back?.view) view = back.view;
@@ -487,8 +488,8 @@ document.addEventListener('drop', async (e) => {
     document.body.classList.remove('dropping');
     const at = window.amber.pathOf(e.dataTransfer.files[0]);
     if (!at) { say('このファイルの場所が分かりません'); return; }
-    // 保存場所の中のファイルは、通常のノートとして開く。同じファイルが
-    // 一覧と単発の画面の両方で開かれていると、どちらに書き込んだのか分からなくなるため。
+    // 保存場所の中のファイルは、通常のノートとして開く。一覧と単発の画面の両方で同じファイルを開くと、
+    // どちらに書き込んだのか分からなくなるためである。
     if (placeOf(at)) {
         if (state.guest) closeGuest();
         await reload({ quiet: true });
@@ -528,8 +529,8 @@ window.amber.onChanged((names) => {
         await reload({});
         if (state.open && !state.dirty) {
             const now = state.notes.find((n) => n.path === state.open.path);
-            // ノートが削除されていたら、開いたままにしない。存在しないノートを表示し続けると、
-            // 次の保存でノートを作り直すため。
+            // ノートが削除されていた場合は、画面を閉じる。表示し続けると、
+            // 次の保存で、削除されたノートが再び作成されるためである。
             if (!now) { state.open = null; applyView(); return; }
             if (now.path === at && now.updated !== was) {
                 await openNote(now.path, { quiet: true });
@@ -584,8 +585,8 @@ function stem() {
     return f.replace(/\.[^.]*$/, '');
 }
 
-/// 開いているノートをブックマークに登録する。登録先のグループは、登録するときに選択させる。
-/// 登録先が無い場合は、グループを作成する。
+/// 開いているノートをブックマークに登録し、登録先のグループを選択させる。
+/// 登録済みの場合は、ブックマークの解除か、グループの変更を選択させる。
 async function cmdStar() {
     if (starred(state.open)) {
         const now = state.open.star;
@@ -741,14 +742,14 @@ function drawDrawers() {
     }
 }
 
-/// 絞り込みのボタンを一つ開く（命令の表から呼ぶ）。
+/// 絞り込みのボタンを1つ開く。コマンドの一覧（`CMDS`）から呼び出す。
 function openDrawer(kind) {
     drawer = kind;
     drawDrawers();
     drawDrawer();
 }
 
-/// 絞り込みのボタンの一つに表示する文字を返す。
+/// 絞り込みのボタンに表示する文字を返す。
 function drawerName(kind, name) {
     if (kind === 'when') {
         const w = state.when;

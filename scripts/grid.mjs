@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* 総当たり：操作しうるものを、位置とブロックの種類のすべてで実行し、失敗と「見たまま」を報告する（依頼 461）。
+/* 総当たり：すべての操作を、位置とブロックの種類のすべての組み合わせで実行し、失敗と、決まりの無い結果を報告する（依頼 461）。
  * 実行: scripts/walk.sh grid（環境変数と確認する項目の詳しい説明: docs/source-notes.ja.md） */
 import { readFileSync, writeFileSync, mkdirSync, statfsSync } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -50,7 +50,7 @@ let doing = '（開始前）';
 function tick(name) { idle = 0; doing = name; }
 
 /// 項目が STALL 秒進まない場合は、待っている問い合わせを失敗にし、報告を書き出して終わる。
-/// 本体が OS の警告ダイアログを開くと、`Input` の応答が返らないためである。
+/// デスクトップ版が OS の警告ダイアログを開くと、`Input` の応答が返らないためである。
 const STALL = Number(process.env.STALL || 300);
 let stalled = null;
 // Mac のスリープを進まない時間に含めないため、時刻の差ではなくタイマーの回数で数える。
@@ -109,7 +109,7 @@ for (let i = 0; i < 120; i += 1) {
     await sleep(250);
 }
 
-// アプリの中で動く部分（grid-page.js）を読み込ませる。
+// 画面の中で動く部分（grid-page.js）を読み込ませる。
 {
     const src = readFileSync(join(here, 'grid-page.js'), 'utf8');
     const r = await send('Runtime.evaluate', { expression: src, returnByValue: true });
@@ -680,7 +680,7 @@ function expectInsert(x) {
                 : `そのブロックの次に ${show(put)} が入るべきですが: ${diff(before.md, md).text}`;
         }
         case 'HTMLを貼る': {
-            // セルには文字だけを入れ、項目にも文字だけを入れる（改行ごとに項目にする）。本人が決めた決まり。
+            // セルと項目には、文字だけを入れる（本人が決めた決まり）。項目では、改行ごとに1つの項目にする。
             if (CELL.includes(kind)) {
                 if (!md.includes('貼った見出し') || md.includes('### ') || !md.includes('貼った見出し')) return `セルには文字だけが入るべきですが: ${diff(before.md, md).text}`;
                 return tableShape(md) === tableShape(before.md) ? true : `表の形が変わりました（${tableShape(before.md)} → ${tableShape(md)}）`;
@@ -996,8 +996,7 @@ let canon = {};      // ノートごとの、正規化した文字列
 let canonBlocks = {};
 
 async function setBody(fx) {
-    // ノートを置く処理は、長く待ってよい（入力したあとの確認とは別である）。
-    // 1回目は30秒待ち、失敗した場合はもう一度だけ試す。
+    // ノートを置く処理は時間がかかるため、応答を30秒まで待つ。失敗した場合は、もう一度だけ試す。
     const was = process.env.PATIENCE;
     process.env.PATIENCE = '30000';
     let r = await call('await __g.body(' + q(fx.md) + ', ' + note(fx.note) + ')');
@@ -1154,7 +1153,7 @@ for (const fx of FIXTURES) {
     }
 }
 
-// 行のどこで押下しても同じ結果になるかを、3つの位置の結果を比較して確認する（六）。
+// 行のどこで押下しても同じ結果になるかを、3つの位置の結果を比較して確認する（docs/source-notes.ja.md の確認する項目「六」）。
 {
     const groups = new Map();
     for (const c of cases) {
@@ -1237,8 +1236,8 @@ async function selWalk() {
                 if (cut && st.md.includes('fn main')) why.push('選択して削除したのに、コードブロックが残っています');
                 if (!cut && !st.md.includes(fence)) why.push('選択して書式を付けたら、コードブロックの中身が変わりました');
             }
-            // 表の形を確認する（PAPER.ja.md の丙。セルの数は変えない）。表の外から中への選択でも、
-            // どの操作でも表の形を変えない（依頼 770・C-5）。
+            // 表の形（セルの数）が変わらないことを確認する（PAPER.ja.md 六章の丙）。
+            // 表の外から中へ選択した場合も、表の形は変えない（依頼 770・C-5）。
             if (['セルをまたぐ', '表の外から中へ'].includes(label) && cut) {
                 if (tableShape(st.md) !== tableShape(before.md)) why.push(`表の形が変わりました（${tableShape(before.md)} → ${tableShape(st.md)}）`);
                 if (label === 'セルをまたぐ' && ['Backspace', 'Delete'].includes(op) && !st.md.includes('| 　 | 　 |\n| 　 | 　 |')) why.push('セルの中身が空になっていません: ' + show(mdLine(st.md, '|')));

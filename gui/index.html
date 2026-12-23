@@ -32,7 +32,7 @@
   --pick:       color-mix(in srgb, var(--pick-seed) 20%, var(--list));
   --pick-hover: color-mix(in srgb, var(--pick-seed) 30%, var(--list));
   --pick-line:  color-mix(in srgb, var(--pick-seed) 72%, var(--list));
-  /* 名前のラベルの「ə」の色。明るい背景では `--amber` が薄くて読みにくいため、濃い琥珀にする。 */
+  /* アプリの名前（`ambər`）の「ə」の色。明るい背景では `--amber` が薄くて読みにくいため、濃い琥珀にする。 */
   --brand-s: var(--amber-deep);
 }
 @media (prefers-color-scheme: dark) {
@@ -55,7 +55,7 @@
   }
 }
 
-/* 琥珀を名前で指定した場合（OS が暗い表示でも、明るい版・暗い版のまま） */
+/* 琥珀の明暗を名前で指定した場合の色。OS の明暗の設定に合わせず、指定した明暗のままにする。 */
 :root[data-theme="amber-light"] {
   color-scheme: light;
   --amber: #f0a52b; --amber-soft: #ffd97f; --amber-deep: #b5760f;
@@ -71,8 +71,8 @@
   --line: #302a20; --line-2: #262017;
   --ink: #f0e7d6; --ink-2: #bcac91; --ink-3: #8a7d66;
   --sel: #3b2f16; --hover: #262017;
-  /* 名前のラベルの「ə」は、`--amber-deep`（#e0a94e）ではなく `--amber` にする。
-     暗い背景の上では、落ち着いた色は目立たないため、明るい色を使う。 */
+  /* アプリの名前の「ə」は、`--amber-deep`（#e0a94e）ではなく `--amber` にする。
+   * 暗い背景の上では、落ち着いた色は目立たないため、明るい色を使う。 */
   --brand-s: #f0a52b;
 }
 
@@ -111,7 +111,7 @@ body.mac #railtop { height: 34px; padding-left: 88px; }
 #railtop .wm {
   font-size: 13px; font-weight: 600; color: var(--ink-3); letter-spacing: .01em;
 }
-/* 名前のラベルと同じ色の付け方（`--brand-s`）。明るい背景では濃い琥珀、暗い背景では明るい琥珀。 */
+/* アプリの名前の「ə」の色。明るい背景では濃い琥珀、暗い背景では明るい琥珀にする。 */
 #railtop .wm .s { color: var(--brand-s); }
 /* 「新しいノート」のボタン。琥珀は 22px の丸だけに使い、文字と高さは列の他の行と揃える。 */
 #new {
@@ -192,7 +192,7 @@ body.mac #railtop { height: 34px; padding-left: 88px; }
   content: ''; position: absolute; top: 0; bottom: 0; left: -3px; width: 7px;
   cursor: col-resize;
 }
-/* 掴んでいる間だけ、線を濃くする。現在何を動かしているかを示すため。 */
+/* 境界線をドラッグしている間だけ、線を濃くする。どの境界線を動かしているかを示すためである。 */
 .grab.on::after {
   content: ''; position: absolute; top: 0; bottom: 0; left: -1px; width: 2px;
   background: var(--brand-s);
@@ -320,7 +320,7 @@ body.mac #listhead { padding-top: 30px; }
 #more .dot {
   width: 11px; height: 11px; border-radius: 50%; border: 1.5px solid; flex: none;
 }
-/* 図の作成画面の色の選択欄。選択した色で塗り、文字はほかの列と同じく左に揃える。 */
+/* 図の編集画面の色の選択欄。選択した色で塗り、文字はほかの列と同じく左に揃える。 */
 #studio .paint select { text-align: left; }
 /* 左の列の、区分の見出しの ＋ */
 .head { display: flex; align-items: center; }
@@ -566,15 +566,15 @@ body.mac #top { padding-top: 30px; }
 #back[hidden], #fwd[hidden], #bell[hidden] { display: none !important; }
 #back svg, #fwd svg, #bell svg { width: 19px; height: 19px; }
 #bell:hover { background: var(--hover); color: var(--ink); }
-/* 通知を設定してあるノートは、ベルのアイコンが琥珀になる。開くたびにメニューを開いて
-   確認しなくてよいようにするため。 */
+/* 通知を設定してあるノートでは、ベルのアイコンを琥珀にする。
+ * メニューを開かなくても、通知の有無が分かるようにするためである。 */
 #bell.on { color: var(--amber-deep); }
 #back:hover:not(:disabled), #fwd:hover:not(:disabled) {
   background: var(--hover); color: var(--ink);
 }
 #back:disabled, #fwd:disabled { opacity: .3; }
 
-/* 編集画面の画像。画像のパスを編集できるように、文字の行を残し、行の下に画像を表示する。 */
+/* コードの画面に表示する画像。画像のパスを編集できるように、文字の行を残し、行の下に画像を表示する。 */
 .zoneimg {
   display: flex; align-items: center; padding: 6px 0 6px 34px;
 }
@@ -590,8 +590,8 @@ body.mac #top { padding-top: 30px; }
 /* 表示画面での編集。画面の全体が入力欄で、カーソルを置いて入力できる。 */
 #read { outline: none; caret-color: var(--amber-deep); cursor: text; }
 #read:focus { outline: none; }
-/* 表示画面で編集できないブロックに、カーソルを乗せたときの枠を付ける。押下すると、編集する画面が開く。
- * 注記と表は表示画面で編集できるため、枠を付けない。対象は `richBlock()` と揃える。 */
+/* コードブロック・画像・図に、カーソルを乗せたときの枠を付ける。
+ * 押下すると、図ではメニュー、画像では原寸の表示が開く。コードブロックでは caret を置く。 */
 #read pre, #read figure, #read .mermaid { cursor: pointer; }
 #read pre:hover, #read figure:hover, #read .mermaid:hover {
   outline: 2px solid color-mix(in srgb, var(--amber) 45%, transparent);
@@ -627,7 +627,7 @@ body.mac #top { padding-top: 30px; }
 #fontbtns button:disabled { opacity: .35; }
 #views button.on { background: var(--paper); color: var(--ink); font-weight: 700;
   box-shadow: 0 1px 2px rgba(0,0,0,.06); }
-/* 編集画面と表示画面。重ねずに横に並べる。
+/* コードの画面と表示画面。重ねずに横に並べる。
  * 重ねると、Monaco の `automaticLayout` が幅を 0 と測り、切り替えたときに表示が一瞬崩れるためである。 */
 #work { flex: 1; min-height: 0; display: flex; flex-direction: column; }
 #panes { flex: 1; min-height: 0; display: flex; }
@@ -791,8 +791,8 @@ body.split #read { border-left: 1px solid var(--line-2); }
   display: block; line-height: 1; letter-spacing: 0;
 }
 
-/* 区切り線は端まで引かない。全幅の線は「ここで終わり」に見えるが、
-   Markdown の `---` は「話が変わる」という意味でしかないため。 */
+/* 区切り線は、本文の幅の30%の長さにする。
+ * 幅いっぱいの線ではノートの終わりに見えるが、Markdown の `---` は内容の切れ目を表すためである。 */
 #read hr {
   margin: 2.2em 0; border: 0; height: 1px; width: 30%;
   background: var(--line);
@@ -908,11 +908,11 @@ body.split #read { border-left: 1px solid var(--line-2); }
 
 /* 最大化。左の2列だけを非表示にする。開いているノートが分かるように、上部のバーは残す。 */
 body.zen #rail, body.zen #list { display: none; }
-/* 左の列だけを折りたたむ（⌘/）。一覧は残す。画面が狭いときに先に不要になるのは、
-   行き先（現在どこにいるか）のほうであるため。 */
+/* 左の列だけを折りたたむ（⌘/）。一覧は残す。
+ * 画面が狭いときは、ノートの一覧より先に、行き先の列が不要になるためである。 */
 body.norail #rail { display: none; }
 body.nolist #list { display: none; }
-/* 最大化したときに、編集画面（Monaco）の幅を制限する。行が要素の端まで伸びるためである。
+/* 最大化したときに、コードの画面（Monaco）の幅を制限する。行が要素の端まで伸びるためである。
  * 表示画面は制限しない。`#read` を狭めると、スクロールバーも中央に寄るためである。 */
 body.zen #ed { max-width: 760px; margin: 0 auto; width: 100%; }
 
@@ -958,7 +958,7 @@ body.vim #vim { display: block; }
 #blank img { width: 54px; height: 54px; opacity: .5; }
 
 /* ダイアログ。コマンドの選択・文字の入力・1つの選択を、1つの部品で扱う。
-   別々に作ると、少しずつ異なる「Esc で閉じる」が3つできるため。 */
+ * 別々に作ると、`Esc` で閉じるなどの共通の動作に、違いが生じるためである。 */
 #veil {
   /* ダイアログは、カレンダー（60）などのほかの要素より上に表示する（依頼 477）。
    * 下に開くと、呼び出した画面の裏に隠れて押下できないためである。 */
@@ -992,8 +992,8 @@ body.vim #vim { display: block; }
 #syncfirst .rows .r .nm { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis;
   white-space: nowrap; }
 #syncfirst .rows .r .n { color: var(--ink-3); font-size: 11.5px; flex: none; }
-/* 対象から外した行は、外したと見て分かる形にする。文字を薄くするだけだと、
-   「押下できていないのか、外れているのか」を区別できないため。 */
+/* 同期の対象から外した行は、名前に取り消し線を付ける。
+ * 文字を薄くするだけでは、外したのか、押下が反映されていないのかを区別できないためである。 */
 #syncfirst .rows .r.off .nm { color: var(--ink-3); text-decoration: line-through; }
 #syncfirst .rows .r button {
   flex: none; border: 1px solid var(--line-2); border-radius: 8px; padding: 3px 9px;
@@ -1003,7 +1003,7 @@ body.vim #vim { display: block; }
 #syncfirst .rows .r.off button { border-color: var(--amber-deep); color: var(--ink);
   background: color-mix(in srgb, var(--amber) 22%, var(--paper)); font-weight: 600; }
 #syncfirst .acts { display: flex; align-items: center; gap: 12px; justify-content: flex-end; }
-/* 琥珀の上の文字は `#3a2408` で固定する（ようこそ画面と同じ理由）。 */
+/* 琥珀色のボタンの文字は、暗い表示でも読めるように `#3a2408` に固定する。 */
 #syncfirst .acts .go {
   padding: 9px 18px; border-radius: 10px; border: 1px solid var(--amber-deep);
   background: var(--amber); color: #3a2408; font-size: 13px; font-weight: 700; cursor: pointer;
@@ -1031,7 +1031,7 @@ body.vim #vim { display: block; }
 #tour .bub .t { font-size: 13px; line-height: 1.65; color: var(--ink); white-space: pre-line; }
 #tour .bub .ft { display: flex; align-items: center; gap: 10px; }
 #tour .bub .n { font-size: 11px; color: var(--ink-3); flex: 1; }
-/* 琥珀の上の文字は `#3a2408` で固定する（ようこそ画面と同じ理由）。 */
+/* 琥珀色のボタンの文字は、暗い表示でも読めるように `#3a2408` に固定する。 */
 #tour .bub .next {
   padding: 7px 15px; border-radius: 9px; border: 1px solid var(--amber-deep);
   background: var(--amber); color: #3a2408; font-size: 12.5px; font-weight: 700; cursor: pointer;
@@ -1061,7 +1061,7 @@ body.vim #vim { display: block; }
 #hello .sell b { color: var(--ink); font-weight: 600; }
 /* 説明の文は、見出しの下の行に表示する。続けて書くと、文の途中で折り返されて読みにくいためである。 */
 #hello .sell .rest { display: block; margin-top: 3px; color: var(--ink-3); }
-/* 琥珀の上の文字は `#3a2408` に固定する。`var(--ink)` では、暗い表示で文字が明るくなり読みにくいためである。 */
+/* 琥珀色のボタンの文字は `#3a2408` に固定する。`var(--ink)` では、暗い表示で文字が明るくなり読みにくいためである。 */
 #hello .go {
   margin-top: 2px; padding: 11px 14px; border-radius: 11px; border: 1px solid var(--amber-deep);
   background: var(--amber); color: #3a2408; font-size: 14px; font-weight: 700; cursor: pointer;
@@ -1082,13 +1082,13 @@ body.vim #vim { display: block; }
 /* 押下できないボタンは、色を変えて示す（依頼 544）。登録先を選択するまで、予定は登録できない。 */
 #evform .acts button:disabled { background: var(--line-2); border-color: var(--line);
   color: var(--ink-3); cursor: default; }
-/* 登録先（依頼 544）。2つ並べて、選択されたほうだけ色を付ける。 */
+/* 予定の登録先を選択するボタン（依頼 544）。2つを横に並べ、選択したほうだけ色を付ける。 */
 #evform .pick2 { display: flex; gap: 8px; }
 #evform .pick2 button { flex: 1; border: 1px solid var(--line); border-radius: 10px;
   padding: 9px 10px; font-size: 13px; color: var(--ink-2); background: var(--paper); }
 #evform .pick2 button:hover { background: var(--hover); }
-/* 誰の用事か（依頼 544）。色の丸を添えて、選択したものだけ色を付ける。
-   ラベルの形は「新しいノート」のダイアログと同じにする。同じものは同じ形にするため。 */
+/* 誰の用事かを選択するタグ（依頼 544）。色の丸を添え、選択したタグだけ色を付ける。
+ * 同じタグだと分かるように、「新しいノート」のダイアログのタグと形を揃える。 */
 #evform .chips { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
 #evform #evtags .chip {
   display: inline-flex; align-items: center; gap: 6px; --c: var(--ink-3);
@@ -1142,7 +1142,7 @@ body.vim #vim { display: block; }
   -webkit-app-region: no-drag;
 }
 #savenow[hidden] { display: none !important; }
-/* 最大化・最小化（本人の依頼「めっちゃ使う」）。F12 と同じ動作。 */
+/* ノートを最大化するボタン（本人の依頼「めっちゃ使う」）。もう一度押下すると元に戻る。`F12` と同じ動作である。 */
 #zenwrap { display: flex; flex: none; -webkit-app-region: no-drag; }
 #zenbtn { font-size: 14px; line-height: 1; padding: 3px 7px; border-radius: 6px; color: var(--ink-3); -webkit-app-region: no-drag; }
 #zenbtn:hover { background: var(--hover); color: var(--ink); }
@@ -1158,7 +1158,7 @@ body.vim #vim { display: block; }
 /* 「ə」の色は、明るい背景では濃い琥珀、暗い背景では明るい琥珀にする。 */
 #sheet .brand .s { color: var(--brand-s); }
 #sheet .hd { padding: 11px 15px 0; font-size: 12px; color: var(--ink-3); }
-/* 名前のラベルがタイトルを兼ねるダイアログでは、タイトルは空になる。空のまま置くと余白だけが残るため、表示しない。 */
+/* アプリの名前を表示するダイアログでは、タイトルの欄が空になる。余白だけが残らないように、空の欄は表示しない。 */
 #sheet .hd:empty { display: none; }
 #sheet input {
   margin: 7px 12px 10px; padding: 8px 11px; border-radius: 9px; font: inherit;
@@ -1185,7 +1185,7 @@ body.vim #vim { display: block; }
   min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* 表示しきれなかった件数を示す行。押下はできない。 */
 #sheet .more { padding: 7px 12px; font-size: 11.5px; color: var(--ink-3); }
-/* グループの見出し。押下できないので、行としての背景・カーソルを乗せたときの反応を持たない。 */
+/* グループの見出し。押下できないことが分かるように、背景の色と、カーソルを乗せたときの反応を付けない。 */
 #sheet .gp { display: flex; gap: .6em; padding: 11px 12px 3px;
   font-size: 11.5px; color: var(--ink-3); }
 #sheet .gp .sub { color: var(--ink-3); opacity: .75; }
@@ -1194,12 +1194,12 @@ body.vim #vim { display: block; }
 #sheet .foot { padding: 8px 15px; font-size: 11.5px; color: var(--ink-3);
   border-top: 1px solid var(--line-2); white-space: pre-line; }
 
-/* 図の作成画面。左に表、右に図を置く。表を修正すると、図をすぐに描き直す。 */
+/* 図の編集画面。左に表、右に図を置く。表を修正すると、図をすぐに描き直す。 */
 #studio {
   position: fixed; inset: 0; z-index: 32; display: flex;
   align-items: center; justify-content: center; padding: 4vh 4vw;
   background: rgba(0,0,0,.34);
-  /* 図の作成画面を、ウィンドウを移動させる領域（`#top` の `drag`）から除外する。
+  /* 図の編集画面を、ウィンドウを移動させる領域（`#top` の `drag`）から除外する。
    * `drag` の領域は `z-index` に関係なくクリックを受け取り、重なったボタンを押下できなくするためである。 */
   -webkit-app-region: no-drag;
 }
@@ -1264,8 +1264,7 @@ body.vim #vim { display: block; }
 }
 #studiobox .row.hd .sp { flex: 0 0 84px; }
 #studiobox .row.hd .sp.wide { flex: 0 0 140px; }
-/* 深さは、インデントで表示する。「2」と書くより、ずれている形の
-   ほうが木の枝として読めるため。 */
+/* 項目の深さは、数字ではなくインデントで表示する。親と子の関係を、見た目で分かるようにするためである。 */
 #studiobox .row .deep {
   color: var(--ink-3); font-size: 11px; text-align: right;
   padding-right: 3px; white-space: nowrap; overflow: hidden;
@@ -1321,7 +1320,7 @@ body.vim #vim { display: block; }
 }
 #studiobox .err[hidden] { display: none !important; }
 
-/* ⋯ のメニュー */
+/* 「ノート ▾」・⚙・右クリックなどで表示するメニュー。 */
 #more {
   position: fixed; z-index: 25; min-width: 200px; padding: 5px;
   background: var(--paper); border: 1px solid var(--line); border-radius: 11px;
@@ -1421,7 +1420,7 @@ body.mac.guest #guestbar { padding-top: 30px; }
 }
 #guestclose:hover { background: var(--amber); color: #3a2408; }
 /* 「保存」のボタンを、ほかのボタンより目立たせる（依頼 658）。
- * 琥珀の上の文字は、暗い表示でも読めるように `#3a2408` に固定する。 */
+ * 琥珀色のボタンの文字は、暗い表示でも読めるように `#3a2408` に固定する。 */
 #guestsave {
   flex: none; padding: 3px 14px; border-radius: 7px; font-size: 12px; font-weight: 700;
   background: var(--amber); border: 1px solid var(--amber-deep); color: #3a2408;
@@ -1429,15 +1428,15 @@ body.mac.guest #guestbar { padding-top: 30px; }
 }
 #guestsave:hover { background: var(--amber-deep); }
 #guestsave[hidden] { display: none !important; }
-/* 取り込みは小さい文字リンクにする。ボタンにすると二択に見えて、どちらでも
-   よいように見えるため（ようこそ画面の、サインインしない選択肢と同じ扱い）。 */
+/* 「取り込む」は、小さい文字のリンクにする。「保存」と並ぶボタンにすると、
+ * どちらを押下しても同じ結果になるように見えるためである。 */
 #guestadopt {
   flex: none; border: none; background: none; padding: 2px; font-size: 11.5px;
   color: var(--ink-3); text-decoration: underline; -webkit-app-region: no-drag;
 }
 #guestadopt:hover { color: var(--ink-2); }
 #guestadopt[hidden] { display: none !important; }
-/* 単発のエディタでは、左の2列を表示しない。保存ディレクトリの索引の外にあるファイルのため。 */
+/* 単発で開いたファイルでは、左の2列を表示しない。保存ディレクトリの外にあり、一覧に載らないファイルのためである。 */
 body.guest #rail, body.guest #list { display: none; }
 body.guest #top { padding-top: 12px; }
 
@@ -1507,7 +1506,7 @@ body.dropping::after {
   color: var(--ink-2); line-height: 1.4; word-break: break-all; }
 #sparebox .cell .cap b { color: var(--ink); font-weight: 600; }
 #sparebox .none { padding: 2rem; text-align: center; color: var(--ink-2); }
-/* ボタンは図の作成画面と同じ形にする。同じ見た目のものは、同じ意味であるべきため。 */
+/* ボタンの形は、図の編集画面のボタンと揃える。 */
 #sparebox .hd button {
   padding: 5px 13px; border-radius: 8px; font-size: 12.5px;
   border: 1px solid var(--line); background: var(--paper); color: var(--ink);
@@ -1602,7 +1601,7 @@ body.dropping::after {
     color-mix(in srgb, var(--ink-3) 22%, transparent) 5px 10px); }
 #calbox .d .more { font-size: .85em; color: var(--ink-2); padding-left: 5px }
 
-/* 日・週の表（依頼 468）。時間が縦に並ぶ。 */
+/* 日・週の表（依頼 468）。時間を縦に並べる。 */
 #calbox .seg { display: inline-flex; border: 1px solid var(--line);
   border-radius: 8px; overflow: hidden; margin-left: .3rem; }
 #calbox .seg button { border: 0; border-radius: 0; padding: 4px 12px;
@@ -1628,7 +1627,7 @@ body.dropping::after {
   padding: 4px 0; }
 #calbox .hd.sat { color: #3b78c9 } #calbox .hd.sun { color: #cf4f45 }
 #calbox .hd.today { color: var(--amber); font-weight: 700 }
-/* 縦の表の予定も2行に組む（依頼 562）。高さが足りる予定だけ時刻を表示する。 */
+/* 日・週の表の予定も、時刻と件名の2行で表示する（依頼 562）。時刻は、高さが足りる予定だけに表示する。 */
 #calbox .blk.two { display: flex; flex-direction: column; }
 #calbox .blk i { font-style: normal; font-size: .85em; opacity: .75;
   font-variant-numeric: tabular-nums }
@@ -1643,7 +1642,7 @@ body.dropping::after {
 #calbox .crowd .chip.two i { font-size: .82em; }
 #calbox .crowd .chip.two b { font-weight: 600; max-width: 100%;
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-/* 1日の表の予定。件名を多く表示するために文字を小さくし、2行まで折り返す（依頼 574）。
+/* 「並べて」の1日の表の予定。件名を多く表示するために文字を小さくし、2行まで折り返す（依頼 574）。
  * 収まらない件名は、押下して開くダイアログで表示する。 */
 #calbox .crowd .bar { font-size: .84em; padding: 1px 5px; line-height: 1.2;
   white-space: normal; display: -webkit-box; -webkit-box-orient: vertical;
@@ -1671,7 +1670,7 @@ body.dropping::after {
   background: color-mix(in srgb, var(--cal-here, #2f8a52) 26%, var(--paper)) }
 #calbox .blk.team { border-left-color: #8e5cb3;
   background: color-mix(in srgb, #8e5cb3 26%, var(--paper)) }
-/* 内容が見えない予定は縞模様にする。どの表示でも同じ見た目で表示する。 */
+/* 内容が公開されていない予定は、どの表示でも同じ縞模様にする。 */
 #calbox .blk.shut, #calbox .allday .ad.shut { color: var(--ink-2);
   background-image: repeating-linear-gradient(135deg, transparent 0 5px,
     color-mix(in srgb, var(--ink-3) 22%, transparent) 5px 10px); }
@@ -1680,8 +1679,8 @@ body.dropping::after {
 /* グループのボタン（依頼 527）。マークと文字を並べる。マークは左の列の共有と同じ形。 */
 #calbox .groupbtn { display: inline-flex; align-items: center; gap: 5px; }
 #calbox .groupbtn svg { width: 13px; height: 13px; flex: none; color: var(--amber-deep); }
-/* 全員の予定の表は、横に時間、縦に人を並べる（依頼 471）。
-   1日を画面の幅に収めると30分の会議が線になるため、幅は固定にして横にスクロールさせる。 */
+/* 全員の予定の表は、横に時間、縦に人を並べる（依頼 471）。1時間の幅は固定し、横にスクロールさせる。
+ * 1日を画面の幅に収めると、30分の会議が細くなり、件名を読めないためである。 */
 #calbox .crowd { flex: 1; min-height: 0; min-width: 0; overflow: hidden;
   padding: .4rem .5rem .5rem; }
 #calbox .crowd .scroll { height: 100%; overflow: auto; }
@@ -1754,7 +1753,7 @@ body.dropping::after {
   color: var(--ink-3); font-size: .92em }
 #calbox .crowd .chip.all { background: color-mix(in srgb, var(--ink-3) 12%, transparent);
   border-left-color: color-mix(in srgb, var(--ink-3) 55%, transparent); color: var(--ink-2) }
-/* 週の表は画面に収める。7日のうち5日しか見えない週の表は、週の表として使えないため。 */
+/* 週の表は、画面の幅に収める。横にスクロールしなくても、7日分の予定を一度に確認できるようにするためである。 */
 #calbox .crowd.wk .track, #calbox .crowd.wk .ticks { display: flex; flex: 1 1 0; min-width: 0 }
 #calbox .crowd.wk .tk, #calbox .crowd.wk .cell { flex: 1 1 0; width: auto; min-width: 0 }
 #calbox .crowd .cell { flex: none; width: 160px; border-left: 1px solid var(--line);
@@ -1847,7 +1846,7 @@ body.dropping::after {
         <button data-view="split" title="並べて表示（⌘P）">並べて表示</button>
         <button data-view="write" title="コード（Markdown をそのまま表示・⌘E）">コード</button>
       </div>
-      <!-- 文字の大きさを変えるボタン（依頼 623）。キー操作（Ctrl＋「＋」「ー」）を知らない利用者も使えるようにする。 -->
+      <!-- 文字の大きさを変えるボタン（依頼 623）。キー操作（Ctrl＋「＋」「−」）を知らない利用者も使えるようにする。 -->
       <div id="fontbtns">
         <button id="fontdown" title="文字を小さく">A−</button>
         <button id="fontup" title="文字を大きく">A＋</button>
@@ -1878,7 +1877,7 @@ body.dropping::after {
     </div>
     <div id="work" hidden>
       <!-- 同期で入ってきた変更のお知らせ欄。
-           表示画面とコード画面のどちらでも見えるように、画面の外側の上に置く。 -->
+           表示画面とコードの画面のどちらでも見えるように、2つの画面の上に置く。 -->
       <div id="band" hidden></div>
       <!-- ロック中のお知らせ欄（依頼 629）。`#band` と同じ形で、背景の色だけを変える。 -->
       <div id="lockbar" hidden>
@@ -1923,7 +1922,8 @@ body.dropping::after {
       <!-- 予定を登録するボタン。日を選択していないときも押下できるように、上部のバーに置く。 -->
       <button class="add">＋ 予定を登録する</button>
       <span class="grow"></span>
-      <!-- チームの予定のファイルを読み込んでいるあいだに表示するボタン（依頼 475）。合言葉の入力は求めない。 -->
+      <!-- チームの予定表がいつ時点のものかを表示するボタン（依頼 475）。ファイルを設定している場合だけ表示する。
+           押下すると、別のファイルへの変更か、読み込みの停止を選択できる。 -->
       <button class="teamat" hidden></button>
       <!-- チームの予定を読み込み直すボタン（依頼 476）。読み込むのは、押下したときと毎時10分だけである。 -->
       <button class="teamnow" title="いま読みにいきます" hidden>更新</button>

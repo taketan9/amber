@@ -46,7 +46,7 @@ pub fn keep_out(path: &Path, unlock: bool) -> anyhow::Result<()> {
     }
 }
 
-/// ノート自身の front matter でロックされているかを判定する。値が `true` の場合だけ、ロックされているとする。
+/// ノート自身の front matter でロックされているかを判定する。`true`・`yes`・`on`・`1`・`はい` を、ロックとする。
 pub fn note_locked(path: &Path) -> bool {
     // front matter はファイルの先頭にしか無いため、先頭だけを読み込む（何万行のノートを全部読み込まない）。
     let Some(lines) = crate::note::head(path, 32) else { return false };
@@ -127,7 +127,7 @@ mod tests {
         let a = t.path().join("a.md");
         put(&a, "---\nlocked: false\n---\n\n本文\n");
         assert_eq!(of(&a), None);
-        // 書き方の違いは受け入れる（`\"true\"` も `はい` も）。
+        // 引用符で囲んだ `"true"` も、ロックとして扱うことを確認する。
         put(&a, "---\nlocked: \"true\"\n---\n\n本文\n");
         assert_eq!(of(&a), Some(Why::Note));
     }

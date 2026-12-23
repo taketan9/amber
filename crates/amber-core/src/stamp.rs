@@ -28,7 +28,7 @@ pub fn changed(path: &Path, since: &Stamp) -> bool {
     }
 }
 
-/// 利用者に表示する文言を作る。「何かが違う」ではなく「何が違うか」を書く。
+/// 利用者に表示する文言を作る。削除・長さの変更・更新時刻だけの変更を、区別して書く。
 pub fn describe(path: &Path, since: &Stamp) -> String {
     let name = path
         .file_name()
@@ -49,8 +49,8 @@ pub fn describe(path: &Path, since: &Stamp) -> String {
 pub fn token(s: &Stamp) -> String {
     match s.modified.and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok()) {
         Some(d) => format!("{}:{}.{}", s.len, d.as_secs(), d.subsec_nanos()),
-        // 時刻を返さないファイルシステムの場合は、時刻を `-` とする。長さだけでは判定の精度が下がるが、
-        // よくある変更は検出できる。存在しない時刻を作ると、判定を誤るため。
+        // 時刻を返さないファイルシステムの場合は、時刻を `-` とし、長さだけで判定する。
+        // 存在しない時刻を入れると、変更していないファイルも、変更されたと判定するためである。
         None => format!("{}:-", s.len),
     }
 }
@@ -116,8 +116,8 @@ mod tests {
         let p = d.path().join("note.md");
         write(&p, "one\n");
         let s = of(&p).unwrap();
-        // 「ほぼ等しい」ではなく完全に一致することを確認する。`changed` は等価比較のため、受け渡しの
-        // 途中で 1 ナノ秒でも失われたスタンプは「変更された」と判定されるため。
+        // 変換して読み戻したスタンプが、完全に一致することを確認する。
+        // 1 ナノ秒でも異なると、`changed` が「変更された」と判定するためである。
         assert_eq!(from_token(&token(&s)), Some(s.clone()));
         assert!(!changed(&p, &from_token(&token(&s)).unwrap()));
         // 時刻を返さないファイルシステムでも、文字列への変換と読み戻しができることを確認する。
@@ -136,7 +136,7 @@ mod tests {
         let p = d.path().join("note.md");
         write(&p, "one\n");
         let s = of(&p).unwrap();
-        // sleep せずに更新日時を過去に戻す。1 秒待つ試験は時間がかかり、実行されなくなりやすいため。
+        // 更新日時を過去に戻し、1 秒待たずに、時刻の違いを確認する。
         let old = std::fs::metadata(&p).unwrap().modified().unwrap()
             - std::time::Duration::from_secs(120);
         std::fs::OpenOptions::new().write(true).open(&p).unwrap().set_modified(old).unwrap();

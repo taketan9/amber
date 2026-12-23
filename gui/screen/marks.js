@@ -15,7 +15,8 @@ const MARKS = [
         ['番号リスト', '⌘⇧7', () => onRead() ? readBlockAs('ol') : applyMark('line', '1. ')],
         ['太字', '⌘B', () => onRead() ? readDress('bold') : applyMark('wrap', '**')],
         ['画像', '', pickPicture],
-        // 図は、2列目に置くと使う人にも機能があると分からないため、画像の隣に置く。
+        // 図のボタンは、画像の隣に置く。2列目は折りたたまれているため、
+        // 2列目に置くと、図を追加できることに利用者が気付きにくいためである。
         ['フロー', '', cmdDiagram],
         // 絵文字は毎日使う人が多いため、折りたたまれる2列目ではなく1列目に置く（依頼 418）。
         ['絵文字', '', openEmoji, '😀'],
@@ -51,7 +52,7 @@ function onRead() {
     const at = getSelection()?.anchorNode;
     return !!at && el('read').contains(at.nodeType === 3 ? at.parentNode : at);
 }
-/// 書式のボタンの列の二列目は初期状態では折りたたんである。開いたままにしたかどうかは保存しておく。
+/// 書式のボタンの2列目を開いているか。初期状態では折りたたむ。開いたかどうかは設定に保存する。
 let moreMarks = false;
 
 function drawMarks() {
@@ -81,8 +82,8 @@ function drawMarks() {
             // 挿入するものとアイコンが同じで、名前より早く意味が伝わるためである。
             if (icon) b.textContent = icon;
             b.title = key ? `${name}（${keyText(key)}）` : name;
-            // 押下した時点でフォーカスを移さない。移すと、どこに挿入するかを
-            // 決める手がかり（選択した範囲）が先に消えるため。
+            // マウスボタンを押し下げた時点でフォーカスを移さない。
+            // 移すと、挿入する位置を示す選択範囲が、挿入の前に消えるためである。
             b.onmousedown = (e) => e.preventDefault();
             b.onclick = () => {
                 // 鍵の付いたノートには挿入しない（依頼 629）。表示画面は入力できない状態にして
@@ -255,7 +256,7 @@ el('emojifind').oninput = () => drawFaces();
 el('emojifind').onkeydown = (e) => {
     e.stopPropagation();
     if (e.code === 'Escape') { e.preventDefault(); closeEmoji(); return; }
-    // 検索して Enter キーを押すと、先頭の絵文字を挿入する。
+    // 検索して Enter キーを押下すると、先頭の絵文字を挿入する。
     if (isEnter(e) && !e.isComposing && e.keyCode !== 229) {
         e.preventDefault();
         const first = shownFaces()[0];
@@ -667,7 +668,7 @@ async function drawRead() {
     // 新しい再描画の要求がある場合は、古い結果を使わない。速く入力すると、古い結果が後から返ることがある。
     if (seq !== readSeq) return;
     if (!state.open || state.open.path !== of) return;
-    // 空のノートでも入力を始められるように、空の段落を一つ置く。
+    // 空のノートでも入力を始められるように、空の段落を1つ置く。
     // `contenteditable` は中身が無いと caret を置く場所が無いため。
     el('read').innerHTML = html.trim() ? html : '<p data-line="' + headLines() + '" data-span="1"><br></p>';
     readDrawn(of);
@@ -676,7 +677,7 @@ async function drawRead() {
     tailStop();
     // 先頭が図やコードブロックの場合は、上にも caret を置ける空の行を置く。
     headStop(el('read'));
-    // 空の注記と引用に、入力できる行を一つ置く。
+    // 空の注記と引用に、入力できる行を1つ置く。
     fillAlerts(el('read'));
     // `armRead` は、画像と図を描画する前に実行し、各ブロックに元の文字（`data-md`）を持たせる。
     // 描画でタグを置き換えたあとでは元の文字が分からず、ノートを保存できなくなるためである。
@@ -689,7 +690,7 @@ async function drawRead() {
     paintCode().then(drawDiagrams);
 }
 
-/// 末尾に空の段落を一つ置く（既に空の段落で終わっている場合は置かない）。
+/// 末尾に空の段落を1つ置く（既に空の段落で終わっている場合は置かない）。
 function tailStop() {
     const box = el('read');
     const last = box.lastElementChild;

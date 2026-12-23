@@ -12,8 +12,7 @@ pub struct Front {
     pub fields: BTreeMap<String, String>,
     /// `tags:` をリストとして読んだもの。`[a, b]` と `- a` の 2 通りの書き方を読む。
     pub tags: Vec<String>,
-    /// front matter のブロックが占めた行数。区切り行を含む。
-    /// front matter が無い場合は `0` とする。front matter の無いノートが普通であり、エラーではないため。
+    /// front matter のブロックが占めた行数。区切り行を含む。front matter が無い場合は `0` とする。
     pub lines: usize,
 }
 
@@ -215,7 +214,7 @@ pub fn from_head(path: &Path, lines: &[String]) -> Option<Note> {
 }
 
 /// お気に入りの中で、ノートを置くフォルダを返す。お気に入りでない場合は `None` を返す。
-/// `true`・`yes`・`1` はお気に入りの最上位、`false` はお気に入りではない印、ほかの値はフォルダの名前として読む。
+/// `true`・`yes`・`1` は最上位、`false`・`no`・`0` はお気に入りでないことを表し、ほかの値はフォルダの名前とする。
 fn star(f: &Front) -> Option<String> {
     let raw = f
         .fields
@@ -309,8 +308,7 @@ fn excerpt(body: &[String]) -> String {
         if fenced || t.is_empty() || t.starts_with('#') || t.starts_with("---") {
             continue;
         }
-        // 表は文ではないため、除く。`| 名前 | 状態 |` をノートの内容を示す行に表示しても、
-        // 表があることしか伝わらず、表があることはノートを開けば分かるため。
+        // 表の行は除く。`| 名前 | 状態 |` のような行を一覧に表示しても、ノートの内容が伝わらないためである。
         if t.starts_with('|') {
             continue;
         }
@@ -412,7 +410,7 @@ fn strip_images(line: &str) -> String {
         out.push_str(&rest[..at]);
         let after = &rest[at + 2..];
         // `![alt](link)` は、`[alt]` と `(link)` の両方が揃っている場合だけ画像として扱う。
-        // 揃っていない場合は、感嘆符で始まるただのテキストのため。
+        // 揃っていない場合は、ただのテキストとして残す。
         let Some(close) = after.find(']') else { break };
         let tail = &after[close + 1..];
         if !tail.starts_with('(') {
@@ -421,8 +419,7 @@ fn strip_images(line: &str) -> String {
             continue;
         }
         let Some(end) = tail.find(')') else { break };
-        // 代替テキストは利用者が画像に付けた名前のため、抜粋に入れる。
-        // ファイル名は入れない。
+        // 代替テキストは、利用者が画像に付けた名前のため、残す。ファイル名は除く。
         out.push_str(&after[..close]);
         rest = &tail[end + 1..];
     }
@@ -558,8 +555,8 @@ fn remembered(r: &crate::survey::Row) -> Option<Note> {
     remembered_full(r).map(|(n, _)| n)
 }
 
-/// 同じ記憶から、月の表が必要とする予定（`remind_lines`）も返す。
-/// 起動のたびに、一覧と月の表が同じファイルの先頭を 2 回読まないようにするため（依頼 693）。
+/// `remembered` が返す情報に加えて、月の表が使う予定（`remind_lines` の結果）も返す。
+/// 一覧と月の表が、起動のたびに同じファイルの先頭を 2 回読まないようにするためである（依頼 693）。
 pub(crate) fn remembered_full(r: &crate::survey::Row) -> Option<(Note, Remind)> {
     use std::collections::HashMap;
     use std::sync::{Mutex, OnceLock};
@@ -782,8 +779,8 @@ fn heading_line(lines: &[String], i: usize) -> Option<(Block, usize)> {
     let rest = lines[i].trim().strip_prefix('#')?;
     let level = 1 + rest.chars().take_while(|c| *c == '#').count();
     let text = rest.trim_start_matches('#').trim();
-    // 行頭の `#tag` はタグであり、見出しではない。`#` のあとに空白がある場合だけ見出しとする。
-    // Markdown の決まりがそうであるため。
+    // 行頭の `#tag` はタグであり、見出しではない。
+    // Markdown の決まりに従い、`#` の後ろに空白がある場合だけ見出しとする。
     if level <= 6 && (rest.starts_with(' ') || rest.trim_start_matches('#').starts_with(' ')) {
         return Some((Block::Heading { level: level as u8, text: text.to_string(), line: i }, i + 1));
     }
@@ -853,8 +850,7 @@ fn quote_line(lines: &[String], i: usize) -> Option<(Block, usize)> {
 fn bullet_line(lines: &[String], i: usize) -> Option<(Block, usize)> {
     let t = lines[i].trim();
     let rest = t.strip_prefix("- ").or_else(|| t.strip_prefix("* "))?;
-    // チェックボックスを箇条書きより先に判定する。`- [ ] x` は両方に当てはまり、
-    // チェックボックスとして扱うほうが、利用者がチェックを切り替えられて便利なため。
+    // チェックボックスを箇条書きより先に判定する。`- [ ] x` は、箇条書きの形にも当てはまるためである。
     let block = match ticked(rest) {
         Some(done) => Block::Check { done, text: rest[3..].trim().to_string(), line: i },
         None => Block::Bullet(rest.trim().to_string()),
@@ -888,8 +884,8 @@ pub fn spans(line: &str) -> Vec<Span> {
         let Some(gt) = from.find('>') else { break };
         let open = &from[..=gt];
         let Some(color) = color_of(open) else {
-            // amber が書いた色の span ではないため、タグをテキストとして残して先へ進む。
-            // そうしないと、`<span class=…>` の後ろにある行の残りが失われるため。
+            // 色の span でない場合は、タグをテキストとして残して先へ進む。
+            // 残さないと、タグと、タグより前の文字が失われるためである。
             push(&mut out, &rest[..at + gt + 1], None);
             rest = &from[gt + 1..];
             continue;
@@ -1045,8 +1041,7 @@ pub fn hits(hay: &str, query: &str) -> bool {
 }
 
 /// 色の記法を取り除いた文字列を返す。
-///
-/// 表示ではなく文字だけが必要な場所で使う。使う場所は、一覧の 2 行目と検索の照合対象である。
+/// 一覧の 2 行目と検索の照合など、表示ではなく文字だけが必要な処理で使う。
 pub fn plain(line: &str) -> String {
     spans(line)
         .into_iter()
@@ -1070,8 +1065,7 @@ pub fn paint(text: &str, color: &str) -> String {
 }
 
 /// 箇条書きの本文が `[ ] x` または `[x] x` で始まるかを判定し、チェックの状態を返す。
-///
-/// `[X]` も受け付ける。ほかのアプリで書いたノートも、同じように扱うため。
+/// ほかのアプリで書いたノートも同じように扱うため、`[X]` も受け付ける。
 fn ticked(rest: &str) -> Option<bool> {
     let b = rest.as_bytes();
     if b.len() < 3 || b[0] != b'[' || b[2] != b']' {
@@ -1334,7 +1328,7 @@ mod tests {
         assert_eq!(names, vec!["毎日 2026-12-02.md", "毎日 2026-12-03.md", "毎日 2026-12-04.md"]);
         let text = std::fs::read_to_string(root.join("毎日.md")).unwrap();
         assert!(text.contains("last: 2026-12-04"), "last が進んでいません: {text}");
-        // 記憶を使う待ち時間（書き込みから 2 秒以内は再び読む）を過ぎてから、もう一度実行する。
+        // 書き込みから 2 秒以内のファイルは読み直すため、2 秒より長く待ち、前回の読み取り結果を使わせる。
         std::thread::sleep(std::time::Duration::from_millis(2100));
         assert!(super::catch_up_all(&rows(), today).unwrap().is_empty(), "二度目に作りました");
     }
@@ -1533,8 +1527,8 @@ mod tests {
             Some(at(2026, 9, 9, 9, 0))
         );
 
-        // 31 日の繰り返しは、30 日しかない月では末日に実行する。そうしないと、
-        // 「毎月31日」が 1 年のうち 7 か月だけの実行になるため。
+        // 31 日の繰り返しは、30 日しかない月では末日に実行する。
+        // 実行しないと、「毎月31日」の繰り返しが、1 年に 7 回だけになるためである。
         assert_eq!(
             next_ring(Every::Monthly(31), 9, 0, at(2026, 11, 1, 0, 0)),
             Some(at(2026, 11, 30, 9, 0))
@@ -1579,10 +1573,10 @@ mod tests {
         }
 
         // 一覧の 2 行目と検索は、色の記法を除いたテキストだけを対象にする。
-        // 色を付けた語が検索で見つからなくなると、利用者が最も困るため。
+        // 色を付けた語も、検索で見つかるようにするためである。
         assert_eq!(plain("あ<span style=\"color:#0e93a8\">い</span>う"), "あいう");
 
-        // 書いた文字がそのまま読める。
+        // `paint` が書いた色を、`spans` で読めることを確認する。
         let painted = paint("ここ", "#d9822b");
         let back = spans(&painted);
         assert_eq!(back, vec![Span { text: "ここ".into(), color: Some("#d9822b".into()) }]);
@@ -1739,8 +1733,8 @@ mod tests {
         std::fs::write(&p, "# 題\n![現場の写真](a.jpg) のとおり。\n").unwrap();
         assert_eq!(read(&p, 60).unwrap().excerpt, "現場の写真 のとおり。");
 
-        // 通常のリンクは、タイトルと同じく、言葉を残して記法を除く。1 行の要約の中で
-        // 数十文字の URL を読む利用者はいないため、URL は除き、`[手順](x.md)` は「手順」とする。
+        // 通常のリンクは、リンクの文字を残して URL を除く。`[手順](x.md)` は「手順」になる。
+        // 要約は 1 行に表示する。長い URL を残すと、ほかの内容を表示できなくなる。
         std::fs::write(&p, "# 題\n[手順](x.md) を見て。\n").unwrap();
         assert_eq!(read(&p, 60).unwrap().excerpt, "手順 を見て。");
 
@@ -1752,7 +1746,7 @@ mod tests {
         std::fs::write(&p, "# 題\n- [ ] 牛乳を買う\n").unwrap();
         assert_eq!(read(&p, 60).unwrap().excerpt, "牛乳を買う");
 
-        // 画像だけのノートは抜粋を持たない。ファイル名だけの抜粋を表示するより、利用者が読みやすいため。
+        // 画像だけのノートの抜粋は空にする。画像のファイル名は、ノートの内容を表さないためである。
         std::fs::write(&p, "# 題\n![](a.jpg)\n").unwrap();
         assert_eq!(read(&p, 60).unwrap().excerpt, "");
     }
@@ -1761,10 +1755,9 @@ mod tests {
     fn ノートは描画できる単位に分かれる() {
         let md = "---\ntitle: 段取り\n---\n# 見出し\n本文の一行目\nと二行目。\n\n- ひとつ\n2. ふたつ\n> 引用\n![現場](a.jpg)\n\n```rust\nfn main() {}\n\nlet x = 1;\n```\n---\nおわり\n";
         let b = blocks(md);
-        // front matter はノート自身の情報であり、本文ではない。タイトルは既に画面に表示されているため。
+        // front matter はブロックに含めない。タイトルは、画面が本文とは別に表示するためである。
         assert_eq!(b[0], Block::Heading { level: 1, text: "見出し".into(), line: 3 });
-        // あいだに空行の無い 2 行は 1 つの段落になる。Markdown の決まりどおりであり、
-        // iPhone で入力する利用者が期待する結果と同じである。
+        // あいだに空行の無い 2 行は、Markdown の決まりに従い、1 つの段落になる。
         assert_eq!(b[1], Block::Paragraph("本文の一行目 と二行目。".into()));
         assert_eq!(b[2], Block::Bullet("ひとつ".into()));
         assert_eq!(b[3], Block::Numbered { n: 2, text: "ふたつ".into() });
@@ -1851,8 +1844,8 @@ mod tests {
         // テンプレート自体は変わらない。
         assert!(std::fs::read_to_string(&t).unwrap().contains("repeat: weekly wed 09:00"));
 
-        // 同じ日に 2 回実行した場合は 1 回として扱う。そうしないと、2 台の端末が
-        // 実行していない日のぶんを作成した際に、水曜日のノートが 2 つ並ぶため。
+        // 同じ日に 2 回実行しても、ノートは 1 つだけ作成する。
+        // 2 台の端末が同じ日の分を作成したときに、水曜日のノートが 2 つ並ぶのを防ぐためである。
         let again = carry_out(&t, NaiveDate::from_ymd_opt(2026, 9, 2).unwrap()).unwrap();
         assert_eq!(again, made);
         assert_eq!(std::fs::read_dir(d.path()).unwrap().count(), 2);
@@ -1917,7 +1910,7 @@ mod tests {
             vec![d(2026, 2, 28)]
         );
 
-        // `last` がかなり前の日付でも、返すのは数件であり、700 件ではない。
+        // `last` がかなり前の日付でも、返す件数は 32 件までである。
         assert!(due_since(Every::Daily, Some(d(2024, 1, 1)), d(2026, 9, 10)).len() <= 32);
     }
 
@@ -1982,7 +1975,7 @@ mod tests {
         let out = set_tags("# 題\n本文。\n", &["あ".into()]);
         assert_eq!(out, "---\ntags: [あ]\n---\n# 題\n本文。\n");
 
-        // front matter はあるがタグが無い場合は、`tags:` の行を front matter の*末尾*に追加する。
+        // front matter はあるがタグが無い場合は、`tags:` の行を front matter の末尾に追加する。
         let out = set_tags("---\ntitle: x\n---\n本文。\n", &["あ".into()]);
         assert_eq!(out, "---\ntitle: x\ntags: [あ]\n---\n本文。\n");
 
@@ -2089,15 +2082,15 @@ mod tests {
         assert_eq!(file_stem("a:b*c?d"), "a-b-c-d");
         // 連続した文字はダッシュ 1 つにまとめ、名前の先頭には置かない。
         assert_eq!(file_stem("??  なぞ"), "なぞ");
-        // エクスプローラーは末尾のドットと空白を削るため、残すと表示される名前が
-        // ディスク上の名前と異なるようになる。
+        // エクスプローラーは、名前の末尾のドットと空白を削る。
+        // 残すと、ノートの名前と、ディスクの上の名前が一致しなくなるためである。
         assert_eq!(file_stem("あとで書く. "), "あとで書く");
         // Windows のデバイス名は、拡張子を付けてもデバイス名として扱われる。
         assert_eq!(file_stem("CON"), "_CON");
         assert_eq!(file_stem("con.old"), "_con.old");
         assert_eq!(file_stem("console"), "console", "予約名と完全に一致する名前だけを予約名として扱う");
-        // 十分な長さで、文字の途中ではなく文字の境界で切る。日本語 60 文字は
-        // 180 バイトであり、どのファイルシステムの上限にも収まるため。
+        // 長いタイトルは、文字の途中ではなく、文字の境界で切る。
+        // 日本語 60 文字は 180 バイトであり、ファイル名の上限の 255 バイトに収まる。
         let long = "あ".repeat(200);
         assert_eq!(file_stem(&long).chars().count(), 60);
         // 使える文字が残らなかった場合は空を返し、呼び出し側が日付を名前に使う。
@@ -2242,8 +2235,7 @@ pub fn next_ring(
             }
         }
         Every::Weekly(w) => {
-            // ノートの曜日は月曜を 0 とし、chrono も月曜を 0 とする（`num_days_from_monday`）。
-            // 2 つの数え方が一致していることを前提にした処理のため、明記する。
+            // 曜日の番号は、ノートも chrono（`num_days_from_monday`）も月曜を 0 とするため、そのまま比較できる。
             use chrono::Datelike;
             let mut d = day;
             for _ in 0..8 {
@@ -2505,7 +2497,7 @@ pub fn due_since(
     out
 }
 
-/// 保存フォルダのすべてのノートについて、期日の来た繰り返しを複製する（依頼 747）。
+/// 保存ディレクトリのすべてのノートについて、期日の来た繰り返しを複製する（依頼 747）。
 /// 繰り返しの無いノートは `remembered_full` の結果で判定し、ファイルを読み直さない。
 pub fn catch_up_all(
     rows: &[crate::survey::Row],

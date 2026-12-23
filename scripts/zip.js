@@ -99,7 +99,7 @@ function zipFiles(rows, out) {
         dir1.writeUInt32LE(body.length, 20);
         dir1.writeUInt32LE(raw.length, 24);
         dir1.writeUInt16LE(name.length, 28);
-        dir1.writeUInt32LE(0, 30);          // extra + comment
+        dir1.writeUInt32LE(0, 30);          // 拡張領域とコメントの長さ
         dir1.writeUInt16LE(0, 34);          // ディスク番号
         dir1.writeUInt16LE(0, 36);          // 内部ファイル属性
         // 実行権限を残す。Mac や Linux で展開したときに、`amber-server` を実行できるようにするためである。

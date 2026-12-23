@@ -892,7 +892,7 @@ await step('命令：サンプルのノートを入れる', answering(
     `cmdWelcome();`,
     `return state.notes.length > 0;`), true);
 
-// 十五。処理に失敗する場合の、表示と後の動作を確認する。
+// 十五。失敗する操作をしたときに、例外で止まらず、エラーを返すかを確認する。
 await step('無いノートを開く', `
     try { await openNote(state.root + '/ありません.md'); } catch { /* 例外になってよい */ }
     return true;`, true);
@@ -944,7 +944,7 @@ await step('鍵：同じキーを、二つの命令が名乗っていない', `
 `, true);
 
 // 次の項目だけ、待ち時間を 60 秒に延ばす。
-// 約40個のキーを、1つずつ状態を元に戻しながら押下するため、初期設定の待ち時間では時間切れになる。
+// ショートカットキーを1つずつ、状態を元に戻しながら押下するため、初期設定の待ち時間では時間切れになる。
 const patience = process.env.PATIENCE;
 process.env.PATIENCE = '60000';
 await step('鍵：表に載っているキーが、すべて動作する', `
@@ -1159,7 +1159,7 @@ await step('会社向け：保存場所の問いに、答えがある', `
     if (names.length !== 2) return '選択肢が ' + names.length + ' 個あります';
     if (!names.some((t) => t.includes('別のフォルダにする'))) return names.join(' / ');
     if (!el('veil').hidden) { closeSheet(null); return 'ダイアログが閉じていません'; }
-    // 現在の保存ディレクトリは、そのままであることを確認する。
+    // 保存ディレクトリの数が変わっていないことを確認する。
     if (state.places.length !== 1) return '保存ディレクトリが ' + state.places.length + ' 個あります';
     return true;`, true);
 await step('ようこそ画面：会社向けのビルドには、出さない', `

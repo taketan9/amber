@@ -120,7 +120,7 @@ console.log('セルの行で改行すると');
     caret(li.lastChild, li.lastChild.length);
     ok(checkEnter(li) === true, '文字のあるチェックボックスの行で Enter を押すと、amber が処理する');
     ok(box.querySelectorAll('li > .box').length === 2, '次の行にもチェックボックスが付く');
-    // 空のチェックボックスの行は、文字を入力するまでファイルに書かない（総当たりの決めごと 11）。
+    // 空のチェックボックスの行は、文字を入力するまでファイルに書かない（`PAPER.ja.md` 六章の丙・総当たりの決まり 11）。
     // 画面には2行表示されるが、ファイルには1行だけ書かれる。
     ok(paperToMd(box, '') === '- [ ] ひとつめ\n', 'Markdown にすると、空のチェックボックスの行はまだ書かれない',
        paperToMd(box, ''));
@@ -258,7 +258,7 @@ console.log('図の「元の文字」は、行番号がずれても作り直さ�
     ok(first === '```mermaid\nflowchart LR\n  A --> B\n```',
        '初めは、行番号のところの文字を持つ', first);
 
-    // 上に一行追加する。行番号は、画面を組み直すまで古いまま。
+    // 上に一行追加する。行番号は、画面を組み直すまで古いままである。
     const now = '一行目。\n足した行。\n\n```mermaid\nflowchart LR\n  A --> B\n```\n';
     armPaper(box, now, true);
     ok(box.firstElementChild.dataset.md === first,

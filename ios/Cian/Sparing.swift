@@ -181,7 +181,7 @@ struct Sparing: View {
         return String(format: "%.1f MB", Double(n) / 1024 / 1024)
     }
 
-    /// 秒を、端末の地域の設定に合わせた日付の表記にする。
+    /// 秒を、端末の時間帯の日付（`YYYY-MM-DD`）にする。
     static func day(_ sec: Double) -> String {
         if sec <= 0 { return "日付なし" }
         let f = DateFormatter()

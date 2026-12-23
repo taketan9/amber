@@ -15,7 +15,7 @@ const imeBusy = (e) => e.isComposing || (e.keyCode === 229 && composing);
 
 /// パスの最後の要素（ファイル名）を返す。Windows のパスは `\` で区切られるため、`/` と `\` の両方で分割する。
 const baseOf = (at) => String(at || '').split(/[/\\]/).pop();
-/// 最後の要素を除いた残りを返す（末尾の区切りは残す。後ろに名前を繋ぐため）。
+/// パスの最後の要素を除いた部分を返す。後ろに名前をつなげるように、末尾の区切りは残す。
 const dirOf = (at) => String(at || '').replace(/[^/\\]*$/, '');
 
 /// ファイルのパスを、画像に渡せる `file:` の URL にする。Windows のパスは `file:///C:/Users/…` の形にする。
@@ -25,7 +25,7 @@ const fileURL = (at) => {
     if (p.startsWith('//')) return 'file:' + encodeURI(p);
     return 'file://' + encodeURI(p.startsWith('/') ? p : '/' + p);
 };
-/// デスクトップ版が動いている OS が mac かを表す。画面に表示するキーの表記や語を切り替えるために使う。
+/// デスクトップ版が macOS で動いているかを表す。画面に表示するキーの表記や語を切り替えるために使う。
 const MAC = typeof navigator !== 'undefined' && /Mac/.test(navigator.userAgent);
 
 /// Markdown のファイルかを返す（依頼 668）。表示画面で開くのは Markdown だけとする。
@@ -115,7 +115,7 @@ const state = {
     /// 期間の絞り込み（`{ which: 'updated'|'created', from, to }`）。`from` と `to` は `YYYY-MM-DD` か null。
     /// 開始か終了の片方だけでも指定できる。
     when: null,
-    /// まだダウンロードされていないノート（クラウドが名前だけ置いている）。
+    /// まだダウンロードされていないノート。クラウドのサービスが、名前だけを端末に置いている。
     waiting: [],
     /// 利用者の名前。共有したノートの「誰が」に使う（ノートには書かない）。
     me: '',
@@ -175,14 +175,14 @@ function relOf(path) {
 
 const manyPlaces = () => state.places.length > 1;
 
-/// パスの最後の要素の名前を返す（依頼 596）。どの OS のパスも渡されるため、`/` と `\\` の両方で分割する。
+/// パスの最後の要素の名前を返す（依頼 596）。どの OS のパスも渡されるため、`/` と `\` の両方で分割する。
 function leafOf(path) {
     const s = String(path || '');
     const at = Math.max(s.lastIndexOf('/'), s.lastIndexOf('\\'));
     return at < 0 ? s : s.slice(at + 1);
 }
 
-/// `at` が `dir` と同じか、`dir` の中にあるかを返す。Windows では区切りが混ざるため、`/` と `\\` の両方で判定する。
+/// `at` が `dir` と同じか、`dir` の中にあるかを返す。Windows では区切りが混ざるため、`/` と `\` の両方で判定する。
 /// `dir` の次の文字が区切りかも確認し、`amber` と `amber2` のような別のフォルダを区別する。
 function within(at, dir) {
     const s = String(at || '');
@@ -216,8 +216,8 @@ function bookName(dir) {
     return leafOf(dir);
 }
 
-/// フォルダの表示用の文字列を作る（画面下の通知・ダイアログ）。保存ディレクトリが二つ以上ある場合は、
-/// 保存ディレクトリの名前を先頭に付ける。「仕事」だけでは、どちらの仕事か分からないため。
+/// フォルダの表示用の文字列を作る（画面下の通知・ダイアログ）。保存ディレクトリが2つ以上ある場合は、
+/// 保存ディレクトリの名前を先頭に付ける。同じ名前のフォルダを区別できるようにするためである。
 function bookLabel(dir) {
     const p = placeOf(dir);
     const rel = relOf(dir);
@@ -266,10 +266,11 @@ async function moveOp(path, dir) {
     return r;
 }
 
-/// 開いているノートの保存ディレクトリを返す（開いていなければ 1 つ目の保存ディレクトリ）。
+/// 開いているノートの保存ディレクトリを返す。ノートを開いていない場合は、1つ目の保存ディレクトリを返す。
 const openRoot = () => (state.open ? rootOf(state.open.path) : state.root);
 
-/// 保存ディレクトリの一覧を設定に保存する（`root` も一緒に保存する。main.js のサンプルの配置など、一つで足りる処理が読むため）。
+/// 保存ディレクトリの一覧を設定に保存する。
+/// `root` も保存するのは、サンプルの配置など、1つ目の保存ディレクトリだけを使う `main.js` の処理が読むためである。
 function savePlaces() {
     state.root = state.places.length ? state.places[0].dir : state.root;
     window.amber.remember({ places: state.places, root: state.root });

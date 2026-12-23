@@ -117,7 +117,7 @@ def png_write(path, w, h, rgba, alpha=True):
 # 掛けずに混ぜると、透明な部分に残っている白が、縁に表示されるためである。
 
 def _mitchell(t):
-    """縮小時の補間。B=C=1/3。リンギングが出ないので小さいサイズでも崩れない。"""
+    """縮小時の補間（Mitchell。B=C=1/3）。色の境目に縞が出にくく、小さいサイズでも形が崩れない。"""
     t = abs(t)
     b = c = 1.0 / 3.0
     if t < 1:
@@ -130,7 +130,7 @@ def _mitchell(t):
 
 
 def _catrom(t):
-    """伸ばすとき。Mitchell より締まって見える。"""
+    """拡大時の補間（Catmull-Rom）。Mitchell より色の境目がはっきり見える。"""
     t = abs(t)
     if t < 1:
         return 1.5 * t ** 3 - 2.5 * t ** 2 + 1
@@ -140,7 +140,7 @@ def _catrom(t):
 
 
 def _weights(src, dst):
-    """出力の一点ごとに (始点, [重み]) を返す。縦横で同じものを使い回す。"""
+    """出力の1画素ごとに、(元の画像の開始位置, [重み]) を返す。横方向と縦方向の両方の計算で使う。"""
     scale = dst / src
     f = _catrom if scale >= 1 else _mitchell
     step = 1.0 if scale >= 1 else 1.0 / scale     # 縮小する分だけ、補間の範囲を広げる
@@ -162,7 +162,7 @@ def _weights(src, dst):
 
 
 def resize(w, h, rgba, nw, nh):
-    """RGBA を (nw, nh) に。アルファを掛けて混ぜ、最後に戻す。"""
+    """RGBA の画像の大きさを (nw, nh) に変えて返す。アルファを掛けてから混ぜ、最後に割って戻す。"""
     pre = [0.0] * (w * h * 4)
     for i in range(w * h):
         a = rgba[i * 4 + 3] / 255.0
@@ -172,7 +172,7 @@ def resize(w, h, rgba, nw, nh):
         pre[i * 4 + 3] = a * 255.0
 
     wx = _weights(w, nw)
-    tmp = [0.0] * (nw * h * 4)                    # 横だけ先に
+    tmp = [0.0] * (nw * h * 4)                    # 先に横の大きさだけを変える
     for y in range(h):
         row = y * w * 4
         dst = y * nw * 4
@@ -206,13 +206,13 @@ def resize(w, h, rgba, nw, nh):
             if a <= 0.5:
                 continue
             for c in range(3):
-                v = acc[c] * 255.0 / a            # 掛けたぶんを戻す
+                v = acc[c] * 255.0 / a            # 掛けたアルファで割って戻す
                 out[o + c] = 0 if v < 0 else (255 if v > 255 else int(v + 0.5))
     return bytes(out)
 
 
 def paste(canvas, cw, art, aw, x0, y0):
-    """canvas（RGBA）の (x0, y0) に art をそのまま置く。重ねない。"""
+    """canvas（RGBA）の (x0, y0) に art を書き込む。透明な画素も、下の画素と混ぜずに置き換える。"""
     for y in range(aw):
         d = ((y0 + y) * cw + x0) * 4
         s = y * aw * 4
@@ -310,7 +310,7 @@ def lift(sheet, pick=None):
     print(f'  角の半径: {R:.1f}（{bw} のうち {100 * R / bw:.1f}%）')
 
     def spans(yy):
-        """角丸四角が走査線 yy で占める区間。`amber.py` の tile_spans と同じ理屈。"""
+        """角丸の四角が、走査線 yy で占める区間を返す。計算方法は `amber.py` の tile_spans と同じである。"""
         if yy < 0 or yy > bh:
             return None
         d = 0.0
@@ -325,7 +325,7 @@ def lift(sheet, pick=None):
         t = math.sqrt(R * R - d * d)
         return R - t, bw - R + t
 
-    # マスクを作る。縦に 4 回標本を取り、横は区間のまま画素に割り当てる（階調が式で求まる）
+    # 角丸の四角のマスクを作る。縦は1画素を4つに分けて測り、横は区間の長さから画素ごとの割合を計算する。
     SS = 4
     cover = [[0.0] * bw for _ in range(bh)]
     for py in range(bh):
@@ -344,8 +344,8 @@ def lift(sheet, pick=None):
                 row[i] += 1.0 / SS
             row[i1] += (b - i1) / SS
 
-    # 型の内側は元の画素を使い、型が画像より外に出る角は、最も近い内側の色で埋める。
-    # 角の画素は回り込んだ光で、そのまま使うと角に薄い色の点が残る。
+    # 角丸の四角の中は元の画素を使い、本体の画素が無い部分は、最も近い本体の画素の色で埋める。
+    # 角の外側の画素には回り込んだ光が写っていて、そのまま使うと、角に薄い色の点が残るためである。
     rgba = bytearray(bw * bh * 4)
     for y in range(bh):
         lo, hi = body[y] if body[y] else (bw, -1)
@@ -466,7 +466,7 @@ def bake():
     iconset.rmdir()
     print(f'amber.icns  {(OUT / "amber.icns").stat().st_size} B  （Apple のガイドライン、本体 {MAC_BODY}/1024）')
 
-    # iOS。角丸もアルファも付けない。付けると角が二重に丸くなり、審査を通らないため
+    # iOS のアイコンには、角丸もアルファも付けない。付けると、角が二重に丸くなり、App Store の審査を通らないためである。
     if not MASTER_SQ.exists():
         raise SystemExit(f'真四角の原本がありません: {MASTER_SQ}')
     sw, sh, sq = png_read(MASTER_SQ)

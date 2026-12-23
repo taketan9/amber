@@ -56,8 +56,8 @@ function studioDraw() {
     // 図の編集画面は、表で直すことを主とし、コードで直すことは補助とする（本人が決めた）。
     // ボタンには、いま表示していない側の名前を表示する。
     swap.textContent = studio.raw ? '図で直す' : 'コードで直す';
-    // 表として読み戻せなかった図は、表に切り替えられない。押下できるように見えて
-    // 何も起きないボタンより、押下できないと分かるボタンのほうがよいため、ボタンを無効にする。
+    // 表に読み戻せなかった図では、表に切り替えるボタンを無効にする。
+    // 押下しても何も起きないボタンを、押下できるように見せないためである。
     swap.disabled = studio.raw && !studio.data;
     swap.title = swap.disabled
         ? 'この図は表にできません（手で書いた形）。コードで直してください'
@@ -86,7 +86,7 @@ function studioDraw() {
     }
 }
 
-/// タイトルのような、一つだけの入力欄を作る。
+/// タイトルのような、1つだけの入力欄を作る。
 function studioField(label, value, set) {
     const wrap = tag('div', 'grp');
     wrap.append(tag('label', '', label));
@@ -204,7 +204,7 @@ function settle(rows) {
     }
 }
 
-/// 一つの欄を作る。数は 0〜1 のスライダー、日付は日付の欄、それ以外は文字の欄にする。
+/// 1つの欄を作る。数は 0〜1 のスライダー、日付は日付の欄、それ以外は文字の欄にする。
 function studioCell(c, r) {
     if (c.check) {
         const w = tag('label', 'chk');
@@ -380,7 +380,7 @@ function studioRelabel() {
     }
 }
 
-/// まだ使われていないノードの ID を一つ返す。`A`…`Z` を使い切ったら `N1`、`N2`…とする。
+/// まだ使われていないノードの ID を1つ返す。`A`…`Z` を使い切ったら `N1`、`N2`…とする。
 function freshId(used) {
     for (let n = 0; n < 26; n++) {
         const id = String.fromCharCode(65 + n);
@@ -466,8 +466,8 @@ async function studioRender() {
 // 図の編集画面のイベント処理
 
 el('studio').addEventListener('keydown', (e) => {
-    // 図の編集画面の中で入力したキーを、外側のショートカット（`b` で太字、`e` で画面の
-    // 切り替えなど）に渡さない。
+    // 図の編集画面の中で入力したキーを、外側のショートカットに渡さない。
+    // 渡すと、`⌘B` で太字、`⌘E` で画面の切り替えなどが実行されるためである。
     e.stopPropagation();
     if (e.isComposing || e.keyCode === 229) return;
     if (e.code === 'Escape') { e.preventDefault(); studioClose(); return; }
@@ -494,8 +494,8 @@ el('studioswap').onclick = () => {
 el('studiocancel').onclick = () => studioClose();
 el('studiook').onclick = () => studioOk();
 
-/// コードブロックに、編集画面と同じ Monaco の色を付ける。
-/// 別のハイライタを使うと、編集画面と表示画面で同じコードの色が異なるためである。
+/// コードブロックに、コード画面と同じ Monaco の色を付ける。
+/// 別のハイライタを使うと、コード画面と表示画面で同じコードの色が異なるためである。
 async function paintCode() {
     const seq = readSeq;
     for (const code of el('read').querySelectorAll('pre > code[class^="language-"]')) {
@@ -505,11 +505,11 @@ async function paintCode() {
         if (!lang || lang === 'mermaid' || lang === 'amber') continue;
         try {
             const painted = await monaco.editor.colorize(code.textContent, lang, { tabSize: 4 });
-            // 待っているあいだに表示画面が組み直された場合は、利用者は既に別のノートを表示している。
+            // 色付けを待つ間に表示画面が再描画された場合は、古い要素に色を付けず、処理を終える。
             if (seq !== readSeq) return;
             code.innerHTML = painted;
         } catch {
-            // Monaco が知らない言語の場合は、色を付けずに表示する。
+            // 色付けに失敗した場合は、色を付けずに表示する。
         }
     }
 }

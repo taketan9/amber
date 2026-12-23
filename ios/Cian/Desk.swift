@@ -1,8 +1,8 @@
 import SwiftUI
 import PhotosUI
 
-/// 同時に開いているノート（タブ）と、保存前の本文を管理する。本文は View に持たせない。
-/// `TabView` はスワイプのたびにページを作り直し、View が持つ未保存の文字が失われるためである。
+/// 同時に開いているノート（タブ）と、保存前の本文を管理する。
+/// `TabView` はスワイプのたびにページを作り直すため、本文を View に持たせると、未保存の文字が失われる。
 @MainActor
 final class Desk: ObservableObject {
     /// 競合した箇所。自分の端末の行と、相手の行を持つ（どちらかが空の場合もある）。
@@ -210,7 +210,8 @@ final class Desk: ObservableObject {
         recallIncoming(tabs[at].id)
     }
 
-    /// ロックする／ロックをやめる（依頼 629）。ロックをやめたときは、「今だけ編集する」の状態も解除する。
+    /// ノートをロックする、またはロックを解除する（依頼 629）。
+    /// ロックを解除したときは、「今だけ編集する」の状態も解除する。
     func lock(_ id: String, on: Bool, _ store: NotesStore) throws {
         guard let at = tabs.firstIndex(where: { $0.id == id }) else { return }
         let got = try store.setLock(path: tabs[at].note.path, on: on)
@@ -219,7 +220,7 @@ final class Desk: ObservableObject {
         tabs[now].lockWhy = got.why
         tabs[now].lockDir = got.dir
         tabs[now].freed = false
-        // 前書きが変わったため、読み直す（`locked: true` の行が増える／減る）。
+        // ロックの変更で前書きの `locked: true` の行が増減するため、ノートを読み直す。
         if let (text, stamp) = try? store.open(tabs[now].note) {
             let (head, body) = (try? store.split(text)) ?? ("", text)
             tabs[now].head = head
@@ -522,7 +523,7 @@ final class Desk: ObservableObject {
     /// 履歴に保存できる件数の上限。デスクトップ版と同じ（`BACKS`）。
     private static let backs = 120
 
-    /// 今の内容を履歴に追加する。元に戻している最中は追加しない。
+    /// 元に戻す処理の最中か。真の間は、`keepStep` が内容を履歴に追加しない。
     /// 戻った先の内容を追加すると、やり直しができなくなるためである。
     private var stepping = false
 
@@ -600,9 +601,8 @@ struct DeskView: View {
     @State private var dropping: Note?
     @State private var touring = false
     @State private var kept: String?
-    /// 自動保存。既定はオン。オフは「いつ保存するかを自分で決めたい」利用者のための設定で、
-    /// その場合は保存のボタンが必要になる。ほかに保存する手段が無いため。
-    ///
+    /// 自動保存の設定（既定はオン）。保存する時点を自分で決めたい利用者は、オフにする。
+    /// オフの場合は、ほかに保存する手段が無いため、保存のボタンを表示する。
     @AppStorage("cian.autosave") private var autosave = true
 
     /// 自動で保存するか。ほかのアプリから渡されたファイルは、自動では保存しない（依頼 659・デスクトップ版と同じ）。
@@ -613,7 +613,7 @@ struct DeskView: View {
 
     /// ほかのアプリから渡されたファイル（依頼 659）。
     @ObservedObject private var guest = Guest.shared
-    /// 取り込むかを確認している間。
+    /// 取り込みの確認を表示しているか。
     @State private var adopting = false
 
     /// いま表示しているのが、ほかのアプリから渡されたファイルか。
@@ -791,8 +791,8 @@ struct DeskView: View {
             }
         }
         ToolbarItem(id: "state", placement: .topBarTrailing) {
-            // 保存の状態を表示する（ボタンではない）。保存されたかどうかを表示しないと、
-            // 利用者が安心してノートを閉じられないため。
+            // 保存の状態をアイコンで表示する（ボタンではない）。
+            // 表示しないと、利用者は、ノートを閉じてよいかを判断できないため。
             Group {
                 if here?.dirty == true {
                     Label(autoWrite ? "保存中" : "未保存", systemImage: "circle.fill")
@@ -1034,8 +1034,8 @@ struct DeskView: View {
                 }
                 let link = try store.attach(data, ext: Self.kind(of: data), to: note)
                 guard let at = desk.tabs.firstIndex(where: { $0.id == id }) else { return }
-                // 末尾ではなく、カーソルの位置に挿入する。画像は、挿入の操作をした
-                // ときに書いていた段落に属するため。
+                // 画像は、本文の末尾ではなく、カーソルの位置に挿入する。
+                // 末尾に入れると、利用者が書いていた段落から離れた場所に、画像が表示されるため。
                 var text = desk.tabs[at].text
                 var pick = desk.tabs[at].pick
                 pen.apply(Marks.block(text, pick, "![](\(link))\n"), to: &text, pick: &pick)

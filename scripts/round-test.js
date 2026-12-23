@@ -35,7 +35,7 @@ const toHtml = async (text) => {
 
 /* 往復 */
 
-/// 1回往復させる。画面を作成して、テキストに戻す。
+/// Markdown を画面に描画し、画面からテキストに戻した結果を返す。
 async function trip(md) {
     box.innerHTML = await toHtml(md);
     // アプリの `drawRead` と同じく、`armPaper` → `findPictures` の順で呼び出す。
@@ -45,7 +45,7 @@ async function trip(md) {
     return paperToMd(box, '');
 }
 
-/// 末尾の空行の数だけ違うか。`sameNote`（`gui/screen/read.js`）と同じ考え。
+/// 末尾の改行の数だけが違う場合は、同じとみなす。`sameNote`（`gui/screen/read.js`）と同じ判定である。
 const nearly = (a, b) => String(a).replace(/\n+$/, '') === String(b).replace(/\n+$/, '');
 
 /// 食い違った位置を、行番号で返す。

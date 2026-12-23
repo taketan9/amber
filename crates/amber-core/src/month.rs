@@ -64,7 +64,7 @@ fn spans(start: chrono::NaiveDate, until: Option<chrono::NaiveDate>,
     out
 }
 
-/// 端末の予定表の予定を、日付と時刻の一覧に分けて返す（RQ-F-CAL-09・依頼 718）。
+/// 端末の予定表と外部の予定表（ics）の予定を、日ごとに分けて返す（RQ-F-CAL-09・依頼 718）。
 /// 0 時に終わる時刻付きの予定は、前の日に終わった予定として扱う。
 pub fn spread(start: chrono::NaiveDate, start_at: Option<chrono::NaiveTime>,
               end: chrono::NaiveDate, end_at: Option<chrono::NaiveTime>, all_day: bool,
@@ -251,8 +251,7 @@ fn known_of(r: &crate::survey::Row, name: &str, here: u64) -> Option<Known> {
                 plan,
             };
             if let Some(m) = store.as_mut() {
-                // 保持する件数に上限を設ける。非常に多くのノートを走査した
-                // 場合は、いったんすべて破棄して保持し直す。
+                // 保持する件数の上限を超えた場合は、すべて破棄してから保持し直す。
                 if m.len() > 50_000 {
                     m.clear();
                 }
@@ -265,7 +264,7 @@ fn known_of(r: &crate::survey::Row, name: &str, here: u64) -> Option<Known> {
     Some(known)
 }
 
-/// 1 つのノートの予定を、from から to までの日に並べて out に足す。
+/// 1 つのノートの予定のうち、`from` から `to` までの日に当たるものを `out` に追加する。
 fn plan_slots(known: &Known, path: &str, from: chrono::NaiveDate, to: chrono::NaiveDate, out: &mut Vec<Slot>) {
     let plan = &known.plan;
     let slot = |day: chrono::NaiveDate, at: Option<chrono::NaiveTime>, kind: Kind| Slot {
@@ -409,7 +408,7 @@ mod tests {
         let got = super::of(&walk(root), 2026, 11);
         let n = got.iter().filter(|s| s.title == "ずっと" && s.kind == super::Kind::Once).count();
         assert_eq!(n, 30, "十一月は三十日ぶんだけ（百日の打ち切りは翌月以降に適用される）");
-        // 2 か月先は、打ち切りの分だけ件数が減る。
+        // 100 日を過ぎた 4 か月先の月には、1 件も表示されない。
         let far = super::of(&walk(root), 2027, 3);
         let m = far.iter().filter(|s| s.title == "ずっと").count();
         assert_eq!(m, 0, "百日を越えた先には出ない");
@@ -478,7 +477,7 @@ mod tests {
         assert_eq!(rep.len(), 5, "毎週水曜は五回: {:?}", rep.iter().map(|s| s.day).collect::<Vec<_>>());
         assert!(rep.iter().all(|s| s.title == "週報"));
 
-        // 予定の無いノートは表示されない（依頼 735）。結果は、1 回だけの予定 1 件と、繰り返し 5 件である。
+        // ノートの作成日には、何も表示されない（依頼 735）。結果は、1 回だけの予定 1 件と、繰り返し 5 件である。
         assert_eq!(got.len(), 6, "予定だけが出る: {:?}", got.iter().map(|s| (s.day, &s.title)).collect::<Vec<_>>());
 
         assert!(!got.iter().any(|s| s.title == "来月"), "別の月の予定は表示されない");

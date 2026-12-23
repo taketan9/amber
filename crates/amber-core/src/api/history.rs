@@ -3,8 +3,8 @@
 
 use super::*;
 
-/// 現在の内容を、履歴の 1 つの版として保存する。前回の保存から `gap` 秒たっていない場合は保存しない。
-/// 保存する間隔や残す数がデスクトップ版と iPhone 版で異ならないように、`crate::history` が判定する。
+/// 現在の内容を、履歴の 1 つの版として保存する。前回の保存から `gap` 秒たっていない場合は、
+/// `force` か `kept` が真のときだけ保存する。間隔と残す数は `crate::history` が判定し、両方の版で一致させる。
 pub(super) fn keep(p: &serde_json::Value) -> anyhow::Result<serde_json::Value> {
     let root = std::path::PathBuf::from(arg(p, "root"));
     let note = std::path::PathBuf::from(arg(p, "path"));
@@ -114,7 +114,7 @@ pub(super) fn backup(p: &serde_json::Value) -> anyhow::Result<serde_json::Value>
         }
     }
     // 保存先の指定が無い場合は、アプリの一時フォルダに置く。名前には中身と日付を入れる。
-    // `backup.zip` という名前ばかりだと、利用者がどれがどのバックアップかを区別できないため。
+    // `backup.zip` のような名前では、利用者がバックアップを見分けられないためである。
     let dir = std::path::PathBuf::from(arg(p, "into"));
     let dir = if dir.as_os_str().is_empty() { std::env::temp_dir() } else { dir };
     std::fs::create_dir_all(&dir)?;

@@ -4,8 +4,8 @@
 /// 表示画面を入力できる状態にする。デスクトップ版だけが使う `el('read')` と `state` を参照する。
 /// iPhone 版でも読み込む `paper.js` の切り出しの範囲には置かない。iPhone 版では例外が発生するためである。
 function armRead() {
-    // ロックしたノートでは、画面を入力欄にしない（依頼 629）。見た目で入力を止めるのでは
-    // なく、入力できる状態そのものにしない。
+    // ロックしたノートでは、画面を入力欄にしない（依頼 629）。
+    // 見た目を変えるだけでは、入力を防げないためである。
     armPaper(el('read'), whole(), !!state.open && view !== 'write' && canEdit());
     // ほかの人が変更した行の背景色は、再描画するたびに付け直す。背景色のクラスは再描画で消えるため。
     paintIncoming();
@@ -28,7 +28,7 @@ async function mayLeaveRead() {
     return askYes('切り替えると、入力した文字が失われます。文字をコピーしましたか。');
 }
 
-/// 今切り替えると、表示画面にだけある文字が失われるかを返す。
+/// 切り替えると、表示画面にだけある文字が失われるかを返す。
 function leaveLoses() {
     return !(view === 'write' || !readCurrent() || readToMd() !== null);
 }
@@ -145,12 +145,12 @@ el('read').addEventListener('compositionend', () => {
     if (drawAfter) { drawAfter = false; readSoon(); }
 });
 
-/// Backspace と Delete を処理する。行頭では `checkBack`、範囲の選択中は `checkCut`、行末では `checkDel` を使う。
+/// Backspace と Delete を処理する。行頭では `checkBack`、範囲の選択中は `cutSpan`、行末では `checkDel` を使う。
 /// 変換中は処理せず、キーを IME に渡す（`PAPER.ja.md` 六章の丁）。
 el('read').addEventListener('keydown', (e) => {
     if (!['Backspace', 'Delete'].includes(e.code) || imeBusy(e)) return;
     if (e.metaKey || e.ctrlKey || e.altKey) return;
-    // 範囲を選択して削除する場合は、表を壊さず、どの操作でも同じ削除のしかたにする処理を先に適用する（`cutSpan`）。
+    // 範囲を選択している場合は、先に `cutSpan` で削除する。表を壊さず、どの操作でも同じ結果にするためである。
     if (cutSpan(el('read'))) { e.preventDefault(); readChanged(); return; }
     if (e.code === 'Delete') {
         // コードブロックのすぐ上の行末では、何もしない（`checkDel`）。
@@ -227,8 +227,7 @@ el('read').addEventListener('keydown', (e) => {
     const wide = (table.tHead?.rows[0] || body.rows[0])?.cells.length || 1;
     const row = body.insertRow();
     for (let n = 0; n < wide; n++) {
-        // 空のセルは、表示する側によっては消えるため、全角空白で埋める（表の
-        // ツールバー（`tableDo`）と同じ埋め方）。
+        // 空のセルは、表示するアプリによっては消えるため、全角空白で埋める（`tableDo` と同じ埋め方）。
         row.insertCell().textContent = '　';
     }
     landInCell(row.cells[0]);
@@ -244,10 +243,10 @@ function landInCell(cell) {
 }
 
 /// 表示画面の DOM を Markdown に戻して保存する。caret の位置が変わらないように、再描画はしない。
-/// `leaving` は、ノートを切り替えるときに真にする。
+/// `leaving` は、ノートやタブを切り替えるときと、表示画面からフォーカスが外れたときに、真にする。
 async function syncRead(leaving) {
     if (syncing || !state.open || !editor) return;
-    // 変換の途中では書き戻さない。ただし、ノートを切り替えるときは、未確定の文字も書き戻す（依頼 558）。
+    // 変換の途中では書き戻さない。ただし、`leaving` が真の場合は、未確定の文字も書き戻す（依頼 558）。
     // 変換の確定が切り替えの後になり、待つと入力した文字が失われるためである（`mousedown` で開く・依頼 477）。
     if (composing && !leaving) return;
     // 表示画面が、開いているノートのものでない場合と、まだ描画していない場合は、書き戻さない（`readCurrent`）。
@@ -297,7 +296,7 @@ async function cmdAlert() {
         { name: '重要', sub: '見落とすと困ること', value: 'IMPORTANT' },
         { name: '注意', sub: '気をつけること', value: 'WARNING' },
         { name: '警告', sub: '取り返しがつかないこと', value: 'CAUTION' },
-    // 項目が五つだけのため、絞り込みの欄は表示しない（依頼 615）。
+    // 項目が5つだけのため、絞り込みの欄は表示しない（依頼 615）。
     ], 'GitHub でも同じ形で表示されます', true);
     if (kind === null) return;
     if (onRead()) {
@@ -425,7 +424,7 @@ function readDress(cmd) {
     // 太字は、選択した範囲から見出しを除いて付ける。見出しは既に太字で表示され、見た目が変わらないためである。
     // 見出しに付けると、太字の記号だけが増えて、同期の差分になる。
     if (had && cmd === 'bold') {
-        // 見出しを除いた範囲は、切り出しの範囲の関数（`dressRange`）が決める（依頼 777）。
+        // 見出しを除いた範囲は、`paper.js` の `dressRange` が決める（依頼 777）。
         const r = dressRange(box);
         if (!r) return;                             // 見出しだけの場合は何もしない
         sel.removeAllRanges();

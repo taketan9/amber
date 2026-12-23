@@ -645,11 +645,11 @@ enum Walk {
             if !(old["hex"] as? String ?? "x").isEmpty { return "自分の色まで core が決めています" }
             return nil
         }
-        // 利用者が選択した色を、端末の予定表の色より優先することを確認する（依頼 711）。
     }
 
     /// 四の四。カレンダー表示設定と、読める形の書き出し（中ほど）。
     private static func prefsWalkB(_ store: NotesStore, _ note: Note) async {
+        // 利用者が選択した色を、端末の予定表の色より優先することを確認する（依頼 711）。
         step("カレンダー表示設定：予定表の色は、選んだものが端末の色より強い") {
             let was = CalPrefs.shelfColors
             defer { CalPrefs.shelfColors = was }

@@ -54,7 +54,7 @@ function armPaper(box, text, open) {
     for (const node of [...box.children]) {
         const at = Number(node.dataset.line);
         const span = Number(node.dataset.span) || 1;
-        // 一度持たせたら、二度と作り直さない（依頼 324）。保存では画面を組み直さず、行が増えると行番号がずれる。
+        // 一度設定した `data-md` は、作り直さない（依頼 324）。保存では画面を組み直さず、行が増えると行番号がずれる。
         // ずれた番号で文字を切り出すと、図の元の文字が別の行の文字になり、保存で図が消えるためである。
         if (node.dataset.md === undefined && !Number.isNaN(at)) {
             node.dataset.md = src.slice(at, at + span).join('\n');
@@ -103,7 +103,8 @@ function armPaper(box, text, open) {
         };
         pre.appendChild(b);
     }
-    // チェックボックス（`.box`）は文字ではなく操作の対象のため、編集できないようにする。中に caret が入ると、押下するものが入力するものに見えるため。
+    // チェックボックス（`.box`）は文字ではなく操作の対象のため、編集できないようにする。
+    // 中に caret が入ると、文字を入力する欄に見えるためである。
     for (const b of box.querySelectorAll('.box')) b.contentEditable = 'false';
     // 注記の種類の見出しは、内容ではなく `> [!NOTE]` を言い換えた表示のため、編集できないようにする。
     // 編集できると「注意」を「ちゅうい」に書き換えられてしまい、記法が壊れるため。
@@ -148,8 +149,8 @@ function paperToMd(box, head) {
             // 編集できないブロックは、元の文字をそのまま返す。元の文字が無いブロックがある場合は null を返し、
             // 保存を中止させる。空の文字を返すと、ブロックがファイルから消えるためである。
             if (node.dataset.md === undefined) {
-                // どのブロックかを記録する（PAPER.ja.md 六章の戊）。文字に戻せない形が増えたことに
-                // 気付く方法は、数えることしか無いため。
+                // 文字に戻せなかったブロックの種類と行番号を、コンソールに出力する（PAPER.ja.md 6章の戊）。
+                // Markdown に戻せない形が増えても、ほかに気付く方法が無いためである。
                 console.warn('文字に戻せないブロック', node.tagName, node.className, node.dataset.line);
                 return null;
             }
@@ -268,7 +269,7 @@ function listToMd(node, depth, pad) {
     for (const li of node.children) {
         if (li.tagName !== 'LI') continue;
         // 入れ子も文字も無い項目は、書き出さない。
-        // Enter を押した直後の `- ` や `- [ ] ` を、文字を入力する前にファイルへ書かないためである。
+        // Enter を押下した直後の `- ` や `- [ ] ` を、文字を入力する前にファイルへ書かないためである。
         if (!edges(inlineToMd(li)) && !li.querySelector(':scope > ul, :scope > ol')) continue;
         n += 1;
         const mark = li.querySelector(':scope > .box');
@@ -403,8 +404,8 @@ function inlineToMd(node) {
     return out;
 }
 
-/// セルの行で改行したら、次もセル（依頼 280・285）。「セル」はチェックボックス（`.box`）を指す。
-/// 初期動作ではチェックボックスの無い項目が作られる。空のセルで押した場合は、一覧から抜けて段落にする。
+/// チェックボックスの行で Enter を押下すると、次の行にもチェックボックスを付ける（依頼 280・285）。
+/// 初期動作ではチェックボックスの無い項目が作られる。文字の無い行で押下した場合は、一覧から抜けて段落にする。
 function checkEnter(li) {
     if (!li) return false;
     if (!li.querySelector(':scope > .box')) return false;
@@ -432,7 +433,7 @@ function checkEnter(li) {
         return true;
     }
 
-    // 行頭で Enter を押したら、上に空のチェックボックスの行を追加し、文字は元のチェックボックスと同じ行に残す。
+    // 行頭で Enter を押下したら、上に空のチェックボックスの行を追加し、文字は元のチェックボックスと同じ行に残す。
     // 文字を次の行へ移すと、`- [x] やった` が `- [ ] やった` に変わるためである。
     if (atHead(li)) {
         const above = document.createElement('li');
@@ -443,7 +444,7 @@ function checkEnter(li) {
         landBackIn(li, 0);
         return true;
     }
-    // 行の途中で Enter を押したら、caret より後ろの文字を次のチェックボックスの行へ移す（箇条書きや番号付きリストと同じ）。
+    // 行の途中で Enter を押下したら、caret より後ろの文字を次のチェックボックスの行へ移す（箇条書きや番号付きリストと同じ）。
     const cut = sel.getRangeAt(0).cloneRange();
     cut.setEndAfter(li.lastChild);
     const tail = cut.extractContents();
@@ -716,7 +717,7 @@ function checkReturn(box) {
     if (!/^H[1-6]$/.test(line.tagName)) return false;
     const sel = getSelection();
     if (!sel || !sel.rangeCount) return false;
-    // 見出しの先頭で Enter を押したら、上に空の段落を追加する（`PAPER.ja.md` 6章の乙）。
+    // 見出しの先頭で Enter を押下したら、上に空の段落を追加する（`PAPER.ja.md` 6章の乙）。
     // 初期動作では空の見出しが作られるためである。
     if (atHead(line)) {
         const p = document.createElement('p');
@@ -725,7 +726,7 @@ function checkReturn(box) {
         return true;
     }
 
-    // caret より後ろの文字を、新しい段落へ移す（末尾で押した場合は空の段落になる）。
+    // caret より後ろの文字を、新しい段落へ移す（末尾で押下した場合は空の段落になる）。
     const cut = sel.getRangeAt(0).cloneRange();
     cut.setEndAfter(line.lastChild || line);
     const tail = cut.extractContents();
@@ -816,7 +817,7 @@ function checkFenceReturn(box) {
     tail.setEnd(code, code.childNodes.length);
     const after = tail.toString();
 
-    // コードブロックの末尾の空の行で Enter を押したら、コードブロックから抜ける。
+    // コードブロックの末尾の空の行で Enter を押下したら、コードブロックから抜ける。
     // コードブロックがノートの最後にある場合に、下へ続けて書く方法が無いためである。
     const head = document.createRange();
     head.setStart(code, 0);
@@ -845,7 +846,7 @@ function checkFenceReturn(box) {
     return true;
 }
 
-/// 選択したブロックを、1つのコードブロックにする（依頼 644）。選択していない場合は空のものを置く（依頼 618）。
+/// 選択したブロックを、1つのコードブロックにする（依頼 644）。選択していない場合は、空のコードブロックを置く（依頼 618）。
 /// iPhone 版が使う。Markdown に戻せない図を含む場合は、図が消えないように何もしない。
 function fenceAs(box) {
     const sel = getSelection();
@@ -950,7 +951,8 @@ function aroundFences(box) {
     return runs;
 }
 
-/// コードブロックか表かを返す（図のコードブロックも同じ扱いにする。どれも書式を適用する対象ではないため）。
+/// コードブロックか表かを返す。図のコードブロックも同じ扱いにする。
+/// どれも、書式を適用する対象ではないためである。
 function isFence(n) {
     if (!n || n.nodeType !== 1) return false;
     if (n.tagName === 'PRE' || n.tagName === 'TABLE') return true;
@@ -1041,8 +1043,8 @@ function tidyLists(box) {
         if (wrap.classList.contains('alert')) continue;
         const lists = [...wrap.children].filter((c) => ['UL', 'OL'].includes(c.tagName));
         if (!lists.length) continue;
-        // 一覧のほかに文字が無い場合は、外側の段落だけを外す。文字がある場合は、文字を段落に
-        // 残して一覧を後ろに出す。
+        // 一覧のほかに文字が無い場合は、外側の段落だけを外す。
+        // 文字がある場合は、文字を段落に残し、一覧を段落の後ろに出す。
         for (const list of lists) keepMark(wrap, list);
         const rest = [...wrap.childNodes].filter((c) => !lists.includes(c));
         const text = rest.map((c) => c.textContent).join('').trim();
@@ -1133,7 +1135,7 @@ function splitBr(line, r) {
     return nodes.filter((_, i) => parts[i].hit);
 }
 
-/// 先頭の全角空白（インデント）を外す。見出しと項目にはインデントを付けないため（総当たりの決まり 9）。
+/// 先頭の全角空白（インデント）を外す。見出しと項目にはインデントを付けないため（`PAPER.ja.md` 6章の丙）。
 function dropPad(n) {
     let first = n.firstChild;
     if (first && first.classList && first.classList.contains('box')) first = first.nextSibling;
@@ -1251,7 +1253,8 @@ function blockAs(box, what) {
             pickBlocks(run);
             if (blockAs(box, what)) did = true;
         }
-        // コードブロックだけを選択している場合は、何も起きない動作が正しい（操作を拒否したわけではない）。
+        // コードブロックか表だけを選択している場合は、書式を適用する対象が無いため、何もせずに `true` を返す。
+        // `false` は、操作を拒否したことを表すためである。
         return runs.length ? did : true;
     }
     const sel = getSelection();
@@ -1295,7 +1298,7 @@ function blockAs(box, what) {
         flattenHeads(box);
         cmd(what === 'ul' ? 'insertUnorderedList' : 'insertOrderedList');
         tidyLists(box);
-        // インデントを外す。項目にはインデントを付けないため（本人が決めた・総当たりの決めごと 9）。
+        // インデントを外す。項目にはインデントを付けないためである（本人が決めた・`PAPER.ja.md` 6章の丙）。
         for (const li of pickedLines(box).filter((l) => l.tagName === 'LI')) dropPad(li);
         return true;
     }
@@ -1307,7 +1310,7 @@ function blockAs(box, what) {
     }
     if (/^h[1-6]$/.test(what) || what === 'p') {
         lineToPara(box);
-        // 見出しにはインデントを付けないため、項目と同じく外す（総当たりの決めごと 9 と同じ理由）。
+        // 見出しにはインデントを付けないため、項目と同じく外す（`PAPER.ja.md` 6章の丙）。
         if (what !== 'p') {
             for (const l of pickedLines(box)) dropPad(l);
         }
@@ -1325,7 +1328,8 @@ function headNow(box) {
     return line && /^H[1-6]$/.test(line.tagName) ? Number(line.tagName[1]) : 0;
 }
 
-/// 「見出し」を押下するたびに見出しのレベルを1つ深くする。編集画面と同じ動作である（`#` → `##` → `###` → 無し）。
+/// 「見出し」を押下するたびに、見出しのレベルを1つ深くする（`#` → `##` → `###` → 無し）。
+/// コード画面と同じ動作である。
 function readHeading() {
     const now = headNow(el('read'));
     readBlockAs(now >= 3 ? 'p' : 'h' + (now + 1));
@@ -1454,7 +1458,7 @@ function cutSpan(box) {
     const r = sel.getRangeAt(0).cloneRange();
     const a = lineFor(box, r.startContainer, r.startOffset, false);
     const b = lineFor(box, r.endContainer, r.endOffset, true);
-    // 両端が同じ行にある場合（行の無い場所、たとえば1つのセルの中も含む）は、ブラウザの既定の動作に任せる。
+    // 両端が同じ行にある場合（行の無い場所、たとえば1つのセルの中も含む）は、ブラウザの初期動作に任せる。
     if (a === b) return false;
     if (a && r.startContainer === box) r.setStart(a, 0);
     if (b && r.endContainer === box) r.setEnd(b, b.childNodes.length);
@@ -1522,7 +1526,7 @@ function cutLines(box, r) {
         } else {
             b.remove();
         }
-        // 中身が無くなった入れ物（一覧・引用・注記）を削除する。
+        // 中身が無くなった一覧・引用・注記を削除する。
         while (up && up !== box && up.isConnected
             && ![...up.children].some((c) => !c.classList.contains('alert-h'))) {
             const next = up.parentElement;
@@ -1578,7 +1582,7 @@ function checkBack(box) {
     const line = lineAt(box);
     if (!line || !atHead(line)) return false;
 
-    // 編集できないブロックの隣では、何も起きない。コードブロックの隣でも、何も起きない（依頼 674）。
+    // 編集できないブロックとコードブロックの隣では、何もしない（依頼 674）。
     // 初期動作では段落が `<code>` の外に取り込まれ、画面に表示された文字が保存されないためである。
     const before = line.previousElementSibling;
     // 表のすぐ下の行頭では、caret を表の最後のセルの末尾へ移す（依頼 746）。
@@ -1599,8 +1603,8 @@ function checkBack(box) {
     }
     if (before && (richBlock(before) || before.tagName === 'PRE')) return true;
 
-    // インデントの全角空白は、通常の文字として初期動作の Backspace で削除する。
-    // 行頭で外すと、caret の後ろにある文字が消えることになるためである。
+    // インデントの全角空白は、行頭では外さない。行頭で外すと、caret の後ろにある文字が Backspace で消えるためである。
+    // 全角空白のすぐ後ろで Backspace を押下した場合は、初期動作で削除される。
 
     // 見出しは段落にする。前の段落にはつなげない。
     if (/^H[1-6]$/.test(line.tagName)) return asPara(line);
@@ -1695,7 +1699,7 @@ function unlist(li) {
     li.remove();
     if (!list.children.length) list.remove();
     landBackIn(p, 0);
-    // 作った段落を返す。呼び出した側が、続けてその段落を見出しや引用にするため（`linesAs`）。
+    // 呼び出し側（`linesAs`）が続けて見出しや引用に変えるため、作った段落を返す。
     return p;
 }
 
@@ -1988,7 +1992,7 @@ const WEB_PEEL = 'div,section,article,main,header,footer,figure,figcaption,'
     + 'picture,tbody,thead,tfoot,colgroup,col,noscript';
 
 /// caret が最後にあった位置。パネルやボタンを押下するとフォーカスが移るため、文字を挿入する前に戻す。
-/// `focus()` だけでは caret を連れてこないため、文字がノートの先頭に入る（依頼 461）。
+/// `focus()` だけでは caret の位置が戻らず、文字がノートの先頭に入るためである（依頼 461）。
 let caretSpot = null;
 
 /// caret が動いたときに呼ぶ。caret が `box` の中にある場合だけ位置を記録する。
@@ -2066,8 +2070,8 @@ function webToMd(html, base) {
             : (n.nodeType === 1 ? blockToMd(n) : null);
         if (md !== null && md !== '') out.push(md);
     }
-    // 連続する空行を一つにする。ほかのページには空の要素が多く、そのままでは
-    // 貼り付けたノートが空行だらけになるため。
+    // 連続する空行を1つにする。ほかのページには空の要素が多く、そのままでは、
+    // 貼り付けたノートの大半が空行になる場合があるためである。
     return out.join('\n\n').replace(/\n{3,}/g, '\n\n').trim();
 }
 

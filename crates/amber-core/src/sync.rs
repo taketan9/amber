@@ -150,7 +150,7 @@ pub fn plan_with_moves(here: &[Here], there: &[There], was: &[Was], moves: &[Mov
     out
 }
 
-/// 1 つのパスについて、手元の端末・同期先・前回の記録の有無と内容から、行う手順を決める。
+/// 1 つのパスについて、端末・同期先・前回の記録の有無と内容から、行う手順を決める。
 fn step_for(rel: &str, here: Option<&Here>, there: Option<&There>, was: Option<&Was>) -> Option<Step> {
     match (here, there, was) {
         // 前回の同期の記録が無い。
@@ -248,7 +248,7 @@ pub fn assets(root: &std::path::Path) -> Vec<Here> {
     out
 }
 
-/// 画像のパスかを判定する（同じ手順の中で、テキストとして扱わないもの）。
+/// 画像のパスかどうかを判定する。画像は、テキストとして読み書きしない。
 pub fn is_asset(rel: &str) -> bool {
     rel.rsplit_once('/').map(|(d, _)| d.ends_with("attachments") || d == "attachments").unwrap_or(false)
         && crate::spare::is_picture(rel.rsplit('/').next().unwrap_or(rel))
@@ -301,8 +301,7 @@ pub fn recall(root: &std::path::Path, who: &str) -> Vec<Was> {
 pub fn remember(root: &std::path::Path, who: &str, done: &[Was], gone: &[String])
     -> anyhow::Result<()>
 {
-    // 以前の隠しフォルダに記録が残っている場合は、保存する前に移動する。移動の処理を
-    // 2 か所に書かないため、片付けは `notebook::tidy` の 1 か所で行う。
+    // 以前の隠しフォルダ（`.cian`）に記録がある場合は、保存する前に `notebook::tidy` で `.amber` へ移す。
     crate::notebook::tidy(root);
     let at = ledger(root);
     let mut v: serde_json::Value = std::fs::read_to_string(ledger_now(root))
@@ -337,7 +336,7 @@ pub fn remember(root: &std::path::Path, who: &str, done: &[Was], gone: &[String]
     if let Some(dir) = at.parent() {
         std::fs::create_dir_all(dir)?;
     }
-    // 一時的な名前のファイルを経由して書き込む（途中で異常終了しても、記録が空にならないようにするため・依頼 677）
+    // 一時ファイルを経由して書き込む。途中で異常終了しても、記録が空にならないようにするためである（依頼 677）。
     crate::text::put(&at, serde_json::to_string_pretty(&v)?.as_bytes())?;
     Ok(())
 }

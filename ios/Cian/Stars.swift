@@ -109,7 +109,7 @@ struct Stars: View {
     }
 }
 
-/// お気に入りに追加するノートを、どのフォルダに入れるかを選択するシートである。
+/// ノートを入れるお気に入りのフォルダを選択するシート。
 struct Shelving: View {
     @ObservedObject var store: NotesStore
     let note: Note
@@ -252,7 +252,6 @@ extension Colouring {
 extension Color {
     /// 設定ファイルに書かれた `#RRGGBB` の形式の色から作成する。形式が異なる場合は `nil` を返す。
     /// 利用者が設定ファイルに直接書いた色が誤っていても、一覧全体の読み込みに失敗しないようにするため。
-    ///
     init?(hex: String) {
         var s = hex.trimmingCharacters(in: .whitespaces)
         if s.hasPrefix("#") { s.removeFirst() }

@@ -46,7 +46,7 @@ el('read').addEventListener('click', async (e) => {
     }
     const a = e.target.closest('a');
     if (!a) {
-        // 表示画面で直接編集できないブロック（`richBlock`）には、「コード」の画面へ移るメニューを表示する。
+        // 表示画面で直接編集できないブロック（`richBlock`）には、「コードで直す」と「消す」のメニューを表示する。
         // 直接編集できるコードブロックは対象にせず、押下で caret を置く（依頼 644）。
         let rich = e.target.closest('pre, figure, .mermaid');
         if (rich && !richBlock(rich)) rich = null;
@@ -63,8 +63,8 @@ el('read').addEventListener('click', async (e) => {
     // リンク先を、デスクトップ版のウィンドウの中では開かない。元の画面へ戻る手段が無いためである。
     e.preventDefault();
     const href = a.getAttribute('href') || '';
-    // ノートの中の見出しへ移動するリンクは、そのまま移動する。ノートの外へ出ないので、
-    // 「開く／直す」を確認する意味が無いため。
+    // ノートの中の見出しへのリンクは、メニューを表示せずに、見出しへ移動する。
+    // 外部のページを開かないため、利用者に確認する必要が無い。
     if (href.startsWith('#')) {
         let id = href.slice(1);
         try { id = decodeURIComponent(id); } catch { /* そのまま使う */ }
@@ -160,7 +160,7 @@ async function askAlt(fig) {
     await readSourceEdit(async (md) => (await ask('imgalt', { line: md, alt: text })).line, fig);
 }
 
-/// 「コード」の画面を開き、ブロックが書かれている行へ移動する。
+/// 「並べて表示」に切り替え、コードの画面で、ブロックが書かれている行へ移動する。
 function toSource(rich) {
     const at = Number(rich.dataset.line);
     setView('split');
@@ -176,7 +176,7 @@ function toSource(rich) {
 function dropBlock(rich) {
     if (!rich || !el('read').contains(rich)) return;
     rich.remove();
-    // 何も残らない場合は、入力できる空の行を一つ置く。空の画面には caret を置けないため。
+    // 何も残らない場合は、入力できる空の行を1つ置く。空の画面には caret を置けないためである。
     if (!el('read').children.length) tailStop();
     readChanged();
 }
@@ -215,14 +215,14 @@ function readMenu(e) {
     const t = e.target;
     const sel = String(getSelection() || '');
 
-    // チェックボックスの上では、チェックの切り替えと、下に一つ追加する操作を表示する。
+    // チェックボックスの上では、チェックの切り替えと、下に1つ追加する操作を表示する。
     const box = t.closest('.box');
     if (box) { popMenu([
         { name: 'チェックを入れ替える', run: () => box.click() },
         { name: 'この下に1つ追加', run: () => { landOnBox(box); readMark('line', '- [ ] ', true); } },
     ], at); return; }
 
-    // リンクの上。
+    // リンクの上では、リンクを開く・リンク先をコピーする・リンクを外す操作を表示する。
     const a = t.closest('a[href]');
     if (a) { popMenu([
         { name: '開く', sub: a.getAttribute('href'), run: () => window.amber.openLink(a.href) },

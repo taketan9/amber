@@ -313,7 +313,7 @@ final class NotesStore: ObservableObject {
               FileManager.default.fileExists(atPath: from.path),
               let to = ownFolder else { return }
         // 既にノートがある場合（アプリ自身のフォルダにあるノートか、復元したバックアップ）は、サンプルを置かない。
-        // それでも「置いた」と記録する。あとでフォルダが空になった場合も、空のままにするため。
+        // 置かない場合も「置いた」と記録し、あとでフォルダが空になっても、サンプルを置かないようにする。
         if !hasNotes(to) {
             copyTree(from: from, to: to)
         }
@@ -413,7 +413,7 @@ final class NotesStore: ObservableObject {
     /// アプリ自身のフォルダの表示名。「この iPhone の中に戻す」で使う。
     var ownName: String { "この iPhone の中（ambər）" }
 
-    /// フォルダ・色・ロック・取り込み元・共有のマークは、core から保存ディレクトリごとに読み取って持つ。
+    /// フォルダ・色・ロック・共有する前のフォルダ・共有のマークを、core から保存ディレクトリごとに読み取って持つ。
     /// 画面には、いま開いている保存ディレクトリの分だけを表示する。
     private var booksBy: [String: [String]] = [:]
     private var colorsBy: [String: [String: String]] = [:]
@@ -635,7 +635,7 @@ final class NotesStore: ObservableObject {
         stamper.string(from: Date(timeIntervalSince1970: TimeInterval(secs)))
     }
 
-    /// 毎回作成しない。一覧を絞り込むたびに数十回呼び出されるため。
+    /// 日付を文字列に変換する `DateFormatter`。一覧を絞り込むたびに何度も使うため、毎回作成せずに使い回す。
     private static let stamper: DateFormatter = {
         let f = DateFormatter()
         f.calendar = Calendar.current
@@ -759,7 +759,7 @@ final class NotesStore: ObservableObject {
         }
     }
 
-    /// あるお気に入りフォルダの直下にあるお気に入り。
+    /// 指定したお気に入りのフォルダに、直接入っているノートを返す。
     func starred(on shelf: String) -> [Note] {
         sorted(notes.filter { $0.star == shelf })
     }
@@ -786,8 +786,8 @@ final class NotesStore: ObservableObject {
         reload()
     }
 
-    /// 指定したフォルダの配下すべてにノートがいくつあるか。削除の前に、
-    /// 削除の対象となる件数を表示するために使う。
+    /// 指定したフォルダの配下にある、すべてのノートの件数を返す。
+    /// フォルダを削除する前に、一緒に削除されるノートの件数を表示するために使う。
     func under(_ book: String) -> Int {
         notes.filter { here($0) && ($0.book == book || $0.book.hasPrefix(book + "/")) }.count
     }
@@ -801,8 +801,7 @@ final class NotesStore: ObservableObject {
         let trimmed = try NotesStore.leaf(name)
         let fresh = parent.isEmpty ? trimmed : parent + "/" + trimmed
         relink?(root.appendingPathComponent(book).path, root.appendingPathComponent(fresh).path)
-        // 名前を変更したフォルダの中にいる場合は、古いパスは存在しない
-        // 場所になる。そのため、何も表示せずに1つ上の階層へ移動する。
+        // 開いているフォルダの名前が変わった場合は、古いパスのフォルダが無くなるため、1つ上の階層へ移動する。
         if at == book || at.hasPrefix(book + "/") {
             at = book.split(separator: "/").dropLast().joined(separator: "/")
         }
@@ -895,7 +894,7 @@ final class NotesStore: ObservableObject {
         return hay.contains(t.word) != t.not
     }
 
-    /// ファイル名ではなく、ノートが*何についてのものか*で絞り込む。
+    /// 検索の語と、タグ・フォルダ・期間の条件に合うノートを返す。ファイル名は検索の対象にしない。
     func matching(_ needle: String) -> [Note] {
         let n = needle.trimmingCharacters(in: .whitespaces).lowercased()
         var out = notes
@@ -921,7 +920,7 @@ final class NotesStore: ObservableObject {
         }
         if span != nil { out = out.filter(inSpan) }
         // お気に入りは一覧の上の独立した区画に表示するため、一覧からは除外する。
-        // 同じノートが2か所に表示されると、別のノートと誤解した利用者が2回削除しようとする。
+        // 同じノートが2か所に表示されると、別のノートと誤解した利用者が、2回削除しようとするためである。
         let stuck = Set(pinnedHere(needle).map(\.path))
         return sorted(out.filter { !stuck.contains($0.path) })
     }
@@ -1004,7 +1003,6 @@ final class NotesStore: ObservableObject {
     }
 
     /// チェックボックスを 1 つ切り替えたノートを、保存用のテキストとして返す。
-    ///
     /// 何番目のチェックボックスかではなく、行番号で指定する（`note::set_check` を参照）。
     func checked(_ text: String, line: Int, done: Bool) throws -> String {
         let out = try Cian.call("check", ["text": text, "line": line, "done": done])
@@ -1018,8 +1016,7 @@ final class NotesStore: ObservableObject {
         return answer["text"] as? String ?? text
     }
 
-    /// フォルダにあるすべてのタグ。よく使われている順に並べる。利用者に入力させるのではなく、
-    /// 候補として表示するため。
+    /// すべてのノートのタグを、よく使われている順に返す。タグを入力するときの候補に使う。
     var allTags: [String] {
         var n: [String: Int] = [:]
         for note in notes { for t in note.tags { n[t, default: 0] += 1 } }
@@ -1032,7 +1029,7 @@ final class NotesStore: ObservableObject {
         Reminder(try Cian.call("remind", ["text": text]))
     }
 
-    /// front matter のフィールドを 1 つ設定／削除し、保存用のテキストとして返す。
+    /// front matter の項目を 1 つ設定または削除し、保存用のテキストとして返す。
     func field(_ text: String, _ key: String, _ value: String?) throws -> String {
         let out = try Cian.call("setfield", [
             "text": text, "key": key, "value": value ?? NSNull(),
@@ -1068,7 +1065,7 @@ final class NotesStore: ObservableObject {
             ringAllday(root)
             ringShared(root)
         }
-        // 端末の予定表に入っている「全員に通知する」予定（依頼 701・案甲）。
+        // 端末の予定表に入っている「全員に通知する」予定の通知も登録する（依頼 701）。
         // ノートとは別の経路のため、保存ディレクトリが無くても確認する。
         ringSharedPlans()
     }
@@ -1147,7 +1144,7 @@ final class NotesStore: ObservableObject {
         UserDefaults.standard.set(rang, forKey: key)
     }
 
-    /// ノートの一部または全部の zip。ほかのアプリに渡すため。
+    /// ノートの一部または全部を zip にし、ファイルの URL を返す。ほかのアプリに渡すときに使う。
     func backup(scope: String, what: String) throws -> URL {
         guard let root else { throw Cian.Failure.engine("保存場所がありません") }
         let r = try Cian.call("backup", [
@@ -1421,8 +1418,8 @@ final class NotesStore: ObservableObject {
         return got["path"] as? String
     }
 
-    /// ルートからのパス（`グループ/買い物.md`）。共有前の場所の記録のキーに使う。core が
-    /// `rel` として返す形と同じ。
+    /// 保存ディレクトリからの相対パス（`グループ/買い物.md`）を返す。core が返す `rel` と同じ形である。
+    /// 共有する前のフォルダの記録で、キーに使う。
     private func rel(of note: Note) -> String {
         let name = URL(fileURLWithPath: note.path).lastPathComponent
         return note.book.isEmpty ? name : note.book + "/" + name

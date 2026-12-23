@@ -1,4 +1,4 @@
-//! フォルダと保存場所の操作、ノートのコピー・移動・削除、外部のファイルの取り込みを行う。
+//! フォルダと保存ディレクトリの操作、ノートのコピー・移動・削除、外部のファイルの取り込みを行う。
 //! `api::call` の対応表から呼ばれる。引数と結果の形は `api.rs` の説明にある。
 
 use super::*;
@@ -16,8 +16,7 @@ pub(super) fn shelf(p: &serde_json::Value) -> anyhow::Result<serde_json::Value> 
     Ok(serde_json::json!({ "stars": crate::notebook::read(&root).stars }))
 }
 
-/// フォルダの色を設定する。色を選ぶのは利用者である。amber は色の候補を表示するだけで、
-/// 色を自動では決めない。
+/// フォルダの色を設定する。amber は色の候補を表示するだけで、色を自動では決めない。
 pub(super) fn color(p: &serde_json::Value) -> anyhow::Result<serde_json::Value> {
     let root = std::path::PathBuf::from(arg(p, "path"));
     let folder = arg(p, "folder");
@@ -33,7 +32,7 @@ pub(super) fn migrate(p: &serde_json::Value) -> anyhow::Result<serde_json::Value
     Ok(serde_json::json!({ "moved": crate::notebook::migrate(&from, &to)? }))
 }
 
-/// 保存フォルダの外から Markdown ファイルを取り込む。既存のファイルは上書きしない（`notebook::bring`）。
+/// 保存ディレクトリの外から Markdown ファイルを取り込む。既存のファイルは上書きしない（`notebook::bring`）。
 pub(super) fn bring(p: &serde_json::Value) -> anyhow::Result<serde_json::Value> {
     let to = std::path::PathBuf::from(arg(p, "to"));
     keep_out(p, &to.join("入れるもの.md"))?;
@@ -45,7 +44,7 @@ pub(super) fn bring(p: &serde_json::Value) -> anyhow::Result<serde_json::Value> 
     Ok(serde_json::json!({ "put": r.put, "renamed": r.renamed, "failed": r.failed }))
 }
 
-/// 保存フォルダの外から開いたノートを、画像と一緒に保存フォルダへ取り込む（依頼 658）。
+/// 保存ディレクトリの外から開いたノートを、画像と一緒に保存ディレクトリへ取り込む（依頼 658）。
 /// コピーした内容を確認できた場合だけ、元のノートを削除する（`notebook::adopt`）。
 pub(super) fn adopt(p: &serde_json::Value) -> anyhow::Result<serde_json::Value> {
     let note = std::path::PathBuf::from(arg(p, "path"));
@@ -74,8 +73,8 @@ pub(super) fn book(p: &serde_json::Value) -> anyhow::Result<serde_json::Value> {
     };
     let from = inside(&from)?;
     if p["drop"].as_bool().unwrap_or(false) {
-        // すべてのノートが削除されるのを防ぐため、保存フォルダ自体の削除はエラーにする（依頼 714）。
-        // `.` や `仕事/..` も保存フォルダを指すため、文字列ではなく正規化したパスで比較する。
+        // すべてのノートが削除されるのを防ぐため、保存ディレクトリ自体の削除はエラーにする（依頼 714）。
+        // `.` や `仕事/..` も保存ディレクトリを指すため、文字列ではなく正規化したパスで比較する。
         if from == root {
             anyhow::bail!("保存ディレクトリそのものは消せません");
         }
@@ -152,7 +151,7 @@ pub(super) fn move_note(p: &serde_json::Value) -> anyhow::Result<serde_json::Val
     Ok(serde_json::json!({ "path": at.display().to_string() }))
 }
 
-/// クラウドのフォルダの中に、amber の保存フォルダを用意する。
+/// クラウドのフォルダの中に、amber の保存ディレクトリを用意する。
 /// 同じ場所を再び選択できるように、`mkbook` と異なり、フォルダが既にある場合もエラーにしない。
 pub(super) fn place(p: &serde_json::Value) -> anyhow::Result<serde_json::Value> {
     let dir = std::path::PathBuf::from(arg(p, "dir"));

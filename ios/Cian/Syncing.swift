@@ -235,8 +235,8 @@ final class Syncing: ObservableObject {
             c.report.down += 1
             c.report.touched.insert(at)
         case "drophere":
-            // Drive 側で削除され、iPhone 側では変更していないファイルを、iOS の `trashItem` で移動する。
-            // 移動できない場合は、ファイルを完全に削除する。
+            // Drive 側で削除され、iPhone 側では変更していないファイルを、iOS の `trashItem` で削除する。
+            // `trashItem` が失敗した場合は、ファイルを完全に削除する。
             let url = URL(fileURLWithPath: at)
             do { try FileManager.default.trashItem(at: url, resultingItemURL: nil) }
             catch { try FileManager.default.removeItem(at: url) }
@@ -284,7 +284,8 @@ final class Syncing: ObservableObject {
         c.report.touched.insert(at)
     }
 
-    /// 両方で変更されたノートをマージする。変更前の共通の内容は、synced が保存した内容を使う。
+    /// 両方で変更されたノートをマージする。
+    /// 変更前の共通の内容には、前回の同期で core（`synced`）が保存した内容を使う。
     private func clashNote(_ s: [String: Any], _ rel: String, id: String, at: String,
                            there: Drive.Remote?, _ c: inout Carrying) async throws {
         let theirs = try await Drive.shared.download(id)
@@ -307,7 +308,7 @@ final class Syncing: ObservableObject {
         c.report.touched.insert(at)
     }
 
-    /// 今日の日付（`YYYY-MM-DD`）。受け取った共有フォルダの印に、受け取った日として書く。
+    /// 今日の日付（`YYYY-MM-DD`）。受け取った共有フォルダのマークのファイルに、受け取った日として書く。
     private static func today() -> String {
         let f = DateFormatter()
         f.calendar = Calendar(identifier: .gregorian)
