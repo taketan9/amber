@@ -8,7 +8,7 @@
 
 ## 1. core（Rust）
 
-### crates/amber-core/src/api.rs
+### `crates/amber-core/src/api.rs`
 
 #### 呼び出しの約束
 
@@ -20,7 +20,7 @@ iPhone 版は C ABI（`amber-ffi`）から、デスクトップ版は標準入�
 
 書式やタグを付ける操作は文字列を返すだけで、ノートの本文の保存は `write` が行います。そのため、書式の操作ではロックを確認せず、`write` で確認します。
 
-### crates/amber-core/src/callist.rs
+### `crates/amber-core/src/callist.rs`
 
 #### 提供元の名前
 
@@ -31,7 +31,7 @@ iPhone 版は C ABI（`amber-ffi`）から、デスクトップ版は標準入�
 
 表示・非表示の設定は、予定表の名前をキーにします（`here:誕生日`）。そのため、同じ名前の予定表は「誕生日（iCloud・Gmail）」のように1行にまとめ、表示の切り替えはすべてに反映します。
 
-### crates/amber-core/src/caltag.rs
+### `crates/amber-core/src/caltag.rs`
 
 #### メモ欄に書く理由
 
@@ -48,7 +48,7 @@ iPhone 版は C ABI（`amber-ffi`）から、デスクトップ版は標準入�
 
 `set` は末尾の空行を取り除くため、タグが同じでも、元のメモと異なる文字列を返す場合があります。呼び出し側は、返された文字列が元のメモと同じ場合は保存しません。保存すると予定の更新時刻が変わり、同期先で編集されたように見えるためです。
 
-### crates/amber-core/src/caltint.rs
+### `crates/amber-core/src/caltint.rs`
 
 #### 予定の色の優先順位
 
@@ -65,7 +65,7 @@ iPhone 版は C ABI（`amber-ffi`）から、デスクトップ版は標準入�
 
 色の名前と値の表は、core・デスクトップ版・iPhone 版の3か所にあります。画面に色のボタンを並べるためです。3つの表が一致することは、`scripts/colors-test.js` が確認します。
 
-### crates/amber-core/src/cloud.rs
+### `crates/amber-core/src/cloud.rs`
 
 #### 同期サービスが作成するファイル
 
@@ -74,7 +74,7 @@ iPhone 版は C ABI（`amber-ffi`）から、デスクトップ版は標準入�
 
 `買い物リスト 2.md` は競合コピーとして扱いません。iCloud も同じ形の名前を作成しますが、利用者が作成した「週報 2」と区別できないためです。見逃した競合コピーは通常のノートとして読めますが、利用者のノートに誤って印を付けると、削除されるおそれがあります。
 
-### crates/amber-core/src/history.rs
+### `crates/amber-core/src/history.rs`
 
 #### 世代の数え方と保存場所
 
@@ -84,7 +84,7 @@ amber は自動で保存するため、文章を削除したことに利用者�
 - 新しい50世代か、30日以内のどちらかを満たす世代を残します。「残す」を付けた世代は削除しません。
 - `.amber/history/` の中の通常のファイルのため、同期サービスがノートと一緒に転送します。ノートの一覧には表示しません。
 
-### crates/amber-core/src/ics.rs
+### `crates/amber-core/src/ics.rs`
 
 #### 読み込める予定表と、時刻の扱い
 
@@ -92,14 +92,14 @@ Google カレンダーの非公開 URL、iCloud の公開リンク、書き出�
 結果は `month` と同じ形で返すため、画面は amber の予定と混ぜて並べるだけです。
 `TZID=Asia/Tokyo` のようなタイムゾーンの名前は読みません。タイムゾーンの表を amber に含めると、表が古くなったときに時刻がずれるためです。`Z`（UTC）の時刻だけを端末のローカル時刻に変換し、ほかの時刻は書いてあるとおりに読みます。別の国のタイムゾーンで書かれた予定は、時刻が変換されません。
 
-### crates/amber-core/src/lib.rs
+### `crates/amber-core/src/lib.rs`
 
 #### cian との関係
 
 依存の向きは、cian から amber への一方向です。cian-core が amber-core に依存し、`crate::note::…` などの名前で再び公開しています。
 cian-core には、`Ctl`・`DESKTOP` と同じ形の定義や、`text`・`zipbox` と似た機能があります。cian-core の実装は、管理者権限への昇格や、7z・tar などの形式も扱います。amber には不要な依存のため、必要な分だけを amber-core に定義しています。
 
-### crates/amber-core/src/lock.rs
+### `crates/amber-core/src/lock.rs`
 
 #### ロックの記録と解除
 
@@ -110,7 +110,7 @@ cian-core には、`Ctl`・`DESKTOP` と同じ形の定義や、`text`・`zipbox
 
 解除する方法は2つあります。「今だけ編集する」では、画面が `unlock: true` を付けて書き込みます。ノートの記録は変わらないため、ロックは残ります。ロックの解除では、front matter の `locked` か、目印のファイルを削除します。
 
-### crates/amber-core/src/markdown.rs
+### `crates/amber-core/src/markdown.rs`
 
 #### 解釈する範囲
 
@@ -142,7 +142,7 @@ CommonMark には完全には準拠しません。読むのは、利用者が RE
 
 折りたたみは `<details>`、注記は GitHub の5種類、画像の大きさは Marp の書き方（`![猫 w:200px](猫.png)`）を使います。amber だけの記法を作ると、同じノートがほかのアプリで正しく表示されないためです。
 
-### crates/amber-core/src/merge.rs
+### `crates/amber-core/src/merge.rs`
 
 #### マージの手順
 
@@ -160,7 +160,7 @@ CommonMark には完全には準拠しません。読むのは、利用者が RE
 - 競合した場所は、自分の内容、相手の内容の順に両方を残します。利用者が選択するまで、どちらの内容も失われません。
 - front matter はキーごとにマージします。行単位でマージすると、同じキーが2行並び、YAML として読めなくなるためです。競合したキーは `Merged::fields` で返します。
 
-### crates/amber-core/src/month.rs
+### `crates/amber-core/src/month.rs`
 
 #### 日をまたぐ予定の並べ方
 
@@ -178,7 +178,7 @@ CommonMark には完全には準拠しません。読むのは、利用者が RE
 
 月の表は、読み込んだノートのタイトルと予定をメモリに保持し、更新日時と長さが同じ場合に再利用します。更新日時の精度は NTFS で約15ミリ秒、HFS+ で1秒、FAT で2秒のため、直後に同じ長さで書き換えられると変更を検出できません。そのため、更新から2秒未満のファイルは読み直します。
 
-### crates/amber-core/src/naming.rs
+### `crates/amber-core/src/naming.rs`
 
 #### ファイル名の決まり
 
@@ -200,7 +200,7 @@ CommonMark には完全には準拠しません。読むのは、利用者が RE
 - 同じフォルダの別のノートも参照している画像は、コピーします。どのノートも、同じフォルダの `attachments/` だけを参照する状態を保つためです。
 - 参照しているノートは、移動元のフォルダの中だけで探します。本文に `..` を含むパスを書かないため、別のフォルダのノートからは参照されません。
 
-### crates/amber-core/src/note.rs
+### `crates/amber-core/src/note.rs`
 
 #### ノートの形式
 
@@ -247,7 +247,7 @@ CommonMark には完全には準拠しません。読むのは、利用者が RE
 | `alarm` | `5分前`・`10分前`・`30分前`・`1時間前`・`前日` | 予定の何分前に通知するかです |
 | `alarm-who` | `全員` | 同期している全員の端末に通知します |
 
-### crates/amber-core/src/notebook.rs
+### `crates/amber-core/src/notebook.rs`
 
 #### フォルダの設定ファイル
 
@@ -283,7 +283,7 @@ CommonMark には完全には準拠しません。読むのは、利用者が RE
 
 保存フォルダ全体のバックアップ（`ノート/…`）と、1つのフォルダのバックアップ（`仕事/…`）は、zip の中の構造が同じです。前者は先頭のフォルダの名前を取り除き、後者は残す必要があるため、zip の中のラベル（`zipbox::LABEL`）で区別します。ラベルの無い zip で、先頭のフォルダが1つだけの場合は、保存フォルダ全体のバックアップとして扱います。
 
-### crates/amber-core/src/onenote.rs
+### `crates/amber-core/src/onenote.rs`
 
 #### 保存先の構成
 
@@ -302,21 +302,21 @@ CommonMark には完全には準拠しません。読むのは、利用者が RE
 
 エンジンは操作を1つずつ処理するため、一度にすべてを書き込むと、完了するまで画面の操作に応答できません。セクションごとに分けると、画面は書き込みの間に進み具合を表示できます。
 
-### crates/amber-core/src/spare.rs
+### `crates/amber-core/src/spare.rs`
 
 #### 使われていない画像の判定
 
 貼り付けたノートや画像の行を削除しても、`attachments/` の画像は残ります。`spare` は、どのノートからも参照されていない画像の一覧を返します。削除は呼び出し側が行い、元に戻せる方法を使います。
 使われていないと判断できるのは、すべてのノートを読めた場合だけです。読めないノートがあると、そのノートが参照する画像も一覧に入るため、呼び出し側は `unsure` を利用者に表示します。
 
-### crates/amber-core/src/stamp.rs
+### `crates/amber-core/src/stamp.rs`
 
 #### 検出できない変更
 
 同じ1秒の中で行われ、長さも変わらない変更は、検出できない場合があります。更新時刻を秒単位でしか保持しないボリュームがあるためです。
 検出するには、読み込みのたびに中身のハッシュを計算する必要があります。開くたびにファイルの大きさ分の処理が増えるため、長さと更新時刻だけで判定します。
 
-### crates/amber-core/src/survey.rs
+### `crates/amber-core/src/survey.rs`
 
 #### 走査の上限
 
@@ -328,7 +328,7 @@ CommonMark には完全には準拠しません。読むのは、利用者が RE
 
 フォルダの大きさは、1つのフォルダで2万件、走査の全体で `size_budget` 件まで数えます。上限を超えた場合は `size_capped` が真になり、大きさは下限の値です。集計の間はエンジンがほかの操作に応答できないため、正確な値よりも応答時間を優先します。
 
-### crates/amber-core/src/sync.rs
+### `crates/amber-core/src/sync.rs`
 
 #### 手順の決め方
 
@@ -355,20 +355,20 @@ CommonMark には完全には準拠しません。読むのは、利用者が RE
 
 `attachments/` の画像も、同じ手順の一覧に含めます。画像はマージできないため、両方で変更された場合は端末の画像を残し、同期先の画像を `名前.2.png` として同じフォルダに置きます。この処理は呼び出し側が行います。
 
-### crates/amber-core/src/team.rs
+### `crates/amber-core/src/team.rs`
 
 #### 読み込みの方針
 
 amber は CSV を取得しに行かず、別のツールが定期的に書き出したファイルを読み込みます。列の決まりは `docs/team-csv.ja.md` にありますが、決まり以外の見出しの名前や日時の書き方も受け付けます。書き出すツールによって形が異なるためです。
 読めない行は飛ばします。1行の誤りで、全員の予定が表示されなくなるのを防ぐためです。
 
-### crates/amber-ffi/src/lib.rs
+### `crates/amber-ffi/src/lib.rs`
 
 #### 公開する関数を増やさない理由
 
 操作の呼び出しは `amber_call` だけで行い、`amber_free` は返した文字列を解放します。C の ABI で関数を公開すると、ブリッジングヘッダーにも同じ宣言が必要です。操作は `amber_core::api` の対応表に追加するため、iPhone 版の宣言を変更せずに増やせます。
 
-### crates/amber-onenote/src/lib.rs
+### `crates/amber-onenote/src/lib.rs`
 
 #### 外部クレートと、文字の書式の読み取り
 
@@ -380,7 +380,7 @@ amber は CSV を取得しに行かず、別のツールが定期的に書き出
 パーサー付属の `NativeFs` は、パスを1要素ずつ組み立て直す際に、Windows のドライブ名（`C:`）を不正な接頭辞として拒否します。そのため、自前の `StdFs` でパスを `std::fs` に渡します。
 目次（`.onetoc2`）に書かれた名前は、パーサーが先に検査し、`..` や絶対パスを拒否します。`COM1` のようなデバイス名のファイルは、Windows では `\\?\` を付けて通常のファイルとして開きます。
 
-### crates/amber-server/src/main.rs
+### `crates/amber-server/src/main.rs`
 
 #### やり取りの形式
 
@@ -391,7 +391,7 @@ amber は CSV を取得しに行かず、別のツールが定期的に書き出
 
 ## 2. デスクトップ版（Electron）
 
-### gui/drive.js
+### `gui/drive.js`
 
 #### サインインの仕組み
 
@@ -434,7 +434,7 @@ amber は「公開クライアント」（RFC 8252）です。公開クライア
 - `mine` の各行は `{ rel, id, tag, by }` です。`tag` は、アップロードした端末が付けたハッシュです。無い場合は Drive の md5 を使います。
 - `inbox` は `{ id, name, rel, by, files }` です。`files` の `rel` は、共有フォルダからの相対パスです。共有フォルダが無い場合は null です。
 
-### gui/gcal.js
+### `gui/gcal.js`
 
 #### 権限の範囲と招待
 
@@ -443,7 +443,7 @@ amber は「公開クライアント」（RFC 8252）です。公開クライア
 - 予定の読み書きは、端末の予定表を通して行います。amber が作成したカレンダーは、同じ Google アカウントを接続している Mac と iPhone に同期されるためです。
 - カレンダーの権限は、必要になった時点で追加します。Google にまだ接続していない場合は、Drive の権限と一緒に要求します。
 
-### gui/index.html
+### `gui/index.html`
 
 #### ウィンドウを移動させる領域（`-webkit-app-region`）
 
@@ -464,7 +464,7 @@ amber は「公開クライアント」（RFC 8252）です。公開クライア
 
 確定度（縞模様・点線）のルールは、予定表の色のルールより後に書きます。詳細度が同じ場合は後のルールが優先され、前に書くと `background` の一括指定で縞模様が消えるためです。
 
-### gui/main.js
+### `gui/main.js`
 
 #### 試験用のホームフォルダ（AMBER_TEST_HOME）
 
@@ -499,7 +499,7 @@ Apple の規定では、1024 画素の画像のうち、絵は 824 画素で、�
 
 会社向けのビルドかどうかは、`main.js` と同じフォルダの `edition.json` に書きます。`package.json` には書きません。配布物の中で `main.js` から見える `package.json` は `gui/package.json` のコピーで、配布用の値を書いても読まれないためです。
 
-### gui/screen/base.js
+### `gui/screen/base.js`
 
 #### IME の処理中かどうかの判定
 
@@ -527,7 +527,7 @@ Apple の規定では、1024 画素の画像のうち、絵は 824 画素で、�
 | Google Drive の同期・iCal の購読・グループでの共有 | 表示せず、処理も実行しません。外部へデータを送る機能のためです |
 | カレンダーの画面・チームの CSV | 表示します。予定の参照だけを行い、外部へ何も送らないためです |
 
-### gui/screen/calendar.js
+### `gui/screen/calendar.js`
 
 #### 予定の色の決まり
 
@@ -558,7 +558,7 @@ Apple の規定では、1024 画素の画像のうち、絵は 824 画素で、�
 返す値は `{ title, day, allDay, start, end, color, until }` と、登録先・タグ・アラームです。時刻は15分刻みの選択肢から選びます。登録してよいかは core（`evcheck`）が判断します。
 `edit` を渡すと修正の画面になります。修正の画面では日付を選択でき、登録先・アラーム・色は表示しません。色は「色を変える」で変更します。グループの予定では、タグも変更できます。
 
-### gui/screen/editor.js
+### `gui/screen/editor.js`
 
 #### 表示画面で書く仕組み
 
@@ -596,7 +596,7 @@ Markdown に戻せるのは、core の `to_html` が出力するタグだけで�
 
 ほかのアプリの U+00A0 は、通常の空白に変換します。Word は空の段落に、色付きのエディタはインデントに U+00A0 を使います。変換するのは貼り付けのときだけです。ノートにある U+00A0 は、利用者が入力した可能性があるため変更しません。
 
-### gui/screen/marks.js
+### `gui/screen/marks.js`
 
 #### 書式のボタンの列の決まり
 
@@ -616,7 +616,7 @@ Markdown に戻せるのは、core の `to_html` が出力するタグだけで�
 5. `paintCode` が、コードブロックに色を付けます。
 6. `drawDiagrams` が、図を描画します。
 
-### gui/screen/mermaid.js
+### `gui/screen/mermaid.js`
 
 #### mermaid の読み込みと `define`
 
@@ -636,7 +636,7 @@ Markdown に戻せるのは、core の `to_html` が出力するタグだけで�
 
 表に変換できない複雑な図でも、編集画面は開きます。表の代わりにコードの入力欄を表示し、右側の図を確認しながら修正できます。
 
-### gui/screen/note.js
+### `gui/screen/note.js`
 
 #### 取り消しの履歴と過去のバージョン
 
@@ -667,7 +667,7 @@ Markdown に戻せるのは、core の `to_html` が出力するタグだけで�
 | ウェブの画像（右クリックでコピー） | 画像と、`<img>` だけの `text/html` | 画像として挿入します |
 | Excel・Word・ブラウザの表 | 画像・`text/html` の表・タブ区切りの `text/plain` | 文字として、エディタの貼り付けに任せます |
 
-### gui/screen/paper.js
+### `gui/screen/paper.js`
 
 #### iPhone 版との共用
 
@@ -706,7 +706,7 @@ iPhone 版の「表示」も、`WKWebView` の `contenteditable` です。Xcode 
 
 `stripAttrs` は、`KEEP_ATTR` の属性・コードブロックの言語・文字の色（`#rrggbb`）だけを残します。Excel はセルに白い背景色を付けて渡し、amber の背景の上では蛍光ペンを引いたように見えます。残した場合も Markdown には変換されず、次に保存したときに消えます。
 
-### gui/screen/rail.js
+### `gui/screen/rail.js`
 
 #### クラウドが作るファイル
 
@@ -715,7 +715,7 @@ iPhone 版の「表示」も、`WKWebView` の `contenteditable` です。Xcode 
 | `.買い物リスト.md.icloud` | iCloud が、まだダウンロードしていないノートの代わりに置くファイル | 一覧の上に件数を表示します。ダウンロードが終わると、ノートとして一覧に表示されます |
 | `買い物リスト (…競合コピー…).md` | 同時に書き込んだときに、クラウドが作るコピー | ノートとして一覧に表示し、競合コピーであることを示すラベルを付けます |
 
-### gui/screen/read.js
+### `gui/screen/read.js`
 
 #### 表示画面の書き戻し
 
@@ -728,7 +728,7 @@ iPhone 版の「表示」も、`WKWebView` の `contenteditable` です。Xcode 
 | Markdown に戻せない | 文字が画面にだけ残るため、通知を表示し、切り替える前に確認します |
 | 末尾の空行の数だけが異なる | 空行は表示画面が caret を置くために追加したもので、利用者の変更ではないためです |
 
-### gui/screen/sync.js
+### `gui/screen/sync.js`
 
 #### 同期の流れ
 
@@ -767,7 +767,7 @@ iPhone 版の「表示」も、`WKWebView` の `contenteditable` です。Xcode 
 
 ファイルの監視（`fs.watch`）は、監視しているフォルダが削除されると停止し、自動では再開しません。amber の外でフォルダを削除した場合や、ネットワーク上のフォルダが切断された場合は、読み直しで監視を設定し直します。
 
-### gui/vendor.js
+### `gui/vendor.js`
 
 #### コピーするライブラリの選び方
 
@@ -777,7 +777,7 @@ Monaco の language services（`vs/language`）は約 7MB あり、TypeScript �
 
 ## 3. iPhone 版と Mac の予定表のツール（Swift）
 
-### ios/Cian/Bridge.swift
+### `ios/Cian/Bridge.swift`
 
 #### NSFileCoordinator を通す操作
 
@@ -789,7 +789,7 @@ Monaco の language services（`vs/language`）は約 7MB あり、TypeScript �
 | 書き込み | 書き込んでいる間、クラウドの同期が止まります |
 | 一覧（`notes`） | 通しません。通すと、すべてのファイルの分だけ待つためです |
 
-### ios/Cian/Calendaring.swift
+### `ios/Cian/Calendaring.swift`
 
 #### 予定の色が決まる順番
 
@@ -816,7 +816,7 @@ Monaco の language services（`vs/language`）は約 7MB あり、TypeScript �
 iPhone 版では、招待を Google カレンダーのアプリで行います。`calendar.google.com` の設定ページの URL を開くと、iPhone は Google カレンダーのアプリを開き、設定ページを表示できないためです。
 amber の中で招待できるようにするには、審査が必要な権限 `calendar.acls` が必要です。一般公開のときに申請します。
 
-### ios/Cian/Clipping.swift
+### `ios/Cian/Clipping.swift`
 
 #### 画面に表示しない WKWebView
 
@@ -826,7 +826,7 @@ Web のページの変換には、デスクトップ版の `paper.js` を読み�
 - `WKWebView` をウィンドウに追加します。追加しないと処理が止められる場合があり、画面が「取得しています」のまま止まります。
 - ページの HTML は引数で渡します。JavaScript のコードに差し込むと、差し込む位置の文字列（`HTML`）が本文にもある場合に、置き換えでコードが壊れます。
 
-### ios/Cian/Desk.swift
+### `ios/Cian/Desk.swift`
 
 #### iPhone 版に置かないデスクトップ版の機能
 
@@ -848,7 +848,7 @@ Web のページの変換には、デスクトップ版の `paper.js` を読み�
 
 `base` は、ファイルと一致した時点の内容だけを持ちます。履歴の内容（`lastSaved`）を結合の基準に使うと、自動保存の後に「自分の端末では何も変更していない」と判定され、相手の内容でノート全体が上書きされます。
 
-### ios/Cian/Drive.swift
+### `ios/Cian/Drive.swift`
 
 #### サインインと権限
 
@@ -867,14 +867,14 @@ iOS 用のクライアント ID には秘密の値が無いため、アプリに
 - 自分のフォルダに入っているノートは、共有した相手が書いたノートも含めて `mine` に入れます。
 - どちらのフォルダにも入っていない、ほかの人のノートは対象にしません。
 
-### ios/Cian/Hello.swift
+### `ios/Cian/Hello.swift`
 
 #### ようこそ画面の選択肢
 
 タップできるものは、「Google アカウント連携して始める」のボタンと、「いまはアカウント連携しない」のリンクの2つだけです。
 サインインしない選択肢は外せません。App Store の審査ガイドライン 5.1.1(v) が、主な機能に不要なサインインの強制を禁じているためです。
 
-### ios/Cian/Mesh.swift
+### `ios/Cian/Mesh.swift`
 
 #### iPhone 版の総当たり
 
@@ -889,7 +889,7 @@ iOS 用のクライアント ID には秘密の値が無いため、アプリに
 画面は、実際と同じ `Paper.page`・`Paper.Hand`・`amber://` で作成します。キーの入力そのものは送れないため、`keydown` などのイベントを送り、処理されない場合は `execCommand` で標準の動作を実行します。
 決まりの無い組み合わせは、不合格にしません。
 
-### ios/Cian/NotesStore.swift
+### `ios/Cian/NotesStore.swift`
 
 #### 保存ディレクトリとクラウドの扱い
 
@@ -913,7 +913,7 @@ iOS では Google Drive・Dropbox・iCloud のフォルダが「ファイル」�
 
 終日の予定を通知したことは、ノートではなく端末に保存します。ノートに書くと、通知しただけで同期先に変更が伝わるためです。
 
-### ios/Cian/Paper.swift
+### `ios/Cian/Paper.swift`
 
 #### 「表示」画面の構成
 
@@ -948,7 +948,7 @@ Return は改行です。新しい段落は、書式のボタンの列の「新�
 チェックボックス・引用・見出し・表・コードブロックの中の Return と、行頭の Backspace は、デスクトップ版と同じ関数で処理します。
 iPhone のキーボードの delete は `keydown` の `keyCode` が 229 になる場合があるため、`beforeinput` の `deleteContentBackward` でも受け取ります。
 
-### ios/Cian/Phone.swift
+### `ios/Cian/Phone.swift`
 
 #### 予定表の提供元の名前
 
@@ -960,7 +960,7 @@ iPhone のキーボードの delete は `keydown` の `keyCode` が 229 にな�
 予定表のアラーム（`EKAlarm`）は、登録した端末でしか通知されません。全員に通知する予定では、メモ欄の最後の行に `#全員に通知:10分前` と書き、予定を受け取った端末がそれぞれ通知を登録します。
 通知の時刻を過ぎた予定は、登録の対象から除きます。登録すると、アプリを開いた直後に過去の予定が通知されるためです。
 
-### ios/Cian/Syncing.swift
+### `ios/Cian/Syncing.swift`
 
 #### 同期の流れ
 
@@ -974,7 +974,7 @@ iPhone のキーボードの delete は `keydown` の `keyCode` が 229 にな�
 同期を実行する時機は、保存の3秒後・30秒ごと・アプリが前面に戻ったとき・サインインしたときです。
 ダウンロードしたノートは、未保存の変更が無いタブだけを読み込み直します。未保存の変更があるタブは、保存の際に `Desk.save` がマージします。
 
-### ios/Cian/Timeline.swift
+### `ios/Cian/Timeline.swift`
 
 #### 週と日の表の並べ方
 
@@ -985,7 +985,7 @@ iPhone のキーボードの delete は `keydown` の `keyCode` が 229 にな�
 - 時刻の無い予定は、目盛りの上の「終日」の段に表示します。
 - 週の表では、日の名前をタップすると日の表へ移動します。
 
-### ios/Cian/Tour.swift
+### `ios/Cian/Tour.swift`
 
 #### 案内が指す場所の位置
 
@@ -993,7 +993,7 @@ iPhone のキーボードの delete は `keydown` の `keyCode` が 229 にな�
 
 「次へ」をタップしたときに、指す場所が画面に無い手順は飛ばします。
 
-### ios/Cian/Walk.swift
+### `ios/Cian/Walk.swift`
 
 #### iPhone 版の総ざらいの範囲
 
@@ -1003,7 +1003,7 @@ iPhone のキーボードの delete は `keydown` の `keyCode` が 229 にな�
 - 吹き出し・書式のボタンの列・写真の選択・共有シートは確認できません。`.claude/skills/check-all/SKILL.md` の iPhone の手順で、手で確認します。
 - 一覧を読み直す `reload()` は、アプリの側が読み直さない箇所（保存の後など）だけで呼び出します。ほかの箇所で呼び出すと、アプリが読み直しを忘れた不具合を検出できないためです。
 
-### mac/amber-cal.swift
+### `mac/amber-cal.swift`
 
 #### コマンドの使い方
 
@@ -1029,7 +1029,7 @@ amber-cal は OS との受け渡しだけを行います。表示する内容の
 
 ## 4. 配布物の作成
 
-### packaging/amber.py
+### `packaging/amber.py`
 
 #### 案 S4 の葉の描き方
 
@@ -1041,7 +1041,7 @@ amber-cal は OS との受け渡しだけを行います。表示する内容の
 
 iOS の 1024 の画像は、角丸もアルファチャネルも付けず、色型 2（RGB）で書き出します。
 
-### packaging/amber_icon.py
+### `packaging/amber_icon.py`
 
 #### 原本の画像
 
@@ -1074,7 +1074,7 @@ iOS の 1024 の画像は、角丸もアルファチャネルも付けず、色�
 
 そのため、彩度で寸法を測り、角丸の四角の式に当てはめて型を作ります。角の半径は、中心 (R, R) の円の式 (R-dx)² + (R-dy)² = R² から、R = (dx+dy) + sqrt(2·dx·dy) で求めます。
 
-### packaging/gui_zip.py
+### `packaging/gui_zip.py`
 
 #### zip に入れるもの
 
@@ -1102,7 +1102,7 @@ Windows は Unix の権限を参照しないため、Windows での確認では�
 
 ## 5. 試験とツール
 
-### scripts/agree-test.js
+### `scripts/agree-test.js`
 
 #### 2つの端末の処理を比べる理由
 
@@ -1113,7 +1113,7 @@ Windows は Unix の権限を参照しないため、Windows での確認では�
 1. 同じ Markdown が、両方の処理を通して同じ文字に戻ること
 2. iPhone 版の処理が、共用の関数と同じ名前の関数を書いていないこと
 
-### scripts/build-win.js
+### `scripts/build-win.js`
 
 #### 作成されるファイルと引数
 
@@ -1141,7 +1141,7 @@ Electron だけは一式に含めず、`--electron` で指定します。約 100
 
 初期設定では会社向けの版だけを作成します。同じフォルダに2つの版が並ぶと、どちらを配布したのかが分からなくなるためです（依頼 602）。
 
-### scripts/cal-electron.sh
+### `scripts/cal-electron.sh`
 
 #### 試験用の Electron のコピーが必要な理由
 
@@ -1151,14 +1151,14 @@ macOS は、予定表への許可を、画面を持つアプリごとに確認�
 `cal-electron.sh` は、開発用の Electron を `target/mac/calcheck/` にコピーし、理由の文と試験用の識別子（`com.taketan.amber.calcheck`）を追加して、署名し直します。
 コピーは、利用者の amber（cian.app）とも開発用の Electron とも別のアプリとして許可を持ちます。`target/` は git の管理外のため、配布する amber には含まれません。
 
-### scripts/colors-test.js
+### `scripts/colors-test.js`
 
 #### 8色の表を3か所に置く理由
 
 色の名前を値に変換する処理は core（`caltint`）が行います。iPhone 版とデスクトップ版も、色を選択する丸のボタンを描くために同じ表を持ちます。表が食い違うと、画面で選択した色と、表示される色が異なります。
 同じ表を複数の場所に置かないことが基本方針ですが、8色の表は画面の描画に必要なため、試験で一致を確認します。食い違った場合は、core の表に合わせます。
 
-### scripts/comments-test.js
+### `scripts/comments-test.js`
 
 #### 引数
 
@@ -1168,14 +1168,14 @@ macOS は、予定表への許可を、画面を持つアプリごとに確認�
 | `--update` | 減った塊を記録ファイルから削除します |
 | `--update --allow-new 理由` | 増えた塊も記録ファイルに追加します |
 
-### scripts/contract.js
+### `scripts/contract.js`
 
 #### crmaine が前提にしていること
 
 amber の画面は、crmaine の中でも動きます。`contract.js` は、crmaine が前提にしている関数の名前・エンジンの場所・マークの画像とサンプルのノートの場所・画面の組み立て手順を確認します。変わると、crmaine で「ラベルは表示されるのに何も起きない」という不具合が発生し、amber 側では検出できません。
 試験が失敗した場合は、変更を crmaine の担当者に連絡してから、試験を直します。名前の変更を禁止するものではありません。
 
-### scripts/dev-kit.js
+### `scripts/dev-kit.js`
 
 #### 会社で修正するための一式の中身
 
@@ -1207,7 +1207,7 @@ amber の画面は、crmaine の中でも動きます。`contract.js` は、crma
 
 Rust 本体（375MB）は入れません（依頼 641）。amber の版が変わっても内容が変わらず、リリースのたびに同じ容量が増えるためです。代わりに、手順書に版の番号を埋め込んだダウンロード先の URL を書きます。
 
-### scripts/devices.py
+### `scripts/devices.py`
 
 #### 出力の列
 
@@ -1221,7 +1221,7 @@ Rust 本体（375MB）は入れません（依頼 641）。amber の版が変わ
 | 4 | 機種 |
 | 5 | インストールできない理由。無い場合は空です |
 
-### scripts/diagram-test.js
+### `scripts/diagram-test.js`
 
 #### 図の編集画面の試験
 
@@ -1229,14 +1229,14 @@ Rust 本体（375MB）は入れません（依頼 641）。amber の版が変わ
 
 読み込めない形は `null` を返し、文字で編集する画面を表示します。枝の下の枝や、区切りが2つある予定表を無理に表へ読み込むと、書き戻したときに図の形が変わるためです。
 
-### scripts/disclaim.c
+### `scripts/disclaim.c`
 
 #### 起動した側の責任を引き継がせない理由
 
 macOS は、予定表への許可を、どのアプリの責任で動いているかによって確認します。端末から起動したアプリは、起動した側（端末や、端末を動かしているアプリ）の責任を引き継ぎます。
 そのため、試験用の Electron に理由の文を追加しても、許可を確認される対象は起動した側のアプリになります。`disclaim` で起動すると、試験用の Electron 自身の名前で許可が確認されます。
 
-### scripts/dock.sh
+### `scripts/dock.sh`
 
 #### 作成するアプリの仕組み
 
@@ -1245,7 +1245,7 @@ Electron の一式をコピーし、名前とアイコンを差し替えます�
 起動のたびにエンジンも `cargo build` でビルドします。`gui/engine.js` は新しいほうのビルドを使うため、debug のビルドで足ります。
 最後に署名し直します。Apple Silicon の Mac は、中身を変更したアプリを、何も表示せずに起動しないためです。
 
-### scripts/drive-test.js
+### `scripts/drive-test.js`
 
 #### 確認する項目
 
@@ -1258,7 +1258,7 @@ Electron の一式をコピーし、名前とアイコンを差し替えます�
 4. サインアウトするとトークンが削除され、取り消しの URL が呼び出されること
 5. トークンの復号・更新、クライアント シークレットの読み込みに失敗した場合は、「サインインしていない」場合と区別できる理由が残ること
 
-### scripts/fake-drive.js
+### `scripts/fake-drive.js`
 
 #### 応答する API
 
@@ -1291,7 +1291,7 @@ amber が使う Google の API は次のとおりです。リクエストの形�
 | `POST /_reset` | 空の状態に戻します |
 | `POST /_break { on }` | 接続できない状態にします。Drive の API だけ、応答せずに切断します |
 
-### scripts/feature-test.js
+### `scripts/feature-test.js`
 
 #### 表に書く名前の決まり
 
@@ -1305,7 +1305,7 @@ amber が使う Google の API は次のとおりです。リクエストの形�
 
 iPhone 版の列は、ファイルを省略できません。画面のファイルが多く、既定のファイルを決められないためです。
 
-### scripts/first-run.sh
+### `scripts/first-run.sh`
 
 #### 総ざらいとの違いと確認する項目
 
@@ -1319,7 +1319,7 @@ iPhone 版の列は、ファイルを省略できません。画面のファイ�
 
 試験用のホームフォルダを毎回空の状態から作成するため、利用者のノートと設定は変更しません。利用者の設定を一時的に消す方式は、試験が途中で失敗すると、設定が消えたまま残るため使いません。
 
-### scripts/grid-page.js
+### `scripts/grid-page.js`
 
 #### 画面の中で動く部分の決まり
 
@@ -1327,7 +1327,7 @@ iPhone 版の列は、ファイルを省略できません。画面のファイ�
 画面の要素を直接操作せず、`el('read')` とデスクトップ版の関数（`openNote`・`setView`・`save`・`MARKS`・`putFace` など）だけを呼び出します。iPhone 版の `WKWebView` でも、そのまま読み込めるようにするためです。
 `grid.mjs` がファイルの内容を読み込み、そのまま `Runtime.evaluate` に渡します。
 
-### scripts/grid.mjs
+### `scripts/grid.mjs`
 
 #### 実行方法と環境変数
 
@@ -1367,7 +1367,7 @@ iPhone 版の列は、ファイルを省略できません。画面のファイ�
 値を渡す場合は、`JSON.stringify` で囲んで `${}` に埋め込みます。埋め込んだ文字列は、エスケープした改行も正しく渡ります。
 画面の中で動く部分は `grid-page.js` に分けてあり、通常の JS のファイルのため、逆引用符と円記号を書けます。
 
-### scripts/home-test.js
+### `scripts/home-test.js`
 
 #### 試験用のホームフォルダを確認する理由
 
@@ -1375,14 +1375,14 @@ macOS の Electron は、`$HOME` を変更しても `appData` と `documents` �
 
 `home-test.js` は Electron を起動せずに確認します。実際のアプリでは、総ざらいの最初の項目（`walk.mjs`）と、`walk.sh` の最後にある設定ファイルの比較で確認します。
 
-### scripts/icon-test.js
+### `scripts/icon-test.js`
 
 #### 記号の文字をアイコンに使わない理由
 
 `⚙`・`☰`・`‹` などの記号は、太さ・大きさ・向きが環境のフォントによって変わり、隣に並ぶ SVG のアイコンと見た目がそろいません。`gui/screen/note.js` の `STEP_ICON` も、矢印を文字ではなく線で描いています。
 対象は、アイコンとして置かれた記号だけです。文字の隣の `▾`（`ノート ▾`）、キーの表記（`⌘N`）、一覧の行頭の記号（`● `）は、読む文字の一部のため対象にしません。
 
-### scripts/idents-test.js
+### `scripts/idents-test.js`
 
 #### 引数と対象
 
@@ -1394,7 +1394,7 @@ macOS の Electron は、`$HOME` を変更しても `appData` と `documents` �
 
 確認するのは、変数・関数・型・引数の名前です。文字列とコメントは確認しません。Rust の試験関数の名前（`#[test]` の直後の `fn`）だけは、日本語を許します。
 
-### scripts/ios-build.sh
+### `scripts/ios-build.sh`
 
 #### ツールチェーンとプロファイル
 
@@ -1407,7 +1407,7 @@ macOS の Electron は、`$HOME` を変更しても `appData` と `documents` �
 - `nm` は、シンボルを1つも持たないメンバーを含むアーカイブで 0 以外を返します。Rust のアーカイブにはシンボルの無いメンバーが含まれるため、`|| true` が無いと、`pipefail` によって検査が失敗します。
 - `nm` は、指定が無い場合、実行中の Mac のアーキテクチャだけを調べます。Intel の Mac で arm64 のアーカイブを調べるには、`-arch all` が必要です。
 
-### scripts/ios-icon.sh
+### `scripts/ios-icon.sh`
 
 #### iOS のアイコンの決まり
 
@@ -1415,7 +1415,7 @@ macOS の Electron は、`$HOME` を変更しても `appData` と `documents` �
 - App Store は、アルファチャネルのあるアイコンを受け付けません。PNG は色型 2（RGB）で書き出します。
 - AppKit では作成しません。`swift` のスクリプトから `NSImage.draw(in:)` を呼び出すと、何も描画されず、黒い画像になります。
 
-### scripts/key-test.js
+### `scripts/key-test.js`
 
 #### キー操作の基本方針
 
@@ -1425,7 +1425,7 @@ macOS の Electron は、`$HOME` を変更しても `appData` と `documents` �
 2. 選択してからの操作は、利用者の意図として扱います。選択せずに押下した1回のキー入力では、図を削除しません。
 3. 編集できない要素には、caret を置かず、文字を入力させません。
 
-### scripts/office-test.js
+### `scripts/office-test.js`
 
 #### 会社向けのビルドで外す機能と残す機能
 
@@ -1438,7 +1438,7 @@ macOS の Electron は、`$HOME` を変更しても `appData` と `documents` �
 
 命令を外す判定は `canRun` の1か所で行い、メニューとコマンドパレット（⌘⇧P）の両方が `canRun` を使います。メニューだけから外すと、コマンドパレットの検索で命令が表示されるためです。
 
-### scripts/offline-kit.js
+### `scripts/offline-kit.js`
 
 #### 持ち込み用の一式の中身
 
@@ -1462,7 +1462,7 @@ macOS の Electron は、`$HOME` を変更しても `appData` と `documents` �
 
 足りないものがある場合は、取得先を表示して止まります。会社の端末では、足りないものを取得できないためです。
 
-### scripts/order-test.js
+### `scripts/order-test.js`
 
 #### 並び順の決まりと試験の範囲
 
@@ -1471,7 +1471,7 @@ macOS の Electron は、`$HOME` を変更しても `appData` と `documents` �
 - デスクトップ版は、`ORDERS` を `gui/screen/` のソースから切り出して確認します。試験の側にコピーを作ると、コピーだけが正しい状態を検出できないためです。
 - iPhone 版の並べ替えは Swift のため、試験から実行できません。`NotesStore.Order` に同じ6つが同じ順で並んでいるかだけを、ソースの文字列で確認します。
 
-### scripts/pack.js
+### `scripts/pack.js`
 
 #### 引数
 
@@ -1518,7 +1518,7 @@ electron-builder のようにファイルをダウンロードするツールは
 
 `PlistBuddy` には配列をまとめて書く方法が無いため、`Add :Key array`、`Add :Key:0 dict`、`Add :Key:0:CFBundleTypeName string …` の順に一段ずつ追加します。
 
-### scripts/paper-test.js
+### `scripts/paper-test.js`
 
 #### 書き戻しの試験の範囲
 
@@ -1526,7 +1526,7 @@ electron-builder のようにファイルをダウンロードするツールは
 
 `paper-test.js` は、HTML から Markdown への方向だけを確認します。Markdown から HTML への変換は core の `markdown::to_html` が行い、`cargo test` が確認します。
 
-### scripts/phone-install.sh
+### `scripts/phone-install.sh`
 
 #### 引数
 
@@ -1554,7 +1554,7 @@ electron-builder のようにファイルをダウンロードするツールは
 無料の個人チームで署名しているため、入れたアプリは7日で起動しなくなります。期限が切れた場合は、スクリプトをもう一度実行します（`scripts/resign.sh` が自動で実行します）。
 Apple Developer Program（年 99 ドル）の TestFlight を使うと、ケーブルも Mac も不要で 90 日起動できます。どちらを使うかは利用者が決めます。
 
-### scripts/requests.py
+### `scripts/requests.py`
 
 #### 検査の目的
 
@@ -1577,7 +1577,7 @@ Apple Developer Program（年 99 ドル）の TestFlight を使うと、ケー�
 検査を追加したら、`scripts/mutate.sh` で対象を壊し、検査が失敗することを確認します。検査が対象を照合できていない場合も、「守られている」場合と同じ表示になるためです。
 `mutate.sh` は、一致する箇所をすべて置き換えます。1つ目だけを置き換えると、残った箇所に検査が一致し、検査が失敗しないためです。
 
-### scripts/resign.sh
+### `scripts/resign.sh`
 
 #### 引数
 
@@ -1602,7 +1602,7 @@ Apple Developer Program（年 99 ドル）の TestFlight を使うと、ケー�
 - 入れ直しに成功しても期限が延びていない場合は、延びていないと記録し、失敗として通知します。
 - 失敗した場合は、画面に通知します。
 
-### scripts/round-test.js
+### `scripts/round-test.js`
 
 #### 往復の試験の判定
 
@@ -1619,7 +1619,7 @@ Apple Developer Program（年 99 ドル）の TestFlight を使うと、ケー�
 - `null`（文字に戻せない）は落第にせず、発生した形と件数を表示します。戻せない場合は書き込まない動作が正しいためです。
 - 決まりとして変換する形は、変換後の文字で期待値を書きます。たとえば、表の空のセルは全角空白で埋めて戻します（依頼 94・190）。
 
-### scripts/rules-test.js
+### `scripts/rules-test.js`
 
 #### 「確認する試験」の列の書き方
 
@@ -1631,13 +1631,13 @@ Apple Developer Program（年 99 ドル）の TestFlight を使うと、ケー�
 | `walk: 項目名` | `scripts/walk*.mjs` の `step('項目名'` |
 | Rust の試験関数の名前 | `crates/` の .rs の `fn 名前(` |
 
-### scripts/shipped.py
+### `scripts/shipped.py`
 
 #### 配布の遅れを数える理由
 
 iPhone 版はケーブルでインストールし、デスクトップ版はリリースで配布します。経路が異なるため、iPhone 版だけを更新し続けると、デスクトップ版の利用者には修正が反映されません。`shipped.py` は、最新のタグから後の変更のうち、デスクトップ版に影響するものの件数を表示します。版を上げるかは本人が決めます。
 
-### scripts/silent-test.js
+### `scripts/silent-test.js`
 
 #### 引数
 
@@ -1660,7 +1660,7 @@ iPhone 版はケーブルでインストールし、デスクトップ版はリ�
 | `write` | 記録ファイルに書く中身を返す関数 |
 | `hint` | 増えた場合に表示する対処の文 |
 
-### scripts/src-zip.js
+### `scripts/src-zip.js`
 
 #### 会社でビルドするための一式の中身
 
@@ -1681,7 +1681,7 @@ iPhone 版はケーブルでインストールし、デスクトップ版はリ�
 
 Electron（約 100MB）は入れません。会社には cian 用の Electron があり、ビルドするときに `--electron` で指定します。zip とフォルダの名前は、`cian-src`・`crmaine-src` にそろえています（依頼 550）。
 
-### scripts/switch-test.js
+### `scripts/switch-test.js`
 
 #### 防ぐ不具合
 
@@ -1695,7 +1695,7 @@ Electron（約 100MB）は入れません。会社には cian 用の Electron �
 `gui/screen/` から、`syncRead`・`drawRead` と、「表示」画面がどのノートを表示しているかを記録・判定する関数（`readDrawn`・`readStale`・`readCurrent`）を切り出します。周りの関数は、試験用の代わりの関数に置き換えます。
 「表示」画面を組み直さずにノートを切り替え、前のノートの文字が書き戻されなければ合格です。
 
-### scripts/themes-test.js
+### `scripts/themes-test.js`
 
 #### 配色のコピーを確認する理由
 
@@ -1706,7 +1706,7 @@ amber は cian に依存しないため、cian の配色のコピーを `gui/pal
 | `node scripts/themes-test.js` | 隣のフォルダの cian と比較します。cian が無い場合は飛ばします |
 | `node scripts/themes-test.js --write` | cian から2つのファイルを作り直します |
 
-### scripts/unstar.py
+### `scripts/unstar.py`
 
 #### 修正の対象と対象外
 
@@ -1719,7 +1719,7 @@ amber は cian に依存しないため、cian の配色のコピーを `gui/pal
 
 初期設定では参照のみです。`--write` を付けた場合のみ、ファイルを更新します。
 
-### scripts/walk-cal.mjs
+### `scripts/walk-cal.mjs`
 
 #### Mac のカレンダーに書き込む試験の実行
 
@@ -1739,7 +1739,7 @@ amber は cian に依存しないため、cian の配色のコピーを `gui/pal
 試験用のホームフォルダで起動したデスクトップ版は、`amber-cal` に `AMBER_CAL_ONLY=amber 試験` を渡します。そのため、ほかのカレンダーは参照も更新もしません（`gui/main.js`・`mac/amber-cal.swift`）。
 最後の項目で、試験のカレンダーごと削除します。
 
-### scripts/walk-first.py
+### `scripts/walk-first.py`
 
 #### 試験用の設定ファイルに書く内容
 
@@ -1753,7 +1753,7 @@ amber は cian に依存しないため、cian の配色のコピーを `gui/pal
 
 設定ファイルのパスは環境変数 `AMBER_STATE`、保存ディレクトリは `AMBER_NOTES` で渡します。設定ファイルが無い場合は、新しく作成します。
 
-### scripts/walk-harness.mjs
+### `scripts/walk-harness.mjs`
 
 #### デスクトップ版へ送る文字列に書けない文字
 
@@ -1775,7 +1775,7 @@ amber は cian に依存しないため、cian の配色のコピーを `gui/pal
 強制終了は、別のプロジェクトのセッションが Electron をまとめて終了した場合などに起きます。
 デスクトップ版が応答しない場合は、残りの項目を実行しません。1項目ごとに10秒待つと、全体で約2時間かかるためです。
 
-### scripts/walk-phone.sh
+### `scripts/walk-phone.sh`
 
 #### iPhone 版の総ざらいの仕組み
 
@@ -1783,7 +1783,7 @@ amber は cian に依存しないため、cian の配色のコピーを `gui/pal
 
 毎回アプリを削除してから入れ直すため、保存ディレクトリを決める処理と、サンプルのノートを入れる処理も実行されます。シミュレータの iPhone 版はアプリ専用の保存領域の中で動くため、利用者のノートは変わりません。
 
-### scripts/walk.mjs
+### `scripts/walk.mjs`
 
 #### 総ざらいで確認すること
 
@@ -1825,7 +1825,7 @@ amber は cian に依存しないため、cian の配色のコピーを `gui/pal
 CSS の `-webkit-app-region` の `none` は、「ドラッグしない」ではなく「ドラッグの領域から除外しない」という意味です。親要素が `drag` の場合、何も指定していない子要素もドラッグの領域に含まれ、OS が先にクリックを受け取ります。
 押下できる要素には `no-drag` を指定します。スクリプトの `el.click()` は OS を通らないため、試験では CSS の指定を確認します。
 
-### scripts/walk.sh
+### `scripts/walk.sh`
 
 #### 利用者のデータを切り離す仕組み
 
@@ -1871,7 +1871,7 @@ CSS の `-webkit-app-region` の `none` は、「ドラッグしない」では�
 
 zsh は変数を空白で分割しません。`${=…}` を使わないと、初期設定の `npx electron` が1つのコマンドの名前として扱われ、起動に失敗します。
 
-### scripts/web-test.js
+### `scripts/web-test.js`
 
 #### ウェブページの取り込みで確認すること
 
@@ -1887,7 +1887,7 @@ zsh は変数を空白で分割しません。`${=…}` を使わないと、初
 
 試験は `gui/screen/paper.js` だけを読み込みます。`clipTitle`・`bestPart`・`markCaret`・`caretBack` を別のファイルへ移すと、同じファイルを使う iPhone 版で動作しなくなるため、試験が失敗します。
 
-### scripts/win-test.js
+### `scripts/win-test.js`
 
 #### Mac の上で確認する Windows の不具合
 
@@ -1907,7 +1907,7 @@ zsh は変数を空白で分割しません。`${=…}` を使わないと、初
 core の側は、Rust の試験「フォルダは改名も削除もできるが_ノートの中に限る」が確認します。
 画面側は、`const rel = relOf(what);` の1行をそのままの形で照合します。`relOf(what) || '.'` のように既定値を加えた変更も検出するためです。
 
-### scripts/words-test.js
+### `scripts/words-test.js`
 
 #### 名前をそろえる仕組み
 
@@ -1915,7 +1915,7 @@ core の側は、Rust の試験「フォルダは改名も削除もできるが_
 
 iPhone 版は名前の表を持たず、core の `to_html` が作った HTML を表示します（依頼 609）。iPhone 版に表を追加すると、試験が失敗します。
 
-### scripts/zip-test.js
+### `scripts/zip-test.js`
 
 #### zip の試験で確認すること
 
@@ -1926,7 +1926,7 @@ zip が壊れていても、作成した側ではエラーになりません。�
 3. 中身が1文字も変わっていないこと（CRC と、読み直した中身）
 4. いちばん上のフォルダごと入っていること
 
-### scripts/zip.js
+### `scripts/zip.js`
 
 #### zip を自前で作成する理由
 
