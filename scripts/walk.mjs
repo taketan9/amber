@@ -5,6 +5,7 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { step, run, bad, tally, sleep, ready, needEnv, report, NOTES, path, answering } from './walk-harness.mjs';
 import { syncWalk } from './walk-sync.mjs';
 import { blocksWalk } from './walk-blocks.mjs';
+import { typingWalk } from './walk-typing.mjs';
 
 /* 総ざらいの項目 */
 
@@ -1240,6 +1241,9 @@ await syncWalk();
 // 二十の四。書式や改行を含む行の種類を変えても、文字と書式が保存されることを確認する。
 await blocksWalk();
 
+// 二十の五。新しいノートのタイトルを決めた直後に入力した文字が、本文に残ることを確認する。
+await typingWalk();
+
 // 二十の四と十九の三〜十九の五。保存ディレクトリを2つにする・外のファイルを開いて直す（`walk-files.mjs`）。
 await import('./walk-files.mjs');
 
@@ -1320,4 +1324,4 @@ await step('片づける', `
     return true;`, true);
 
 /* 結果の報告。項目を減らした場合は、件数の下限（2つ目の引数）も下げる。 */
-report(times, 383);
+report(times, 419);

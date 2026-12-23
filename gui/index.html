@@ -638,6 +638,13 @@ body.mac #top { padding-top: 30px; }
   flex: 1; min-width: 0; overflow-y: auto;
   padding: 26px 32px 64px; font-size: 14.5px; line-height: 1.9;
 }
+/* 新しいノートを作成している間の入力を受け取る欄。文字を入力するまでは見えない。 */
+#early {
+  position: fixed; z-index: 5; box-sizing: border-box; margin: 0; border: 0; outline: none; resize: none;
+  padding: 26px 32px 64px; font: inherit; font-size: 14.5px; line-height: 1.9;
+  background: var(--paper); color: var(--ink); opacity: 0; pointer-events: none;
+}
+#early.on { opacity: 1; }
 /* 同期で入ってきた変更のお知らせ欄（依頼 336）。
  * マージしたことはノートに書かないため、入ってきた行には画面で琥珀の淡い背景色を付ける。 */
 #band {

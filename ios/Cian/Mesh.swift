@@ -82,6 +82,18 @@ enum Mesh {
             ("- 項目の**太字**と後ろの文", ["項目の", "**太字**", "と後ろの文"]),
             ("## 見出しの**太字**と後ろの文", ["見出しの", "**太字**", "と後ろの文"]),
         ]
+        // 引用と注記の中の画像が、同じ引用の文字を直した後も残ることを確認する。
+        let one = "![印](attachments/amber.png)", two = "![二つ目 w:200](attachments/amber.png)"
+        for (md, keep) in [
+            ("> 前の文\n>\n> \(one)\n> \(two)\n>\n> 後の文", ["前の文", one, two, "後の文"]),
+            ("> [!NOTE]\n> 前の文\n>\n> \(one)", ["[!NOTE]", "前の文", one]),
+            ("> 前の文 \(one) 後の文", ["前の文", one, "後の文"]),
+        ] {
+            let html = (try? Cian.call("html", ["text": md]))?["html"] as? String ?? ""
+            _ = await runOne(web, "iPhone の総当たり：引用の中の画像 / \(md.prefix(12))",
+                             "return await __mesh.runPicture(html, md, keep)",
+                             ["html": html, "md": md, "keep": keep], &out)
+        }
         for (md, keep) in texts {
             let html = (try? Cian.call("html", ["text": md]))?["html"] as? String ?? ""
             for op in ["quote", "head", "ul", "ol", "check"] {
@@ -593,7 +605,27 @@ enum Mesh {
         return { why };
       }
 
-      return { plan, run, runSel, runShape, runDressed };
+      /// 引用の最初の文字列に文字を足し、画像の行が残ることを確認する。描画はアプリと同じ `window.show` で行う。
+      async function runPicture(html, md, keep) {
+        const why = [];
+        errors = [];
+        window.show(html, md, false);
+        await pause(20);
+        const walk = document.createTreeWalker(box, 4);
+        let t;
+        while ((t = walk.nextNode()) && !t.data.includes('前の文'));
+        box.focus();
+        getSelection().collapse(t, 3);
+        document.execCommand('insertText', false, 'を直した');
+        await pause(40);
+        if (errors.length) why.push(...errors.map((x) => '例外: ' + x));
+        const now = String(paperToMd(box, head));
+        const lost = [...keep, 'を直した'].filter((k) => now.split(k).length !== 2);
+        if (lost.length) why.push('失われたもの: ' + lost.join(' / ') + ' → ' + show(now));
+        return { why };
+      }
+
+      return { plan, run, runSel, runShape, runDressed, runPicture };
     })();
     """#
 }

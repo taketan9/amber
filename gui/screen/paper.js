@@ -27,6 +27,22 @@ function keepMark(from, to) {
     }
 }
 
+/// 画像を `<figure>` で囲み、`alt` の説明文を画像の下に表示する。`alt` が空の場合は、説明の欄を置かない。
+function framePicture(img, box) {
+    const alt = (img.getAttribute('alt') || '').trim();
+    const fig = document.createElement('figure');
+    keepMark(img, fig);
+    img.replaceWith(fig);
+    fig.append(img);
+    if (alt) {
+        const cap = document.createElement('figcaption');
+        cap.textContent = alt;
+        fig.append(cap);
+    }
+    // 引用・注記の中の画像は、説明文を編集できないようにする。画像の行は元の文字で保存し、編集した文字が残らないためである。
+    if (fig.parentElement !== box) fig.contentEditable = 'false';
+}
+
 /// 次のブロックの行番号を返す。次のブロックが無い場合は、文書の行数を返す。
 function blockEnd(node, src) {
     for (let x = node.nextElementSibling; x; x = x.nextElementSibling) {
@@ -228,6 +244,9 @@ function blockToMd(node, depth = 0) {
             return preToMd(node);
         case 'BLOCKQUOTE':
             return blockLines(node).map((l) => (l ? '> ' + l : '>')).join('\n');
+        case 'FIGURE':
+            // 引用・注記の中の画像は、core が渡した元の行を返す。説明文を返すと、画像がファイルから消えるためである。
+            return node.dataset.md ?? edges(inlineToMd(node));
         case 'HR':
             // 書いた形（`---` `***` `___`）をそのまま返す。
             return (node.dataset && node.dataset.mark) || '---';
@@ -359,9 +378,9 @@ function blockLines(node) {
     const out = [];
     let prev = null;
     for (const { tag, md } of innerBlocks(node)) {
-        // 段落と段落の間、一覧と段落の間に、空の行（`>`）を入れる（依頼 778）。空の行が無いと、
-        // 段落が1つにつながり、ほかのアプリでは一覧の下の段落が項目の続きとして表示されるためである。
-        const para = ['P', 'DIV'];
+        // 段落・一覧・画像の間に、空の行（`>`）を入れる（依頼 778）。空の行が無いと、段落が1つにつながり、
+        // 一覧の下の段落は項目の続きとして、段落の下の画像はリンクとして表示されるためである。
+        const para = ['P', 'DIV', 'FIGURE'];
         if (para.includes(tag) && [...para, 'UL', 'OL'].includes(prev)) out.push('');
         out.push(...md.split('\n'));
         prev = tag;
@@ -1741,7 +1760,7 @@ function unquote(quote, line) {
     if (!p.childNodes.length) p.append(document.createElement('br'));
     quote.before(p);
     const left = [...quote.children].filter((x) => !x.classList.contains('alert-h'));
-    if (!left.length || !quote.textContent.trim()) quote.remove();
+    if (!left.length || !(quote.textContent.trim() || quote.querySelector('figure'))) quote.remove();
     landBackIn(p, 0);
     return true;
 }

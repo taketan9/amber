@@ -701,11 +701,65 @@ async function save() {
     }
 }
 
-/// 作成したノートの本文に入力位置を置く。表示画面では描き終えてから本文の末尾に置き、コード画面ではエディタに置く。
-/// 表示画面のまま隠れたエディタに置くと、入力した文字が失われ、`n` キーで別のノートが作られるためである。
-async function caretToNew() {
-    if (view === 'write' || !state.open) { if (editor) editor.focus(); return; }
-    await drawRead();
+/// 新しいノートを作成している間の入力を受け取る欄（`#early`）。作成していない間は null である。
+/// 欄が無いと、本文を表示するまでの文字が失われ、`n` などのキーがショートカットとして実行されるためである。
+let early = null;
+function holdTyping() {
+    if (!early) {
+        early = document.createElement('textarea');
+        early.id = 'early';
+        early.spellcheck = false;
+        early.setAttribute('aria-label', '本文');
+        const at = el(view === 'write' ? 'ed' : 'read').getBoundingClientRect();
+        Object.assign(early.style, { left: at.left + 'px', top: at.top + 'px', width: at.width + 'px', height: at.height + 'px' });
+        // 変換のイベントには `on…` のプロパティが無いため、`addEventListener` で受け取る。
+        early.addEventListener('compositionstart', (e) => { e.target.dataset.ime = '1'; e.target.classList.add('on'); });
+        early.addEventListener('compositionend', (e) => { delete e.target.dataset.ime; });
+        early.oninput = (e) => e.target.classList.add('on');
+        // 画面のショートカットを実行させない。Tab は、フォーカスが欄の外へ移るのを防ぐため、何もしない。
+        early.onkeydown = (e) => {
+            e.stopPropagation();
+            if (e.code === 'Tab' && !e.isComposing) e.preventDefault();
+        };
+        document.body.append(early);
+    }
+    early.focus();
+}
+
+/// `#early` を取り除き、入力されていた文字を返す。
+function takeEarly() {
+    const text = early ? early.value : '';
+    if (early) early.remove();
+    early = null;
+    return text;
+}
+
+/// 本文に移せなかった文字が残っている場合は、利用者がコピーできるように、ダイアログに表示する。
+async function leftEarly() {
+    const text = takeEarly();
+    if (text.trim()) await askText('入力した文字をノートに入れられませんでした。必要な場合は、コピーしてください', text.replace(/\n+/g, ' '));
+}
+
+/// 日本語の変換中は、変換が確定するまで待つ。途中で入力位置を移すと、未確定の文字が失われるためである。
+async function earlyReady() {
+    do {
+        while (early && early.dataset.ime) await new Promise((g) => setTimeout(g, 30));
+        if (view !== 'write') await drawRead();
+    } while (early && early.dataset.ime);
+}
+
+/// 作成したノート（`path`）の本文に入力位置を置き、作成中に入力された文字を入れる。
+/// 文字を取り出してから入れ終わるまでは `await` しない。間に入力された文字が失われるためである。
+async function caretToNew(path) {
+    await earlyReady();
+    if (!state.open || state.open.path !== path || !canEdit()) return;
+    if (view === 'write') {
+        if (!editor) return;
+        editor.focus();
+        const text = takeEarly();
+        if (text) editor.executeEdits('amber', [{ range: editor.getSelection(), text, forceMoveMarkers: true }]);
+        return;
+    }
     const box = el('read');
     if (!readCurrent() || box.contentEditable !== 'true') return;
     const last = box.lastElementChild || box;
@@ -716,23 +770,34 @@ async function caretToNew() {
     const sel = getSelection();
     sel.removeAllRanges();
     sel.addRange(r);
+    takeEarly().split('\n').forEach((line, k) => {
+        if (k) document.execCommand('insertParagraph');
+        if (line) document.execCommand('insertText', false, line);
+    });
 }
 
 /// 新しいノートを作成し、作成したノートのパスを返す。
-/// `title` を渡した場合はタイトルとファイル名に使う（Web のページを取り込む場合など）。
-async function newNote(title) {
+/// `title` を渡した場合はタイトルとファイル名に使う（Web のページを取り込む場合など）。`tags` は付けるタグである。
+async function newNote(title, tags = []) {
+    holdTyping();
     // フォルダを表示している場合は、作成したノートを見つけやすいように、表示中のフォルダに作成する。
     const dir = hereDir();
     try {
         const r = await ask('new', { dir, title: title || '' });
         await reload({ quiet: true });
         await openNote(r.path);
-        await caretToNew();
+        // タグは、本文に入力位置を置く前に付ける。後に付けると、本文を描き直し、入力した文字が失われるためである。
+        if (tags.length && state.open && state.open.path === r.path) {
+            await editNote((t) => ask('settags', { text: t, tags }).then((got) => got.text));
+        }
+        await caretToNew(r.path);
         // `cmdPasteNote` が作成の成否を判断できるように、作成したノートのパスを返す。
         return r.path;
     } catch (e) {
         say('作れません: ' + why(e));
         return null;
+    } finally {
+        await leftEarly();
     }
 }
 
@@ -810,20 +875,17 @@ async function cmdNewNote() {
     const got = await askNewNote();
     if (!got) return null;
     if (got.template) {
+        holdTyping();
         try {
             const here = inTemplates(hereDir()) ? rootOf(hereDir()) : hereDir();
             const r = await ask('copy', { path: got.template, dir: here });
             await reload({ quiet: true });
             await openNote(r.path);
-            if (editor) editor.focus();
+            await caretToNew(r.path);
             return r.path;
-        } catch (e) { say('作れません: ' + why(e)); return null; }
+        } catch (e) { say('作れません: ' + why(e)); return null; } finally { await leftEarly(); }
     }
-    const at = await newNote(got.title);
-    if (at && got.tags.length) {
-        await editNote((t) => ask('settags', { text: t, tags: got.tags }).then((r) => r.text));
-    }
-    return at;
+    return newNote(got.title, got.tags);
 }
 
 // 読み直し

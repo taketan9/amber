@@ -883,7 +883,7 @@ pub fn to_html(lines: &[String]) -> String {
 /// Markdown を HTML にする。`stamp` が真の場合は、各ブロックに元のファイルの行番号と行数を付ける。
 /// 引用や注記の中で呼び出す場合は付けない。切り出した後の行番号は、ファイルの行番号と異なるためである。
 fn render(lines: &[String], stamp: bool) -> String {
-    let mut o = Html { html: String::new(), open: Vec::new(), li: false };
+    let mut o = Html { html: String::new(), open: Vec::new(), li: false, inner: !stamp };
     // front matter を読み飛ばす。タイトルとタグは、表示画面が本文とは別に表示するためである。
     // 先頭の `---` が front matter か水平線かは、`note::front` が判断する。
     let mut i = crate::note::front(lines).lines;
@@ -918,6 +918,9 @@ struct Html {
     // 開いているリストの階層を、（インデント, 番号付きか）の組で持つ。
     // 番号付きのリストは `<ol>` で出力し、閉じるタグも番号付きかどうかで選ぶ。
     open: Vec<(usize, bool)>,
+
+    // 引用・注記・折りたたみの中かどうか。行番号を付けないため、画像の行には元の文字を持たせる。
+    inner: bool,
 
     // 最も内側の開いているリストに、閉じていない項目があるかを表す。
     // 項目は、入れ子のリストを `<li>` の中に入れるため、次の項目かリストの終わりまで開いたままにする。
@@ -1080,8 +1083,10 @@ fn image_block(o: &mut Html, lines: &[String], mut i: usize) -> Option<usize> {
             Some(src) => {
                 // 大きさは、代替テキストの中の指定から読む（Marp と同じ書き方・依頼 413）。
                 let (alt, size) = picture_size(&alt);
+                // 引用の中では、画面が元の行を取り出せない。文字に戻せるように、元の行を `data-md` で渡す。
+                let from = if o.inner { format!(" data-md=\"{}\"", esc(t)) } else { String::new() };
                 o.html.push_str(&format!(
-                    "<img src=\"{src}\" alt=\"{}\"{size}>\n",
+                    "<img src=\"{src}\" alt=\"{}\"{size}{from}>\n",
                     esc(&alt)
                 ));
             }
@@ -1783,6 +1788,18 @@ mod tests {
         // 同じ深さで記号が変わった場合は、別のリストになる。
         let out = to_html(&lines("- 黒丸\n1. 番号\n"));
         assert!(out.contains("</ul>") && out.contains("<ol>"), "混ざっている: {out}");
+    }
+
+    #[test]
+    fn 引用と注記の中の画像は_元の行を持つ() {
+        let pic = "![猫 w:200](a&b.jpg)";
+        for md in [format!("> 文\n>\n> {pic}\n"), format!("> [!NOTE]\n> {pic}\n"), format!("> > {pic}\n")] {
+            let out = to_html(&lines(&md));
+            assert!(out.contains("data-md=\"![猫 w:200](a&amp;b.jpg)\""), "元の行が無い: {out}");
+        }
+        // 引用の外の画像は、画面が行番号から元の行を取り出すため、付けない。
+        let out = to_html(&lines(&format!("{pic}\n")));
+        assert!(out.contains("<img") && !out.contains("data-md"), "{out}");
     }
 
     #[test]

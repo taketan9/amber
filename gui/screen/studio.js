@@ -522,17 +522,6 @@ function findPictures() {
         if (src && !/^[a-z][a-z0-9+.-]*:/i.test(src) && !src.startsWith('//')) {
             showPicture(img, absPath(src, dir));
         }
-        // 画像の `alt` は書いた人の説明文のため、画像の下に表示する。
-        // `alt` が空の場合は、空の説明欄が表示されないように何も追加しない。
-        const alt = (img.getAttribute('alt') || '').trim();
-        const box = document.createElement('figure');
-        keepMark(img, box);
-        img.replaceWith(box);
-        box.append(img);
-        if (alt) {
-            const cap = document.createElement('figcaption');
-            cap.textContent = alt;
-            box.append(cap);
-        }
+        framePicture(img, el('read'));
     }
 }

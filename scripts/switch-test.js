@@ -83,7 +83,10 @@ global.ask = async (method, params) => {
     // `drawRead` は、先頭が編集できないブロックなら、`headStop` で caret を置ける行を追加する（依頼 402）。
     // 試験の側にコピーを作ると古くなるため、`richBlock` と `headStop` は実際の関数を使う。
     + cut('function richBlock(') + cut('function headStop(') + cut('function fillAlerts(')
-    + cut('async function syncRead(') + cut('async function drawRead(') + cut('async function caretToNew('));
+    + cut('async function syncRead(') + cut('async function drawRead(')
+    + 'var early = null;\n' + cut('function holdTyping(') + cut('function takeEarly(')
+    + cut('async function earlyReady(') + cut('async function caretToNew('));
+global.canEdit = () => true;
 global.getSelection = () => dom.window.getSelection();
 
 let bad = 0;
@@ -183,13 +186,20 @@ function fresh() {
         editor.focus = () => { coded++; };
         open(C);
         el('read').contentEditable = 'true';
-        await caretToNew();
+        await caretToNew(C.path);
         const at = getSelection().anchorNode;
         ok(!!at && el('read').contains(at), '入力位置は表示画面の中', at && at.nodeName);
         ok(coded === 0, '隠れているコード画面のエディタには置かない', coded);
         view = 'write';
-        await caretToNew();
+        await caretToNew(C.path);
         ok(coded === 1, 'コード画面では、エディタに置く', coded);
+        await caretToNew(A.path);
+        ok(coded === 1, '作成したノートが開いていない場合は、入力位置を動かさない', coded);
+        view = 'read';
+        holdTyping();
+        early.value = '作成中の文字';
+        await caretToNew(A.path);
+        ok(takeEarly() === '作成中の文字' && early === null, '　入力した文字は、別のノートに入れずに残す');
     }
 
     console.log('遅れて返ってきた前のノートの文字を、今のノートの文字として扱わないか');

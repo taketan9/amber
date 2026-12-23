@@ -216,7 +216,7 @@ console.log('消えたノートのタブを残さないか');
             openNote: note('openNote'), closeTab: note('closeTab'), saveTab: note('saveTab'), save: note('save'),
         };
         // eslint-disable-next-line no-eval
-        (0, eval)('(function (box) { with (box) {\n' + screenFunction('function within(')
+        (0, eval)('(function (box) { with (box) {\n' + screenFunction('function slashed(') + screenFunction('function within(')
             + screenFunction('function dropGoneTabs()') + '\ndropGoneTabs();\n} })')(box);
         return { ...box, did, left: box.tabs.map((t) => t.path).join('|') };
     };
@@ -433,7 +433,8 @@ async function railDropTest() {
             say: () => {}, applyView: () => {}, reload: async () => {}, why: (e) => String(e),
         };
         // eslint-disable-next-line no-eval
-        await (0, eval)('(function (box) { with (box) {\n' + screenFunction('function relOf(')
+        await (0, eval)('(function (box) { with (box) {\n' + screenFunction('function slashed(')
+            + screenFunction('function within(') + screenFunction('function relOf(')
             + screenFunction('async function railDrop(') + '\nreturn railDrop;\n} })')(box)('book', what);
         return did;
     };
@@ -485,7 +486,7 @@ async function dropTest() {
         return src.slice(at, src.indexOf('\n}', at) + 2);
     };
     const dropSrc = cut('async function placeDrop(p) {');
-    const helpers = src.indexOf('function within(') < 0 ? '' : cut('function within(');
+    const helpers = src.indexOf('function within(') < 0 ? '' : cut('function slashed(') + '\n' + cut('function within(');
     const run = async (places, paths, open, dest) => {
         const box = {
             state: { places: places.slice(), notes: [], open: open ? { path: open } : null, dest },
@@ -540,6 +541,46 @@ async function dropTest() {
     ok(overlaps(work), '同じフォルダは重なる');
     ok(!overlaps(work + '2'), '名前の先頭が同じだけのフォルダは重ならない');
     ok(!overlaps(home), '別のフォルダは重ならない');
+}
+
+console.log('Windows で、ノートがどの保存ディレクトリにあるかを区別できるか');
+{
+    const src = screenSource();
+    const at = src.indexOf('function placeOf(');
+    const rest = src.indexOf('const manyPlaces', at);
+    const more = ['slashed', 'within'].map((n) => (src.includes('function ' + n + '(') ? screenFunction('function ' + n + '(') : '')).join('\n');
+    // 移動（`moveOp`）が core に渡す引数も確認する。`root` が空の場合、過去バージョンが移動先に引き継がれないためである。
+    const asked = [];
+    // eslint-disable-next-line no-eval
+    const make = (0, eval)('(function (state, ask, afterRename) {\n' + more + '\n' + src.slice(at, rest) + screenFunction('async function moveOp(')
+        + '\nreturn { placeOf, rootOf, relOf, moveOp };\n})');
+    const env = (dirs) => {
+        const places = dirs.map((dir) => ({ dir }));
+        return make({ places, root: dirs[0] }, async (op, args) => { asked.push(args.root); return {}; }, () => {});
+    };
+    const one = 'C:\\Users\\x\\Documents\\amber';
+    const two = 'D:\\外';
+    const { rootOf, relOf, placeOf, moveOp } = env([one, two]);
+    ok(rootOf(two + '\\b.md') === two, '2つ目の保存ディレクトリのノートは、2つ目に入る', rootOf(two + '\\b.md'));
+    ok(rootOf(two + '\\仕事\\c.md') === two, 'フォルダの中のノートも同じ', rootOf(two + '\\仕事\\c.md'));
+    ok(rootOf(two + '/仕事') === two, 'つなぎ目だけが `/` のフォルダも同じ', rootOf(two + '/仕事'));
+    ok(rootOf(one + '\\a.md') === one && placeOf(one + '\\a.md') !== null, '1つ目のノートは1つ目に入る', placeOf(one + '\\a.md'));
+    ok(placeOf('D:\\外2\\c.md') === null, '名前の先頭が同じだけのフォルダは含めない', placeOf('D:\\外2\\c.md'));
+    ok(relOf(two + '\\仕事\\c.md') === '仕事/c.md', '相対パスは `/` で区切る', relOf(two + '\\仕事\\c.md'));
+    ok(relOf(two + '/仕事') === '仕事' && relOf(two) === '', 'フォルダと、保存ディレクトリそのものの相対パス', [relOf(two + '/仕事'), relOf(two)]);
+    const inner = env([two, two + '\\仕事']);
+    ok(inner.rootOf(two + '/仕事/下') === two + '\\仕事', '入れ子の場合は、内側の保存ディレクトリを返す', inner.rootOf(two + '/仕事/下'));
+    const drive = env([one, 'E:\\']);
+    ok(drive.rootOf('E:\\d.md') === 'E:\\' && drive.relOf('E:\\下\\d.md') === '下/d.md',
+        'ドライブの直下を保存ディレクトリにした場合も区別する', [drive.rootOf('E:\\d.md'), drive.relOf('E:\\下\\d.md')]);
+    const share = env([one, '\\\\サーバー\\共用']);
+    ok(share.rootOf('\\\\サーバー\\共用\\e.md') === '\\\\サーバー\\共用', 'ネットワークのフォルダも区別する', share.rootOf('\\\\サーバー\\共用\\e.md'));
+    const mac = env(['/n', '/外']);
+    ok(mac.rootOf('/外/b.md') === '/外' && mac.relOf('/外/下/b.md') === '下/b.md' && mac.relOf('/外/a\\b.md') === 'a\\b.md',
+        'Mac のパスの結果は変わらない', [mac.rootOf('/外/b.md'), mac.relOf('/外/a\\b.md')]);
+    moveOp(two + '\\b.md', two + '/仕事');
+    moveOp(two + '\\b.md', one);
+    ok(asked[0] === two && asked[1] === '', '2つ目の中の移動は2つ目の記録を使い、別の保存ディレクトリへの移動では記録を渡さない', asked);
 }
 
 console.log('build-win.js の --out に絶対パスを渡したとき、そのフォルダに書き出すか');

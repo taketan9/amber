@@ -231,18 +231,7 @@ struct Paper: UIViewRepresentable {
       fillAlerts(box);
       // 画像を `<figure>` で囲む（デスクトップ版の `findPictures` と同じ）。`armPaper` の後に実行する。
       // 囲まないと元のテキスト（`data-md`）を持てず、「表示」画面で入力したときに画像が消える（依頼 411）。
-      for (const img of box.querySelectorAll('img')) {
-        const alt = (img.getAttribute('alt') || '').trim();
-        const fig = document.createElement('figure');
-        keepMark(img, fig);
-        img.replaceWith(fig);
-        fig.append(img);
-        if (alt) {
-          const cap = document.createElement('figcaption');
-          cap.textContent = alt;
-          fig.append(cap);
-        }
-      }
+      for (const img of box.querySelectorAll('img')) framePicture(img, box);
       draw();
       quiet = false;
     };

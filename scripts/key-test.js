@@ -482,6 +482,31 @@ async function press(md, where, at, hit) {
         ok(paperToMd(box, '') === '> [!NOTE]\n> 前の**太字**の後\n>\n> 段落\n', '注記の直下', paperToMd(box, ''));
     }
 
+    say('引用と注記の中の画像は、同じ引用の文字を直しても、元の行のまま残る');
+    {
+        const pic = '![印 w:200](a&b.png)';
+        const edit = async (md, text) => {
+            await draw(md);
+            for (const img of box.querySelectorAll('img')) framePicture(img, box);
+            find(text).append('を直した');
+            return paperToMd(box, '');
+        };
+        let got = await edit('> 前の文\n>\n> ' + pic + '\n>\n> 後の文', '前の文');
+        ok(got === '> 前の文を直した\n>\n> ' + pic + '\n>\n> 後の文\n', '引用の中', got);
+        ok(box.querySelector('blockquote figure').contentEditable === 'false', '画像の説明文は編集できない');
+        got = await edit('> [!TIP]\n> ' + pic + '\n> 後の文', '後の文');
+        ok(got === '> [!TIP]\n> ' + pic + '\n>\n> 後の文を直した\n', '注記の中', got);
+        got = await edit('> 前の文 ' + pic + ' 続き', '前の文');
+        ok(got === '> 前の文 ' + pic + ' 続きを直した\n', '文字と同じ行', got);
+        // 文字の行だけを引用から出したときに、説明の無い画像を引用ごと消さないことを確認する。
+        await draw('> 前の文\n>\n> ![](a.png)');
+        for (const img of box.querySelectorAll('img')) framePicture(img, box);
+        caretAt(find('前の文'), 0);
+        checkBack(box);
+        got = paperToMd(box, '');
+        ok(got === '前の文\n\n> ![](a.png)\n', '行頭の Backspace で、説明の無い画像が残る', got);
+    }
+
     say('空の注記に、入力できる1行を置く（本人が決めた動作）');
     {
         await draw('> [!NOTE]\n\n次。');

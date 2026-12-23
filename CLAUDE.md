@@ -35,7 +35,7 @@ Mac と iPhone で異なる不具合が、1回の編集で生じるためです�
 | **文章は [docs/writing-style.ja.md](docs/writing-style.ja.md) の書き方で書く。** 作った言い回し・たとえ・英語の地の文を使わない | `node scripts/plain-test.js` |
 | **判断は core に1回だけ書く。** 画面の側にコピーしない | `node scripts/round-test.js` ほか、往復の試験 |
 | **表示画面の編集は、位置 × 操作の総当たりを通す** | `./scripts/walk.sh grid`（2755 件・約 50 分） |
-| **画面の動きは、実際のアプリを操作して確認する** | `./scripts/walk.sh`（383 件）・`./scripts/walk-phone.sh`（1001 件） |
+| **画面の動きは、実際のアプリを操作して確認する** | `./scripts/walk.sh`（419 件）・`./scripts/walk-phone.sh`（1004 件） |
 | **amber を同梱する crmaine との取り決めを壊さない** | `node scripts/contract.js` |
 | **アイコンの葉の形は、2か所で一致させる** | `python3 packaging/amber.py`（**終了コード 1 が合格**） |
 | **core のソースを変更したら、iOS のエンジンをビルドし直す** | Xcode のビルド段（「エンジンがソースより古いです」と表示される） |
@@ -116,7 +116,7 @@ cargo test --workspace
 cargo clippy --workspace --all-targets -- -D warnings
 python3 scripts/requests.py          # 依頼の記録ファイル
 node scripts/plain-test.js           # 普通の日本語
-./scripts/walk.sh                    # 総ざらい（383 件・約 6 分）
+./scripts/walk.sh                    # 総ざらい（419 件・約 6 分）
 ```
 
 **版を上げる際は、次の検査も実行します**（`*test*.js` の一括実行には含まれていないため）:
@@ -138,7 +138,7 @@ python3 packaging/amber.py           # アイコンの葉の形（終了コー�
 ```bash
 ./scripts/ios-build.sh               # エンジンをビルドする（3 ターゲット）
 ./scripts/phone-install.sh           # 実機にインストールする
-./scripts/walk-phone.sh              # 総ざらい（1001 件）
+./scripts/walk-phone.sh              # 総ざらい（1004 件）
 ```
 
 - **無料の署名は7日で期限が切れます。** 延長するには、プロビジョニングプロファイルを削除してからインストールし直します

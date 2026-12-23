@@ -17,13 +17,13 @@ const windowGlue = screenFunction('function findPictures(');
 
 /// iPhone 版で、画像を囲む処理。`Paper.swift` の中の `window.show` から、画像を囲む部分だけを切り出す。
 const swift = fs.readFileSync(path.join(ROOT, 'ios', 'Cian', 'Paper.swift'), 'utf8');
-const phoneFrom = swift.indexOf("for (const img of box.querySelectorAll('img')) {\n        const alt");
+const phoneFrom = swift.indexOf("for (const img of box.querySelectorAll('img')) framePicture(");
 if (phoneFrom < 0) {
     console.error('ios/Cian/Paper.swift から画像を囲む処理を切り出せません');
     process.exit(2);
 }
-const phoneTo = swift.indexOf('\n      }\n', phoneFrom);
-const phoneGlue = swift.slice(phoneFrom, phoneTo + 9);
+const phoneTo = swift.indexOf('\n', phoneFrom);
+const phoneGlue = swift.slice(phoneFrom, phoneTo);
 const pageFrom = swift.indexOf('static let page');
 if (phoneTo < 0 || pageFrom < 0) {
     console.error('ios/Cian/Paper.swift から、画像を囲む処理の終わりか `static let page` を見つけられません');

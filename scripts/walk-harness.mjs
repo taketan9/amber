@@ -33,6 +33,35 @@ await send('Runtime.enable');
 
 export const sleep = (ms) => new Promise((go) => setTimeout(go, ms));
 
+/// 文字の列を、1文字ずつ本物のキー入力として送る。`every` は文字の間隔（ミリ秒）で、応答は待たない。
+/// 改行は Enter として、英数字の無い文字（日本語など）は変換を確定した文字として送る。
+export async function strike(text, every = 0) {
+    for (const ch of text) {
+        const up = ch.toUpperCase();
+        if (ch === String.fromCharCode(10) || /[a-z0-9]/.test(ch)) {
+            const enter = !/[a-z0-9]/.test(ch);
+            const vk = enter ? 13 : up.charCodeAt(0);
+            const base = {
+                key: enter ? 'Enter' : ch, code: enter ? 'Enter' : (/[0-9]/.test(ch) ? 'Digit' : 'Key') + up,
+                windowsVirtualKeyCode: vk, nativeVirtualKeyCode: vk,
+            };
+            const put = enter ? String.fromCharCode(13) : ch;
+            send('Input.dispatchKeyEvent', { ...base, type: 'keyDown', text: put, unmodifiedText: put });
+            send('Input.dispatchKeyEvent', { ...base, type: 'keyUp' });
+        } else {
+            send('Input.insertText', { text: ch });
+        }
+        if (every) await sleep(every);
+    }
+    // 送った入力がすべて処理されるまで待つ。
+    await send('Runtime.evaluate', { expression: '1', returnByValue: true });
+}
+
+/// 日本語の変換中の状態を作る。`text` は、まだ確定していない文字である。
+export const compose = (text) => send('Input.imeSetComposition', { text, selectionStart: text.length, selectionEnd: text.length });
+/// 変換を確定する。
+export const commit = (text) => send('Input.insertText', { text });
+
 /// デスクトップ版の中でスクリプトを1つ実行し、実行結果の値か、失敗した理由を返す。
 /// ダイアログを開く命令を `await` すると応答が返らないため、待つ時間に上限を設け、超えたら失敗とする。
 export async function run(src) {

@@ -157,7 +157,7 @@ function placeOf(path) {
     if (!path) return null;
     let hit = null;
     for (const p of state.places) {
-        if (path !== p.dir && !path.startsWith(p.dir + '/')) continue;
+        if (!within(path, p.dir)) continue;
         if (!hit || p.dir.length > hit.dir.length) hit = p;
     }
     return hit;
@@ -166,11 +166,12 @@ function placeOf(path) {
 /// パスが入っている保存ディレクトリのパスを返す。見つからない場合は、1つ目の保存ディレクトリを返す。
 const rootOf = (path) => { const p = placeOf(path); return p ? p.dir : state.root; };
 
-/// 保存ディレクトリからの相対パスを返す（保存ディレクトリそのものなら ''）。
+/// 保存ディレクトリからの相対パスを、`/` 区切りで返す（保存ディレクトリそのものなら ''）。
+/// core は相対パスを `/` 区切りで記録するため、Windows のパスも `/` に揃える。
 function relOf(path) {
     const root = rootOf(path);
-    if (path === root) return '';
-    return path.startsWith(root + '/') ? path.slice(root.length + 1) : path;
+    if (!within(path, root)) return path;
+    return slashed(path).slice(slashed(root).length).replace(/^\//, '');
 }
 
 const manyPlaces = () => state.places.length > 1;
@@ -182,13 +183,20 @@ function leafOf(path) {
     return at < 0 ? s : s.slice(at + 1);
 }
 
-/// `at` が `dir` と同じか、`dir` の中にあるかを返す。Windows では区切りが混ざるため、`/` と `\` の両方で判定する。
+/// パスを比べるために、Windows のパスの区切りを `/` に揃え、末尾の区切りを除く（`D:\` は `D:` になる）。
+/// Mac のファイル名には `\` を使えるため、Mac のパスの `\` は変えない。
+function slashed(at) {
+    const s = String(at || '');
+    return (/^[a-z]:[\\/]|^\\\\/i.test(s) ? s.replace(/\\/g, '/') : s).replace(/(.)\/+$/, '$1');
+}
+
+/// `at` が `dir` と同じか、`dir` の中にあるかを返す。Windows では区切りが混ざるため、`slashed` で揃えて判定する。
 /// `dir` の次の文字が区切りかも確認し、`amber` と `amber2` のような別のフォルダを区別する。
 function within(at, dir) {
-    const s = String(at || '');
-    const d = String(dir || '');
+    const s = slashed(at);
+    const d = slashed(dir);
     if (!d) return false;
-    return s === d || s.startsWith(d + '/') || s.startsWith(d + '\\');
+    return s === d || s.startsWith(d.endsWith('/') ? d : d + '/');
 }
 
 /// OS の機能（ごみ箱・エクスプローラ）へ渡すパスの区切りを揃える。Windows のパスは `\` にする（依頼 714）。
