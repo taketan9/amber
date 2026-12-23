@@ -11,7 +11,8 @@ const LIMIT = 3000;
 
 function main() {
     const update = process.argv.includes('--update');
-    const now = listCode().map((file) => ({ file, lines: bodyLines(file) })).filter((f) => f.lines > LIMIT);
+    const files = listCode();
+    const now = files.map((file) => ({ file, lines: bodyLines(file) })).filter((f) => f.lines > LIMIT);
     let old = {};
     try {
         old = JSON.parse(fs.readFileSync(LEDGER, 'utf8'))['ファイル'] || {};
@@ -37,7 +38,7 @@ function main() {
         console.error('  業務の領域か層でファイルを分けてください（docs/code-standards.ja.md）');
         process.exit(1);
     }
-    console.log(`OK: 本体が${LIMIT}行を超えるファイル ${now.length} 個（増えていません）`);
+    console.log(`OK: 本体が${LIMIT}行を超えるファイル ${now.length} 個（調べたファイル ${files.length} 個・増えていません）`);
 }
 
 main();

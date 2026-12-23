@@ -74,10 +74,12 @@ console.log('サンプルのノートの場所');
     ok(read('.github/workflows/release.yml').includes('packaging/gui_zip.py'),
         '配布物は gui_zip.py が作る（サンプルを入れて、開いて数える）',
         'zip コマンドは UTF-8 のフラグを設定しないため、日本語のファイル名が Windows で文字化けします');
-    // 配布物は `npm ci` でビルドし、同じタグから同じものを作れるようにする。
-    // `npm install` は lock を書き直す場合があり、どのコミットにも無いファイルが配布物に入る。
-    ok(/npm ci /.test(read('.github/workflows/release.yml')),
-        '配布物は npm ci でビルドする（lock を書き換えない）',
+    // 配布物は `npm ci` でビルドする。`npm install` は lock を書き直し、同じタグから同じものを作れない場合がある。
+    // `npm ci` は複数の手順にあるため、`npm install` を実行する行が1つも無いことも確認する。
+    const steps = read('.github/workflows/release.yml').split('\n').filter((l) => !/^\s*#/.test(l));
+    const loose = steps.filter((l) => /\bnpm\s+(install|i|add)\b/.test(l));
+    ok(steps.some((l) => /\bnpm ci\b/.test(l)) && !loose.length,
+        '配布物は npm ci でビルドする（lock を書き換えない）' + loose.map((l) => ' ' + l.trim()).join(''),
         'npm install では lock が変わり、同じタグから同じ配布物をビルドできなくなります');
 }
 

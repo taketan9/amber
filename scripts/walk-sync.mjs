@@ -3,7 +3,7 @@
  * 実行: scripts/walk.sh walk-sync（`walk.mjs` からも、二十の三として呼び出す） */
 import { readFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
-import { step, bad, tally, ready, report, NOTES } from './walk-harness.mjs';
+import { step, bad, tally, ready, needEnv, report, NOTES } from './walk-harness.mjs';
 
 /* 二十の三。偽の Drive とのアップロード・ダウンロードを確認する（依頼 489〜）。
  * 相手の端末（太郎の iPhone）の操作は、`/_put` や `/_trash` を偽の Drive に直接送って再現する。 */
@@ -376,6 +376,7 @@ async function syncRenames() {
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
     await ready();
+    needEnv(['DRIVE', 'NOTES']);
     await syncWalk();
     report();
 }

@@ -6,6 +6,15 @@ import { step, bad, tally, sleep, NOTES, path } from './walk-harness.mjs';
 /* 十七。操作したあと、ノートが壊れていないか。何もしない往復では、文字が1文字も変わらないことを確認する。
  * 画面を切り替えただけで文字列が変わると、同期しているフォルダでは変更として同期先へ送られるためである。 */
 
+/// 往復の前の操作の結果として、本文に入る文字列。操作が実行されないと「何もしない往復」と同じ試験になるため、
+/// 本文に無い場合は失敗とする。
+const PROOF = {
+    '一文字打ってから': 'つづき。あ',
+    'セルを押してから': '- [x] 押す項目',
+    '絵文字を入れてから': 'つづき。🎉',
+    '絵の大きさを変えてから': '![amber の印 w:400px](attachments/amber.png)',
+    'ブラウザから貼ってから': '### 貼った見出し',
+};
 /// 画面を切り替えて、文字列が変わっていないかを確認する。
 const trip = (name, prepare) => step('往復：' + name, `
     await openNote(${path('往復.md')});
@@ -26,6 +35,9 @@ const trip = (name, prepare) => step('往復：' + name, `
     await new Promise((g) => setTimeout(g, 600));
     ${prepare || ''}
     const was = whole();
+    const proof = ${JSON.stringify(PROOF[name] || '')};
+    if (proof && window.__pristine.includes(proof)) return '操作の前から本文にあります: ' + proof;
+    if (!was.includes(proof)) return '操作の結果が本文に入っていません: ' + proof;
     for (let i = 0; i < 3; i += 1) {
         setView('write');
         await new Promise((g) => setTimeout(g, 250));
@@ -61,23 +73,34 @@ await trip('一文字打ってから', `
     el('read').focus();
     document.execCommand('insertText', false, 'あ');
     await new Promise((g) => setTimeout(g, 1200));`);
+// 往復.md にはチェックボックスが無いため、押下する項目を末尾に加えてから始める。
 await trip('セルを押してから', `
+    const lf = String.fromCharCode(10);
+    editor.setValue(editor.getValue() + lf + '- [ ] 押す項目' + lf);
+    state.dirty = true;
+    await save();
+    readStale();
+    await drawRead();
     const tick = el('read').querySelector('.box');
-    if (tick) tick.click();
+    if (!tick) return 'チェックボックスがありません';
+    tick.click();
     await new Promise((g) => setTimeout(g, 1200));`);
 await trip('絵文字を入れてから', `
-    await openEmoji();
-    el('emojifind').value = 'おめでとう'; drawFaces();
+    // caret を置いてから一覧を開く。利用者の操作と同じ順番にし、記録した caret の位置に入ることを確認するためである。
     const p = [...el('read').children].find((n) => n.tagName === 'P');
     const r = document.createRange(); r.selectNodeContents(p); r.collapse(false);
     const s = getSelection(); s.removeAllRanges(); s.addRange(r);
     el('read').focus();
+    document.dispatchEvent(new Event('selectionchange'));
+    await openEmoji();
+    el('emojifind').value = 'おめでとう'; drawFaces();
     document.querySelector('#emojigrid button').click();
     closeEmoji();
     await new Promise((g) => setTimeout(g, 1200));`);
 await trip('絵の大きさを変えてから', `
     const f = el('read').querySelector('figure');
-    if (f) await readSourceEdit(async (md) =>
+    if (!f) return '画像がありません';
+    await readSourceEdit(async (md) =>
         (await ask('imgsize', { line: md, width: '400px' })).line, f);
     await new Promise((g) => setTimeout(g, 800));`);
 await trip('ブラウザから貼ってから', `
@@ -91,6 +114,7 @@ await trip('ブラウザから貼ってから', `
     dt.setData('text/html', '<h3>貼った見出し</h3><ul><li>一つ</li></ul>');
     r0.dispatchEvent(new ClipboardEvent('paste', { clipboardData: dt, bubbles: true, cancelable: true }));
     await new Promise((g) => setTimeout(g, 1200));`);
+// 改行のある段落を引用にしても Markdown は変わらないため、「記号を付けてから」は `PROOF` に書いていない。
 await trip('記号を付けてから', `
     const p = [...el('read').children].find((n) => n.tagName === 'P');
     const r = document.createRange(); r.selectNodeContents(p); r.collapse(false);
@@ -175,17 +199,19 @@ await timed('開く', 3000, `
     await new Promise((g) => setTimeout(g, 100));`);
 await timed('コード画面へ', 2000, `setView('write'); await new Promise((g) => setTimeout(g, 100));`);
 await timed('表示の画面へ', 3000, `setView('read'); await new Promise((g) => setTimeout(g, 100));`);
-await step('大きいノート：打って保存する', `
+// 入力してから、自動保存がファイルに書き込み終わるまでの時間を計測する。
+await timed('打って保存する', 3000, `
     const p = [...el('read').children].find((n) => n.tagName === 'P');
     const r = document.createRange(); r.selectNodeContents(p); r.collapse(false);
     const s = getSelection(); s.removeAllRanges(); s.addRange(r);
     el('read').focus();
-    const t0 = performance.now();
-    document.execCommand('insertText', false, 'あ');
-    await new Promise((g) => setTimeout(g, 2500));
-    const ms = Math.round(performance.now() - t0);
-    if (!whole().includes('あ')) return '入力した文字が残っていません';
-    return ms < 2600 ? true : ms + ' ミリ秒かかりました';`, true);
+    document.execCommand('insertText', false, '打鍵の試し');
+    let there = false;
+    while (!there && performance.now() - t0 < 6000) {
+        await new Promise((g) => setTimeout(g, 100));
+        there = (await ask('read', { path: state.open.path })).text.includes('打鍵の試し');
+    }
+    if (!there) return '入力した文字がファイルにありません（' + el('state').textContent + '）';`);
 await step('大きいノート：目次も出る', `
     if (!tocOn) toggleToc();
     await new Promise((g) => setTimeout(g, 1500));

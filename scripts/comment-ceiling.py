@@ -67,9 +67,7 @@ def main() -> int:
     args = sys.argv[1:]
     cd = load_checker()
     if cd is None:
-        if os.environ.get('CI'):
-            print(f'省略: コメントの判定のモジュールがありません（{CHECKER}）。CI では確かめません')
-            return 0
+        # 判定のモジュールは利用者の Mac だけにある。CI では実行しない検査のため、無い場合はどこでも失敗にする。
         print(f'NG: コメントの判定のモジュールがありません（{CHECKER}）。/comment-review の skill を入れてください')
         return 1
     counts, listing = count(cd)

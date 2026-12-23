@@ -2,7 +2,7 @@
 /* 一覧の並び順が、ボタンを押下するたびに順に切り替わるかを確認する試験（依頼 643）。
  * 実行: node scripts/order-test.js（詳しい説明: docs/source-notes.ja.md） */
 'use strict';
-const { screenSource } = require('./gui-source');
+const { screenSource, screenFunction } = require('./gui-source');
 const fs = require('fs');
 const path = require('path');
 
@@ -14,17 +14,23 @@ const ok = (cond, what) => {
     console.error('  ✗ ' + what);
 };
 
-/// デスクトップ版の `ORDERS` を、画面のソースから切り出して返す。
-function ordersFromRenderer() {
+/// デスクトップ版の並び順の一覧と切り替えの処理を、画面のソースから切り出して返す。
+/// `said` には、設定への保存と画面の描画が呼び出された順に入る。
+function orderFromRenderer() {
     const src = screenSource();
     const a = src.indexOf('const ORDERS = [');
-    const b = src.indexOf('];', a);
-    if (a < 0 || b < 0) throw new Error('gui/screen/ から ORDERS を切り出せません');
+    const b = src.indexOf('\n}\n', src.indexOf('function orderAt()', a));
+    if (a < 0 || b < a) throw new Error('gui/screen/ から ORDERS と orderAt を切り出せません');
+    const said = [];
+    const amber = { remember: (v) => said.push(['remember', v.order, v.orderAsc]) };
     // eslint-disable-next-line no-new-func
-    return new Function(src.slice(a, b + 2) + '\nreturn ORDERS;')();
+    return new Function('window', 'drawOrder', 'drawList', 'said', src.slice(a, b + 3)
+        + screenFunction('function nextOrder()')
+        + '\nreturn { ORDERS, nextOrder, orderAt, said };')(
+        { amber }, () => said.push(['drawOrder']), () => said.push(['drawList']), said);
 }
 
-const ORDERS = ordersFromRenderer();
+const { ORDERS, nextOrder, orderAt, said } = orderFromRenderer();
 
 console.log('並び順が、押下するたびに順に切り替わるか');
 
@@ -41,16 +47,21 @@ for (const key of ['updated', 'created', 'title']) {
 const seen = new Set(ORDERS.map(([k, a]) => k + ':' + a));
 ok(seen.size === ORDERS.length, '同じ並び順が2回出てきます');
 
-// 3. 押下し続ければ元に戻る。6回で一周し、途中では戻らない。
+// 3. ボタンの処理（nextOrder）を6回実行すると元に戻る。途中では戻らず、押下のたびに保存して描画し直す。
 {
-    let at = 0;
-    const path0 = [];
+    const start = orderAt();
+    ok(start === 0, `初期設定の並び順が一覧の先頭ではありません（${start} 番目）`);
+    const passed = [];
     for (let i = 0; i < ORDERS.length; i++) {
-        path0.push(ORDERS[at][2]);
-        at = (at + 1) % ORDERS.length;
+        passed.push(ORDERS[orderAt()][2]);
+        said.length = 0;
+        nextOrder();
+        const [key, asc] = ORDERS[orderAt()];
+        ok(JSON.stringify(said) === JSON.stringify([['remember', key, asc], ['drawOrder'], ['drawList']]),
+            `${i + 1} 回目の押下で、選択した並び順の保存か描画が行われません（${JSON.stringify(said)}）`);
     }
-    ok(at === 0, '6回押下しても元に戻りません');
-    ok(new Set(path0).size === ORDERS.length, '一周のあいだに同じラベルが2回表示されます');
+    ok(orderAt() === start, `${ORDERS.length} 回押下しても元に戻りません（${orderAt()} 番目）`);
+    ok(new Set(passed).size === ORDERS.length, `一周のあいだに同じラベルが2回表示されます（${passed.join('・')}）`);
 }
 
 // 4. ラベルに向きを表示する。矢印の無いラベルでは、押下した人に向きが伝わらないためである。

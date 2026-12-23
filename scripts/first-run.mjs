@@ -86,7 +86,9 @@ await ok('サンプルを Markdown に戻せる', `
     return paperToMd(el('read'), state.head) === null ? '戻せません' : true;`, true);
 
 // 四。画像も一緒に入る（サンプルのノートは画像を1つ使っている）。
-if (HOME_DIR) {
+if (!HOME_DIR) {
+    bad.push({ name: 'サンプルの画像', why: ['環境変数 HOME_DIR がありません（画像がコピーされたかを確認できません）'] });
+} else {
     const notes = join(HOME_DIR, 'Documents', 'amber');
     const shot = join(notes, 'attachments');
     if (!existsSync(shot) || !readdirSync(shot).length) {
@@ -98,6 +100,7 @@ if (HOME_DIR) {
 await ok('2回入れてもサンプルが増えない', `
     const was = state.notes.length;
     const r = await window.amber.welcome(state.root);
+    if (!r || r.error || r.put !== 0) return '2回目の結果が異なります: ' + JSON.stringify(r);
     await reload({ quiet: true });
     return state.notes.length === was ? true : '増えました（' + was + ' → ' + state.notes.length + '）';`, true);
 

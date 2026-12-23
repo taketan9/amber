@@ -4,18 +4,10 @@
 'use strict';
 const fs = require('node:fs');
 const path = require('node:path');
-const { ROOT, JP, LANG, listFiles, scan, mask, lineIndex, python, ledgerMain } = require('./silent-test.js');
+const { ROOT, JP, LANG, listFiles, scan, mask, rustTests, lineIndex, python, ledgerMain } = require('./silent-test.js');
 
 const LEDGER = path.join(__dirname, 'idents-ledger.json');
 const WORD = /[\p{L}\p{N}\p{M}_$]+/gu;
-
-/// Rust の試験関数の名前の位置を返す。`#[test]` と `fn` の間にある別の属性（`#[ignore]` など）は読み飛ばす。
-function rustTests(masked) {
-    const at = new Set();
-    const re = /#\[test\](?:\s*#\[[^\]]*\])*\s*(?:pub\s+)?(?:async\s+)?fn\s+([\p{L}\p{N}_]+)/gu;
-    for (const m of masked.matchAll(re)) at.add(m.index + m[0].length - m[1].length);
-    return at;
-}
 
 /// Python の識別子を tokenize で取得する。文字列とコメントは NAME の字句にならないため、名前だけが残る。
 const PY = `
@@ -51,9 +43,10 @@ function shellNames(text) {
     return out;
 }
 
+const files = listFiles(['js', 'rs', 'swift', 'py', 'sh']);
+
 function collect() {
     const found = [];
-    const files = listFiles(['js', 'rs', 'swift', 'py', 'sh']);
     for (const file of files) {
         const lang = LANG[path.extname(file)];
         if (lang === 'py') continue;
@@ -63,7 +56,7 @@ function collect() {
             continue;
         }
         const masked = mask(text, scan(text, lang));
-        const allowed = lang === 'rs' ? rustTests(masked) : new Set();
+        const allowed = new Set(lang === 'rs' ? rustTests(masked).map((t) => t.at) : []);
         const lineOf = lineIndex(text);
         for (const m of masked.matchAll(WORD)) {
             if (JP.test(m[0]) && !allowed.has(m.index)) found.push({ file, line: lineOf(m.index), name: m[0] });
@@ -87,6 +80,7 @@ function main() {
         file: LEDGER,
         what: '日本語の識別子',
         now,
+        files: files.length,
         keys: (obj) => Object.entries(obj['ファイル'] || {}).flatMap(([f, names]) => names.map((n) => `${f}\t${n}`)),
         write: (list) => {
             const files = {};

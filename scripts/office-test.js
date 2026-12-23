@@ -250,8 +250,20 @@ console.log('版のラベルの読み方');
     const pre = readSource('gui', 'preload.js');
     ok(/amber:edition/.test(pre), 'preload.js からも問い合わせられる');
     // ビルドするスクリプトが edition.json を書くことを確認する。edition.json が無い配布物は、通常の版になるためである。
+    // 書き出す処理（fillApp）を切り出し、ファイルを書かない模擬の fs を渡して実行する。
     const pack = readSource('scripts', 'pack.js');
-    ok(/edition\.json/.test(pack), 'ビルドするスクリプトが edition.json を置く');
+    const fill = pack.indexOf('function fillApp(');
+    if (fill < 0) { console.error('scripts/pack.js から fillApp を切り出せません'); process.exit(2); }
+    const labelOf = (edition) => {
+        const wrote = {};
+        const fake = { mkdirSync: () => {}, existsSync: () => false, writeFileSync: (at, text) => { wrote[at] = text; } };
+        (0, eval)('(function (fs, path, ROOT, version, copy, edition) {\n'
+            + pack.slice(fill, pack.indexOf('\n}\n', fill) + 2) + '\nreturn fillApp;\n})')(
+            fake, path.posix, '/r', '1.0.0', () => {}, edition)('/app', '/server', 'amber-server', null);
+        return wrote['/app/gui/edition.json'] || null;
+    };
+    ok(editionWith({}, labelOf('office')) === 'office', '会社向けのビルドは、main.js が読める edition.json を gui/ に置く', labelOf('office'));
+    ok(labelOf('full') === null, '通常のビルドは edition.json を置かない', labelOf('full'));
     ok(/'amber-win-x64' \+ \(edition === 'full' \? '' : '-' \+ edition\)/.test(pack),
         '会社向けのビルドは、名前で見分けられる');
 }

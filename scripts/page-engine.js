@@ -1,6 +1,6 @@
 'use strict';
 // 表示画面の試験（key-test・round-test・agree-test）が共用する準備の処理。
-// jsdom とエンジン（amber-server）を用意し、無い場合は試験を省略して終了する。
+// jsdom とエンジン（amber-server）を用意する。無い場合は試験を省略し、CI では失敗にする。
 
 const fs = require('node:fs');
 const path = require('node:path');
@@ -8,13 +8,19 @@ const { spawn } = require('node:child_process');
 
 const ROOT = path.join(__dirname, '..');
 
-/// jsdom の JSDOM を返す。jsdom が無い場合は、理由を表示して試験を省略する。
+/// 試験に必要なものが無いことを表示して終了する。
+/// CI では失敗にする。インストールの失敗を、試験の合格と区別するためである。
+function giveUp(what) {
+    console.log(what + (process.env.CI ? 'CI では省略せず、失敗にします。' : '今回は省略します。'));
+    return process.exit(process.env.CI ? 1 : 0);
+}
+
+/// jsdom の JSDOM を返す。jsdom が無い場合は、理由を表示して終了する。
 function needDom() {
     try {
         return require(path.join(ROOT, 'gui', 'node_modules', 'jsdom')).JSDOM;
     } catch {
-        console.log('jsdom がありません。gui で npm install を実行すると、試験を実行できます。今回は省略します。');
-        return process.exit(0);
+        return giveUp('jsdom がありません。gui で npm install を実行すると、試験を実行できます。');
     }
 }
 
@@ -25,7 +31,7 @@ function newest(at) {
     return Math.max(0, ...fs.readdirSync(at).map((n) => newest(path.join(at, n))));
 }
 
-/// 最も新しいエンジンの実行ファイルのパスを返す。無い場合は、理由を表示して試験を省略する。
+/// 最も新しいエンジンの実行ファイルのパスを返す。無い場合は、理由を表示して終了する。
 /// Windows ではファイル名が `.exe` で終わるため、両方の名前を探す（依頼 434）。
 function needEngine() {
     const places = ['target/release', 'target/debug', 'gui'];
@@ -38,8 +44,7 @@ function needEngine() {
         process.exit(1);
     }
     if (found) return found;
-    console.log('エンジンがありません。cargo build --release -p amber-server を実行してください。今回は省略します。');
-    return process.exit(0);
+    return giveUp('エンジンがありません。cargo build --release -p amber-server を実行してください。');
 }
 
 /// 試験用の画面を作成し、表示画面の処理が参照する名前を global に設定する。`#paper` の要素を返す。
@@ -79,4 +84,4 @@ function startPaper() {
     return { box, ask, close: () => child.stdin.end() };
 }
 
-module.exports = { ROOT, startPaper };
+module.exports = { ROOT, needDom, startPaper };

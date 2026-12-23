@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* amber のテーマの色が、cian のテーマと同じかを確認する試験（依頼 495）。隣のフォルダに cian が無い場合は飛ばす。
+/* amber のテーマの色が、cian のテーマと同じかを確認する試験（依頼 495）。隣のフォルダに cian が無い場合は、比較だけを省略する。
  * `node scripts/themes-test.js --write` で cian から作り直す。詳しい説明: docs/source-notes.ja.md */
 'use strict';
 const { screenSource } = require('./gui-source');
@@ -117,10 +117,42 @@ const ok = (cond, what, extra) => {
     console.log('  ✗ ' + what + (extra !== undefined ? '\n     ' + JSON.stringify(extra).slice(0, 300) : ''));
 };
 
+/// デスクトップ版のテーマの一覧（`THEMES`）を画面のソースから切り出し、画面と同じ `palettes.js` を渡して実行する。
+function screenThemes() {
+    const src = screenSource();
+    const from = src.indexOf('const THEMES = [');
+    const to = src.indexOf('\n];', from);
+    if (from < 0 || to < 0) throw new Error('gui/screen/ から THEMES を切り出せません');
+    const { CIAN_PALETTES, lightColor } = require(OUT);
+    // eslint-disable-next-line no-new-func
+    return new Function('CIAN_PALETTES', 'lightColor', src.slice(from, to + 3) + '\nreturn THEMES;')(
+        CIAN_PALETTES, lightColor);
+}
+
+/// amber の中だけで確認できること。隣に cian が無い CI でも実行できる。
+function checkOwn() {
+    console.log('デスクトップ版と iPhone 版の配色がそろっているか');
+    const js = require(OUT);
+    ok(js.CIAN_PALETTES.length === 18, 'gui/palettes.js の配色は 18', js.CIAN_PALETTES.length);
+    ok(fs.readFileSync(OUT_SWIFT, 'utf8') === renderSwift(js), 'ios/Cian/Palettes.swift は同じ元から作られたまま');
+    const names = screenThemes().map((t) => t[0]);
+    for (const p of js.CIAN_PALETTES) {
+        ok(names.filter((n) => n === p.name).length === 1, 'デスクトップ版のテーマの一覧に ' + p.name + ' が1つある', names);
+    }
+    for (const k of Object.keys(LABELS)) ok(names.includes(k), 'デスクトップ版のテーマの一覧に装い ' + k + ' がある', names);
+}
+
 (function main() {
+    // cian は別のリポジトリで、CI では隣に置かない。比較を省略したことは、最後の行に表示する。
     if (!fs.existsSync(path.join(cian, 'crates/cian-core/src/theme.rs'))) {
-        console.log('隣のフォルダに cian がありません。比較せずに終了します');
-        process.exit(0);
+        if (process.argv.includes('--write')) {
+            console.error('隣のフォルダに cian がありません。--write には cian が必要です');
+            process.exit(1);
+        }
+        checkOwn();
+        console.log((bad ? '\n' + bad + ' 件ちがいます' : '\n配色はそろっています')
+            + '（省略: 隣のフォルダに cian が無いため、cian との比較はしていません）');
+        process.exit(bad ? 1 : 0);
     }
     const palettes = readPalettes();
     const looks = readLooks();
@@ -135,12 +167,7 @@ const ok = (cond, what, extra) => {
     ok(palettes.length === 18, 'cian の配色は 18', palettes.length);
     const mine = fs.readFileSync(OUT, 'utf8');
     ok(mine === render(palettes, looks), 'gui/palettes.js は cian のコピーのまま（違う場合は --write で作り直す）');
-    const swift = fs.readFileSync(OUT_SWIFT, 'utf8');
-    ok(swift === renderSwift(require(OUT)), 'ios/Cian/Palettes.swift は同じ元から作られたまま');
-    // デスクトップ版がすべての配色を表示しているか。
-    const renderer = screenSource();
-    for (const p of palettes) ok(renderer.includes("'" + p.name + "'") || renderer.includes('CIAN_PALETTES'), 'デスクトップ版に ' + p.name + ' がある');
-    for (const k of ['hakuji', 'inei', 'terminal']) ok(renderer.includes("'" + k + "'"), 'デスクトップ版に装い ' + k + ' がある');
+    checkOwn();
     console.log(bad ? '\n' + bad + ' 件ちがいます' : '\ncian と同じです（18 配色・3 装い）');
     process.exit(bad ? 1 : 0);
 })();

@@ -166,7 +166,11 @@ async function press(md, where, at, hit) {
     say('Shift+Enter：段落の中の改行');
     {
         let r = await press('一行目。', '一行目。', 4, () => checkSoftReturn(box));
-        ok(r.md === '一行目。\n', '段落の中に改行が入る（テキストは変わらない）', r.md);
+        ok(r.took === true, '段落の末尾でキーを処理する', r.took);
+        ok(r.md === '一行目。\n', '文字を入力するまでは、テキストは変わらない', r.md);
+        // 戻した文字だけでは、改行が入ったかを確認できない。続けて入力した文字が次の行になることで確認する。
+        getSelection().getRangeAt(0).insertNode(document.createTextNode('つづき'));
+        ok(paperToMd(box, '') === '一行目。\nつづき\n', '続けて入力した文字は、同じ段落の次の行になる', paperToMd(box, ''));
 
         r = await press('一行目。つづき', '一行目。', 4, () => checkSoftReturn(box));
         ok(r.md === '一行目。\nつづき\n', '途中で押下したら、後ろが次の行へ移る', r.md);

@@ -4,7 +4,7 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const { execFileSync } = require('node:child_process');
-const { ROOT, scan, mask, lineIndex, python } = require('./silent-test.js');
+const { ROOT, enoughFiles, scan, mask, lineIndex, python } = require('./silent-test.js');
 
 const LANGS = { '.js': 'js', '.mjs': 'js', '.rs': 'rs', '.swift': 'swift', '.py': 'py', '.sh': 'sh' };
 const DIRS = ['gui/', 'ios/Cian/', 'crates/', 'scripts/', 'mac/', 'packaging/'];
@@ -13,10 +13,12 @@ const DIRS = ['gui/', 'ios/Cian/', 'crates/', 'scripts/', 'mac/', 'packaging/'];
 function listCode() {
     const out = execFileSync('git', ['-C', ROOT, '-c', 'core.quotepath=false', 'ls-files', '-z',
         '--cached', '--others', '--exclude-standard', '--', ...DIRS], { encoding: 'utf8' });
-    return [...new Set(out.split('\0').filter(Boolean))]
+    const files = [...new Set(out.split('\0').filter(Boolean))]
         .filter((f) => !f.includes('vendor/') && !f.includes('node_modules/'))
         .filter((f) => LANGS[path.extname(f)] && fs.existsSync(path.join(ROOT, f)))
         .sort();
+    enoughFiles(files.length);
+    return files;
 }
 
 /// ファイルの本体の文字を返す。Rust は `#[cfg(test)]` を付けた項目（試験のモジュール）を除く（依頼 821）。

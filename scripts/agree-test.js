@@ -24,13 +24,18 @@ if (phoneFrom < 0) {
 }
 const phoneTo = swift.indexOf('\n      }\n', phoneFrom);
 const phoneGlue = swift.slice(phoneFrom, phoneTo + 9);
+const pageFrom = swift.indexOf('static let page');
+if (phoneTo < 0 || pageFrom < 0) {
+    console.error('ios/Cian/Paper.swift から、画像を囲む処理の終わりか `static let page` を見つけられません');
+    process.exit(2);
+}
 
 /* 1. 関数の名前が重複していないか */
 
 let bad = 0;
 const names = [...slice.matchAll(/^function ([A-Za-z_$][\w$]*)\s*\(/gm)].map((m) => m[1]);
 // iPhone 版の中の JS すべて（Swift の `page` の中身）。
-const phoneJs = swift.slice(swift.indexOf('static let page'));
+const phoneJs = swift.slice(pageFrom);
 for (const n of names) {
     // 切り出した関数と同じ名前の関数を、iPhone 版が別に書いていないか。
     const again = new RegExp('(?:^|\\n)\\s*(?:function\\s+' + n + '\\s*\\(|const\\s+' + n + '\\s*=)');
@@ -98,6 +103,12 @@ const CASES = [
             console.log('✗ デスクトップ版と iPhone で文字が違います: ' + JSON.stringify(md));
             console.log('   デスクトップ版: ' + JSON.stringify(asWindow));
             console.log('   iPhone: ' + JSON.stringify(asPhone));
+        }
+        // 両方で同じ文字が消えた場合も一致するため、元のノートの文字とも比べる。末尾の改行の数は比べない。
+        if (String(asWindow).trimEnd() !== md) {
+            bad += 1;
+            console.log('✗ 元のノートの文字に戻りません: ' + JSON.stringify(md));
+            console.log('   戻した文字: ' + JSON.stringify(asWindow));
         }
     }
 

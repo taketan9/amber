@@ -2,18 +2,8 @@
 /* ウェブページの HTML が、ノートの Markdown に変換されるかを確認する試験（依頼 421）。
  * 実行方法は `node scripts/web-test.js` である。詳しい説明: docs/source-notes.ja.md */
 'use strict';
-const fs = require('fs');
-const path = require('path');
 
-const root = path.join(__dirname, '..');
-
-let JSDOM;
-try {
-    ({ JSDOM } = require(path.join(root, 'gui', 'node_modules', 'jsdom')));
-} catch {
-    console.log('jsdom がありません。この試験を飛ばします（gui で npm install を実行すると、試験が実行されます）');
-    process.exit(0);
-}
+const JSDOM = require('./page-engine').needDom();
 
 const { screenSource, screenFile } = require('./gui-source');
 const src = screenSource();

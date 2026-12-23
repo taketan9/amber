@@ -78,8 +78,11 @@ await step('カレンダー：終日の段に、ノートは出さない', `
     // 同じ日に書いたノートとしても数えられるが、上と下に2回並べないように、終日の段には表示しない。
     const ad = [...el('cal').querySelectorAll('.ad')].map((x) => x.textContent);
     const twice = ad.filter((t) => t.includes('面談')).length;
+    // 時間の表には1回だけ表示する。確認しないと、描画に失敗して何も表示されない場合も合格するためである。
+    const timed = [...el('cal').querySelectorAll('.lane[data-day="2026-09-09"] .blk')].filter((x) => x.textContent.includes('面談')).length;
     calView = 'month';
     await drawCal();
+    if (timed !== 1) return '時間の表に ' + timed + ' 回出ています';
     return twice === 0 ? true : '終日の段に ' + twice + ' 回出ています';
 `, true);
 
@@ -772,28 +775,51 @@ if (process.env.TEAMCSV) {
     `, true);
 
     // 人の表示と非表示・並び順・「自分はこの人」・時間帯の設定が、次に開いたときも残るかを確認する（依頼 562）。
-    // デスクトップ版は起動し直さず、設定を保存する `remember` に値が渡っているかを見る。
+    // 画面のボタンとメニューを操作し、保存した設定を起動時の処理（`bootCalendar`）で読み直して確認する。
     await step('カレンダー：人の出し入れ・並び・自分・時間帯を憶える', `
-        const 元 = { calHide: calHide.slice(), calOrder: calOrder.slice(),
-                     calMe, calFrom, calTill };
-        const lanes = crowdLanes(weekOf(calDay), true).map((l) => l.key);
-        if (lanes.length < 2) return '段が ' + lanes.length + ' 本です';
-        calHide = [lanes[1]]; calOrder = lanes.slice().reverse();
-        calMe = lanes.find((k) => k.startsWith('team:')) || '';
-        calFrom = 9; calTill = 18;
-        window.amber.remember({ calHide, calOrder, calMe, calFrom, calTill });
-        await new Promise((g) => setTimeout(g, 200));
-        const got = await window.amber.recall();
-        Object.assign(window, {});
-        calHide = 元.calHide; calOrder = 元.calOrder; calMe = 元.calMe;
-        calFrom = 元.calFrom; calTill = 元.calTill;
-        window.amber.remember(元);
+        const pause = (ms) => new Promise((g) => setTimeout(g, ms));
+        const was = { calHide, calOrder, calMe, calFrom, calTill };
+        const put = (v) => {
+            calHide = v.calHide; calOrder = v.calOrder; calMe = v.calMe; calFrom = v.calFrom; calTill = v.calTill;
+        };
+        const now = () => JSON.stringify([calHide, calOrder, calMe, calFrom, calTill]);
+        const lane = (key) => [...el('cal').querySelectorAll('.crowd .rows .who')].find((x) => x.dataset.key === key);
+        const menu = async (key, name) => {
+            lane(key).dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 300, clientY: 300 }));
+            [...el('more').querySelectorAll('button')].find((b) => b.textContent.startsWith(name)).click();
+            await pause(300);
+        };
+        const pick = async (name) => {
+            [...document.querySelectorAll('#veil .it')].find((x) => x.textContent.includes(name)).click();
+            await pause(300);
+        };
+        put({ calHide: [], calOrder: [], calMe: '', calFrom: 8, calTill: 19 });
         await drawCal();
-        if (!got) return '保存した設定を読み込めません';
-        if (!Array.isArray(got.calHide) || got.calHide.length !== 1) return '人の出し入れが残りません';
-        if (!Array.isArray(got.calOrder) || got.calOrder.length !== lanes.length) return '並びが残りません';
-        if (got.calFrom !== 9 || got.calTill !== 18) return '時間帯が残りません';
-        return typeof got.calMe === 'string' ? true : '自分の指定が残りません';
+        const keys = crowdLanes(weekOf(calDay), true).map((l) => l.key);
+        if (keys.length < 3) return '段が ' + keys.length + ' 本です';
+        try {
+            await menu(keys[1], '上へ');
+            await menu(keys[2], '自分はこの人');
+            lane(keys[0]).click();
+            await pause(300);
+            const p = cmdCalSettings();
+            await pause(300);
+            await pick('表示する時間帯');
+            await pick('9時');
+            await pick('18時');
+            closeSheet(null);
+            await p;
+            const want = JSON.stringify([[keys[0]], [keys[1], keys[0], ...keys.slice(2)], keys[2], 9, 18]);
+            if (now() !== want) return '操作の結果が ' + now() + ' です（期待する値は ' + want + '）';
+            put({ calHide: [], calOrder: [], calMe: '', calFrom: 8, calTill: 19 });
+            bootCalendar(await window.amber.recall());
+            return now() === want ? true : '読み直した設定が ' + now() + ' です（期待する値は ' + want + '）';
+        } finally {
+            put(was);
+            window.amber.remember(was);
+            calView = 'week'; calGroup = true;
+            await drawCal();
+        }
     `, true);
 
     // 「自分はこの人」を決めると、日・週・月には選んだ人の予定だけを表示する（依頼 562・本人の決定）。
@@ -858,7 +884,7 @@ if (process.env.TEAMCSV) {
         await moveLane(seen[1], -1);
         const now = crowdLanes(weekOf(calDay)).map((l) => l.key);
         calOrder = 元.order; calHide = 元.hide;
-        window.amber.remember(元.order === calOrder ? {} : { calOrder, calHide });
+        window.amber.remember({ calOrder, calHide });
         await drawCal();
         return now[0] === seen[1] ? true : '1回で上へ移動しません: ' + JSON.stringify(now.slice(0, 2));
     `, true);
@@ -880,22 +906,21 @@ if (process.env.TEAMCSV) {
     // 時刻の重なる予定は、文字が読めるように横に分けて表示する（依頼 574）。
     await step('カレンダー：週で重なる予定は、横に分かれる', `
         const 元 = { me: calMe, view: calView, group: calGroup, day: calDay };
-        const one = calSlots.find((s) => s.kind === 'team' && s.at);
-        if (!one) return 'チームの時刻つきの予定がありません';
-        calMe = whoOf(one).key; calGroup = false; calView = 'day'; calDay = one.day;
+        calMe = 'team:yamada@example.co.jp'; calGroup = false; calView = 'week'; calDay = '2026-09-09';
         await drawCal();
         await new Promise((g) => setTimeout(g, 250));
-        const blk = [...el('cal').querySelectorAll('.blk')];
+        // 山田の 10:00〜11:00・10:30〜11:30（重なる2件）と、14:00〜15:30（重ならない1件）の位置を調べる。
+        const at = (title) => {
+            const b = [...el('cal').querySelectorAll('.lane[data-day="2026-09-09"] .blk')].find((x) => x.textContent.includes(title));
+            return b && b.getBoundingClientRect();
+        };
+        const a = at('週次定例'), b = at('重なる打合せ'), alone = at('設計、および見積');
         calMe = 元.me; calView = 元.view; calGroup = 元.group; calDay = 元.day; await drawCal();
-        if (blk.length < 2) return '予定の帯が ' + blk.length + ' 本しかありません';
-        // 同じ時刻に始まる予定が、同じ位置に置かれていないことを確認する。
-        const seen = new Map();
-        for (const b of blk) {
-            const k = b.style.top + '/' + b.style.left;
-            if (seen.has(k)) return '同じ場所に重なっています: ' + k;
-            seen.set(k, 1);
-        }
-        return true;
+        if (!a || !b || !alone) return '予定が表示されていません';
+        if (a.bottom <= b.top) return '縦の範囲が重なっていません（試験になりません）';
+        if (!(a.width > 0 && b.width > 0)) return '予定の幅がありません';
+        if (a.right > b.left && b.right > a.left) return '重なる予定の横の範囲が重なっています: ' + [a.left, a.right, b.left, b.right].join(' ');
+        return alone.width > a.width * 1.5 ? true : '重ならない予定まで細くなっています: ' + alone.width + ' / ' + a.width;
     `, true);
 
     // 予定を押下すると、予定の内容をすべて読める（依頼 574）。
@@ -1004,9 +1029,16 @@ if (process.env.TEAMCSV) {
         calDay = '2026-09-30';
         await drawCal();
         await new Promise((g) => setTimeout(g, 1500));
-        const oct = calMonths().filter((x) => x.m === 10);
-        if (!oct.length) return '十月を読んでいません';
-        return true;
+        // 山田の終日の予定（10月1日〜4日）が、週の表の10月の4列にだけ表示されることを確認する。
+        const 元 = { me: calMe, group: calGroup };
+        calMe = 'team:yamada@example.co.jp'; calGroup = false;
+        await drawCal();
+        const days = [...el('cal').querySelectorAll('.allday > div[data-day]')]
+            .filter((d) => [...d.querySelectorAll('.ad')].some((x) => x.textContent.includes('棚卸し'))).map((d) => d.dataset.day);
+        calMe = 元.me; calGroup = 元.group;
+        await drawCal();
+        const want = '2026-10-01 2026-10-02 2026-10-03 2026-10-04';
+        return days.join(' ') === want ? true : '10月の予定が表示された日: ' + days.join(' ');
     `, true);
 
 
@@ -1212,8 +1244,8 @@ await step('途中に書く：記号も、caret のところに付く', `
 await step('この環境の予定表：口が繋がっている', `
     const got = await window.amber.cal(['month', 2026, 9]);
     if (!got) return '応答がありません';
-    // 許可が無い場合はエラーを返すのが正しい動作である。例外にならないことを確認する。
-    if (got.error) return typeof got.error === 'string' ? true : '応答の形が異なります';
+    // 許可が無い場合だけ、エラーを正しい動作とする。補助プログラム（amber-cal）が無い場合などは失敗とする。
+    if (got.error) return got.error === 'この Mac の予定表を読む許可がありません' ? true : '予定表を読めません: ' + got.error;
     return Array.isArray(got.days) ? true : '日の一覧がありません';
 `, true);
 

@@ -3,9 +3,11 @@
  * 実行方法は `node scripts/diagram-test.js` である。詳しい説明: docs/source-notes.ja.md */
 'use strict';
 
+const { screenFile, screenSource, screenFunction } = require('./gui-source');
+
 // 図を読み書きする gui/screen/diagram.js だけを読み込む。diagram.js は DOM を使わない。
 // 直接の eval では関数が eval の中に閉じ、下の試験から呼び出せないため、間接の eval を使う。
-(0, eval)(require('./gui-source').screenFile('diagram'));
+(0, eval)(screenFile('diagram'));
 
 let bad = 0;
 const ok = (yes, what) => {
@@ -13,34 +15,39 @@ const ok = (yes, what) => {
     if (!yes) bad++;
 };
 
-// `cmdDiagram` が作る8種類の図。`cmdDiagram` の図を変更した場合は、同じ内容に直す。
-const MADE = {
-    '流れ図': 'flowchart LR\n  A[書く]\n  B[見直す]\n  C[出す]\n  A --> B\n  B --> C',
-    '分かれ道': 'flowchart LR\n  A{足りている？}\n  B[出す]\n  C[足す]\n'
-        + '  A -->|はい| B\n  A -->|いいえ| C',
-    'マインドマップ': 'mindmap\n  root((来年やること))\n    仕事\n      資格をとる\n    家\n    体\n    学び',
-    '年表': 'timeline\n  title 今年\n  4月 : 引っ越し\n  7月 : 新しい仕事\n  11月 : 旅行',
-    '予定表': 'gantt\n  title 段取り\n  dateFormat YYYY-MM-DD\n  axisFormat %m/%d\n'
-        + '  section やること\n  下ごしらえ :t0, 2026-09-10, 3d\n  本番 :t1, 2026-09-13, 5d',
-    '四象限': 'quadrantChart\n  title やることの置きどころ\n'
-        + '  x-axis いつでも --> いま\n  y-axis 小さい --> 大きい\n'
-        + '  quadrant-1 すぐやる\n  quadrant-2 段取りする\n'
-        + '  quadrant-3 あとで\n  quadrant-4 誰かに頼む\n'
-        + '  "週報": [0.9, 0.8]\n  "片付け": [0.2, 0.3]',
-    'やりとり': 'sequenceDiagram\n  participant 私\n  participant 相手\n'
-        + '  私->>相手: お願いする\n  相手-->>私: わかった',
-    '円グラフ': 'pie showData\n  "仕事" : 5\n  "家" : 3\n  "ほか" : 2',
-};
+/// 図を作る関数の表（DIAGRAM_MAKERS）と、選択画面に並ぶ図の種類を、画面のソースから切り出して返す。
+function makersFromScreen() {
+    const src = screenSource();
+    const from = src.indexOf('const diagramParts =');
+    const to = src.indexOf('\n};\n', src.indexOf('const DIAGRAM_MAKERS = {', from));
+    if (from < 0 || to < from) throw new Error('gui/screen/ から DIAGRAM_MAKERS を切り出せません');
+    const kinds = [...screenFunction('async function cmdDiagram()')
+        .matchAll(/\{ name: '([^']+)',[^}]*value: '(\w+)' \}/g)].map((m) => [m[1], m[2]]);
+    // eslint-disable-next-line no-new-func
+    return { kinds, makers: new Function(src.slice(from, to + 4) + 'return DIAGRAM_MAKERS;')() };
+}
 
-console.log('作った図が、そのまま戻るか');
-for (const [name, want] of Object.entries(MADE)) {
-    const d = mmdParse(want);
-    if (!d) { ok(false, name + '（読み込めない）'); continue; }
-    const got = mmdBuild(d);
-    ok(got === want, name);
-    if (got !== want) console.log('--- 元 ---\n' + want + '\n--- 戻 ---\n' + got);
-    // もう一度読み込んで書き戻しても、同じ文字になることを確認する。
-    if (d) ok(mmdBuild(mmdParse(got) || d) === got, name + '（2回目）');
+/// 選択画面のすべての図を、入力欄の初期値のまま作り、読み込んで書き戻す。
+async function madeTest() {
+    console.log('作った図が、そのまま戻るか');
+    const { kinds, makers } = makersFromScreen();
+    ok(kinds.length === 8, '選択画面の図は8種類（' + kinds.length + ' 種類）');
+    ok(Object.keys(makers).sort().join() === kinds.map(([, k]) => k).sort().join(),
+        '選択画面の図と、作る関数が1対1で対応する');
+    for (const [name, kind] of kinds) {
+        const md = await makers[kind](async (title, foot, first) => first);
+        const m = /^```mermaid\n([^]+)\n```$/.exec(md);
+        if (!m) { ok(false, name + '（mermaid のコードブロックになっていない）'); continue; }
+        const want = m[1];
+        const d = mmdParse(want);
+        if (!d) { ok(false, name + '（読み込めない）'); continue; }
+        const got = mmdBuild(d);
+        ok(got === want, name);
+        if (got !== want) console.log('--- 元 ---\n' + want + '\n--- 戻 ---\n' + got);
+        // もう一度読み込んで書き戻しても、同じ文字になることを確認する。
+        const again = mmdParse(got);
+        ok(!!again && mmdBuild(again) === got, name + '（2回目）');
+    }
 }
 
 console.log('読み込めない形を、読み込めたことにしないか');
@@ -122,5 +129,7 @@ console.log('ノードごとの色');
     ok(soften('#000000', 0) === '#FFFFFF', '白の割合が最大なら白');
 }
 
-console.log(bad ? '\n' + bad + ' 件ちがいます' : '\nぜんぶ通りました');
-process.exit(bad ? 1 : 0);
+madeTest().then(() => {
+    console.log(bad ? '\n' + bad + ' 件ちがいます' : '\nぜんぶ通りました');
+    process.exit(bad ? 1 : 0);
+}, (e) => { console.error(e); process.exit(2); });

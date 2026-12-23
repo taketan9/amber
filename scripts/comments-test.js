@@ -49,7 +49,8 @@ function count(text, lang) {
 
 function main() {
     const now = [];
-    for (const file of listFiles(['js', 'rs', 'swift', 'py', 'sh'])) {
+    const files = listFiles(['js', 'rs', 'swift', 'py', 'sh']);
+    for (const file of files) {
         const lang = LANG[path.extname(file)];
         const n = count(fs.readFileSync(path.join(ROOT, file), 'utf8'), lang);
         for (let k = 1; k <= n; k++) now.push({ key: `${file}\t${k}`, file, show: `${file}（${n} 個のうちの1個）` });
@@ -59,6 +60,7 @@ function main() {
         file: LEDGER,
         what: `${MIN} 行以上のコメントの塊`,
         now,
+        files: files.length,
         keys: (obj) => Object.entries(obj['ファイル'] || {}).flatMap(([f, n]) => Array.from({ length: n }, (_, k) => `${f}\t${k + 1}`)),
         write: (list) => ({
             'メモ': `${MIN} 行以上のコメントの塊の記録ファイル。増えた場合だけ node scripts/comments-test.js が失敗する。`

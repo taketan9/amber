@@ -2,7 +2,7 @@
 /* デスクトップ版の総ざらい。起動済みのデスクトップ版（ポート 9333）を、利用者と同じ操作で順に確認する。
  * 通常は `scripts/walk.sh` から実行する。詳しい説明: docs/source-notes.ja.md */
 import { readFileSync, writeFileSync } from 'node:fs';
-import { step, run, bad, tally, sleep, ready, report, NOTES, path, answering } from './walk-harness.mjs';
+import { step, run, bad, tally, sleep, ready, needEnv, report, NOTES, path, answering } from './walk-harness.mjs';
 import { syncWalk } from './walk-sync.mjs';
 
 /* 総ざらいの項目 */
@@ -10,6 +10,10 @@ import { syncWalk } from './walk-sync.mjs';
 
 // 一。ノートを開いて、表示を切り替える
 await ready();
+needEnv(['SITE', 'TEST_HOME', 'TEAMCSV', 'NOTES', 'NOTES2', 'DRIVE']);
+
+/// 開いているダイアログの見出しを返す式。開いていない場合は、開いていないことを返す。
+const SHEET = `(el('veil').hidden ? 'ダイアログが開いていません' : el('veil').querySelector('.hd').textContent)`;
 
 // 試験用のホームフォルダ（`AMBER_TEST_HOME`）が反映され、利用者のフォルダを1つも返さないかを最初に確認する（依頼 717）。
 // 反映されていない場合、以降の項目がすべて利用者のノートと設定を操作するためである。
@@ -40,8 +44,14 @@ await step('目次を入れ替える', `const was = tocOn; toggleToc(); return t
 await step('目次を戻す', `const was = tocOn; toggleToc(); return tocOn !== was;`, true);
 await step('ノートだけ大きく', `setZen(true); return zen;`, true);
 await step('もとに戻す', `setZen(false); return zen;`, false);
-await step('文字を大きく', `setFont(fontStep + 1); return true;`, true);
-await step('文字を小さく', `setFont(fontStep - 1); return true;`, true);
+// 段階の値と、表示画面の文字の大きさ（px）の両方が、1つずつ変わることを確認する。
+const fontBy = (by) => `
+    const size = () => parseFloat(el('read').style.fontSize);
+    const was = [fontStep, size()];
+    setFont(fontStep + ${by});
+    return [fontStep - was[0], size() - was[1]].join(' ');`;
+await step('文字を大きく', fontBy('1'), '1 1');
+await step('文字を小さく', fontBy('(-1)'), '-1 -1');
 await step('文字の大きさを戻す', `setFont(0); return fontStep;`, 0);
 await step('左の列を折りたたむ', `const was = railOff; toggleRail(); return railOff !== was;`, true);
 await step('左の列を出す', `const was = railOff; toggleRail(); return railOff !== was;`, true);
@@ -49,10 +59,23 @@ await step('一覧を折りたたむ', `const was = listOff; toggleList(); retur
 await step('一覧を出す', `const was = listOff; toggleList(); return listOff !== was;`, true);
 
 // 二。左の列の行き先と絞り込み
-await step('フォルダへ', `state.dest = { kind: 'book', what: '仕事' }; drawRail(); drawList(); return true;`, true);
-await step('タグへ', `state.dest = { kind: 'tag', what: '仕事' }; drawRail(); drawList(); return true;`, true);
-await step('ブックマークへ', `state.dest = { kind: 'star', what: '' }; drawRail(); drawList(); return true;`, true);
-await step('すべてのノートへ', `state.dest = { kind: 'all', what: '' }; drawRail(); drawList(); return true;`, true);
+/// 行き先を選択し、一覧に表示されたノートのパスを返すスクリプトを作る。
+const goTo = (dest) => `
+    state.dest = ${dest}; drawRail(); drawList();
+    const rows = [...el('rows').querySelectorAll('.row')].map((d) => d.dataset.path.slice(state.root.length + 1));
+    const shown = rows.sort().join(' / ');`;
+await step('フォルダへ', goTo(`{ kind: 'book', what: state.root + '/仕事' }`) + ` return shown;`, '仕事/段取り.md');
+await step('タグへ', goTo(`{ kind: 'tag', what: '仕事' }`) + ` return shown;`, 'よくばり.md / 仕事/段取り.md');
+// ブックマークのノートが無いため、一覧のデータの1本だけをブックマークにして確認し、元に戻す。
+await step('ブックマークへ', `
+    const one = state.notes.find((n) => n.path === ${path('買い物.md')});
+    const was = one.star;
+    one.star = '';
+    ${goTo(`{ kind: 'star', what: '' }`)}
+    one.star = was;
+    return shown;`, '買い物.md');
+await step('すべてのノートへ', goTo(`{ kind: 'all', what: '' }`) + `
+    return rows.length === state.notes.length ? true : rows.length + ' / ' + state.notes.length;`, true);
 // 並び順のボタンを続けて押下すると、すべての並び順を1回ずつ通って元へ戻ることを確認する（依頼 643）。
 // 並び順が変わるたびに一覧を作り直すため、どの並び順でも一覧が空にならないことも確認する。
 await step('並び順を回す', `
@@ -380,16 +403,69 @@ for (const [name] of JSON.parse(process.env.MARKS || '[]')) {
     void name;
 }
 const marks = await run(`return MARKS.flat().filter((m) => m[0] !== '|' && m[2]).map((m) => m[0]);`);
-for (const name of marks.value || []) {
-    // 画像・図・注記・絵文字は、別の画面（ファイルの選択・図の編集画面・入力のダイアログ・絵文字の一覧）を開くため、別の項目で確認する
-    if (['画像', 'フロー', '注記', '絵文字'].includes(name)) continue;
+// ボタンの一覧を取得できない場合は失敗とする。空のまま進むと、ボタンの項目を1つも実行せずに合格するためである。
+tally.ran += 1;
+if (!marks.value?.length) bad.push({ name: '書式のボタンの一覧', why: [marks.bad || 'ボタンが1つもありません'] });
+// 画像・図・注記・絵文字は、別の画面（ファイルの選択・図の編集画面・入力のダイアログ・絵文字の一覧）を開くため、別の項目で確認する
+const pressing = (marks.value || []).filter((name) => !['画像', 'フロー', '注記', '絵文字'].includes(name));
+
+/// ボタンごとに、押下すると増える Markdown の書き方と、増える数。
+const GROWS = {
+    '見出し': [/^#{1,6} /gm, 1],
+    '箇条書き': [/^- (?!\[)/gm, 1],
+    'チェックリスト': [/^- \[ \] /gm, 1],
+    '番号リスト': [/^\d+\. /gm, 1],
+    '太字': [/\*\*/g, 2],
+    '斜体': [/(?<!\*)\*(?!\*)/g, 2],
+    '取り消し線': [/~~/g, 2],
+    'リンク': [/\]\(https:\/\/\)/g, 1],
+    '表': [/^\| 項目 \| 項目 \|$/gm, 1],
+    '水平線': [/^---$/gm, 1],
+    '引用': [/^> /gm, 1],
+    'コードブロック': [/^```/gm, 2],
+    '折りたたみ': [/^<details>/gm, 1],
+};
+/// 押下の前後の Markdown（2つの文字列）を比べ、ボタンの書き方が決めた数だけ増えたかを判定する関数を返す。
+const grew = (rules) => (pair) => {
+    if (!Array.isArray(pair)) return String(pair);
+    for (const [rule, by] of rules) {
+        const [was, now] = pair.map((md) => (String(md).match(rule) || []).length);
+        if (now !== was + by) return `${rule} が ${was} → ${now} 個です（期待する増え方は ${by} 個）: ${String(pair[1]).slice(0, 200)}`;
+    }
+    return true;
+};
+const grewFor = (name) => (GROWS[name] ? grew([GROWS[name]]) : () => '増える書き方を GROWS に書いてください');
+/// 文字を選択してから押下するボタン。選択せずに押下すると、次に入力する文字の書式だけが変わる。
+const DRESS = ['太字', '斜体', '取り消し線'];
+
+await step('書式のボタン：元の文字列を控える', `window.__base = editor.getValue(); return window.__base.includes('段落です');`, true);
+/// ノートを元の文字列に戻す。前のボタンの結果が残ると、段落が無くなり、後のボタンを確認できないためである。
+const REBASE = `
+    clearTimeout(readTimer);
+    loading = true; editor.setValue(window.__base); loading = false;
+    readStale();
+    await drawRead();`;
+for (const name of pressing) {
     await step('表示の画面：' + name, `
-        const p = [...el('read').children].find((n) => n.tagName === 'P');
-        if (p) { const r = document.createRange(); r.selectNodeContents(p); r.collapse(false);
-                 const s = getSelection(); s.removeAllRanges(); s.addRange(r); el('read').focus(); }
-        MARKS.flat().find((m) => m[0] === ${JSON.stringify(name)})[2]();
-        return true;`, true);
+        ${REBASE}
+        const p = [...el('read').children].find((n) => n.tagName === 'P' && n.textContent.includes('段落です'));
+        if (!p) return '段落がありません';
+        const was = paperToMd(el('read'), state.head);
+        const r = document.createRange();
+        if (${DRESS.includes(name)}) { r.setStart(p.firstChild, 0); r.setEnd(p.firstChild, 2); }
+        else { r.selectNodeContents(p); r.collapse(false); }
+        const s = getSelection(); s.removeAllRanges(); s.addRange(r); el('read').focus();
+        await MARKS.flat().find((m) => m[0] === ${JSON.stringify(name)})[2]();
+        await new Promise((g) => setTimeout(g, 300));
+        return [was, paperToMd(el('read'), state.head)];`,
+    // 「引用」は、例外が発生しないことだけを確認する。行内の書式がある段落を引用にすると、書式の外の文字が失われるためである。
+    name === '引用' ? undefined : grewFor(name));
 }
+await step('書式のボタン：ノートを元に戻す', `
+    ${REBASE}
+    state.dirty = true;
+    await save();
+    return editor.getValue() === window.__base;`, true);
 await step('セルを押す', `
     const b = el('read').querySelector('.box');
     if (!b) return 'なし';
@@ -513,15 +589,34 @@ await step('よくばりへ戻る', `await openNote(${path('よくばり.md')});
 
 // 六。コード画面で書く
 await step('コード画面へ', `setView('write'); return view;`, 'write');
-for (const name of marks.value || []) {
-    if (['画像', 'フロー', '注記', '絵文字'].includes(name)) continue;
+for (const name of pressing) {
     await step('コード画面：' + name, `
-        editor.setPosition({ lineNumber: 3, column: 1 });
-        MARKS.flat().find((m) => m[0] === ${JSON.stringify(name)})[2]();
-        return true;`, true);
+        ${REBASE}
+        const line = editor.getValue().split(String.fromCharCode(10)).findIndex((t) => t.startsWith('段落です')) + 1;
+        if (!line) return '段落がありません';
+        editor.setSelection({ startLineNumber: line, startColumn: 1, endLineNumber: line, endColumn: ${DRESS.includes(name) ? 3 : 1} });
+        const was = whole();
+        await MARKS.flat().find((m) => m[0] === ${JSON.stringify(name)})[2]();
+        await new Promise((g) => setTimeout(g, 100));
+        return [was, whole()];`, grewFor(name));
 }
-await step('一つ戻す', `editor.trigger('walk', 'undo'); return true;`, true);
-await step('やり直す', `editor.trigger('walk', 'redo'); return true;`, true);
+// ⌘Z と ⌘⇧Z が実行するコマンドで、文字が前の状態に戻ることと、再び変わることを確認する。
+await step('一つ戻す', `
+    ${REBASE}
+    state.dirty = true;
+    await save();
+    editor.setValue(window.__base + '戻す試し');
+    state.dirty = true;
+    await save();
+    await CMDS.find((c) => c.id === 'undo').run();
+    return editor.getValue() === window.__base ? true : editor.getValue().slice(-40);`, true);
+await step('やり直す', `
+    await CMDS.find((c) => c.id === 'redo').run();
+    const again = editor.getValue() === window.__base + '戻す試し';
+    ${REBASE}
+    state.dirty = true;
+    await save();
+    return again;`, true);
 await step('表示の画面へ戻す', `setView('read'); return view;`, 'read');
 
 // 七。絵文字と画像の大きさ
@@ -549,6 +644,7 @@ await step('絵の大きさを戻す', `
 // 八。貼り付け（ほかのアプリからコピーした HTML）
 await step('ブラウザから貼る', `
     const r = el('read');
+    const was = paperToMd(r, state.head);
     const p = [...r.children].find((n) => n.tagName === 'P');
     const rg = document.createRange(); rg.selectNodeContents(p); rg.collapse(false);
     const s = getSelection(); s.removeAllRanges(); s.addRange(rg); r.focus();
@@ -557,7 +653,8 @@ await step('ブラウザから貼る', `
     dt.setData('text/html', '<h2>貼った見出し</h2><ul><li>一つめ</li></ul><pre><code>x</code></pre>');
     r.dispatchEvent(new ClipboardEvent('paste', { clipboardData: dt, bubbles: true, cancelable: true }));
     await new Promise((go) => setTimeout(go, 900));
-    return [...r.querySelectorAll('pre')].every((n) => n.dataset.md !== undefined);`, true);
+    if ([...r.querySelectorAll('pre')].some((n) => n.dataset.md === undefined)) return '元の文字（data-md）の無いコードブロックがあります';
+    return [was, paperToMd(r, state.head)];`, grew([[/^## 貼った見出し$/gm, 1], [/^- 一つめ$/gm, 1], [/^```\nx\n```$/gm, 1]]));
 
 // 九。ノートの操作
 await step('新しいノート', `const at = await newNote(); return !!at;`, true);
@@ -610,7 +707,15 @@ await step('自動保存：切ると打っても書かれず、「保存」を�
     if (!wrote) return '「保存」を押下してもファイルに書き込まれません';
     if (!el('savenow').hidden) return '自動保存を戻したのに「保存」が残っています';
     return true;`, true);
-await step('複製', `await cmdDup(); return state.notes.length > 0;`, true);
+await step('複製', `
+    const from = state.open.path;
+    const had = new Set(state.notes.map((n) => n.path));
+    const body = async (at) => (await ask('split', { text: (await ask('read', { path: at })).text })).body;
+    await cmdDup();
+    const made = state.notes.filter((n) => !had.has(n.path)).map((n) => n.path);
+    if (made.length !== 1) return '増えたノートが ' + made.length + ' 本です';
+    if (state.open.path !== made[0]) return '複製したノートが開いていません: ' + state.open.path;
+    return await body(made[0]) === await body(from) ? true : '本文が元のノートと異なります';`, true);
 await step('タイトルを直す', `
     await openNote(${path('買い物.md')});
     el('title').textContent = '買い物（直した）';
@@ -697,9 +802,10 @@ await step('フォルダへ移す', `
     await reload({ quiet: true });
     return state.notes.some((n) => n.book === state.root + '/歩き試し');`, true);
 await step('フォルダに色を付ける', `
-    await ask('paint', { path: state.root, name: '歩き試し', color: '#D07A2E' });
+    await ask('color', { path: state.root, folder: '歩き試し', color: '#D07A2E' });
     await reload({ quiet: true });
-    return true;`, true);
+    const row = [...el('rail').querySelectorAll('.dest[data-kind="book"]')].find((d) => d.dataset.what === state.root + '/歩き試し');
+    return row ? row.querySelector('.mk').style.color : 'フォルダの行がありません';`, 'rgb(208, 122, 46)');
 
 // 十一。履歴と、表示するだけの画面。
 // ダイアログを開く命令は await しない。ダイアログを閉じるまで応答が返らないためである。
@@ -709,8 +815,12 @@ await step('過去バージョンを開く', `
     const out = !el('veil').hidden;
     closeSheet(null);
     return out;`, true);
-await step('マークダウンの書き方', `cmdSyntax(); await new Promise((g) => setTimeout(g, 200)); closeSheet(null); return true;`, true);
-await step('ショートカット一覧', `cmdKeys(); await new Promise((g) => setTimeout(g, 200)); closeSheet(null); return true;`, true);
+await step('マークダウンの書き方', `
+    cmdSyntax(); await new Promise((g) => setTimeout(g, 200));
+    const seen = ${SHEET}; closeSheet(null); return seen;`, 'マークダウンの書き方');
+await step('ショートカット一覧', `
+    cmdKeys(); await new Promise((g) => setTimeout(g, 200));
+    const seen = ${SHEET}; closeSheet(null); return seen;`, 'ショートカット一覧');
 await step('何をしますか（パレット）', `
     palette();
     await new Promise((g) => setTimeout(g, 400));
@@ -808,36 +918,47 @@ await step('テーマ：二十四の配色ぜんぶ着せられる', `
     if (THEMES.length !== 24) return '配色が ' + THEMES.length + ' 種類です（期待する値は 24）';
     return out.length ? out.join(' / ') : true;`, true);
 
-// 十四。残りの命令。ダイアログを開く命令は await しない。
+// 十四。残りの命令。ダイアログを開く命令は await しない。3つ目は確認する式、4つ目は期待する値である。
 const LATER = [
-    ['タグ設定', `cmdTags();`],
-    ['フォルダへ移動', `cmdMove();`],
-    ['通知設定', `cmdRemind();`],
-    ['テーマ', `cmdTheme();`],
-    ['vim の入切', `cmdVim();`],
-    ['行番号', `cmdLineNo();`],
-    ['ambər について', `cmdAbout();`],
-    ['ノートを探す', `openFind();`],
-    ['期間で絞る', `openDrawer('when');`],
-    // 同期。サインインしていない場合は「Google でサインイン」のダイアログが表示されるため、確認した後に閉じる。
-    ['同期', `cmdSync();`],
+    ['タグ設定', `cmdTags();`, SHEET, 'タグ（押すと付け外し）'],
+    ['フォルダへ移動', `cmdMove();`, SHEET, 'どのフォルダへ'],
+    ['通知設定', `cmdRemind();`, SHEET, 'いつ知らせるか'],
+    ['テーマ', `cmdTheme();`, SHEET, 'テーマ'],
+    ['vim の入切', `cmdVim();`, SHEET, 'vimモード'],
+    ['行番号', `cmdLineNo();`, SHEET, '行番号'],
+    // 見出しの無いダイアログのため、行の名前で確認する。
+    ['ambər について', `cmdAbout();`,
+        `[...document.querySelectorAll('#veil:not([hidden]) .it > span:first-child')].map((x) => x.textContent).join('・')`,
+        '画面・エンジン・保存ディレクトリ'],
+    ['ノートを探す', `openFind();`, `!el('findbox').hidden && document.activeElement === el('find')`, true],
+    ['期間で絞る', `openDrawer('when');`, `drawer === 'when' && !el('drawer').hidden && el('drawer').children.length > 0`, true],
+    // 総ざらいは偽の Drive にサインイン済みのため、「いま同期する」が表示される。
+    ['同期', `cmdSync();`, SHEET + ` + ' ' + document.querySelector('#veil .it > span').textContent`, '同期 いま同期する'],
 ];
-for (const [name, call] of LATER) {
+for (const [name, call, seen, want] of LATER) {
     await step('命令：' + name, `
         await openNote(${path('よくばり.md')});
         ${call}
         await new Promise((g) => setTimeout(g, 400));
+        const seen = ${seen};
         closeSheet(null);
         closeMenu();
-        if (typeof closeDrawer === "function") closeDrawer();
-        return true;`, true);
+        clearFilter();
+        return seen;`, want);
 }
-await step('命令：現状バージョン保存', `await cmdKeepNow(); return true;`, true);
+await step('命令：現状バージョン保存', `
+    const kept = async () => (await ask('history', { root: rootOf(state.open.path), path: state.open.path }))
+        .versions.filter((v) => v.kept).length;
+    const was = await kept();
+    await cmdKeepNow();
+    return await kept() - was;`, 1);
 
 
 await step('命令：家族と共有する', answering(
     `await openNote(${path('買い物.md')}); cmdToShare();`,
-    `return state.notes.some((n) => n.shared);`), true);
+    `const n = state.notes.find((x) => x.path === state.open.path);
+    if (state.open.path === ${path('買い物.md')}) return 'ノートが移動していません';
+    return n && n.title === '買い物' && n.shared ? true : '共有になっていません: ' + state.open.path;`), true);
 // 共有をやめたノート1本だけを確認する。共有フォルダに元からあるノート（`家族/買い物リスト.md`）は、
 // 共有のまま残るため、「共有のノートが1本も無いこと」では確認できない。
 await step('命令：共有をやめる', answering(
@@ -889,13 +1010,20 @@ await step('移したあとでも、そのタブから保存できる', `
     return disk.includes('- 移したあとの一行') ? true
         : 'ファイルに書き込まれません（開いているのは ' + state.open.path.replace(state.root, '') + '）';`, true);
 await step('命令：サンプルのノートを入れる', answering(
-    `cmdWelcome();`,
-    `return state.notes.length > 0;`), true);
+    `const had = state.notes.some((n) => (n.title || '').includes('ようこそ')); cmdWelcome();`,
+    `if (had) return '入れる前から「ようこそ」のノートがあります';
+    return state.notes.some((n) => (n.title || '').includes('ようこそ')) ? true : '「ようこそ」のノートがありません';`), true);
 
 // 十五。失敗する操作をしたときに、例外で止まらず、エラーを返すかを確認する。
 await step('無いノートを開く', `
-    try { await openNote(state.root + '/ありません.md'); } catch { /* 例外になってよい */ }
-    return true;`, true);
+    // 前のノートが、文字もタブも変わらずに開いたままであることを確認する。
+    const was = state.open.path;
+    const text = whole();
+    const n0 = tabs.length;
+    await openNote(state.root + '/ありません.md');
+    if (!state.open || state.open.path !== was || showing !== was) return '前のノートが開いたままではありません: ' + showing;
+    if (tabs.length !== n0) return 'タブの数が変わりました（' + n0 + ' → ' + tabs.length + '）';
+    return whole() === text ? true : 'エディタの文字が変わりました';`, true);
 await step('無いパスを core に訊く', `
     try { await ask('read', { path: state.root + '/ありません.md' }); return '通った'; }
     catch { return true; }`, true);
@@ -1188,5 +1316,5 @@ await step('片づける', `
     await reload({ quiet: true });
     return true;`, true);
 
-/* 結果の報告 */
-report(times);
+/* 結果の報告。項目を減らした場合は、件数の下限（2つ目の引数）も下げる。 */
+report(times, 332);

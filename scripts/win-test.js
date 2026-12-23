@@ -2,7 +2,7 @@
 /* Windows で発生した不具合を、Mac の上で再現して確認する。
  * 実行: node scripts/win-test.js（詳しい説明: docs/source-notes.ja.md） */
 'use strict';
-const { screenSource } = require('./gui-source');
+const { screenSource, screenFunction } = require('./gui-source');
 const fs = require('fs');
 const path = require('path');
 
@@ -199,20 +199,46 @@ console.log('F5 で読み直せるか');
 // ノートを削除する操作は4つあり、4か所に同じ処理を書くと書き忘れが起きるためである。
 console.log('消えたノートのタブを残さないか');
 {
-    ok(/dropGoneTabs\(\);/.test(src), '一覧を読み直したあとに、一度だけ確認する');
-    const at = src.indexOf('function dropGoneTabs()');
-    ok(at > 0, 'その関数がある');
-    const body = src.slice(at, src.indexOf('\n}', at));
-    // タブは保存せずに閉じる。`closeTab` は編集中の内容をファイルへ保存するため、
-    // 呼び出すと、削除したノートが再び作成される。
-    ok(!body.includes('closeTab('), '保存せずに閉じる（削除したノートを再び作成しない）', body.slice(0, 200));
-    ok(!body.includes('saveTab('), '編集中の内容をファイルへ保存しない');
+    const load = screenFunction('async function reload(');
+    const took = load.indexOf('\n        state.notes = notes;');
+    ok(took > 0 && load.indexOf('\n        dropGoneTabs();') > took, '一覧を読み直したあとに確認する');
+
+    // `dropGoneTabs` を模擬のタブで実行する。`did` には、呼び出された関数の名前が順に入る。
+    const run = (paths, showing, notes, more) => {
+        const did = [];
+        const note = (name) => (...a) => { did.push([name, ...a]); };
+        const box = {
+            state: { notes: notes.map((path) => ({ path })), open: { path: showing }, dirty: true, placeTrouble: {}, ...more },
+            tabs: paths.map((path) => ({ path })), showing,
+            trail: paths.slice(), trailAt: paths.length - 1,
+            incomings: Object.fromEntries(paths.map((path) => [path, {}])),
+            rememberTabs: () => {}, drawStrip: () => {}, applyView: () => {},
+            openNote: note('openNote'), closeTab: note('closeTab'), saveTab: note('saveTab'), save: note('save'),
+        };
+        // eslint-disable-next-line no-eval
+        (0, eval)('(function (box) { with (box) {\n' + screenFunction('function within(')
+            + screenFunction('function dropGoneTabs()') + '\ndropGoneTabs();\n} })')(box);
+        return { ...box, did, left: box.tabs.map((t) => t.path).join('|') };
+    };
+
+    let r = run(['/n/a.md', '/n/b.md', '/n/c.md'], '/n/c.md', ['/n/a.md', '/n/c.md']);
+    ok(r.left === '/n/a.md|/n/c.md', '一覧に無いノートのタブだけを閉じる', r.left);
+    ok(r.trail.join('|') === '/n/a.md|/n/c.md' && r.trailAt === 1, '表示の履歴からも除き、履歴の位置をずらす', [r.trail, r.trailAt]);
+    ok(!('/n/b.md' in r.incomings) && r.did.length === 0, '表示中のノートは開き直さず、保存もしない', r.did);
+
+    // タブは保存せずに閉じる。編集中の内容をファイルへ保存すると、削除したノートが再び作成されるためである。
+    r = run(['/n/a.md', '/n/b.md'], '/n/b.md', ['/n/a.md']);
+    ok(JSON.stringify(r.did) === '[["openNote","/n/a.md",{"keep":true}]]',
+        '表示中のノートが消えた場合は、保存せずに左隣のタブを開く', r.did);
+    r = run(['/n/a.md'], '/n/a.md', []);
+    ok(r.left === '' && r.state.open === null && r.state.dirty === false && r.did.length === 0,
+        'すべて消えた場合は、保存せずに何も開いていない状態にする', [r.left, r.state, r.did]);
+
     // 外付けのディスクを外した場合など、保存ディレクトリを読み取れないだけのときは、タブを閉じない。
-    // 関数名だけでなく、読み取った結果を使って除外しているかも確認する。
-    ok(/troubled\.some\(/.test(body) && /placeTrouble/.test(body),
-       '読み取りに問題がある保存ディレクトリの下のタブは閉じない', body.slice(0, 300));
-    ok(body.includes('state.guest'), '単発で開いているノートのタブは閉じない');
-    ok(body.includes('trail'), '表示の履歴からも除く');
+    r = run(['/n/a.md', '/外/b.md', '/外2/c.md'], '/n/a.md', ['/n/a.md'], { placeTrouble: { '/外': '読めません' } });
+    ok(r.left === '/n/a.md|/外/b.md', '読み取りに問題がある保存ディレクトリの下のタブは閉じない', r.left);
+    r = run(['/別/a.md'], '/別/a.md', [], { guest: { path: '/別/a.md' } });
+    ok(r.left === '/別/a.md', '単発で開いているノートのタブは閉じない', r.left);
 }
 
 // コンテキストメニューは、タイトル・一覧の行・⋯ のどこから開いても同じにする（依頼 612）。
@@ -238,13 +264,34 @@ console.log('コンテキストメニューが、右クリックした場所に�
 // 「はい」にカーソルを乗せても「いいえ」が強調されたままだと、削除の確認で利用者が誤った判断をするためである。
 console.log('ダイアログは、マウスカーソルを乗せると選択中の行が移るか');
 {
-    const at = src.indexOf("row.onclick = () => closeSheet(");
-    ok(at > 0, 'ダイアログの行に押下の処理がある');
-    const body = src.slice(at, at + 900);
-    ok(body.includes('row.onmouseenter'), 'カーソルを乗せたときも処理する', body.slice(0, 120));
-    ok(/at = k/.test(body), 'カーソルを乗せた行を選択中にする（キーボードと同じ変数を更新する）');
-    ok(/classList\.remove\('on'\)/.test(body) && /classList\.add\('on'\)/.test(body),
-       '強調の表示だけを移す（1行ごとに描画し直さない）');
+    // 行に処理を付ける部分を切り出し、模擬の3行で実行する。`at` は、キーボードと共用する選択中の行の番号である。
+    const sheet = src.indexOf('row.onclick = () => closeSheet(');
+    const from = src.lastIndexOf("for (const row of list.querySelectorAll('.it')) {", sheet);
+    const to = src.indexOf('\n        }\n', sheet);
+    if (sheet < 0 || from < 0 || to < 0) { console.error('gui/screen/ から、ダイアログの行の処理を切り出せません'); process.exit(2); }
+    const rows = [0, 1, 2].map((n) => {
+        const on = new Set(n === 0 ? ['on'] : []);
+        return { dataset: { n: String(n) }, on, classList: { add: (c) => on.add(c), remove: (c) => on.delete(c) } };
+    });
+    // `innerHTML` は用意しない。書き込むと、描画し直したことを `drawn` に記録する。
+    let drawn = 0;
+    const list = {
+        querySelectorAll: () => rows, querySelector: () => rows.find((r) => r.on.has('on')) || null,
+        set innerHTML(v) { drawn += 1; },
+    };
+    let picked = null;
+    // eslint-disable-next-line no-eval
+    const now = (0, eval)('(function (list, pickable, closeSheet) {\nlet at = 0;\n'
+        + src.slice(from, to + 11) + '\nreturn () => at;\n})')(
+        list, [{ value: 'いいえ' }, { value: 'はい' }, { value: 'やめる' }], (v) => { picked = v; });
+    const lit = () => rows.map((r) => (r.on.has('on') ? 1 : 0)).join('');
+    rows[1].onmouseenter();
+    ok(now() === 1, 'カーソルを乗せた行を選択中にする（キーボードと同じ変数を更新する）', now());
+    ok(lit() === '010', '強調の表示を、カーソルを乗せた行に移す', lit());
+    rows[1].onmouseenter();
+    ok(now() === 1 && lit() === '010' && drawn === 0, '同じ行に乗せ直しても変わらず、一覧を描画し直さない', [now(), lit(), drawn]);
+    rows[2].onclick();
+    ok(picked === 'やめる', '押下した行の値でダイアログを閉じる', picked);
 }
 
 // コードブロックは本文の幅に合わせず、押下するだけでコピーできる（依頼 614）。
@@ -273,8 +320,13 @@ console.log('コードブロックを挿入するボタン');
     ok(/\['コードブロック', '',/.test(src), '書式のボタンの列に「コードブロック」がある');
     ok(/\['折りたたみ', '',/.test(src), '書式のボタンの列に「折りたたみ」がある');
     // 位置は「注記」の右とする（本人が決めた位置）。
-    const band = src.slice(src.indexOf('const MARKS = ['), src.indexOf('/// いま打っているのは表示画面か'));
-    ok(band.indexOf("['注記'") < band.indexOf("['コードブロック'"), '「注記」の右に並ぶ', '');
+    const from = src.indexOf('const MARKS = [');
+    const to = src.indexOf('\n];\n', from);
+    if (from < 0 || to < 0) { console.error('gui/screen/ から MARKS を切り出せません'); process.exit(2); }
+    const band = src.slice(from, to);
+    const note = band.indexOf("['注記'");
+    const fence = band.indexOf("['コードブロック'");
+    ok(note >= 0 && fence >= 0 && note < fence, '「注記」の右に並ぶ', [note, fence]);
     // 「コード」という名前のボタンは置かない。画面のラベルと同じ名前になるためである。
     ok(!/\['コード', '',/.test(band), '書式のボタンの列に「コード」という名前のボタンは置かない（画面のラベルと重なる）', '');
 
@@ -362,24 +414,41 @@ console.log('OS の機能へ渡すパスの、区切りをそろえるか');
 
 // OS の削除の機能が受け付けなかったフォルダは、利用者に確認してから完全に削除する（依頼 714）。
 // ノートの削除（`cmdDelete` と `manyDelete`）と同じ「このまま消しますか」の確認を使う。
-console.log('ごみ箱へ入れられなかったフォルダを、削除する方法があるか');
-{
-    const cut = src.indexOf('async function railDrop(kind, what)');
-    const end = src.indexOf('\n}', src.indexOf('say(kind === ', cut)) + 2;
-    ok(cut > 0 && end > cut, 'railDrop を切り出せる');
-    const body = src.slice(cut, end);
-    ok(/このまま消しますか/.test(body), '入れられなかったときは、削除するかを確認する', '');
-    ok(/もう戻せません/.test(body), '元に戻せないことを表示する', '');
-    ok(/drop: true/.test(body), '確認したうえで、core に削除させる', '');
-    // 保存ディレクトリそのものは削除しないことを、画面側のソースの1行をそのままの形で照合して確認する。
-    // core の `drop` は `remove_dir_all` で、ノートがすべて削除されるためである（core 側の防止は `api.rs` にある）。
-    ok(/\n\s*const rel = relOf\(what\);\n/.test(body),
-        '削除の対象は、相対パスをそのまま取る（既定値を足さない）', '');
-    ok(/\n\s*if \(!rel\) \{/.test(body), '相対パスが空なら、この方法を使わない', '');
-    ok(body.indexOf('if (!rel)') < body.indexOf('drop: true'),
-        '防止の確認は、削除の前に置く', '');
-    ok(/markNoBin\(true\)/.test(body), 'ごみ箱が無いことを記録する', '');
-    ok(/markNoBin\(false\)/.test(body), 'ごみ箱へ入れられたときは、記録を戻す', '');
+async function railDropTest() {
+    console.log('ごみ箱へ入れられなかったフォルダを、削除する方法があるか');
+    // `railDrop` を模擬の環境で実行する。`did` には、確認の文と core への依頼が順に入る。
+    const run = async (what, trashed, answers) => {
+        const did = [];
+        const box = {
+            state: { places: [{ name: '会社', dir: 'C:\\n' }], dest: {}, open: {} }, BIN: 'ごみ箱',
+            underRail: () => [{}, {}], bookLabel: (w) => w, rootOf: () => 'C:\\n',
+            askYes: async (text) => { did.push(['確認', text]); return answers.shift(); },
+            toBin: async () => trashed, noBin: () => true, markNoBin: (v) => did.push(['記録', v]),
+            ask: async (method, params) => { did.push([method, params]); return {}; },
+            say: () => {}, applyView: () => {}, reload: async () => {}, why: (e) => String(e),
+        };
+        // eslint-disable-next-line no-eval
+        await (0, eval)('(function (box) { with (box) {\n' + screenFunction('function relOf(')
+            + screenFunction('async function railDrop(') + '\nreturn railDrop;\n} })')(box)('book', what);
+        return did;
+    };
+    const kinds = (did) => did.map((d) => d[0]).join('→');
+
+    let did = await run('C:\\n/仕事', true, [true, true]);
+    ok(kinds(did) === '確認→記録' && did[1][1] === false, 'ごみ箱へ入れられたときは、削除せず、ごみ箱が無いという記録を戻す', did);
+    did = await run('C:\\n/仕事', { why: '使えません' }, [true, true]);
+    ok(kinds(did) === '確認→記録→確認→book', '入れられなかったときは、もう一度確認してから core に削除させる', did);
+    ok(did[1][1] === true, 'ごみ箱が無いことを記録する', did[1]);
+    ok(/このまま消しますか/.test(did[2][1]) && /もう戻せません/.test(did[2][1]), '完全に削除することと、元に戻せないことを表示する', did[2]);
+    ok(JSON.stringify(did[3][1]) === JSON.stringify({ path: 'C:\\n', book: '仕事', drop: true }),
+        '保存ディレクトリからの相対パスで、選択したフォルダだけを削除する', did[3]);
+    did = await run('C:\\n/仕事', { why: '使えません' }, [true, false]);
+    ok(kinds(did) === '確認→記録→確認', '確認で断った場合は、削除しない', did);
+    did = await run('C:\\n/仕事', true, [false]);
+    ok(kinds(did) === '確認', '最初の確認で断った場合は、ごみ箱へも入れない', did);
+    // 保存ディレクトリそのものは削除しない。core の `drop` は、中のノートもすべて削除するためである。
+    did = await run('C:\\n', { why: '使えません' }, [true, true]);
+    ok(!did.some((d) => d[0] === 'book'), '保存ディレクトリそのものは、ごみ箱へ入れられなくても削除しない', did);
 }
 
 // 左の列のフォルダの名前は、パスの最後の要素で表示する（依頼 596）。
@@ -477,7 +546,7 @@ console.log('build-win.js の --out に絶対パスを渡したとき、その�
     ok(rel === 'C:\\amber\\src\\dist', '相対パスは、実行したフォルダから数える', rel);
 }
 
-dropTest().then(() => {
+dropTest().then(railDropTest).then(() => {
     console.log(bad ? '\n' + bad + ' 件が失敗しました' : '\nすべて成功しました');
     process.exit(bad ? 1 : 0);
 }, (e) => { console.error(e); process.exit(2); });

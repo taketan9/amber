@@ -43,6 +43,8 @@ enum Walk {
 
     private static var bad: [(String, String)] = []
     private static var ran = 0
+    /// シミュレータに対象が無いために確認できなかった内容。件数の前に出力する。
+    private static var skipped: [String] = []
 
     /// 項目を1つ実行し、例外が発生しないかと、結果が正しいかを確認する。
     /// `body` は、合格の場合に nil を、不合格の場合に記録へ残す理由を返す。
@@ -212,7 +214,10 @@ enum Walk {
             }
             if !moved.path.contains("段取り") { return "移っていません: \(moved.path)" }
             try store.move(moved, to: nil)
-            return nil
+            guard let back = store.notes.first(where: { $0.title == n.title }) else {
+                return "戻した先で見つかりません"
+            }
+            return back.path == n.path ? nil : "元の場所に戻っていません: \(back.path)"
         }
         step("複製すると、二本になる") {
             let before = store.notes.count
@@ -393,9 +398,9 @@ enum Walk {
         }
 
         // MARK: 三の四。ほかの予定表（依頼 456）
-        if let site = ProcessInfo.processInfo.environment["SITE"],
-           let ics = Clipping.reach(site + "away.ics") {
+        if let site = ProcessInfo.processInfo.environment["SITE"] {
             await step("iCal（.ics）の予定表を読み込む") {
+                guard let ics = Clipping.reach(site + "away.ics") else { return "試験用の URL を許可しません: \(site)" }
                 let text = try await Away.fetch(ics)
                 let name = try Away.check(text)
                 if name != "家の予定" { return "名前が \(name) です" }
@@ -531,14 +536,19 @@ enum Walk {
             if Clipping.reach("file:///etc/hosts") != nil { return "file: の URL を許可しました" }
             return Clipping.reach("   ") == nil ? nil : "空の入力を URL にしました"
         }
-        if let site = ProcessInfo.processInfo.environment["SITE"],
-           let url = Clipping.reach(site) {
+        if let site = ProcessInfo.processInfo.environment["SITE"] {
             await step("Web からインポート") {
+                guard let url = Clipping.reach(site) else { return "試験用の URL を許可しません: \(site)" }
                 let hand = Clipping()
                 await hand.warm()
                 let got = try await hand.clip(url)
                 if got.title.isEmpty { return "タイトルが取れません" }
                 if !got.body.contains("出典:") { return "出典の行がありません" }
+                if !got.body.contains("本文らしいところだけ採るか") { return "本文を取り込めていません: \(got.body)" }
+                // ページの案内（`nav`）と足（`footer`）の文字は、本文に入れない。
+                for extra in ["戻る", "足の文字。"] where got.body.contains(extra) {
+                    return "本文ではない「\(extra)」が入っています"
+                }
                 return nil
             }
         }
@@ -711,6 +721,8 @@ enum Walk {
                         return "参照のみの予定表に追加したときのエラーの文言が違います: \(e.localizedDescription)"
                     }
                 }
+            } else {
+                skipped.append("参照のみの予定表への追加が断られること（端末に参照のみの予定表がありません）")
             }
             return nil
         }
@@ -776,6 +788,10 @@ enum Walk {
             CalPrefs.weekend = false
             CalPrefs.hereColor = "#c0392b"
             if CalPrefs.weekend { return "土日が戻っています" }
+            // 保存先のキーが変わると、利用者の設定が失われるため、キーを指定して読む。
+            let kept = UserDefaults.standard
+            if kept.object(forKey: "amber.calWeekend") as? Bool != false { return "土日の設定が保存されていません" }
+            if kept.string(forKey: "amber.calHereColor") != "#c0392b" { return "個人カレンダーの色が保存されていません" }
             if CalPrefs.colorName(CalPrefs.hereColor) != "カーマイン" { return "色の名前が \(CalPrefs.colorName(CalPrefs.hereColor))" }
             return nil
         }
@@ -1358,6 +1374,7 @@ enum Walk {
             print("✗ \(name)")
             print("   \(why)")
         }
+        for what in skipped { print("確認を省きました: \(what)") }
         print("\(ran) とおり動かして、\(bad.isEmpty ? "落ちたものはありません" : "\(bad.count) 件おかしいです")")
         // 出力をすべて書き出してから終了する。
         fflush(stdout)

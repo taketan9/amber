@@ -38,13 +38,14 @@ function fromWindow() {
 
 /// iPhone 版のソースに、注記の名前の表が無いことを確認する。
 /// iPhone 版は core の `to_html` が作った HTML を表示する。別に表を持つと、名前が食い違う場合がある。
-function phoneHasItsOwn() {
+function phoneHasItsOwn(names) {
     const dir = path.join(root, 'ios', 'Cian');
     const found = [];
     for (const name of fs.readdirSync(dir).filter((n) => n.endsWith('.swift'))) {
         const s = fs.readFileSync(path.join(dir, name), 'utf8');
+        // 表の書き方（辞書・`case`）によらず検出するため、名前だけの文字列（`"備忘"`）があるかで判定する。
         // 3つ以上の種類がそろった場合だけ「表」として扱う。1語だけなら、ただの文字のため。
-        const hit = KINDS.filter((k) => new RegExp('"' + k + '"\\s*:\\s*\\("').test(s));
+        const hit = KINDS.filter((k) => names[k] && s.includes('"' + names[k] + '"'));
         if (hit.length >= 3) found.push(name + '（' + hit.join('・') + '）');
     }
     return found;
@@ -68,7 +69,7 @@ for (const k of KINDS) {
     }
 }
 
-const own = phoneHasItsOwn();
+const own = phoneHasItsOwn(three.core);
 if (own.length) {
     bad += 1;
     console.log('✗ iPhone が自分の見出しの表を持っています: ' + own.join(' / '));
@@ -78,6 +79,8 @@ if (own.length) {
 
 /* はじめの案内とようこそ画面の文が、デスクトップ版と iPhone 版で同じかを確認する（依頼 654・656・657）。
  * 両方を使う家族に、同じボタンを同じ文で説明するためである。 */
+const MIN_TOUR = 5;   // 案内の文の数
+const MIN_HELLO = 6;  // 見出しと説明の3組
 const lines = (text, from, to) => {
     const a = text.indexOf(from);
     if (a < 0) return null;
@@ -101,6 +104,11 @@ const quoted = (chunk) => [...chunk.matchAll(/say:\s*(?:'([^'\\]*(?:\\.[^'\\]*)*
     } else {
         const x = quoted(a);
         const y = quoted(b);
+        // 文を1つも読み取れない場合も両方が同じになるため、読み取れた件数を先に確認する。
+        if (x.length < MIN_TOUR || y.length < MIN_TOUR) {
+            bad += 1;
+            console.log(`✗ はじめの案内の文を ${MIN_TOUR} 件以上読み取れません（デスクトップ版 ${x.length} 件・iPhone ${y.length} 件）`);
+        }
         if (x.join('\u0000') !== y.join('\u0000')) {
             bad += 1;
             console.log('✗ はじめの案内の文が、デスクトップ版と iPhone で違います');
@@ -128,6 +136,10 @@ const phrases = (chunk) => [...chunk.matchAll(/'([^'\\]*(?:\\.[^'\\]*)*)'|"([^"\
     } else {
         const x = phrases(a);
         const y = phrases(b);
+        if (x.length < MIN_HELLO || y.length < MIN_HELLO) {
+            bad += 1;
+            console.log(`✗ ようこそ画面の文を ${MIN_HELLO} 件以上読み取れません（デスクトップ版 ${x.length} 件・iPhone ${y.length} 件）`);
+        }
         if (x.join('\u0000') !== y.join('\u0000')) {
             bad += 1;
             console.log('✗ ようこそ画面の文が、デスクトップ版と iPhone で違います');

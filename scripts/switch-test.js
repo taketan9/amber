@@ -3,17 +3,9 @@
  * 実行: node scripts/switch-test.js（防ぐ不具合と試験の仕組みの説明: docs/source-notes.ja.md） */
 'use strict';
 const { screenSource } = require('./gui-source');
-const fs = require('fs');
-const path = require('path');
 
-// 画面の代わりに、軽い DOM（jsdom）を使う。jsdom が無い場合は試験を飛ばす（paper-test と同じ）。
-let JSDOM;
-try {
-    ({ JSDOM } = require(path.join(__dirname, '..', 'gui', 'node_modules', 'jsdom')));
-} catch {
-    console.log('jsdom がありません。この試験を飛ばします（gui で npm install を実行すると、試験が実行されます）');
-    process.exit(0);
-}
+// 画面の代わりに、軽い DOM（jsdom）を使う。
+const JSDOM = require('./page-engine').needDom();
 
 const src = screenSource();
 

@@ -6,6 +6,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { ROOT, LANGS, listCode, bodyText, withoutComments } = require('./code-files.js');
 
+const files = listCode();
 const LEDGER = path.join(__dirname, 'dup-ledger.json');
 const WINDOW = 10;
 const FAMILY = { js: 'js', rs: 'rs', swift: 'swift', py: 'py', sh: 'sh' };
@@ -23,7 +24,7 @@ function codeLines(file) {
 
 /// 10行以上同じ処理が続く組を [{ a, aFrom, aTo, b, bFrom, bTo, lines }] で返す。
 function groups() {
-    const code = new Map(listCode().map((f) => [f, codeLines(f)]));
+    const code = new Map(files.map((f) => [f, codeLines(f)]));
     const seen = new Map();
     for (const [file, lines] of code) {
         for (let i = 0; i + WINDOW <= lines.length; i++) {
@@ -89,7 +90,7 @@ function main() {
         process.exit(1);
     }
     const total = Object.values(old).reduce((a, b) => a + b, 0);
-    console.log(`OK: ${WINDOW}行以上同じ処理が続く組 ${now.length} 組（増えていません${total > now.length ? `。${total - now.length} 組減りました。--update で記録ファイルを更新できます` : ''}）`);
+    console.log(`OK: ${WINDOW}行以上同じ処理が続く組 ${now.length} 組（調べたファイル ${files.length} 個・増えていません${total > now.length ? `。${total - now.length} 組減りました。--update で記録ファイルを更新できます` : ''}）`);
 }
 
 main();

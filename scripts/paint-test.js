@@ -4,15 +4,20 @@
 'use strict';
 const fs = require('fs');
 const path = require('path');
+const { screenFiles } = require('./gui-source');
 
-const files = ['gui/index.html'];
+const files = ['gui/index.html', ...screenFiles().map((f) => 'gui/' + f)];
+const sources = files.map((rel) => [rel, fs.readFileSync(path.join(__dirname, '..', rel), 'utf8')]);
 let bad = 0;
 
-for (const rel of files) {
-    const src = fs.readFileSync(path.join(__dirname, '..', rel), 'utf8');
-    // 定義されている名前（`--なにか:` の形で書いてあるもの）。
-    const known = new Set();
+// 定義されている名前。CSS の `--なにか:` の形と、画面の処理の `setProperty('--なにか'` の形を集める。
+// 定義と参照は別のファイルに書いてよいため、すべてのファイルの定義を合わせてから確認する。
+const known = new Set();
+for (const [, src] of sources) {
     for (const m of src.matchAll(/(--[a-zA-Z0-9-]+)\s*:/g)) known.add(m[1]);
+    for (const m of src.matchAll(/setProperty\(\s*'(--[a-zA-Z0-9-]+)'/g)) known.add(m[1]);
+}
+for (const [rel, src] of sources) {
     // 参照している名前。
     const used = new Map();
     for (const m of src.matchAll(/var\(\s*(--[a-zA-Z0-9-]+)/g)) {
@@ -28,8 +33,9 @@ for (const rel of files) {
         console.log(`✗ ${rel}: ${name} を ${times} か所で参照していますが、`
             + 'どこにも定義がありません');
     }
-    console.log(`${rel}: 色の名前 ${known.size} 個、参照 ${used.size} 種`);
+    if (used.size) console.log(`${rel}: 参照 ${used.size} 種`);
 }
+console.log(`色の名前 ${known.size} 個（${files.length} ファイル）`);
 
 /* 同じ予定は、どの表示でも同じ色にする（依頼 478）。カレンダーの5種類の表示の色は別々に書いてあり、
  * 予定の種類を追加したときに書き忘れやすいため、5か所すべてを確認する。 */
@@ -37,6 +43,9 @@ for (const rel of files) {
     const src = fs.readFileSync(path.join(__dirname, '..', 'gui', 'index.html'), 'utf8');
     // 色を付けている種類（自分のノートは初期設定の琥珀色のため数えない）。
     const kinds = ['away', 'here', 'team'];
+    // 色が同じかを比べるのは、「グループのセル目」を除く4か所である。
+    // 「グループのセル目」は人ごとの色（`--lane`）が優先して表示されるため、色があることだけを確認する。
+    const APART = 'グループのセル目';
     const places = [
         ['月のセル目', '#calbox .d .ev.'],
         ['週と日の帯', '#calbox .blk.'],
@@ -45,15 +54,24 @@ for (const rel of files) {
         ['グループのセル目', '#calbox .crowd .chip.'],
     ];
     for (const kind of kinds) {
+        const colors = new Map();
         for (const [where, prefix] of places) {
-            // `.team` は `.teamX` にも一致するため、名前の区切りまで確認する。
+            // `.team` は `.teamX` にも一致するため、名前の区切りまで確認する。左の線の色を、予定の種類の色とみなす。
             const at = new RegExp(
-                (prefix + kind).replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '(?![\\w-])');
-            if (at.test(src)) continue;
-            bad += 1;
-            console.log(`✗ ${where}に「${kind}」の色がありません。`
-                + `同じ予定が、表示によって別の色になります`);
+                (prefix + kind).replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '(?![\\w-])[^{}]*\\{[^}]*?border-left-color:\\s*([^;}]+)');
+            const m = at.exec(src);
+            if (!m) {
+                bad += 1;
+                console.log(`✗ ${where}に「${kind}」の色がありません。`
+                    + `同じ予定が、表示によって別の色になります`);
+                continue;
+            }
+            if (where !== APART) colors.set(where, m[1].trim());
         }
+        if (new Set(colors.values()).size <= 1) continue;
+        bad += 1;
+        console.log(`✗ 「${kind}」の予定が、表示によって別の色になります: `
+            + [...colors].map(([where, color]) => `${where} ${color}`).join(' / '));
     }
     console.log(`予定の色: ${kinds.length} 種 × ${places.length} の表示`);
 }

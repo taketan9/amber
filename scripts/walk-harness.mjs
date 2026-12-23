@@ -137,6 +137,9 @@ export async function step(name, src, want) {
     `);
     const why = [];
     if (r.bad) why.push(r.bad);
+    // 確認の処理が例外や時間切れで終わった場合も、失敗とする。値が無いため、値だけを見ると検出できない。
+    if (back.bad) why.push('Markdown に戻せるかを確認できません: ' + back.bad);
+    if (tabsOk.bad) why.push('タブのパスを確認できません: ' + tabsOk.bad);
     if (tabsOk.value && tabsOk.value !== 'ok') why.push(tabsOk.value);
     if (r.frozen) {
         why.push(...(r.where || []));
@@ -206,8 +209,19 @@ export async function ready() {
         return syncBusy ? '実行中の同期が終わりません' : true;`, true);
 }
 
+/// `walk.sh` が渡す環境変数のうち、値の無いものがあれば失敗とする。項目を実行せずに合格するのを防ぐためである。
+export function needEnv(names) {
+    tally.ran += 1;
+    const missing = names.filter((n) => !process.env[n]);
+    if (missing.length) bad.push({ name: '環境変数がそろっている', why: ['値がありません: ' + missing.join('・')] });
+}
+
 /// 結果を表示し、デスクトップ版との接続を閉じて終了する。失敗した項目だけを表示し、すべて通った場合は1行だけ表示する。
-export function report(times = []) {
+/// `least` は実行する件数の下限である。下回った場合は、実行していない項目があるため失敗とする。
+export function report(times = [], least = 0) {
+    if (tally.ran < least) {
+        bad.push({ name: '実行した件数', why: [`${tally.ran} 件しか実行していません（下限は ${least} 件）`] });
+    }
     console.log('');
     if (times.length) {
         console.log('大きいノート（一万二千行）で測ったもの:');

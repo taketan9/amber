@@ -199,7 +199,12 @@ async function run(name, md) {
         落第.push({ name, なぜ: 'HTML を作成できません: ' + e.message });
         return;
     }
-    if (one === null) { 戻せない.push(name); return; }
+    // null は、保存のときに画面の内容を使えない状態のため、失敗にする。
+    if (one === null) {
+        戻せない.push(name);
+        落第.push({ name, なぜ: 'Markdown に戻せません（paperToMd が null を返しました）' });
+        return;
+    }
 
     // 1回目の往復。
     if (one === md) 強い++;
@@ -215,7 +220,9 @@ async function run(name, md) {
         落第.push({ name: name + '（二周目）', なぜ: 'HTML を作成できません: ' + e.message });
         return;
     }
-    if (two !== null && !nearly(two, one)) {
+    if (two === null) {
+        落第.push({ name: name + '（二周目）', なぜ: 'Markdown に戻せません（paperToMd が null を返しました）' });
+    } else if (!nearly(two, one)) {
         落第.push({ name: name + '（二周目）', もと: one, 戻り: two, どこ: firstOff(one, two) });
     }
 }

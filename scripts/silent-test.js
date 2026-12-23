@@ -10,7 +10,7 @@ const ROOT = path.join(__dirname, '..');
 const LEDGER = path.join(__dirname, 'silent-ledger.json');
 
 /// 確認するフォルダ。`/vendor/` と `node_modules/` は外部のコードのため、確認しない。
-const DIRS = ['gui/', 'ios/Cian/', 'crates/', 'scripts/', 'mac/'];
+const DIRS = ['gui/', 'ios/Cian/', 'crates/', 'scripts/', 'mac/', 'packaging/'];
 const LANG = { '.js': 'js', '.mjs': 'js', '.rs': 'rs', '.swift': 'swift', '.py': 'py', '.sh': 'sh' };
 
 /// 無視する理由の書き方。同じ行か直前の行に「記録しない: 理由」がある箇所は、検出しない。
@@ -20,17 +20,26 @@ const ALLOW = /記録しない[:：]\s*\S/;
 const JP = /[぀-ヿ㐀-鿿豈-﫿＀-￯]/;
 const ID = /[\p{L}\p{N}\p{M}_$]/u;
 
+/// 確認するファイルの数の下限。今は約180個ある。言語を絞って数えるときは、絞る前の数と比べる。
+const MIN_FILES = 100;
+
+/// 調べるファイルを読み取れない場合に、理由を表示して失敗にする。0件のときに「増えていない」と判定しないためである。
+function enoughFiles(n) {
+    if (n >= MIN_FILES) return;
+    console.error(`NG: 調べるファイルが ${n} 個しか見つかりません（下限 ${MIN_FILES} 個）。読み取りの処理を確認してください`);
+    process.exit(1);
+}
+
 /// 確認するファイルを返す。追跡していないファイルも含める。
 /// 新しく作ったファイルをコミットする前に確認できるようにするためである。
 function listFiles(langs) {
     const out = execFileSync('git', ['-C', ROOT, '-c', 'core.quotepath=false', 'ls-files', '-z',
         '--cached', '--others', '--exclude-standard', '--', ...DIRS], { encoding: 'utf8' });
-    const seen = new Set();
-    return out.split('\0').filter(Boolean)
+    const all = [...new Set(out.split('\0').filter(Boolean))]
         .filter((f) => !f.includes('/vendor/') && !f.includes('node_modules/'))
-        .filter((f) => langs.includes(LANG[path.extname(f)]))
-        .filter((f) => !seen.has(f) && seen.add(f) && fs.existsSync(path.join(ROOT, f)))
-        .sort();
+        .filter((f) => LANG[path.extname(f)] && fs.existsSync(path.join(ROOT, f)));
+    enoughFiles(all.length);
+    return all.filter((f) => langs.includes(LANG[path.extname(f)])).sort();
 }
 
 /// ソースを先頭から読み、kind に各文字の種類（コード・文字列・コメント）を書き込む。`scan` が使う。
@@ -222,6 +231,13 @@ function mask(text, kind) {
         out[i] = c === '\n' || kind[i] === 0 ? c : kind[i] === 1 ? '"' : ' ';
     }
     return out.join('');
+}
+
+/// Rust の試験関数の名前と位置を [{ name, at }] で返す。masked は `mask` の結果である。
+/// `#[test]` と `fn` の間にある別の属性（`#[ignore]` など）は読み飛ばす。
+function rustTests(masked) {
+    const re = /#\[test\](?:\s*#\[[^\]]*\])*\s*(?:pub\s+)?(?:async\s+)?fn\s+([\p{L}\p{N}_]+)/gu;
+    return [...masked.matchAll(re)].map((m) => ({ name: m[1], at: m.index + m[0].length - m[1].length }));
 }
 
 /// 文字の位置から行の番号（1 から始まる）を求める関数を返す。
@@ -532,7 +548,7 @@ function ledgerMain(opts) {
         process.exit(1);
     }
     const shrink = removed ? `。${removed} 件減りました。--update で記録ファイルを更新できます` : '';
-    console.log(`OK: ${opts.what} ${opts.now.length} 件（増えていません${shrink}）`);
+    console.log(`OK: ${opts.what} ${opts.now.length} 件（調べたファイル ${opts.files} 個・増えていません${shrink}）`);
 }
 
 function main() {
@@ -541,6 +557,7 @@ function main() {
         file: LEDGER,
         what: '失敗を何も残さずに捨てる箇所',
         now,
+        files: listFiles(['js', 'rs', 'swift', 'py']).length,
         keys: (obj) => (obj['箇所'] || []).map((e) => `${e['ファイル']}\t${e['関数']}\t${e['行の中身']}\t${e['番号']}`),
         write: (list) => ({
             'メモ': '失敗を何も残さずに捨てる箇所の記録ファイル。増えた場合だけ node scripts/silent-test.js が失敗する。'
@@ -556,6 +573,6 @@ function main() {
     });
 }
 
-module.exports = { ROOT, JP, LANG, listFiles, scan, mask, lineIndex, python, ledgerMain };
+module.exports = { ROOT, JP, LANG, listFiles, enoughFiles, scan, mask, rustTests, lineIndex, python, ledgerMain };
 
 if (require.main === module) main();

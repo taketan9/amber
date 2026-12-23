@@ -10,11 +10,12 @@ if [ ! -f "$FW" ]; then
     exit 1
 fi
 
-# 版の数字（`Cargo.toml`）も見る。版だけを上げた場合に、画面とエンジンで異なる版が表示されるためである。
-# 空行は `sed` で除く。`grep -v` は該当する行が無いと 1 を返し、`set -e` で何も表示せずに終了する。
-NEWER=$(find crates/amber-core/src crates/amber-ffi/src -name '*.rs' -newer "$FW")
+# ファイルを削除すると、フォルダの更新日時だけが変わる。削除も検出するため、フォルダも調べる。
+NEWER=$(find crates/amber-core/src crates/amber-ffi/src \( -name '*.rs' -o -type d \) -newer "$FW")
+# 版の数字（`Cargo.toml`）と外部クレートの版（`Cargo.lock`）も見る。版だけを上げた場合も、エンジンが古くなるためである。
 STAMPS=$(find Cargo.toml crates/amber-core/Cargo.toml crates/amber-ffi/Cargo.toml \
-              -newer "$FW")
+              Cargo.lock -newer "$FW")
+# 空行は `sed` で除く。`grep -v` は該当する行が無いと 1 を返し、`set -e` で何も表示せずに終了する。
 NEWER=$(printf '%s\n%s' "$NEWER" "$STAMPS" | sed '/^$/d' | head -5)
 if [ -n "$NEWER" ]; then
     echo "error: エンジンがソースより古いです。scripts/ios-build.sh を実行してください。"

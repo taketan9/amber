@@ -5,6 +5,7 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const { execFileSync } = require('node:child_process');
+const { scan } = require('./silent-test.js');
 
 const ROOT = path.join(__dirname, '..');
 const ONLY = process.argv.slice(2);
@@ -134,18 +135,44 @@ function found(line, pattern) {
 /// 英語の説明文の行かどうかを判定する。コマンドの例・CSS のセレクタ・記号の名前・エラーの文は、
 /// 入力するもの、または表示されるもののため、英語のままでよい。
 function englishProse(line) {
-    let t = line.replace(/^\s*(\/\/\/|\/\/!|\/\/|\/\*+|#(?!!)|\*|<!--)\s*/, '').trim();
+    let t = line.replace(/"""/g, ' ').replace(/^\s*(\/\/\/|\/\/!|\/\/|\/\*+|#(?!!)|\*|<!--)\s*/, '').trim();
     if (/[ぁ-んァ-ヶ一-龥]/.test(t)) return false;
     // コマンドの例・パス・起動オプション。
     if (/^(node|npm|npx|cargo|python3?|bash|sh|zsh|git|gh|curl|scripts[\\/]|\.[\\/]|--|\||dist[\\/]|target[\\/]|package\.json|Error:|MARK:)/.test(t)) return false;
     // CSS のセレクタ。
     if (/[{};]\s*$|^[#.][\w-]+[\s,.:]|::before|::after|:hover|:not\(/.test(t)) return false;
+    // 数値と名前の対応表（`0=log 1=info`）。
+    if (/\b\d+=\w/.test(t)) return false;
     // 矢印を使った対応表（`- 名前` → `(記号, 中身)` の形）。
     if (/[→←]/.test(t)) return false;
     // 逆引用符と引用符の中は、書いてあるとおりに入力するものなので、語を数える前に除く。
     t = t.replace(/`[^`]*`/g, ' ').replace(/"[^"]*"/g, ' ');
     const words = t.match(/[A-Za-z][A-Za-z'-]{2,}/g) || [];
     return words.length >= 4;
+}
+
+/// 文字列とコメントを `scan` で見分ける拡張子と、渡す言語の名前。C のコメントは JavaScript と同じ書き方である。
+const SCAN = { '.js': 'js', '.mjs': 'js', '.rs': 'rs', '.swift': 'swift', '.c': 'js' };
+
+/// 行ごとの、コードの後ろか途中に書いたコメントの文字を返す。無い行は空の文字列になる。
+function trailing(ext, text) {
+    const lines = text.split('\n');
+    if (SCAN[ext]) {
+        const kind = scan(text, SCAN[ext]);
+        let at = 0;
+        return lines.map((l) => {
+            const from = at;
+            at += l.length + 1;
+            return l.replace(/[^]/g, (c, i) => (kind[from + i] === 2 ? c : ' ')).trim();
+        });
+    }
+    if (ext === '.html') return lines.map((l) => (l.match(/\/\*.*?\*\/|<!--.*?-->/g) || []).join(' '));
+    // Python・シェル・YAML・TOML は、引用符の中を除いた `#` から後ろをコメントとみなす。
+    return lines.map((l) => {
+        const bare = l.replace(/'[^']*'|"[^"]*"/g, (q) => ' '.repeat(q.length));
+        const m = /\s#\s/.exec(bare);
+        return m ? l.slice(m.index).trim() : '';
+    });
 }
 
 /// 検査の対象の行を、コードブロックの中かどうかと一緒に返す。
@@ -159,6 +186,7 @@ function comments(file, text) {
     // Python は docstring（三連引用符の中）も対象にする。
     // `#` の行だけでは、docstring に説明を書いたスクリプトが検査から漏れるためである。
     let doc = false;
+    const tails = ext === '.md' ? [] : trailing(ext, text);
     text.split('\n').forEach((line, i) => {
         if (ext === '.md' && /^\s*(```|~~~)/.test(line)) { fence = !fence; return; }
         if (ext === '.py') {
@@ -168,6 +196,7 @@ function comments(file, text) {
             if (inside || ticks) { out.push([i + 1, line, fence]); return; }
         }
         if (mark.test(line) || (ext === '.md' && line.trim())) { out.push([i + 1, line, fence]); return; }
+        if (tails[i]) out.push([i + 1, tails[i], fence]);
         // 画面の文言とログも見る（依頼 761）。引用符の中の日本語の文字列に、語の検査だけを行う。
         // 引用符の外は識別子で、識別子は直さない決まりのためである（`docs/writing-style.ja.md` の6章）。
         if (ext !== '.md') {
@@ -185,7 +214,7 @@ function main() {
         .filter((f) => DIRS.some((d) => f.startsWith(d)) || ROOTS.includes(f))
         .filter((f) => !f.startsWith('gui/node_modules') && !f.includes('/vendor/'))
         .filter((f) => !SKIP.some((s) => f.startsWith(s)))
-        .filter((f) => /\.(rs|swift|js|mjs|py|sh|yml|toml|md|html)$/.test(f))
+        .filter((f) => /\.(rs|swift|js|mjs|c|py|sh|yml|toml|md|html)$/.test(f))
         // 引数を渡した場合は、引数のパスで始まるファイルだけを確認し、見つけた場所をすべて表示する。
         .filter((f) => !ONLY.length || ONLY.some((o) => f.startsWith(o)));
 

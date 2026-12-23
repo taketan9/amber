@@ -1426,6 +1426,22 @@ try { await setBody({ ...FIXTURES[0], md: 'ここは総当たりが使うノー�
 clearInterval(guard);
 if (stalled) record({ fx: 'スクリプト', target: '-', where: '-', op: '-', why: [stalled], name: '[スクリプト] 進まないため中止した' });
 
+/// 実行する件数の下限（`QUICK` の場合は主な行だけ）と、決まりの無い結果の上限。項目や決まりを変えた場合は、値も直す。
+const LEAST = QUICK ? 525 : 2755;
+const MOST_UNDECIDED = 0;
+/// 件数や接続の失敗を、報告に1件として加える。件数には数えない。
+function fail(name, why) {
+    cases.push({ fx: 'スクリプト', target: '-', where: '-', op: '-', why: [why], name: '[スクリプト] ' + name });
+    console.log('  ✗ ' + name + '：' + why);
+}
+if (gone && !stalled) fail('接続が切れた', 'デスクトップ版との接続が切れたため、残りの項目を実行していません');
+if (ONLY && !ran) fail('実行した件数', `ONLY（${process.env.ONLY}）に当たる項目がありません`);
+if (!ONLY && ran < LEAST) fail('実行した件数', `${ran} 件しか実行していません（下限は ${LEAST} 件）`);
+const undecided = cases.filter((c) => !(c.why && c.why.length) && c.want === undefined && c.st).length;
+if (undecided > MOST_UNDECIDED) {
+    fail('決まりの無い結果', `見たままが ${undecided} 件あります（上限は ${MOST_UNDECIDED} 件）。報告の「見たまま」を参照してください`);
+}
+
 /* 報告 */
 
 mkdirSync(OUT, { recursive: true });

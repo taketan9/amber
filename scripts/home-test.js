@@ -62,6 +62,8 @@ console.log('試験用のホームフォルダを渡したとき、実際のフ�
     // 文字列で比較する処理で、同じパスだと判定できないためである（`walk.sh` のコメント）。
     const t = load({ AMBER_TEST_HOME: '  /tmp/試験の家/  ' }).TEST_HOME;
     ok(t === '/tmp/試験の家/' || t === '/tmp/試験の家', '前後の空白を除く', t);
+    const twice = load({ AMBER_TEST_HOME: '/tmp//試験の家' }).TEST_HOME;
+    ok(twice === '/tmp/試験の家', '連続する区切りは1つにまとめる', twice);
 }
 
 console.log('渡さないときは、これまでと同じ動作になるか');
@@ -90,13 +92,38 @@ console.log('4か所とも、試験用のホームフォルダを参照してい
     const fr = main.slice(main.indexOf('function firstRoot()'));
     ok(/const docs = TEST_HOME \? testDirs\(TEST_HOME\)\.documents : /.test(fr.slice(0, fr.indexOf('\n}'))),
         '初めて開いたときの保存ディレクトリ（firstRoot）。これが無いと実際の ~/Documents/cian が開く');
-    const cl = main.slice(main.indexOf('function clouds()'));
-    const clBody = cl.slice(0, cl.indexOf('\n}'));
-    ok(/const home = TEST_HOME \|\| os\.homedir\(\);/.test(clBody), 'クラウドのフォルダ（clouds）');
-    // Windows でホームフォルダの外を指す3つ（環境変数・ドライブ名）は、試験用のホームフォルダでは参照しない。
-    const guarded = clBody.slice(clBody.indexOf('if (!TEST_HOME) {'));
-    ok(/if \(!TEST_HOME\) \{[\s\S]*process\.env\.OneDrive[\s\S]*OneDriveCommercial[\s\S]*G:/.test(guarded),
-        'Windows の OneDrive・ドライブ名は、試験用のホームフォルダでは参照しない');
+}
+
+/// `clouds` と `cloudName` を main.js から切り出し、すべてのフォルダがある模擬の環境で実行して、返す場所を並べる。
+function cloudDirs(testHome, platform) {
+    const cut = (head) => {
+        const at = main.indexOf(head);
+        if (at < 0) { console.error('gui/main.js から切り出せません: ' + head); process.exit(2); }
+        return main.slice(at, main.indexOf('\n}\n', at) + 3);
+    };
+    const env = { OneDrive: 'C:\\実際\\OneDrive', OneDriveConsumer: 'C:\\実際\\OneDrive', OneDriveCommercial: 'C:\\実際\\会社' };
+    const fakeFs = {
+        statSync: () => ({ isDirectory: () => true }),
+        realpathSync: (d) => d,
+        readdirSync: () => ['GoogleDrive-a@example.com'],
+    };
+    // eslint-disable-next-line no-new-func
+    return new Function('process', 'fs', 'os', 'path', 'TEST_HOME',
+        cut('function clouds()') + cut('function cloudName(raw)') + '\nreturn clouds;')(
+        { env, platform }, fakeFs, { homedir: () => '/実際の家' }, path.posix, testHome)().map((c) => c.dir);
+}
+
+console.log('クラウドのフォルダを、試験用のホームフォルダの下だけで探すか');
+for (const platform of ['darwin', 'win32']) {
+    const home = '/tmp/試験の家';
+    const dirs = cloudDirs(home, platform);
+    ok(dirs.length > 0 && dirs.every((d) => d.startsWith(home + '/')), platform + ': 試験用のホームフォルダの外を返さない', dirs);
+    // 試験用のホームフォルダを指定しない場合は、実際の場所を返す。模擬の環境が動作していることの確認も兼ねる。
+    const real = cloudDirs('', platform);
+    ok(real.includes('/実際の家/Dropbox'), platform + ': 指定が無ければ、実際のホームフォルダの下を返す', real);
+    if (platform !== 'win32') continue;
+    ok(['C:\\実際\\OneDrive', 'C:\\実際\\会社', 'G:\\My Drive'].every((d) => real.includes(d)),
+        platform + ': 指定が無ければ、環境変数とドライブ名の場所も返す', real);
 }
 
 console.log('試験のスクリプトが、実際の amber.json をコピーしたり削除したりしないか');

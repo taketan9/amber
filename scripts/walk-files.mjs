@@ -268,11 +268,16 @@ await step('ほかの形：.py は開いて保存しても、一字も変わら�
     const before = (await ask('read', { path: out })).text;
     await openGuest(out);
     await new Promise((g) => setTimeout(g, 400));
+    // 保存が実行されたことを、ファイルの記録（更新日時を含む）の変化と、未保存の印が消えたことで確認する。
+    const stampOf = async () => JSON.stringify((await ask('read', { path: out })).stamp);
+    const was = await stampOf();
     state.dirty = true;
     await save();
+    const saved = !state.dirty && await stampOf() !== was;
     await new Promise((g) => setTimeout(g, 600));
     await closeGuest();
     const after = (await ask('read', { path: out })).text;
+    if (!saved) return '保存が実行されていません';
     if (after !== before) return '変わりました: ' + JSON.stringify(after.slice(0, 120));
     return true;`, true);
 await step('ほかの形：フォルダは開かない', `
@@ -388,7 +393,11 @@ await step('貼る：行頭のタブや空白は落ちる。ただし枠の中�
     await ask('delete', { path: at });
     await reload({ quiet: true });
     if (back.includes(NB)) return '改行されない空白（U+00A0）が ' + (back.split(NB).length - 1) + ' 個残りました';
-    if (!back.includes('タブ始まり')) return '貼り付けた内容が消えました';
-    if (/^[ ]+タブ始まり/m.test(back)) return '文章の行頭の空白が削除されていません';
+    for (const w of ['タブ始まり', '空白始まり']) {
+        const row = back.split(LF).find((x) => x.includes(w));
+        if (row === undefined) return '貼り付けた内容が消えました: ' + w;
+        // 行頭に残る空白は、半角空白・タブ・全角空白（U+3000）のどれも失敗とする。
+        if ([' ', TAB, String.fromCharCode(0x3000)].includes(row[0])) return '文章の行頭の空白が削除されていません: ' + JSON.stringify(row);
+    }
     if (!back.includes('    return x')) return 'コードブロックの中のインデントまで削除されました';
     return true;`, true);

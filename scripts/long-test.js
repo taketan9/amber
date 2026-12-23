@@ -9,8 +9,9 @@ const { ROOT, LANGS, listCode, functionSpans, pythonSpans, numberedKeys } = requ
 const LEDGER = path.join(__dirname, 'long-ledger.json');
 const LIMIT = 100;
 
+const files = listCode();
+
 function collect() {
-    const files = listCode();
     const py = pythonSpans(files.filter((f) => LANGS[path.extname(f)] === 'py'));
     const out = [];
     for (const file of files) {
@@ -50,7 +51,7 @@ function main() {
         process.exit(1);
     }
     const gone = Object.keys(old).length - now.length;
-    console.log(`OK: ${LIMIT}行を超える関数 ${now.length} 個（増えていません${gone > 0 ? `。${gone} 個減りました。--update で記録ファイルを更新できます` : ''}）`);
+    console.log(`OK: ${LIMIT}行を超える関数 ${now.length} 個（調べたファイル ${files.length} 個・増えていません${gone > 0 ? `。${gone} 個減りました。--update で記録ファイルを更新できます` : ''}）`);
 }
 
 main();

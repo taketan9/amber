@@ -57,9 +57,15 @@ fi
 [ -n "$boot" ] || { echo "iPhone のシミュレータが起動していません。"; exit 2 }
 
 (cd "$root" && ./scripts/ios-build.sh >/dev/null 2>&1) || { echo "エンジンをビルドできません（scripts/ios-build.sh）。"; exit 2 }
-(cd "$root/ios" && xcodebuild -project Cian.xcodeproj -scheme Cian \
+# ビルドの失敗は、出力の文字ではなく終了コードで判定する。
+# 失敗に気付かずに続けると、DerivedData に残っている前回のアプリを試験するためである。
+if ! (cd "$root/ios" && xcodebuild -project Cian.xcodeproj -scheme Cian \
   -sdk iphonesimulator -destination "platform=iOS Simulator,name=$dev" \
-  -quiet build 2>&1 | grep -E 'error:' ) && { echo "iPhone 版をビルドできません。"; exit 2 }
+  -quiet build) > "$work/build.txt" 2>&1; then
+  grep -E 'error:' "$work/build.txt" || tail -20 "$work/build.txt"
+  echo "iPhone 版をビルドできません。"
+  exit 2
+fi
 
 built=$(ls -d ~/Library/Developer/Xcode/DerivedData/Cian-*/Build/Products/Debug-iphonesimulator/Cian.app 2>/dev/null | head -1)
 [ -d "$built" ] || { echo "ビルドした iPhone 版（Cian.app）が見つかりません。"; exit 2 }

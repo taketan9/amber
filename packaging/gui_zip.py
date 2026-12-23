@@ -74,6 +74,7 @@ def check(at: Path) -> None:
 
     # フォルダの項目に、フォルダの属性が付いているかを確認する。
     # 付いていないと、Unix で展開したフォルダの中に入れないためである。
+    want(lambda x: x.endswith("/"), "フォルダの項目")
     for i in info:
         if not i.filename.endswith("/"):
             continue
