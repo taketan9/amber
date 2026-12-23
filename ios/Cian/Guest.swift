@@ -1,38 +1,26 @@
 import SwiftUI
 
-/// **ほかのアプリから渡された 1 つのファイルを、単発で開く**（依頼 659）。
-///
-/// デスクトップ版の `openGuest` と同じ考え方である。対象は amber のフォルダの外にある
-/// ファイルで、ノートの一覧には追加せず、タブで開く。画面の上部に「元のファイルを直しています」と
-/// 表示し、利用者が何も操作しなければ、元のファイルがそのまま更新される（本人の決定）。
-///
-/// **ファイルへのアクセス権は、ファイルを開いてから閉じるまで保持する。**
-/// 「ファイル」アプリから渡された場所はアクセス権が必要な場所である。
-/// `startAccessingSecurityScopedResource` を実行しないと、**画面には表示されるのに、
-/// 保存だけが通知されずに失敗する**ためである。
+/// ほかのアプリから渡された1つのファイルを、ノートの一覧に追加せずに開く（依頼 659・デスクトップ版の `openGuest`）。
+/// ファイルを閉じるまでアクセス権を保持する。アクセス権が無いと、表示はできても保存に失敗する。
 @MainActor
 final class Guest: ObservableObject {
     static let shared = Guest()
 
     @Published private(set) var note: Note?
     @Published var trouble: String?
-    /// 取り込んだ先のパス。画面がこのパスを参照して、ノートを開き直す。
+    /// 取り込んだ先のパス。画面が参照し、取り込んだノートを開き直す。
     @Published var adopted: String?
 
-    /// アクセス権を取得したファイルの URL。**ファイルを閉じるまで、アクセス権を解放しない。**
+    /// アクセス権を取得したファイルの URL。アクセス権は、ファイルを閉じるときに解放する。
     private var scoped: URL?
 
     var on: Bool { note != nil }
 
-    /// 開くことができる拡張子。**デスクトップ版と同じ 3 種類である。**
+    /// 開くことができる拡張子（デスクトップ版と同じ3種類）。
     static let kinds = ["md", "markdown", "txt"]
 
-    /// ファイルを「コード」画面（そのままのテキスト）で開くかどうか。`.txt` の場合は
-    /// 「コード」画面で開く（本人の決定）。
-    ///
-    /// 「表示」画面で開くと、`# ` が見出しに、`* ` が箇条書きに変換され、保存した際に
-    /// amber の書き方にそろえられる。`.md` は、変換して保存しても内容が変わらないことを
-    /// `round-test.js` が総当たりで確認しているが、`.txt` を amber の書き方にそろえる理由は無いため。
+    /// ファイルを「コード」画面で開くか。`.txt` の場合に true を返す。
+    /// 「表示」画面で保存すると、`# ` や `* ` で始まる行が、amber の Markdown の書き方に変わるためである。
     var bare: Bool { (note?.path ?? "").lowercased().hasSuffix(".txt") }
 
     func take(_ url: URL) {
@@ -55,8 +43,8 @@ final class Guest: ObservableObject {
             return
         }
         note = one
-        // **はじめの案内の表示中にファイルが渡された場合は、案内を終了する**（依頼 659）。
-        // ファイルを開くために来た利用者の画面に、案内を重ねたままにしないため。
+        // はじめの案内の表示中にファイルが渡された場合は、案内を終了する（依頼 659）。
+        // 開いたファイルの上に、案内が重なったままにならないようにする。
         Tour.shared.shut()
     }
 
@@ -66,11 +54,8 @@ final class Guest: ObservableObject {
         note = nil
     }
 
-    /// **ファイルを ambər のフォルダに取り込む（移動する）。** 判断は core（`adopt`）が行う。
-    /// core は、ファイルをコピーし、画像もコピーし、内容が同じかを確認したあとで、
-    /// **初めて元のファイルを削除する。**
-    ///
-    /// `.txt` は `.md` に名前が変更される。ノートの一覧に表示されるのは `.md` だけのため。
+    /// ファイルを ambər のフォルダに移動して取り込む。一覧に表示できるように、`.txt` は `.md` に変更する。
+    /// core の `adopt` が、ファイルと画像をコピーし、内容が同じかを確認した後に、元のファイルを削除する。
     func adopt(into dir: String) {
         guard let note else { return }
         do {
@@ -85,9 +70,7 @@ final class Guest: ObservableObject {
 }
 
 /// ほかのアプリから渡されたファイルの状態を監視し、一覧の画面に伝える ViewModifier。
-///
-/// **監視の処理を 1 つの ViewModifier にまとめる。** `ContentView` の本体に `onChange` を
-/// 追加するたびに、Swift の型検査が時間切れで失敗するためである（依頼 656）。
+/// `ContentView` に `onChange` を追加すると Swift の型検査が時間切れになるため、分けている（依頼 656）。
 struct GuestHooks: ViewModifier {
     @ObservedObject var guest = Guest.shared
     /// ほかのアプリから渡されたファイルを、タブで開く（`Desk.open`）。

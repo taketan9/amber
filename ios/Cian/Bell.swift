@@ -4,8 +4,8 @@ import UserNotifications
 /// ノートに書かれた通知の設定。
 struct Reminder: Equatable {
     var once: String = ""
-    /// 時刻の無い 1 回だけの通知（終日の予定・`remind: 2026-12-05`）。通知する時刻が無いため
-    /// OS には登録しないが、**「通知設定」の画面で削除してはいけない**（依頼 724）。
+    /// 時刻の無い、1回だけの通知の日付（終日の予定）。OS には登録しない。
+    /// 「通知設定」の画面で決定したときに、終日の予定が削除されないように持つ（依頼 724）。
     var day: String = ""
     /// "", "daily", "weekly", "monthly"
     var kind: String = ""
@@ -45,20 +45,14 @@ struct Reminder: Equatable {
     }
 }
 
-/// iPhone の OS に通知を登録する処理である。
-///
-/// **amber は、決まった時刻に自分で処理を実行できない。** iOS は、サンドボックスの中のアプリを
-/// 決まった時刻（たとえば水曜の 9 時）に起動して、ファイルを書かせることはしないためである。
-/// 実行できるように見せると、繰り返しの処理が、通知なく「アプリを開いたときだけ」実行されることになる。
-/// このため、*通知*は OS に登録して時刻どおりに表示し、ノートへの記録は、次に amber を
-/// 開いたときに行う。ノートの中の `last` は、この記録のための項目である。
-///
+/// iPhone の OS に通知を登録する。iOS は決まった時刻に amber の処理を実行しないため、通知の表示は OS に任せる。
+/// 繰り返しの記録（ノートの `last`）は、次に amber を開いたときに書き込む。
 @MainActor
 enum Bell {
     static let dayNames = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"]
     static let dayLabels = ["月", "火", "水", "木", "金", "土", "日"]
 
-    /// 通知の許可を求める。許可を求めるのは 1 回だけとする。利用者が拒否した場合も、それを利用者の回答として扱い、起動のたびには尋ねない。
+    /// 通知の許可を求める。拒否された場合は、起動のたびに確認しない。
     static func ask() async -> Bool {
         let c = UNUserNotificationCenter.current()
         if let granted = try? await c.requestAuthorization(options: [.alert, .sound, .badge]) {
@@ -67,14 +61,11 @@ enum Bell {
         return false
     }
 
-    /// このノートの通知を OS に登録する。そのノートについて登録済みのものは
-    /// 置き換える。
-    ///
-    /// 通知の識別子はノートのパスにする。登録し直すと、前の通知が置き換わり、重複しない。
-    /// 5 回編集したノートの通知が、5 回表示されないようにするためである。
+    /// ノートの通知を OS に登録する。
+    /// 識別子はノートのパスなので、登録し直すと前の通知が置き換わり、重複しない。
     #if DEBUG
-    /// 総ざらいが確認するための記録（依頼 723）。総ざらいはアプリを入れ直すため通知の
-    /// 許可が無く、OS は登録を拒否する。このため、**何を登録しようとしたか**だけを、ここで確認する。
+    /// 総ざらいが確認するための、登録しようとした通知の記録（依頼 723）。
+    /// 総ざらいでは通知の許可が無く、OS が登録を拒否するため、記録で確認する。
     static var asked: [String] = []
     #endif
 
@@ -91,9 +82,8 @@ enum Bell {
         // 利用者が通知の対象のノートを自分で探すことになるため。
         body.userInfo = ["path": note.path]
 
-        // **過ぎた時刻の通知は登録しない**（依頼 723）。amber は開くたびにすべてのノートの通知を
-        // 登録し直すため、過去の 1 回だけの通知を登録すると、OS が 1 つのアプリに許可する数（64 件）が
-        // 過ぎた予定で埋まるためである。
+        // 過ぎた時刻の通知は登録しない（依頼 723）。
+        // OS が1つのアプリに許可する 64 件が、過ぎた予定で埋まることを防ぐためである。
         if !r.once.isEmpty, let at = parts(r.once),
            let when = Calendar.current.date(from: at), when > Date() {
             #if DEBUG
@@ -108,9 +98,7 @@ enum Bell {
             when.minute = r.minute
             switch r.kind {
             case "weekly":
-                // `DateComponents.weekday` は日曜を 1 と数え、ノート側は月曜を 0 と
-                // 数える。ここを誤ると繰り返しの通知がすべて 1 日ずれるが、画面には
-                // 何も表示されないため注意する。
+                // `DateComponents.weekday` は日曜を 1、ノートは月曜を 0 と数えるため、変換する。
                 when.weekday = (r.n + 1) % 7 + 1
             case "monthly":
                 when.day = r.n
@@ -124,9 +112,8 @@ enum Bell {
     /// OS が 1 つのアプリに登録を許可する通知の数（依頼 745）。
     static let cap = 64
 
-    /// **OS に登録する通知を、時刻が近い順に `cap` 件まで選ぶ**（依頼 745・本人の決定）。
-    /// 繰り返しの通知は常に近い時刻にあるため先に選び、1 回だけの通知は時刻の早い順に選ぶ。
-    /// 過ぎた 1 回だけの通知と、通知の設定が無いノートは選ばない。戻り値はノートのパスである。
+    /// OS に登録する通知を `cap` 件まで選び、ノートのパスを返す（依頼 745）。過ぎた通知は選ばない。
+    /// 繰り返しの通知を先に選び、1回だけの通知は時刻の早い順に選ぶ。
     static func pick(_ items: [(path: String, plan: Reminder)], now: Date, cap: Int) -> Set<String> {
         let f = DateFormatter()
         f.calendar = Calendar(identifier: .gregorian)
@@ -160,12 +147,8 @@ enum Bell {
     }
 }
 
-/// 通知の対象のノートのパスを、通知がタップされた時点から一覧の画面が開くまで
-/// 保持する。
-///
-/// コールバックではなく、小さなオブジェクトにする。通知はアプリが動作していないときにも
-/// タップされ、その場合、タップの結果は渡す先の View が作成される*前*に渡される。
-/// このオブジェクトは、View が読み取るまでパスを保持するためだけにある。
+/// タップされた通知のノートのパスを、一覧の画面が開くまで保持する。
+/// アプリの停止中に通知がタップされると、結果を渡す先の View がまだ作成されていないためである。
 @MainActor
 final class Ring: NSObject, ObservableObject, UNUserNotificationCenterDelegate {
     static let shared = Ring()

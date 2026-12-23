@@ -1,12 +1,7 @@
 import UIKit
 
-/// **ノートをエクスポートする**（依頼 516・デスクトップ版の `cmdExport` と同じ 3 種類）。
-/// Markdown はノートのファイルそのもの、HTML は 1 ファイルで完結する表示用の形式、
-/// PDF はその HTML を印刷したものである。
-///
-/// HTML への変換は core（`html`）が行い、**デスクトップ版と同じ処理**を使う。
-/// 画像は `data:` の形式で HTML の中に埋め込む。HTML を人に送った際に、
-/// 送り先で画像が表示されないと「1 ファイルで完結」にならないためである。
+/// ノートを Markdown・HTML・PDF でエクスポートする（依頼 516・デスクトップ版の `cmdExport` と同じ3種類）。
+/// HTML は core の `html` で変換し、送り先でも画像を表示できるように、画像を `data:` の形式で埋め込む。
 @MainActor
 enum Exporting {
     /// デスクトップ版の `onePage` と同じ見た目にする（同じ CSS を使う）。
@@ -69,9 +64,8 @@ enum Exporting {
         return at
     }
 
-    /// PDF を作成する（A4・余白 40pt・ページに分ける）。
-    /// 印刷には iOS の印刷の仕組みを使い、HTML の表示用の形式だけを印刷する。
-    /// デスクトップ版が、画面に表示しないウィンドウで `printToPDF` を実行するのと同じ考え方である。
+    /// HTML を iOS の印刷の仕組みで A4 のページに分け、余白 40pt の PDF を作成する。
+    /// デスクトップ版の `printToPDF` にあたる処理である。
     static func pdf(_ note: Note, text: String) throws -> URL {
         let html = try standalone(note, text: text)
         let fmt = UIMarkupTextPrintFormatter(markupText: html)

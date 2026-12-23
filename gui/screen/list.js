@@ -3,14 +3,8 @@
 
 // マーク
 
-/// アプリの中に表示するマーク。**アプリのアイコンの画像そのもの**を小さくして表示する。
-///
-/// SVG で同じ形を別に描くと、アイコンを変更したときに画面の中のマークだけが
-/// 古い形のまま残る。複数のコピーが互いに一致するかは検査できても、
-/// 「アイコンと同じか」は検査できないため。同じ画像を使えば、食い違いは起きない。
-///
-/// 画像は 128px のもので足りる。最も大きい表示（54）の2倍と、iPhone の
-/// 38pt の3倍（114）の両方を満たすため。
+/// アプリの中に表示するマークを返す。アイコンの変更が反映されるように、アプリのアイコンの画像を縮小して使う。
+/// 画像の大きさは 128px で、最大の表示（54px の2倍と、iPhone の 38pt の3倍）に足りる。
 function mark(size) {
     return '<img src="../packaging/amber-mark.png" width="' + size + '"'
         + ' height="' + size + '" alt="" aria-hidden="true">';
@@ -27,12 +21,8 @@ function say(text) {
 
 // 行き先（左）
 
-/// フォーカスがいまノートの中（表示画面か編集画面）にあるか。
-///
-/// **フォーカスがノートから外れると保存が実行される。** 保存は一覧を作り直すので、マウスの
-/// ボタンを押してから離すまでのあいだに保存が実行されると `click` が発生しない。そのため、一覧や左の列を
-/// 押下したときだけ、フォーカスを移さない。ほかの場所からは既定の動作のままとする（検索欄から押下した
-/// ときにフォーカスが検索欄に残ると、↑↓ で一覧を移動できなくなるため）。
+/// フォーカスがノートの中（表示画面か編集画面）にあるかを返す。真の場合は、一覧を押下してもフォーカスを移さない。
+/// フォーカスが外れると、保存で一覧が作り直され、押下した行の `click` が発生しないためである。
 function inNote(at) {
     return !!at && (el('read').contains(at) || el('ed').contains(at));
 }
@@ -47,18 +37,13 @@ function tagsOf(notes) {
 const starred = (n) => n.star !== null && n.star !== undefined;
 
 function drawRail() {
-    // **カレンダーを表示しているあいだは、左の列でカレンダーだけを選択中の色で表示する。**
-    // 行き先（すべてのノート など）の選択中の色は消す。カレンダーを閉じると元に戻る。
+    // カレンダーの表示中は、左の列でカレンダーの行だけを選択中の色にし、行き先の選択中の色を消す。
     const on = (kind, what) => !calOn && state.dest.kind === kind && state.dest.what === what;
     const rows = [];
     // 名前は固定の文字列なので、`BRAND` をそのまま置く（利用者が入力した文字は入らない）。
     rows.push('<div id="railtop"><span class="wm">' + BRAND + '</span></div>');
-    // 「＋」を全角の空白で離すと、文字と記号のあいだが不揃いになる。
-    // そのため、マークは琥珀色の円の中に描く（同じ太さ・同じ大きさで、文字と揃う）。
-    // **カレンダーは、いちばん上に一つ**置く（ノートと切り離して最上段に置く）。
-    // ここに置かないと、コマンドパレットを知っている人しかカレンダーを開けないため（依頼 454・467）。
-    // **カレンダーを開いているあいだは、この行を選択中の表示にする。** 行き先は変えない（一覧はそのまま）が、
-    // いま何を表示しているかは画面で示すため（依頼 477）。
+    // カレンダーの行を、左の列のいちばん上に表示する（依頼 454・467）。
+    // カレンダーの表示中は、行を選択中の色にする。行き先の選択と一覧は変えない（依頼 477）。
     rows.push('<div class="dest' + (calOn ? ' on' : '')
         + '" data-kind="cal" data-what="" data-depth="0">'
         + '<svg class="mk" viewBox="0 0 16 16" aria-hidden="true">'
@@ -78,9 +63,7 @@ function drawRail() {
 
     const stars = state.notes.filter(starred);
     {
-        // **ブックマークが一つも無くても見出しは表示する。** 無いときに見出しごと消えると、
-        // 最初の一つを作る入口が無くなり、利用者には「実装されていないのか、
-        // 表示されていないだけなのか」が区別できないため。
+        // ブックマークが無い場合も、見出しは表示する。最初のブックマークグループを作る入口のためである。
         rows.push(head('ブックマーク', 'star'));
         rows.push(dest('star', '', 'すべて', stars.length, on('star', '')));
         for (const sh of state.stars) {
@@ -91,13 +74,8 @@ function drawRail() {
 
     railFolders(rows, on);
 
-    // **共有は、行き先の一つ。** 共有の実際の処理はクラウドが行い、amber が持つ
-    // のは「どのフォルダを共有しているか」だけである。そのため、ここは新しい仕組みではなく、
-    // フォルダの一つを別の見出しで表示しているだけになる。
-    //
-    // **共有を設定していない場合は表示しない。** 空の「共有」が並んでいると、共有が
-    // 壊れているのか、まだ何も共有していないのかを区別できないため。共有を設定する入口は
-    // フォルダの右クリックのメニューにある。
+    // 共有しているフォルダを、「共有」の見出しの下に並べる。共有が無い場合は、見出しも表示しない。
+    // 共有の処理はクラウドのサービスが行い、amber は共有しているフォルダのパスだけを保存する。
     if (state.shares.length) {
         rows.push(head('共有'));
         for (const sh of state.shares) {
@@ -111,8 +89,7 @@ function drawRail() {
     const tags = tagsOf(state.notes);
     {
         rows.push(head('タグ', 'tag'));
-        // 30 件までにする。**タグは増え続ける**ので、すべて並べると行き先の列が
-        // 「タグの一覧」になり、フォルダもブックマークも画面の外へ押し出されるため。
+        // タグは30件までを表示する。件数が増えても、フォルダとブックマークが画面の外へ出ないようにするためである。
         for (const [t, n] of tags.slice(0, 30)) rows.push(dest('tag', t, t, n, on('tag', t)));
     }
     el('rail').innerHTML = rows.join('');
@@ -122,17 +99,14 @@ function drawRail() {
 /// 左の列の「フォルダ」の見出しと、保存ディレクトリごとのフォルダの行を rows に足す。
 function railFolders(rows, on) {
     rows.push(head('フォルダ', 'book'));
-    // **保存ディレクトリが二つ以上なら、それぞれが親の一行**になる（依頼 511・案ア）。
-    // その下にフォルダを一段下げて並べる。一つだけの場合は、これまでどおり
-    // フォルダだけを並べる（親が一つだけの階層は、不要な段になるため）。
+    // 保存ディレクトリが2つ以上の場合は、保存ディレクトリの行を置き、フォルダを一段下げて並べる（依頼 511）。
+    // 1つだけの場合は、フォルダだけを並べる。
     const base = manyPlaces() ? 1 : 0;
     for (const p of state.places) {
         if (manyPlaces()) rows.push(placeRow(p, on('place', p.dir)));
         for (const b of state.books) {
             if (rootOf(b) !== p.dir) continue;
-            // **共有のフォルダは、ここには表示しない。** 下の「共有」の見出しの下に
-            // 同じものが並ぶため。二つの場所に同じものが表示されると、利用者は
-            // 二度削除しようとする（ブックマークを別の見出しにしたのと同じ理由）。
+            // 共有しているフォルダは「共有」の見出しの下に並べるため、フォルダの一覧には表示しない。
             if (state.shares.some((sh) => sh.at !== rootOf(sh.at) && (b === sh.at || b.startsWith(sh.at + '/')))) continue;
             const n = state.notes.filter((x) => x.book === b || x.book.startsWith(b + '/')).length;
             // ロックしたフォルダには 🔒 を付ける（依頼 629）。右クリックの
@@ -157,16 +131,9 @@ function railWire() {
         d.onmousedown = (e) => {
             if (e.button !== 0) return;
             if (inNote(document.activeElement)) e.preventDefault();
-            // **カレンダーは行き先ではない。** 一覧を絞るのではなく、
-            // 月の表を開く。押下したあとに一覧が空になると、利用者は
-            // 何が起きたか分からないため（依頼 467）。
+            // カレンダーの行を押下した場合は、一覧を絞り込まずに、カレンダーを開く（依頼 467）。
             if (d.dataset.kind === 'cal') { cmdCalendar(); return; }
-            // **行き先を選択した場合は、カレンダーを閉じる**（依頼 554）。
-            //
-            // ノートを開いたときも同じ決まりである（依頼 478）。カレンダーを閉じないと、
-            // 「すべてのノート」を押下して一覧を絞っても、月の表が表示されたままで、
-            // 絞った結果が見えないため。
-            // 閉じる処理は `calShut` にまとめてあるので、ここで書き直さない。
+            // 行き先を選択した場合は、絞り込んだ一覧が見えるように、カレンダーを閉じる（依頼 478・554）。
             if (calOn) calShut();
             state.dest = { kind: d.dataset.kind, what: d.dataset.what };
             drawRail();
@@ -179,37 +146,25 @@ function railWire() {
     }
 }
 
-/// 行き先の左に表示するマーク。**フォルダと、ブックマークと、タグを、形で区別する。**
-///
-/// 名前だけでは、色を付けていないフォルダとブックマークのフォルダが文字でしか区別できない。
-/// 列は上から下へ読むものなので、見出しを覚えていないと**いま何の
-/// 一覧を見ているのか分からない**ため。
-///
-/// 色は形に加えて付ける（色だけで区別しない）。色を見分けにくい人にも、
-/// フォルダがフォルダの形で表示されるようにするため。
+/// 行き先の左に表示するマーク（SVG のパス）。フォルダ・ブックマーク・タグなどを、形で区別する。
+/// 色だけで区別すると、色を見分けにくい利用者が種類を判別できないためである。
 const RAIL_MARKS = {
     all: '<path d="M1.5 9.5h3.2l1 1.8h4.6l1-1.8h3.2M1.5 9.5 3.4 3.6h9.2l1.9 5.9'
         + 'v3.4a1 1 0 0 1-1 1H2.5a1 1 0 0 1-1-1z"/>',
     star: '<path d="M8 1.9 10 6l4.5.6-3.3 3.1.8 4.4L8 12l-4 2.1.8-4.4L1.5 6.6 6 6z"/>',
-    // 月の表。**四角に横線一本と、上の綴じ具二つ**を描く。どの国の人も
-    // カレンダーだと分かる形にするため（絵は世界のどこでも同じ意味のものを選ぶ）。
+    // カレンダーのマーク。四角の中に横線を1本引き、上に綴じ具を2つ描く。
     cal: '<path d="M2.2 4.4h11.6a1 1 0 0 1 1 1v7.2a1 1 0 0 1-1 1H2.2a1 1 0 0 1-1-1'
         + 'V5.4a1 1 0 0 1 1-1zM1.2 7.4h13.6M5 2.2v2.6M11 2.2v2.6"/>',
     book: '<path d="M1.6 12.6V4.2a1 1 0 0 1 1-1h3.3l1.5 1.8h6a1 1 0 0 1 1 1v6.6'
         + 'a1 1 0 0 1-1 1h-11a1 1 0 0 1-1-1z"/>',
-    // **ラベルの形。** 「＃」を線で描くと、16px の枠に
-    // 四本線が詰まって、文字の「＃」が太って見えるだけになるため、タグはラベルの形にする。
-    // 共有は**二人の人の形**にする。フォルダでも星でもない形にして、「ここに置いたものは
-    // 自分だけのものではない」ことが、名前を読まなくても分かるようにするため。
+    // 共有のマークは、二人の人の形にする。タグのマークは、16px では「＃」の線がつぶれるため、ラベルの形にする。
     share: '<circle cx="5.6" cy="5.4" r="2.5"/><circle cx="11.2" cy="6.6" r="1.9"/>'
         + '<path d="M1.6 13.4c0-2.2 1.8-3.6 4-3.6s4 1.4 4 3.6"/>'
         + '<path d="M11 9.9c1.9.1 3.4 1.4 3.4 3.5"/>',
     tag: '<path d="M9.1 1.9h3.9a1.1 1.1 0 0 1 1.1 1.1v3.9a1.1 1.1 0 0 1-.32.78'
         + 'l-6.1 6.1a1.1 1.1 0 0 1-1.56 0L1.9 9.58a1.1 1.1 0 0 1 0-1.56l6.1-6.1'
         + 'a1.1 1.1 0 0 1 .78-.32z"/><path d="M11.2 4.8h.01"/>',
-    // 保存ディレクトリは**取っ手の付いた横長の収納の形**にして、フォルダの形と
-    // 区別する。中にフォルダが並ぶ「フォルダを入れるもの」なので、同じ形だと
-    // インデントの深さでしか区別できないため。
+    // 保存ディレクトリのマークは、フォルダと区別できるように、取っ手の付いた収納の形にする。
     place: '<path d="M1.8 6.2h12.4v6.3a1 1 0 0 1-1 1H2.8a1 1 0 0 1-1-1z'
         + 'M3.2 6.2 4.6 2.9h6.8l1.4 3.3M6.4 9.8h3.2"/>',
 };
@@ -232,9 +187,7 @@ function placeRow(p, isOn) {
 
 function dest(kind, what, name, n, isOn, depth, color) {
     const d = RAIL_MARKS[kind] || RAIL_MARKS.book;
-    // **色を付けたフォルダは、塗る。** 線にだけ色を付けると、
-    // 15px の輪郭の色を見分けることになり、「色を付けた」ことに気づけないため
-    // （iPhone 版も塗っている）。塗ると、離れて見ても色で見分けられる。
+    // 色を付けたフォルダは、線だけでなく中も塗る（iPhone 版と同じ）。15px の線だけでは、色を見分けにくいためである。
     const tint = color ? ' style="color:' + escapeAttr(color) + '"' : '';
     const fill = color ? escapeAttr(color) : 'none';
     const mark = '<svg class="mk" viewBox="0 0 16 16" aria-hidden="true"' + tint + '>'
@@ -247,8 +200,8 @@ function dest(kind, what, name, n, isOn, depth, color) {
 
 // 一覧（中）
 
-/// このノートは、その共有のフォルダの中にあるか（`at` は絶対パス。保存ディレクトリそのもの
-/// なら、その中のすべてが該当する）。
+/// ノート `n` が、共有しているフォルダ `at`（絶対パス）の中にあるかを返す。
+/// `at` が空の場合は、すべてのノートを対象にする。
 const inShare = (at, n) => !at || n.book === at || (n.book || '').startsWith(at + '/');
 
 function inDest(n) {
@@ -265,31 +218,25 @@ function inDest(n) {
     return true;
 }
 
-/// 一覧を絞り込む。**検索の文字列の意味は core が決める**（`note::terms` = OR of ANDs）。
-/// キー入力ごとではなく、文字が変わったときに一度だけ問い合わせる（iPhone 版と同じ方式）。
-/// この関数が行うのは照合だけで、どれか一組の語がすべて含まれていれば一致とする。
+/// 行き先・タグ・フォルダ・期間・検索の文字列で、一覧を絞り込む。
+/// 検索の文字列は core（`note::terms`）が組に分け、どれか1組の語がすべて含まれるノートを残す。
 function narrowed() {
     let here = state.notes.filter(inDest);
-    // **押して選んだものは、文字にしない。** `tag:仕事` のような文字を検索欄に
-    // 入れると、押下しただけなのに記法が表示され、解除するには文字を削除する
-    // ことになるため。選択したものは選択した状態として持つ。
+    // 押下して選択した条件は、検索欄に `tag:仕事` のような文字を入れず、選択した状態として `state.picks` に持つ。
+    // 検索の書き方を知らなくても、条件の追加と解除ができるようにするためである。
     for (const t of state.picks.tag) here = here.filter((n) => (n.tags || []).includes(t));
     if (state.picks.book.length) {
         here = here.filter((n) => state.picks.book.some(
             (b) => n.book === b || (n.book || '').startsWith(b + '/')));
     }
-    // **期間は記法ではなく、日付そのもので絞る。** `updated:` のような
-    // 書き方を追加すると、利用者が覚える記法が一つ増えるため。
+    // 期間は、検索の書き方（`updated:` など）を増やさず、日付の範囲で絞り込む。
     if (state.when) here = here.filter(inWhen);
     if (!state.filter.trim() || !state.groups.length) return here;
     return here.filter((n) => state.groups.some((g) => g.every((t) => hitTerm(n, t))));
 }
 
-/// その日付が、選択した範囲の中にあるか。
-///
-/// **日付で比べる。** 秒で比べると「9月6日まで」が 9月6日の 0時0分までに
-/// なり、その日に書いたノートがすべて除外されるため。利用者の言う「まで」はその日を
-/// 含む。`YYYY-MM-DD` の文字列で比べれば、この取り違えは起きない。
+/// ノートの日付が、選択した期間の中にあるかを返す。`YYYY-MM-DD` の文字列で比べ、終わりの日も含める。
+/// 秒で比べると、終わりの日の0時より後に書いたノートが除外されるためである。
 function inWhen(n) {
     const at = n[state.when.which];
     if (!at) return false;
@@ -299,35 +246,22 @@ function inWhen(n) {
     return true;
 }
 
-/// 秒を `YYYY-MM-DD` に変換する（**端末のタイムゾーンの日付で**）。
+/// 秒を、端末のタイムゾーンの `YYYY-MM-DD` に変換する。
 function dayOf(sec) {
     const d = new Date(sec * 1000);
     return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0')
         + '-' + String(d.getDate()).padStart(2, '0');
 }
 
-/// **終日の予定は、その日に amber を開いた時点で通知する。**
-///
-/// 時刻の無い予定（`remind: 2026-09-23`）には通知する時刻が無いので、
-/// 「その日に開いた時点」で通知する決まりとする。「今日か」は core が判定する（`allday`）。
-/// iPhone 版と同じ結果にするため。
-///
-/// **同じ日に何度開いても通知は一度だけとする。** 開き直すたびに通知すると、利用者が
-/// 通知そのものを無効にするため。通知したことはこの端末の設定に記録し、ノートには
-/// 書かない（通知しただけでノートが変わると、同期先で差分になるため）。
-///
-/// 通知を表示できない環境では、画面下の通知の一行で知らせる。何も表示せずに省くと、
-/// 登録した予定が一度も知らされないまま過ぎるため。
+/// 終日の予定を通知した記録（ノートのパス → 日付）。同じ日に開き直しても、1件につき1回だけ通知する。
+/// 通知しただけでノートの内容が変わり、同期の差分になることを防ぐため、端末の設定に保存する。
 let rangAllday = {};
 let alldayOn = '';
-/// 通知を表示する関数。**試験から差し替えられるように、間に一つ関数を挟む。** `window.amber` は
-/// preload が変更不可にして渡すので、直接書き換えても何も報告されずに無視される。
-/// その場合、試験中に実際の通知が Mac に表示されるため。
+/// 通知を表示する関数。試験では、実際の通知を表示しない関数に差し替える。
+/// `window.amber` は preload が変更不可にして渡し、直接は差し替えられないためである。
 let ringNow = (title, body) => window.amber.ring(title, body);
-/// **期日の来た繰り返しのノートを複製する**（依頼 747）。
-/// iPhone 版だけが複製すると、デスクトップ版だけを使う人には繰り返しのノートが作成されないため。
-/// 判断するのは core（`catchup`）で、保存ディレクトリごとに問い合わせる。
-/// 起動時と、日付が変わってからウィンドウが前面に出たときに呼ぶ（`ringAllday` と同じ）。
+/// 期日の来た繰り返しのノートを複製する（依頼 747）。複製するかどうかは core（`catchup`）が判断する。
+/// 起動時と、日付が変わってからウィンドウが前面に出たときに呼ぶ。
 async function catchUp() {
     let made = 0;
     for (const p of state.places) {
@@ -365,15 +299,8 @@ async function ringAllday() {
     window.amber.remember({ rangAllday: rang });
 }
 
-/// 検索の一語がノートに一致するか。**項目の指定ごとに検索する場所が異なる。**
-///
-/// 指定は `tag:定型` `book:仕事` `title:週報`（`タグ:` `フォルダ:` `タイトル:` も同じ）と、
-/// `-` による否定である。どれが項目の指定でどれが検索の文字かを決めるのは `note::terms` で、
-/// ここでは決めない。デスクトップ版が独自に `:` を解釈すると、iPhone 版と異なる結果を
-/// 返す検索が二つできるため。
-///
-/// **`body:` は無い。** 一覧が持っているのは本文の先頭 100 文字だけなので、
-/// 受け付けると「本文を検索したのに見つからない」状態を作るため。本文の奥の文は `find` で検索する。
+/// 検索の1語がノートに一致するかを返す。語の項目の指定（`tag:`・`book:`・`title:`）と否定は、core が分けて渡す。
+/// 一覧が持つ本文は先頭の100文字だけのため、`body:` の指定は無い。本文全体は `find` で検索する。
 function hitTerm(n, t) {
     let hay;
     switch (t.field) {
@@ -385,20 +312,8 @@ function hitTerm(n, t) {
     return hay.toLowerCase().includes(t.word) !== t.not;
 }
 
-/// 一覧の並び順。**iPhone 版と同じ 3 種類**とする（`NotesStore.sorted`）。
-///
-/// 名前順は `localeCompare(..., {numeric: true})` で比べる。そのままの `<` は「あ」と「い」も
-/// `note-2` と `note-10` も正しく並べられないため。iPhone 版は Foundation の
-/// `localizedStandardCompare` で、**同じ規則をそれぞれの環境の機能で実装して
-/// いる**。core に移さないのはそのためで、Rust にはロケールに対応した自然順の比較が
-/// 標準に無く、移すと iPhone 版の並びのほうが悪くなる。
-///
-/// **昇順と降順は、同じボタンを押下し続けて切り替える**（依頼 643）。
-/// amber にあるのはボタン 1 つで、列の見出しは無い。そのため 3 種類 × 2 方向 = 6 つを順番に切り替える。
-/// 押下し続ければ必ず最初の並び順へ戻り、**それ以上進めない状態が無い**。
-///
-/// 矢印は「上に来るのはどちらか」を表す。`↓` は大きいほうが上（新しい順・
-/// ん→あ）、`↑` は小さいほうが上（古い順・あ→ん）。
+/// 一覧の並び順（3種類 × 2方向・依頼 643）。1つのボタンを押下するたびに、次の並び順へ切り替える。
+/// 矢印は上に並ぶ側を表し、`↓` は大きいほう（新しい順・ん→あ）、`↑` は小さいほうを上にする。
 const ORDERS = [
     // 名前は iPhone 版と同じ三語とする。
     ['updated', false, '更新順 ↓', '新しい順'],
@@ -409,22 +324,17 @@ const ORDERS = [
     ['title', false, 'タイトル順 ↓', 'ん→あ'],
 ];
 let order = 'updated';
-/// 昇順か。**初期設定は降順**（更新順と作成順は新しい順。タイトル順だけは昇順が初期設定）。
+/// 昇順か。初期設定の更新順は降順（新しい順）である。
 let asc = false;
 
-/// いま何番目の並び順かを返す。保存してある値が古い形式（方向を持たない）でも読めるように、
-/// 見つからなければその並び順の**最初の方向**とする。
+/// 現在の並び順の、`ORDERS` の中の番号を返す。保存してある値に方向が無い場合は、同じ種類の最初の方向にする。
 function orderAt() {
     const i = ORDERS.findIndex(([k, a]) => k === order && a === asc);
     return i >= 0 ? i : Math.max(0, ORDERS.findIndex(([k]) => k === order));
 }
 
-/// 名前順に並べる比較の関数。**一度だけ作成して、使い回す。**
-///
-/// `localeCompare(b, 'ja', {…})` は呼ぶたびに比較の準備をやり直す。1002 件を
-/// 並べると一万回準備することになり、それだけで 119ms かかる（`Intl.Collator` を
-/// 使い回すと 7ms）。並べ替えは一覧を作るたびに実行され、
-/// 一覧は保存のたびに作り直されるため。
+/// タイトル順に並べる比較の関数。準備に時間がかかるため、1回だけ作成して使い回す。
+/// 呼ぶたびに準備する `localeCompare` では、1,000件の並べ替えに 100ms 以上かかる。
 const BY_NAME = new Intl.Collator('ja', { numeric: true });
 
 function sortNotes(list) {
@@ -436,11 +346,8 @@ function sortNotes(list) {
     } else {
         out.sort((a, b) => (b.updated || 0) - (a.updated || 0));
     }
-    // **逆順は、並べ終えてから反転する**（依頼 643）。比較の向きを
-    // 二通り書くと、同じ値のときの並びが方向によって変わるため（`sort` は安定
-    // なので、反転すれば同じ値の中の順序もそのまま逆になる）。
-    //
-    // タイトル順だけ初期設定が昇順なので、タイトル順で反転するのは `asc` が偽のときである。
+    // 逆順は、並べ終えてから反転する（依頼 643）。
+    // 並べ替えの初期の方向は、タイトル順だけが昇順のため、反転する条件も逆にする。
     const flip = order === 'title' ? !asc : asc;
     return flip ? out.reverse() : out;
 }
@@ -449,8 +356,7 @@ function drawOrder() {
     const [, , label, which] = ORDERS[orderAt()];
     const next = ORDERS[(orderAt() + 1) % ORDERS.length];
     el('order').textContent = label;
-    // **次に何になるかを、ボタンのツールチップに書く。** 6 つを順番に切り替えると「あと何回押下すれば
-    // 目的の並び順になるか」が分からないため。次の一つが表示されていれば、押下しながら探せる。
+    // 次に切り替わる並び順を、ボタンのツールチップに表示する。
     el('order').title = `${label}（${which}）。押下すると「${next[2]}」になります`;
 }
 
@@ -461,8 +367,8 @@ el('findbtn').innerHTML = '<svg viewBox="0 0 16 16" aria-hidden="true" fill="non
 el('findbtn').onclick = () => (el('findbox').hidden ? openFind() : closeFind());
 el('findoff').onclick = () => { closeFind(); el('find').blur(); };
 el('guestclose').onclick = () => closeGuest();
-// 単発で開いたファイルの上のバー（`#guestbar`）にある三つの操作（依頼 658）。**ボタンは「保存」だけを大きく**し、取り込みは
-// 小さい文字のリンクにする。何もしなければ、元のファイルがそのまま更新される。
+// 単発で開いたファイルのバー（`#guestbar`）の操作（依頼 658）。取り込みは、小さい文字のリンクで表示する。
+// 取り込まない場合は、保存すると元のファイルが更新される。
 el('guestsave').onclick = () => save();
 el('guestadopt').onclick = () => guestAdopt();
 for (const b of el('tablebar').querySelectorAll('button')) {
@@ -473,7 +379,7 @@ for (const b of el('tablebar').querySelectorAll('button')) {
 
 el('order').onclick = nextOrder;
 
-/// 次の並び順へ切り替える。**3 種類 × 2 方向を順番に切り替える**（依頼 643）。
+/// 次の並び順へ切り替え、選択した並び順を保存する（依頼 643）。
 function nextOrder() {
     const [k, a] = ORDERS[(orderAt() + 1) % ORDERS.length];
     order = k;
@@ -499,17 +405,13 @@ function drawList() {
     el('count').textContent = rows.length + ' 件' + (rows.length !== all ? '（' + all + ' 件中）' : '');
     if (!rows.length) {
         el('rows').innerHTML = '<div id="empty">'
-            // **絞り込んだ結果が空なのか、もともと空なのかを分けて表示する。**
-            // 同じ「ありません」だと、絞り込みを解除すれば表示されることに利用者が気づけないため。
+            // 絞り込みの結果が空の場合と、ノートが1件も無い場合で、文言を分ける。
             + (filtering() ? '絞り込みに当たるノートがありません'
                 : 'ここにはまだノートがありません')
             + '</div>';
         return;
     }
-    // ブックマークは**上に別の見出しで**表示する（iPhone 版と同じ形）。並び順に混ぜて上へ
-    // 寄せるのではなく、別の見出しの下に並べる。
-    // 「上に固定する」機能を別に作らないのは、ブックマークがあるためである。
-    // 「これは大事」と示す方法を二つ持たない。
+    // ブックマークしたノートは、一覧の上に別の見出しで並べる（iPhone 版と同じ）。
     const stuck = state.dest.kind === 'star' ? [] : rows.filter(starred);
     const rest = state.dest.kind === 'star' ? rows : rows.filter((n) => !starred(n));
     let html = '';
@@ -520,42 +422,35 @@ function drawList() {
     html += rest.map(row).join('');
     el('rows').innerHTML = html;
     for (const r of el('rows').querySelectorAll('.row')) {
-        // **マウスのボタンを押した時点（`mousedown`）で開く。** `click` は、ボタンを押した位置と
-        // 離した位置が同じノードのときに初めて発生する。入力していたノートから一覧を押下すると、フォーカスが外れた
-        // ことで保存が実行されて一覧が作り直され、ボタンを離す頃には押下した行が
-        // 別のノードになっている。その結果、**一度目は開かず、二度目で開く**ため。
-        // 押した時点で選択するのは、デスクトップのアプリの一覧で一般的な動作でもある。
+        // 行は、ボタンを押した時点（`mousedown`）で開く。`click` を待つと、フォーカスが外れて保存が実行され、
+        // 一覧が作り直されて、1回目の押下では開かない場合があるためである。
         r.onmousedown = (e) => {
             if (e.button !== 0) return;
             if (inNote(document.activeElement)) e.preventDefault();
             const at = r.dataset.path;
-            // **`Ctrl`／`⌘` を押しながらの押下は、選択に追加または選択から除外する。** ノートは開かない。
-            // 二十件目を選択するたびに二十件目が開くと、選択している意味が無いため。
+            // `Ctrl` か `⌘` を押しながら押下した場合は、ノートを開かずに、選択への追加と解除を切り替える。
             if (e.metaKey || e.ctrlKey) { pickToggle(at); return; }
-            // `Shift` を押しながらの押下は、起点からここまでを選択する。**一覧に表示されている順**で
-            // 数える（並び替えたら、表示されているとおりに選択される）。
+            // `Shift` を押しながら押下した場合は、起点から押下した行までを、一覧の表示順で選択する。
             if (e.shiftKey && state.anchor) { pickTo(at); return; }
-            // **`⌥` を押しながらの押下で、新しいタブで開く。** `⌘` は
-            // 「まとめて選択」に使っているため使わない。同梱先（crmaine）が
-            // 使うキー（`⌘W`・`⌘＋数字`・`⌃Tab`）は、amber では使わない。
+            // `⌥` を押しながら押下した場合は、新しいタブで開く。`⌘` は複数の選択に使っているためである。
+            // 同梱先の crmaine が使うキー（`⌘W`・`⌘＋数字`・`⌃Tab`）は、amber では使わない。
             if (e.altKey) { if (state.picked.size) unpickAll(); openNote(at, { tab: true }); return; }
-            // 通常の押下は、これまでどおり開く。**選択は解除する。**
-            // 選択したままにすると、次に押下した「ゴミ箱へ」が選択中の二十件に適用されるため。
+            // 通常の押下では、複数の選択を解除してからノートを開く。
+            // 選択を残すと、次に行う削除などの操作が、選択中のノート全件に適用されるためである。
             if (state.picked.size) unpickAll();
             state.anchor = at;
             openNote(at);
         };
-        // 右クリックでも、⋯ と同じメニューを表示する。**ノートを開いてから表示する。** 開いていない
-        // ノートに「削除」を表示すると、どのノートが削除されるのか画面に表示されないため。
+        // 右クリックでも、⋯ と同じメニューを表示する。
+        // 操作の対象が画面で分かるように、ノートを開いてから表示する。
         r.oncontextmenu = async (e) => {
             e.preventDefault();
             const at = r.dataset.path;
-            // **選択している行を右クリックしたら、選択したノートのメニューを表示する。** ノートは開かない。
-            // 開くと選択が解除されて、表示したかったメニューが表示できなくなるため。
+            // 選択している行を右クリックした場合は、ノートを開かずに、選択したノート全件のメニューを表示する。
             if (state.picked.has(at)) { pickedMenu({ x: e.clientX, y: e.clientY }); return; }
             if (state.picked.size) unpickAll();
-            // **「新しいタブで開く」は、ノートを開く前に表示する。** 開いてしまうと、
-            // いまのタブが差し替わったあとで「新しいタブ」を押下することになるため。
+            // 開いていないノートでは、先に「開く」と「新しいタブで開く」を表示する。
+            // ノートを開いた後では、現在のタブの内容が既に入れ替わっているためである。
             if (!state.open || state.open.path !== at) {
                 popMenu([
                     { name: '開く', run: () => openNote(at) },
@@ -574,8 +469,7 @@ function drawList() {
     drawPicked();
 }
 
-/// 一覧の行の無い場所を右クリックしたときのメニュー。**行の上ではない**ので、ノートではなく
-/// 「この一覧」に対する操作を表示する。
+/// 一覧の行の無い場所を右クリックしたときに、一覧に対する操作のメニューを表示する。
 el('list').addEventListener('contextmenu', (e) => {
     if (e.target.closest('.row')) return;          // 行の上は、行のメニューが処理する
     if (e.target.closest('input, textarea')) return;
@@ -601,25 +495,15 @@ el('rail').addEventListener('contextmenu', (e) => {
     ], { x: e.clientX, y: e.clientY });
 });
 
-/// 上部のバーのタイトルを右クリックしたときのメニュー。**一覧の行を右クリックしたときと同じメニュー**を表示する（依頼 612）。
-///
-/// 同じノートを右クリックしているのに、クリックした場所によって表示されるメニューが変わらないようにするため。
-/// メニューの項目はコマンドの表にあるので、ここは `openMenu` を呼ぶだけでよい。
+/// 上部のバーのタイトルを右クリックしたときに、一覧の行と同じノートのメニューを表示する（依頼 612）。
 el('title').addEventListener('contextmenu', (e) => {
     if (!state.open) return;
     e.preventDefault();
     openMenu({ x: e.clientX, y: e.clientY });
 });
 
-/// Web ページから、新しいノートを一つ作成する。
-/// **一つの Web ページを、一つのノートにする**（依頼 421・乙）。
-///
-/// 甲（ブラウザで選択してコピーし、貼り付ける）が「必要な部分だけ」を取り込むのに対して、
-/// この機能はページ全体を取り込む。あとで読むためにページ全体を保存しておきたい場合に使う。
-///
-/// **本文と思われる部分だけを取り込む。** ページにはメニューも広告もフッターもあるので、
-/// `article` があればそれを、無ければ**最も文字の多い要素**を取り込む。
-/// 完全ではないが、すべて貼り付けるよりは読みやすい（不要な行は削除すればよい）。
+/// Web ページの本文を取り込み、新しいノートを1つ作成する（依頼 421）。
+/// 本文は `article` 要素を使い、無い場合は最も文字の多い要素を使う。
 async function cmdClip() {
     // クリップボードに URL があれば、最初から入力欄に入れておく。URL は入力するものではなく、
     // たいていコピー済みであるため。
@@ -630,8 +514,7 @@ async function cmdClip() {
     } catch { /* 読めなくても、利用者が入力すればよい */ }
     const url = await askText('Web からインポート', seed, 'ページの URL を貼ってください');
     if (url === null || !url.trim()) return;
-    // **`https://` を省略した URL も受け付ける。** 補う処理は core が行う（`weburl`）。
-    // iPhone 版と予定表の URL（`icsurl`）と同じ決まりにするため、画面の側では判断しない。
+    // `https://` を省略した URL も受け付ける。補う処理は、iPhone 版と同じ core（`weburl`）が行う。
     const page = (await ask('weburl', { url })).url;
     say('取得しています');
     const got = await window.amber.fetchPage(page);
@@ -646,15 +529,12 @@ async function cmdClip() {
         return;
     }
     if (!md.trim()) { say('本文が見つかりませんでした'); return; }
-    // **出典は本文の最後に、文字として書く。** front matter に `source:` を追加する方法は
-    // 採らない。amber の都合をノートに書かないため。この一行なら、
-    // メモ帳で開いた人にもそのまま読める。
+    // 出典は、本文の最後の行に書く。front matter に項目を増やさず、ほかのアプリでも読めるようにするためである。
     const from = (() => {
         try { return new URL(got.url).host + new URL(got.url).pathname; } catch { return got.url; }
     })();
-    // **端末のタイムゾーンでの今日の日付を使う。** `toISOString()` は協定世界時なので、日本の
-    // 朝に取り込むと前日の日付が入り、front matter の `created`（core が
-    // 端末の日付で入れる）と一日ずれるため。
+    // 取り込んだ日付は、端末のタイムゾーンの日付にする。
+    // `toISOString()` は協定世界時のため、日本の朝には前日の日付になる。
     const day = new Date();
     const today = day.getFullYear() + '-'
         + String(day.getMonth() + 1).padStart(2, '0') + '-'
@@ -665,9 +545,8 @@ async function cmdClip() {
         const made = await newNote(title);
         if (!made || !editor) return;
         loading = true;
-        // front matter の後ろに一行空ける。新しいノートはその形で作成されるので、
-        // ここで詰めると、取り込んだだけのノートが**同期先で差分**になるため
-        // （`readSourceEdit` と同じ理由）。
+        // front matter の後ろに1行空け、新しいノートと同じ形にする。
+        // 空けないと、次に保存したときに、内容を変えていないノートが同期の差分になるためである。
         editor.setValue(state.head ? '\n' + body : body);
         loading = false;
         state.dirty = true;
@@ -678,30 +557,17 @@ async function cmdClip() {
     }
 }
 
-/// **テンプレートを置くフォルダの名前。**
-///
-/// 固定の名前とし、設定にしない。設定にすると「どこに置けばテンプレートになるか」
-/// が人によって異なり、サンプルのノートにも書けないため（読んだ人の amber では異なる
-/// 名前かもしれない）。**通常のフォルダ**なので、中のノートは一覧にも
-/// 通常どおり表示され、開いて修正できる。テンプレートのための新しい仕組みは作らない。
+/// テンプレートを置くフォルダの名前。サンプルのノートで場所を案内できるように、設定では変更できない固定の名前にする。
+/// 中のノートは、ほかのフォルダのノートと同じように一覧に表示され、編集できる。
 const TEMPLATES = 'テンプレート';
 
-/// テンプレートから新しいノートを作成する（依頼 417）。
-///
-/// **コピーする仕組みは「複製」と同じ**（core の `duplicate`）で、コピー先だけが
-/// 異なる。別の処理にすると、`created` を今日にする処理を片方だけ修正したときに、
-/// 二つの作成方法が食い違うため。
-///
-/// 作成したノートは**いま表示しているフォルダ**へ置く（「新しいノート」と同じ）。
-/// どこに作成されたか分からない状態が、利用者にとって最も困るため。
-/// 次の関数は、そのフォルダが「テンプレート」の中にあるかを返す（どの保存ディレクトリのものでも）。
+/// フォルダ `dir` が、「テンプレート」フォルダか、「テンプレート」の下のフォルダかを返す（依頼 417）。
 const inTemplates = (dir) => relOf(dir) === TEMPLATES || relOf(dir).startsWith(TEMPLATES + '/');
 
 async function cmdTemplate() {
     const rows = state.notes.filter((n) => inTemplates(n.book));
     if (!rows.length) {
-        // **テンプレートが無い場合は、その場で作成できるようにする**（依頼 506）。
-        // 画面下の通知に一言表示するだけでは、見逃すと「押下しても何も起きない」ように見えるため。
+        // テンプレートが無い場合は、作成する方法を選択画面に表示する（依頼 506）。
         const items = [{ name: 'サンプルのテンプレートを入れる', sub: '週報・議事録・買い物リスト の三枚を「' + TEMPLATES + '」フォルダに', value: 'seed' }];
         if (state.open && !state.guest) items.push({ name: '今開いているノートをテンプレートにする', sub: '「' + (state.open.title || 'このノート') + '」を「' + TEMPLATES + '」フォルダへコピーします', value: 'this' });
         const pick = await askPick('テンプレートがまだありません', items,
@@ -726,8 +592,8 @@ async function cmdTemplate() {
             value: n.path,
         })), '選ぶと、その中身で新しいノートを作ります');
     if (path === null) return;
-    // **テンプレートのフォルダを表示しているときは、保存ディレクトリの直下に作成する。** そこに作成すると
-    // テンプレートが増えていくだけで、書いたノートが通常のフォルダに表示されないため。
+    // テンプレートからノートを作成する（依頼 417）。作成先は、表示しているフォルダにする。
+    // 「テンプレート」フォルダを表示している場合は、テンプレートが増えないように、保存ディレクトリの直下にする。
     const here = inTemplates(hereDir()) ? rootOf(hereDir()) : hereDir();
     try {
         const r = await ask('copy', { path, dir: here });
@@ -739,13 +605,12 @@ async function cmdTemplate() {
     }
 }
 
-/// **このノートをテンプレートにする**（依頼 506）。「テンプレート」フォルダへコピーする。
-/// 元のノートはそのまま残す（コピーしたものがテンプレートになる）。
+/// 開いているノートを「テンプレート」フォルダへコピーする（依頼 506）。元のノートは変更しない。
 async function cmdToTemplate() {
     if (!state.open || state.guest) return;
     if (state.dirty) await save();
     try {
-        // コピー先は、**そのノートの保存ディレクトリ**の「テンプレート」フォルダとする。
+        // コピー先は、開いているノートと同じ保存ディレクトリの「テンプレート」フォルダにする。
         const r = await ask('copy', { path: state.open.path, dir: rootOf(state.open.path) + '/' + TEMPLATES });
         await reload({ quiet: true });
         say('「' + (state.open.title || 'このノート') + '」を「' + TEMPLATES + '」にコピーしました。次から「テンプレートから新しいノート」に表示されます');
@@ -756,15 +621,8 @@ async function cmdToTemplate() {
     }
 }
 
-/// 同じ内容のノートをもう一つ作成する（依頼 412）。
-///
-/// **先に保存する。** 入力した文字がまだファイルに無いうちにコピーすると、コピーは
-/// 画面に表示されている内容と異なるものになるため。「複製したのに古い」状態は、
-/// 原因が画面のどこにも表示されない。
-///
-/// コピーしたほうを開く。押下した人がこれから編集するのはコピーしたほうで、元の
-/// ノートが表示されたままだと「複製できたのか」が分からないため（一覧の同じタイトルが二つに
-/// 増えただけに見える）。
+/// 開いているノートを複製し、複製したノートを開く（依頼 412）。
+/// 画面の内容と同じノートを複製するため、コピーの前に保存する。
 async function cmdDup() {
     if (!state.open) return;
     try {
@@ -798,8 +656,7 @@ async function cmdPasteNote() {
 
 // まとめて選択
 
-/// いま一覧に表示されている順にノートを返す。**選択の範囲は、表示されているとおりにする。**
-/// `drawList` と同じ並べ方を使う（ブックマークを上の別の見出しに表示するところまで同じ）。
+/// 一覧に表示されている順にノートを返す。並べ方は、ブックマークを上に置く点も含めて `drawList` と同じにする。
 function shownNotes() {
     const rows = sortNotes(narrowed());
     if (state.dest.kind === 'star') return rows;
@@ -812,8 +669,7 @@ function pickToggle(at) {
     drawList();
 }
 
-/// 起点からここまでを、まとめて選択する。**選択に追加するだけで、解除はしない。** 続けて
-/// 二回 Shift を押しながら押下した人が、一回目に選択した分を失わないようにするため。
+/// 起点から指定した行までを、選択に追加する。既に選択しているノートは解除しない。
 function pickTo(at) {
     const rows = shownNotes().map((n) => n.path);
     const a = rows.indexOf(state.anchor);
@@ -824,8 +680,8 @@ function pickTo(at) {
 }
 
 function pickAll() {
-    // **絞り込んでいる場合は、絞り込んだ分だけを選択する。** 表示されていないノートまで
-    // 選択すると、次に押下した「ゴミ箱へ」が表示されていないノートにも適用されるため。
+    // 一覧に表示されているノートだけを選択する。
+    // 絞り込みで表示されていないノートまで、削除などの操作の対象にしないためである。
     for (const n of shownNotes()) state.picked.add(n.path);
     drawList();
 }
@@ -855,7 +711,7 @@ function pickedNotes() {
     return state.notes.filter((n) => state.picked.has(n.path));
 }
 
-/// 選択したノートに対する操作のメニュー。**「まとめて ▾」と、選択した行の右クリックで同じメニューを表示する。**
+/// 選択したノートに対する操作のメニューを表示する。「まとめて ▾」と、選択した行の右クリックで使う。
 function pickedMenu(at) {
     const n = state.picked.size;
     popMenu([
@@ -869,12 +725,8 @@ function pickedMenu(at) {
     ], at);
 }
 
-/// 選択したノートを一件ずつ書き換える。**一件が失敗しても、残りの処理は続ける。**
-/// 二十件のうち三件目で止まると、どこまで処理が済んだのかが分からないため。
-///
-/// `change(note, text)` が新しい本文を返す。**同じ本文を返した場合は書き込まない。**
-/// 同期しているフォルダで、内容の変わらないファイルの更新時刻だけが変わると、
-/// 同期先からは「相手が書き換えた」ように見えるため。
+/// 選択したノートを1件ずつ `change(note, text)` の結果に書き換える。失敗したノートがあっても、残りの処理は続ける。
+/// 内容が変わらないノートは、更新時刻が変わって同期の対象になることを防ぐため、書き込まない。
 async function eachPicked(change) {
     const done = [];
     const skipped = [];
@@ -898,8 +750,7 @@ async function eachPicked(change) {
     return { done, skipped, failed };
 }
 
-/// 結果を件数で表示する。**「済みました」だけにしない。** 何件に適用され、何件は
-/// もともとその状態だったのかは、押下した人が知りたい情報そのものであるため。
+/// 処理した件数を、変更した件数・変更が不要だった件数・失敗した件数に分けて表示する。
 function sayMany(verb, r, why2) {
     let m = r.done.length + ' 件' + verb;
     if (r.skipped.length) m += '（' + r.skipped.length + ' 件は' + why2 + '）';
@@ -922,7 +773,7 @@ async function manyTagOn() {
     }
     const r = await eachPicked(async (note, text) => {
         const now = note.tags || [];
-        // **既にタグが付いているノートは変更しない。** 書き換えないので、更新時刻も変わらない。
+        // タグが既に付いているノートは、書き換えの対象から除く。
         if (now.includes(tag)) return null;
         const got = await ask('settags', { text, tags: [...now, tag] });
         return typeof got.text === 'string' ? got.text : null;
@@ -932,11 +783,7 @@ async function manyTagOn() {
 
 async function manyTagOff() {
     const notes = pickedNotes();
-    // **選択したノートに実際に付いているタグだけを、件数付きで表示する。**
-    //
-    // タグを入力させると、選択した二十件のうち十二件にしか無いタグを外したとき
-    // 「残りの八件で何が起きたのか」が分からないため。一覧から選択させれば、
-    // 付いていないタグは選択できない。
+    // 選択したノートに付いているタグだけを、付いている件数と一緒に選択肢にする。
     const here = tagsOf(notes);
     if (!here.length) { say('選んだノートにタグは付いていません'); return; }
     const tag = await askPick(notes.length + ' 件から外すタグ',
@@ -985,8 +832,7 @@ async function manyMove() {
             if (r && r.path) now.add(r.path);
         } catch { failed++; now.add(note.path); }
     }
-    // **選択はパスで記録している。** 移動するとパスが変わるので、新しいパスに付け替える。
-    // 付け替えないと、移動した直後に選択が空になるため。
+    // 選択はノートのパスで記録しているため、移動した後の新しいパスに置き換える。
     state.picked = now;
     await reload({ quiet: true });
     if (state.open) await openNote(state.open.path, { quiet: true });
@@ -995,11 +841,7 @@ async function manyMove() {
         + (failed ? '／' + failed + ' 件は移せませんでした' : ''));
 }
 
-/// まとめてゴミ箱へ入れる。**確認は一度だけとする。**
-///
-/// 一件ずつの `cmdDelete` を二十回実行すると、確認が二十回表示されるため。ゴミ箱の
-/// 無い保存場所（会社の OneDrive）では、ゴミ箱へ入れられなかったあとにもう一度確認するので、四十回に
-/// なる。件数を表示して一度だけ確認し、そのあとは確認せずに進める。
+/// 選択したノートを、まとめてゴミ箱へ入れる。確認は1件ごとではなく、最初に1回だけ行う。
 async function manyDelete() {
     const notes = pickedNotes();
     if (!notes.length) return;
@@ -1015,7 +857,7 @@ async function manyDelete() {
     for (const note of notes) {
         const got = await toBin(note.path);
         if (got === true) { binned++; if (noBin()) markNoBin(false); continue; }
-        // ゴミ箱へ入れられなかった。**ゴミ箱が無いことがここで初めて分かったときだけ、もう一度確認する。**
+        // ゴミ箱へ入れられなかった場合は、残りを完全に削除してよいかを、最初の失敗のときだけ確認する。
         markNoBin(true);
         if (!asked) {
             asked = true;
@@ -1038,20 +880,17 @@ async function manyDelete() {
 
 function row(n) {
     const open = state.open && state.open.path === n.path;
-    // **競合で作られたコピーは、一覧から除かずにラベルを付ける。** 一覧から除くと、内容を取り出す方法が
-    // 無くなるため。一覧に並べたうえで、競合のコピーであることを表示する。
+    // クラウドの競合で作られたコピーも一覧に表示し、「競合」のラベルを付ける。利用者が内容を取り出せるようにするためである。
     const clash = n.clash
         ? '<span class="clashmark" title="クラウドが作ったコピーです">競合</span>'
         : '';
-    // **共有中のノートは、書く前に分かるようにする。** グループが読むノートに、
-    // 利用者が知らずに書かないようにするため。マークはタイトルの隣に表示する（開いてからでは遅いため）。
+    // 共有しているフォルダのノートに「共有」のラベルを付ける。グループが読むノートだと、開く前に分かるようにするためである。
     const shared = n.shared && state.dest.kind !== 'share'
         ? '<span class="sharemark" title="グループと分けているフォルダの中です">共有</span>'
         : '';
     const tags = (n.tags || []).slice(0, 3)
         .map((t) => '<span class="tag">' + escapeHtml(t) + '</span>').join('');
-    // チェックボックスのあるノートは、いくつ完了したかを表示する。**数えるだけで、
-    // 新しい項目は作らない。** 進み具合は既にノートの中に書いてあるため。
+    // チェックボックスのあるノートに、完了した数と全体の数を表示する。数えるのは、一覧が持つ本文の先頭の部分だけである。
     const done = (n.excerpt || '').match(/\[x\]/gi)?.length || 0;
     const todo = (n.excerpt || '').match(/\[ \]/g)?.length || 0;
     const bar = done + todo ? '<span class="done">' + done + '/' + (done + todo) + '</span>' : '';
@@ -1064,8 +903,7 @@ function row(n) {
         + '<span class="tags">' + tags + '</span></div></div>';
 }
 
-/// 更新日時を読みやすい表記にする。**今日と昨日は日付にしない。** 利用者が見て分かるのは
-/// 「さっき書いた」であって「09-05」ではないため。
+/// 更新日時を、一覧に表示する文字に変換する。今日と昨日は、日付ではなく時刻や「昨日」で表示する。
 function when(secs) {
     if (!secs) return '';
     const d = new Date(secs * 1000);
@@ -1086,11 +924,8 @@ function toggleRail() {
     if (editor) setTimeout(() => editor.layout(), 0);
 }
 
-/// ノートの一覧（二列目）を畳む。
-///
-/// **三列目だけを表示する「ノートだけ」の操作は作らない。** 二列とも畳めば同じ表示になり、
-/// `F12`（ノートだけを大きく表示する）も既にあるため。同じ表示になる操作を三つ
-/// 持つと、どの操作で畳んだのかによって戻し方が異なる画面になる。
+/// ノートの一覧（二列目）を折りたたむ。本文だけを表示する専用の操作は作らない。
+/// 左の列と一覧を両方折りたたむ操作と、`F12` で同じ表示にできるためである。
 let listOff = false;
 function toggleList() {
     listOff = !listOff;
@@ -1099,10 +934,7 @@ function toggleList() {
     if (editor) setTimeout(() => editor.layout(), 0);
 }
 
-/// 表示したノートの履歴。
-///
-/// **開いた順に積む。** 一覧の並び順ではない。「さっき表示していたノート」は、
-/// 一覧の並び順の隣ではなく、開いた順の隣にあるため。
+/// 表示したノートの履歴。一覧の並び順ではなく、開いた順に記録する。
 const trail = [];
 let trailAt = -1;
 function trailPush(path) {

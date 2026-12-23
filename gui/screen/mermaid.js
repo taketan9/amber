@@ -3,18 +3,13 @@
 
 // 図（mermaid）
 
-/// mermaid が大きさを測るために作成した一時的な要素を削除する。
-///
-/// `render(id, …)` は `#<id>` と `#d<id>` を `document.body` に作成して
-/// 大きさを測る。成功した場合は mermaid が削除するが、**失敗した場合は残したままにする**。
-/// 残った要素がたまると画面の上に並び、幅を持つためノートの表示が狭くなる。**そのため、呼び出した側が削除する。**
+/// mermaid が大きさを測るために `document.body` に作成した要素（`#<id>` と `#d<id>`）を削除する。
+/// 描画に失敗すると mermaid は要素を残し、残った要素の幅でノートの表示が狭くなるためである。
 function sweepMermaid(id) {
     for (const at of [id, 'd' + id]) {
         const n = document.getElementById(at);
-        // **`document.body` の直下にある要素だけを削除する。** mermaid は返す SVG にも
-        // 渡した id をそのまま付けるため、id だけで削除すると**画面に挿入した
-        // 図そのもの**が消え、図が 1 つも表示されなくなるため。
-        // 削除の対象は、大きさを測るために作成された一時的な要素だけとする。
+        // `document.body` の直下にある要素だけを削除する。
+        // mermaid は返す SVG にも同じ id を付けるため、id だけで削除すると、表示中の図まで消える。
         if (n && n.parentElement === document.body) n.remove();
     }
     // 以前の描画で残った要素も、あわせて削除する。
@@ -23,24 +18,12 @@ function sweepMermaid(id) {
     }
 }
 
-/// **mermaid は、図のあるノートを開くまで読み込まない。** mermaid は 3.4MB あり、ほとんどの
-/// ノートには図が無いため、起動のたびに読み込む必要は無い。
+/// mermaid は、図のあるノートを開いたときに初めて読み込む。3.4MB あり、多くのノートでは使わないため。
 let Mermaid = null;
 let mermaidSeq = 0;
 
-/// 図に使う色。**円グラフも年表もマインドマップも、この十一色を使う**。図ごとに
-/// 別の色の並びを持つと、同じノートの中で色の意味が変わるため。
-///
-/// フォルダの色（`PALETTE`）は使わない。フォルダの色は明るさも鮮やかさも同じくらいで、
-/// 広い面積を塗ると古い印象の図になるため。7px の点と、円の三割を占める
-/// 面積では、同じ色ではうまく見えない。
-///
-/// 明るさを上げ、鮮やかさを落とした**淡い色**にする。濃い色を並べると、
-/// 円の面積の大半が暗い色になり、図全体が暗く見えるため。ノートの背景は白く、その上に
-/// 置く図が背景より重く見える理由は無い。
-///
-/// 淡い色のため、**文字は白ではなく濃い茶色**にする（`pieSectionTextColor`）。
-/// 明るい背景の上の白い文字は読めないため。
+/// 円グラフ・年表・マインドマップに共通で使う11色。図ごとに色の並びを変えると、色の意味が変わるため。
+/// フォルダの色（`PALETTE`）より淡くする。広い面積を濃い色で塗ると、図の全体が暗く見えるためである。
 const FAMILY = [
     '#F7BD5C', '#8FC8E8', '#A8D9A8', '#C9AEE0', '#F7A99C', '#8ED9CE',
     '#EFDA8A', '#AEBBEE', '#F4B4CE', '#C6DE8E', '#D3D3D9',
@@ -65,11 +48,9 @@ function mermaidVars(v, dark) {
         clusterBkg: v('--list', '#f8f3e8'),
         clusterBorder: v('--line', '#e4d9c4'),
         edgeLabelBackground: v('--paper', '#fffdf8'),
-        // 円グラフの色。**mermaid の既定の鮮やかな12色は、琥珀色と並べると調和しない。**
-        // そのため、図に使う11色（`FAMILY`）を渡して、図の色を統一する。
+        // 円グラフには、mermaid の初期設定の12色の代わりに、図に使う11色（`FAMILY`）を渡す。
         ...Object.fromEntries(FAMILY.map((c, n) => ['pie' + (n + 1), c])),
-        // 年表は `cScale` を参照する。渡さないと**灰色の帯が並ぶだけ**に
-        // なり、「いつ何があったか」がすべて同じ重さに見えるため。
+        // 年表の色と文字の色。`cScale` を渡さないと、すべての時期が灰色で描画されて区別できない。
         // 文字は塗りの上に表示されるため、濃い色の上は白、明るい色の上は濃い茶色にする。
         ...Object.fromEntries(FAMILY.flatMap((c, n) => [
             ['cScale' + n, c],
@@ -96,16 +77,11 @@ function mermaidCss(v) {
         + '.pieCircle{stroke:' + v('--paper', '#fffdf8') + ';stroke-width:2px}'
         + '.pieOuterCircle{stroke:' + v('--line', '#e4d9c4') + '}'
         + '.legend text{font-size:13px}'
-        // 年表のラベルの文字。**縮小される分を見込んで大きめにする。** 出来事が
-        // 増えるほど図は横に長くなり、長くなった分だけ全体が縮小されて文字も小さくなるため。
+        // 年表のラベルの文字は大きめにする。出来事が増えると図が横に長くなり、全体が縮小されるためである。
         + '.timeline text,.timeline tspan{font-size:15px}'
         + '.timeline .sectionTitle,.timeline .sectionTitle tspan{font-weight:700}'
-        // マインドマップだけは `themeVariables` を参照しない。そのままでは灰色と藤色で
-        // 描かれ、琥珀色のノートの上で**図だけが別のアプリ**のように見えるため、CSS で色を指定する。
-        // 枝は円グラフと同じ十一色にして、中心は琥珀色にする。
-        // **中心は、ただの丸い橙色にしない。** 濃い琥珀色で塗り、
-        // 一段明るい琥珀色の枠線を付け、影を 1 つ付ける。枝より手前にある
-        // ように見えないと、形から中心だと分からないため。
+        // マインドマップは `themeVariables` を参照しないため、CSS で色を指定する。枝は円グラフと同じ11色にする。
+        // 中心は濃い琥珀色で塗り、明るい枠線と影を付ける。形だけでは、枝と区別しにくいためである。
         + '.mindmap-node.section--1 circle.basic{fill:#C97F16;stroke:'
             + v('--amber', '#f0a52b') + ';stroke-width:3px;'
             + 'filter:drop-shadow(0 2px 5px rgba(0,0,0,.28))}'
@@ -116,9 +92,8 @@ function mermaidCss(v) {
             '.mindmap-node.section-' + n + ' .node-bkg{fill:color-mix(in srgb,' + c
                 + ' 46%,' + v('--paper', '#fffdf8') + ');stroke:color-mix(in srgb,'
                 + c + ' 78%,#6b5a41)}'
-            // **枝の文字の色は amber が指定する。** 指定しないと mermaid が
-            // 塗りの色から文字の色を決め、明るい琥珀色の枝では薄い文字が薄い背景の上に
-            // 表示されて読めないため。背景はどの枝も淡い色のため、文字はノートの文字の色でよい。
+            // 枝の文字の色は、ノートの文字の色にする。
+            // 指定しないと mermaid が塗りの色から薄い文字の色を決め、淡い背景の上で読めないためである。
             + '.mindmap-node.section-' + n + ' .nodeLabel{color:'
                 + v('--ink', '#2a2011') + ';font-weight:600}'
             + '.mindmap-node.section-' + n + ' line{stroke:color-mix(in srgb,'
@@ -128,24 +103,17 @@ function mermaidCss(v) {
                 + c + ' 72%,#6b5a41);stroke-width:2.5px}').join('');
 }
 
-/// 図の設定を返す。**背景の明暗に合わせる。** 図だけが白いと、暗いテーマの画面でまぶしいため。
+/// 図の設定を返す。色は、画面のテーマの明暗に合わせる。
 function mermaidOpts() {
-    // mermaid の既定の図は**紫と水色**で、ノートの背景とも琥珀色とも合わず、図だけが
-    // 別のアプリから貼り付けたように見える。そのため `base` に色を渡して、いま適用して
-    // いるテーマの色で描画する（テーマを変えると図の色も変わる）。
+    // mermaid の `base` テーマに、適用中のテーマの色を渡す。
+    // 初期設定の紫と水色は、ノートの背景や琥珀色と合わないためである。
     const css = getComputedStyle(document.documentElement);
     const v = (name, or_) => (css.getPropertyValue(name) || '').trim() || or_;
     const dark = isDark();
     return {
         startOnLoad: false,
-        // **書き損じの絵を、mermaid に描かせない。**
-        //
-        // 既定では、図の文字に誤りがあると mermaid は**エラーの赤い図を描いて
-        // 残す**。その場所は `document.body` で、amber の `catch` ではその図を削除できない。
-        // 入力するたびに描き直すため、一文字ごとに 1 つずつ増え、画面の上に
-        // 「Syntax error in text」が並ぶ。残った図は幅を持つため、**ノートの表示が左へ狭くなる**。
-        // 元に戻す（⌘Z）は文字を戻すだけで、残った図は削除されないため、
-        // ノートを閉じて開き直すまで直らない。そのため、エラーの図を描かせない。
+        // 失敗した図を、mermaid に描かせない。初期設定の mermaid は、エラーの図を `document.body` に残す。
+        // 入力のたびに「Syntax error in text」の図が増え、ノートの表示が狭くなるためである。
         suppressErrorRendering: true,
         theme: 'base',
         themeVariables: mermaidVars(v, dark),
@@ -164,9 +132,8 @@ function mermaidOpts() {
         // 予定表は、既定では狭い幅に目盛りが詰まり、日付が重なって読めない。
         // 横幅いっぱいまで広げ、棒と余白を広げて、目盛りの文字の間隔を空ける。
         gantt: {
-            // **広い幅で描いてから、表示できる幅まで縮小する。** 既定の幅では目盛りが
-            // 重なって日付が読めない（`09/1009/12…` になる）ため。広い幅で描けば
-            // 文字の間隔が空き、`useMaxWidth` が表示の幅に合わせて全体を縮小する。
+            // 広い幅で描画し、`useMaxWidth` で表示の幅まで縮小する。
+            // 初期設定の幅では、目盛りの日付が重なって読めないためである（`09/1009/12…` と表示される）。
             useWidth: 980, useMaxWidth: true,
             barHeight: 22, barGap: 7,
             topPadding: 48, leftPadding: 88, gridLineStartPadding: 32,
@@ -178,8 +145,7 @@ function mermaidOpts() {
     };
 }
 
-// 読点でも矢印でも区切れるようにする。利用者は入力しながら決めるため、
-// どちらで区切ったかを覚えていないため。
+// 入力された項目を、読点・コンマ・矢印のどれでも区切る。利用者が区切りの文字を迷わずに入力できる。
 const diagramParts = (v) => v.split(/\s*(?:→|->|、|,)\s*/).filter(Boolean);
 const diagramName = (n) => String.fromCharCode(65 + n);
 
@@ -271,11 +237,8 @@ const DIAGRAM_MAKERS = {
     },
 };
 
-/// 図の種類を選択させて、図を作成する。
-///
-/// **利用者は mermaid の書き方を覚えなくてよい。** よく使う種類だけを表示し、項目の名前を
-/// 入力させてひな形を挿入する。複雑な図は書き方を覚えた人が書けばよく、
-/// それを画面に載せると「難しいもの」に見えて誰も使わなくなるため。
+/// 図の種類を選択させて、図を作成する。mermaid の書き方を知らない利用者も使えるように、項目の名前だけを尋ねる。
+/// 種類はよく使うものに絞る。複雑な図は、書き方を知っている利用者がコードで書く。
 async function cmdDiagram() {
     const kind = await askPick('どんな図', [
         { name: '流れ図', sub: 'A → B → C。手順や段取りに', value: 'flow' },
@@ -302,24 +265,8 @@ async function cmdDiagram() {
 function loadMermaid() {
     if (Mermaid) return Promise.resolve(Mermaid);
     return new Promise((resolve, reject) => {
-        // **Monaco のローダでは読み込まない。**
-        //
-        // mermaid のバンドルの中には、`define.amd` を検出して AMD モジュールとして登録する
-        // 小さなパーサーが含まれている。ローダはその登録を mermaid として
-        // 受け取るため、返ってくるのは `initialize` を持たない別のモジュールになる
-        // （エラー「mermaid を読み込めません」の原因）。
-        //
-        // そのため、**`define` を一時的に隠してから、通常の `<script>` で読み込む。** バンドルは
-        // 最後に `globalThis.mermaid` へ自身を登録する。
-        //
-        // **フラグ（`define.amd`）を消すだけでは足りない。** 中のパーサーは
-        // `typeof define === 'function'` しか確認しておらず、フラグが無くても
-        // 登録を行い、「無名の define は一つまで」のエラーで失敗するため。
-        //
-        // `define` を隠しているあいだに Monaco が言語の定義を読み込むと、今度は Monaco が
-        // `define is not a function` で失敗する（図とコードブロックの両方があるノートで発生する）。
-        // **そのため、コードブロックの色付けを先に終わらせてからこの関数を呼ぶ**
-        // （`drawRead` を参照）。`define` を隠すのは初回の一度だけである。
+        // mermaid を通常の `<script>` で読み込む。読み込むあいだは、`define` を一時的に外す。
+        // Monaco のローダに登録されるのを防ぐためである。コードブロックの色付けを終えてから呼ぶ（`drawRead`）。
         const keep = window.define;
         window.define = undefined;
         const back = () => { window.define = keep; };
@@ -365,13 +312,12 @@ async function drawDiagrams() {
             const box = document.createElement('div');
             box.className = 'mermaid';
             box.innerHTML = svg;
-            // **元の文字と行番号を引き継ぐ。** 引き継がないと、文字に戻すとき
-            // この図の中身がどこにも無く、**保存のたびに図が消える**ため。
-            // 再描画でタグを置き換える処理では、置き換えた要素に必ず元の情報を引き継ぐ。
+            // 図に置き換えた要素に、元の文字と行番号を引き継ぐ。
+            // 引き継がないと、Markdown に書き戻す際に図の中身が無く、保存でノートから図が消えるためである。
             keepMark(code.parentElement, box);
             code.parentElement.replaceWith(box);
         } catch (e) {
-            // **描画できない図は、書いた文字のまま残す。** 削除すると、利用者が直す方法が無くなるため。
+            // 描画できない図は、書いた文字のまま残す。利用者が文字を見て直せるようにするためである。
             if (seq !== readSeq) return;
             code.parentElement.classList.add('bad');
             code.parentElement.title = '図にできません: ' + (e && why(e) ? why(e) : e);
@@ -385,15 +331,4 @@ async function drawDiagrams() {
 
 // 図の編集画面（図を見ながら、表で直す）
 
-/// **書き方を覚えなくても、作成した図を直せるようにする。**
-///
-/// 図の作成（`cmdDiagram`）は選択するだけで済む。図の修正も、文字を書き換えるだけの方法にしない。
-/// `flowchart LR` も `A -->|はい| B` も覚えていない人にとって、文字でしか直せない図は
-/// 「作り直すしか方法が無いもの」で、それでは図を作成できるとは言えないため。
-///
-/// 図を押下すると、図の編集画面が開く。左に表、右に図を表示する。表を直すとその場で図が描き直される
-/// ため、**意図どおりかを、保存する前に目で確認できる**。
-///
-/// **表に読み戻せない図でも、編集画面は開く。** 手で書いた複雑な図は表にならない
-/// が、その場合は文字の入力欄を表示し、利用者は文字で直しながら右側で図を確認できる。
-/// 編集画面を開けない図は無い。
+/// 図を押下したときに、図の編集画面を開く。左の表で直すと、右の図がその場で描き直される。

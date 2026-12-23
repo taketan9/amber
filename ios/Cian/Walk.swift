@@ -35,34 +35,8 @@ enum WalkGuard {
     }
 }
 
-/// **iPhone 版の総ざらい**（依頼 448）。デスクトップ版の `scripts/walk.sh` にあたる。
-///
-///     scripts/walk-phone.sh
-///
-/// デスクトップ版の総ざらいは、画面の座標を押下せず、**デスクトップ版の関数**を呼び出す
-/// （`openNote`・`setView`・`toggleToc` など）。iPhone 版も同じ方式にする。つまり、
-/// 画面の下にある関数（`NotesStore` と `Cian` と `Clipping`）を順に呼び出し、
-/// **例外が発生しないこと・結果が正しい形であること**を確認する。
-///
-/// 画面の座標をタップする方式（XCUITest）を採らない。
-/// **ボタンの位置が変わるたびに検査が失敗する**ため、検査が直されないまま放置され、
-/// 実行されなくなるためである。確認したいのは「タップできるか」ではなく
-/// 「**タップした先の処理が正しいか**」で、それは関数の側で確認できる。
-///
-/// **画面の座標でしか操作できないもの**は、この総ざらいでは確認できない。
-/// たとえば吹き出し・書式のボタンの列・写真の選択・共有シートである。これらは手でタップして
-/// 確認する（`.claude/skills/check-all/SKILL.md` の「三。iPhone（手で押す）」）。
-///
-/// **総ざらいは、アプリの後処理を代わりに実行しない。** 一覧を読み直すのは
-/// `NotesStore` の役割である。総ざらいの側で `reload()` を呼ぶと、
-/// **アプリが読み直しを忘れた不具合を総ざらいが隠してしまう**ため。
-/// `remove` から読み直しを取り除いた版でも、総ざらいは「落ちたものはありません」と
-/// 報告した。総ざらいが `reload()` を呼ぶのは、アプリのどこも読み直さない箇所
-/// （保存のあと）だけとする。
-///
-/// 起動オプション `--walk` を付けて起動すると、画面の代わりにこの総ざらいを実行し、
-/// 終わったら失敗した件数を終了コードにしてアプリを終了する。**`#if DEBUG` の中**に置くため、
-/// 配布するアプリには含まれない。
+/// iPhone 版の総ざらい（依頼 448）。`scripts/walk-phone.sh` が起動オプション `--walk` を付けて実行する。
+/// 画面の下にある関数を順に呼び出して結果を確認する。詳しい説明: docs/source-notes.ja.md
 @MainActor
 enum Walk {
     static var asked: Bool { ProcessInfo.processInfo.arguments.contains("--walk") }
@@ -70,10 +44,8 @@ enum Walk {
     private static var bad: [(String, String)] = []
     private static var ran = 0
 
-    /// 項目を1つ実行し、例外が発生しなかったか・結果が正しい形かを確認する。
-    ///
-    /// 戻り値は「合格なら nil、不合格ならその理由」とする。真偽値で返すと、
-    /// 不合格のときに何が違ったのかが記録に残らないため。
+    /// 項目を1つ実行し、例外が発生しないかと、結果が正しいかを確認する。
+    /// `body` は、合格の場合に nil を、不合格の場合に記録へ残す理由を返す。
     private static func step(_ name: String, _ body: () throws -> String?) {
         ran += 1
         WalkGuard.tick(name)
@@ -96,8 +68,8 @@ enum Walk {
 
     static func run() async {
         let store = NotesStore()
-        // **総ざらい専用のフォルダで実行する。** 総ざらいはフォルダを選ぶダイアログを表示できず、
-        // 表示できたとしても利用者のノートを変更してしまうため。
+        // 総ざらい専用のフォルダで実行する。
+        // 利用者のノートを変更しないためと、総ざらいからはフォルダの選択画面を操作できないためである。
         store.useOwn()
         store.reload()
 
@@ -138,10 +110,10 @@ enum Walk {
         }
         step("スタンプが古いと、通知せずに上書きすることはない") {
             let (text, stamp) = try store.open(note)
-            // 別の端末が先に保存した状態を作る。これでスタンプ（core の `stamp`）が変わる。
-            // **スタンプを作って渡さない。** 形の違うスタンプを渡すと、core が通知せずに確認を省くため。
+            // 別の端末が先に保存した状態を作り、スタンプ（core の `stamp`）を変える。
+            // 作ったスタンプを渡すと、形が違う場合に core が競合の確認を省くため、実際に保存して変える。
             _ = try store.save(note, text: text + "よそから。\n", stamp: "", force: true)
-            // こちらは、古いスタンプのまま保存しようとする。
+            // 自分の端末は、古いスタンプのまま保存しようとする。
             if case .ok = try store.save(note, text: text + "こちらから。\n", stamp: stamp) {
                 return "古いスタンプで書き込めてしまいました"
             }
@@ -164,10 +136,8 @@ enum Walk {
         await noteOpsB(store, note)
         await pictureWalk(store, note)
         await calWalk(store, note)
-        // MARK: 三の五。この iPhone の予定表（依頼 460）
-        //
-        // **参照だけでなく、書き込みもできることを確認する。** ほかの予定表（iCal）との
-        // 違いはその1点のため、追加・修正・削除を順に実行する。
+        // MARK: 三の五。iPhone の予定表（依頼 460）
+        // iPhone の予定表は iCal と違って書き込めるため、参照だけでなく追加・修正・削除も確認する。
         if Phone.allowed {
             await phoneWalkA(store, note)
             await phoneWalkB(store, note)
@@ -202,7 +172,7 @@ enum Walk {
             let (text, stamp) = try store.open(note)
             let out = try store.tagged(text, ["仕事", "段取り"])
             _ = try store.save(note, text: out, stamp: stamp)
-            store.reload()   // 保存では一覧を読み直さないため、ここは総ざらいが読み直す
+            store.reload()   // 保存では一覧を読み直さないため、総ざらいが読み直す
             let now = store.notes.first { $0.path == note.path }
             return now?.tags.contains("仕事") == true ? nil : "タグが読み返せません"
         }
@@ -268,13 +238,12 @@ enum Walk {
             let (was, stamp) = try store.open(n)
             // 相手の端末が先に保存した状態を作る。
             _ = try store.save(n, text: was + "向こうの行。\n", stamp: stamp, force: true)
-            // こちらは、古い内容をもとに保存しようとする。
+            // 自分の端末は、古い内容をもとに保存しようとする。
             let out = try store.merge(n, was: was, ours: was + "こちらの行。\n")
             if !out.text.contains("向こうの行。") { return "向こうの行が消えました" }
             if !out.text.contains("こちらの行。") { return "こちらの行が消えました" }
             return nil
         }
-        // 確認の文に、元に戻せないことを表示する（iPhone 版にはゴミ箱が無いため）。
     }
 
     /// 三。ノートに対する操作の後半。
@@ -316,8 +285,7 @@ enum Walk {
             return n == 2 ? nil : "\(n) 件と数えました（ノートは 2 件）"
         }
 
-        // 「コード」画面の書式のボタンは、デスクトップ版と同じく core の `mark`・`blockEnd` で結果を決める。
-        // 以前は Swift の処理で記号を入れており、次の4つがデスクトップ版と異なっていた。
+        // 「コード」画面の書式のボタンの結果は、デスクトップ版と同じく core の `mark` と `blockEnd` が決める。
         step("コード画面：書式のボタンの結果がデスクトップ版と同じになる") {
             func run(_ text: String, _ at: Int, _ len: Int, _ kind: String, _ with: String) throws -> String {
                 let e = try Marks.mark(text, NSRange(location: at, length: len), kind, with)
@@ -479,10 +447,8 @@ enum Walk {
             }
             return nil
         }
-        // **時刻つきで日をまたぐ予定は、終わりの日まで並ぶことを確認する**（RQ-F-CAL-09・依頼 718）。
-        // 終日の予定だけを複数の日に並べる作りでは、09:00〜翌々日 10:00 の予定が
-        // 初日にしか表示されないため。並べ方は core（`calspread`）が決め、
-        // 二日目から先は時刻を表示しない。
+        // 時刻つきで日をまたぐ予定は、終わりの日まで並ぶことを確認する（RQ-F-CAL-09・依頼 718）。
+        // 並べ方は core の `calspread` が決め、二日目から後は時刻を表示しない。
         step("iPhone の予定表：時刻つきで日をまたぐ予定は、終わりの日まで並ぶ") {
             let name = "走査の旅行 \(Int(Date().timeIntervalSince1970))"
             try Phone.add(title: name, day: "2026-09-14", at: "09:00", end: "10:00", until: "2026-09-16")
@@ -497,8 +463,8 @@ enum Walk {
 
     /// 三の五。手元の iPhone の予定表の日時の修正と、繰り返しの予定（依頼 754・755）。
     private static func phoneWalkB(_ store: NotesStore, _ note: Note) async {
-        // **予定の日時を修正できることを確認する**（依頼 754）。夜をまたぐ日時に修正し、
-        // 並びと終わりの時刻が予定表に反映されたかを確認する。
+        // 予定の日時を、夜をまたぐ日時に修正できることを確認する（依頼 754）。
+        // 予定表の並びと終わりの時刻に、修正した内容が反映されたかを調べる。
         step("iPhone の予定表：予定の日時を直すと、日をまたぐ形にもなる") {
             let name = "走査の夜勤 \(Int(Date().timeIntervalSince1970))"
             try Phone.add(title: name, day: "2026-09-21", at: "09:00", end: "10:00")
@@ -518,10 +484,8 @@ enum Walk {
             if seen != want { return "並びが違います: \(seen.joined(separator: "、"))" }
             return nil
         }
-        // **繰り返しの予定は、タップした回を削除・修正する**（依頼 754）。繰り返しの予定は
-        // どの回も同じ識別子を持つため、識別子だけで探すと iOS は最初の回を返す。
-        // 次の項目は、この OS の動作を確認する。この動作が変わった場合は、
-        // `Phone.find` のコメントも直す。
+        // 識別子だけを指定した削除で、iOS が繰り返しの最初の回を削除することを確認する（依頼 754）。
+        // 繰り返しの予定はどの回も識別子が同じである。OS の動作が変わった場合は、`Phone.find` のコメントも直す。
         step("iPhone の予定表：識別子だけで削除すると、繰り返しの最初の回が削除される（OS の動作）") {
             let name = "走査の朝会（前） \(Int(Date().timeIntervalSince1970))"
             let id = try Phone.addWeekly(title: name, day: "2026-09-02", at: "07:00")
@@ -604,9 +568,8 @@ enum Walk {
             if !CalPrefs.sources().contains(where: { $0.key == "away:会社" }) { return "隠したものが一覧に無く、戻せません" }
             return nil
         }
-        // **予定表の一覧の名前を確認する**（依頼 705）。端末にどの予定表があるかには
-        // 依存させない。確認したいのは「OS が返した値を core に渡し、
-        // デスクトップ版と同じ文字で表示する」処理だけであるため。
+        // 予定表の一覧の名前が、デスクトップ版と同じ文字で表示されることを確認する（依頼 705）。
+        // 端末にある予定表の違いで結果が変わらないように、OS が返す形の値を用意して core に渡す。
         step("カレンダー表示設定：予定表の一覧は、取得元を括弧に入れて表示する") {
             let rows: [[String: Any]] = [
                 ["title": "ファミリー", "source": "iCloud", "writable": true],
@@ -621,12 +584,12 @@ enum Walk {
             if names[0] != "ファミリー（iCloud・グループの予定表）" { return "取得元とグループが表示されていません: \(names[0])" }
             if names[1] != "日本の祝日（その他・参照のみ）" { return "参照のみと表示していません: \(names[1])" }
             if names[2] != "誕生日（iCloud・Gmail・参照のみ）" { return "同じ名前をまとめていません: \(names[2])" }
-            // **キーの形は変えない。** 変えると、非表示にした予定表の設定が
-            // 一致しなくなり、通知せずに再び表示されるため。
+            // キーの形が変わっていないことを確認する。
+            // 変わると、非表示にした予定表の設定と一致しなくなり、予定表が再び表示されるためである。
             if got[0]["key"] as? String != "here:ファミリー" { return "鍵の形が変わっています: \(got[0]["key"] ?? "")" }
             return nil
         }
-        // **予定を作成するときに色を選択できることを確認する**（依頼 713・利用者が決めた）。
+        // 予定を作成するときに、色を選択できることを確認する（依頼 713）。
         step("カレンダー：作るときに選んだ色が、既定より強い") {
             let was = CalPrefs.hereColor
             defer { CalPrefs.hereColor = was }
@@ -635,39 +598,37 @@ enum Walk {
             if CalPrefs.colorToWrite(chosen: "") != "カーマイン" {
                 return "自分の色になっていません: \(CalPrefs.colorToWrite(chosen: ""))"
             }
-            // 色を選択した場合は、その色になる。
+            // 色を選択した場合は、選択した色を書き込む。
             if CalPrefs.colorToWrite(chosen: "シアン") != "シアン" {
                 return "選んだ色が反映されていません: \(CalPrefs.colorToWrite(chosen: "シアン"))"
             }
-            // **「自分の色」も設定していない場合は、何も書き込まない。** 既定の色を書き込むと、
-            // 色を選択していない利用者の予定にまで色の名前が入るため（依頼 702）。
+            // 予定の色も「自分の色」も設定していない場合は、色を書き込まない（依頼 702）。
+            // 既定の色を書き込むと、色を選択していない利用者の予定にも色の名前が入るためである。
             CalPrefs.hereColor = ""
             if !CalPrefs.colorToWrite(chosen: "").isEmpty { return "決めていない色を書いています" }
             if CalPrefs.colorToWrite(chosen: "リーフ") != "リーフ" { return "選んだ色が消えました" }
             return nil
         }
-        // **予定ごとに、既定と違う色を指定できることを確認する**（依頼 712）。
-        // 色を読み取る処理は依頼 702 で入ったが、それだけでは**利用者が色を選択する画面が無く**、
-        // amber が書き込む色は常に「自分の色」になるため。
+        // 予定ごとに、「自分の色」と違う色を指定できることを確認する（依頼 712）。
         step("カレンダー：予定ごとに色を指せて、タグが消えない") {
             let memo = "駅前で待ち合わせ。\n\n#太郎 #色:リーフ"
             guard let got = CalPrefs.recolored(notes: memo, tags: ["太郎"], color: "カーマイン")
             else { return "色を書けません" }
             if !got.contains("#色:カーマイン") { return "色が変わっていません: \(got)" }
-            // **タグが消えないことを確認する。** タグを渡し忘れると、色を変えただけで
-            // 「だれの用事か」が同期した全員の予定から消えるため（依頼 703）。
+            // 色を変えてもタグが消えないことを確認する。
+            // タグが消えると、だれの予定かの表示が、同期した全員の画面から消えるためである（依頼 703）。
             if !got.contains("#太郎") { return "タグが消えました: \(got)" }
-            // **利用者が書いた文章は変更しない。**
+            // 利用者がメモ欄に書いた文章が変わらないことを確認する。
             if !got.hasPrefix("駅前で待ち合わせ。") { return "本文が変わりました: \(got)" }
-            // **色の指定を解除できることを確認する。** 空の値を書き込むと、予定表の色に戻る。
+            // 色の指定を解除できることを確認する。空の値を書き込むと、予定表の色に戻る。
             guard let off = CalPrefs.recolored(notes: got, tags: ["太郎"], color: "")
             else { return "色をやめられません" }
             if off.contains("#色:") { return "色が残っています: \(off)" }
             if !off.contains("#太郎") { return "色をやめたらタグも消えました: \(off)" }
             return nil
         }
-        // **予定表ごとに色が分かれることを確認する**（依頼 711）。色が分かれないと、
-        // 複数の人の予定表を同期したときに、すべての予定が同じ色で表示されるため。
+        // 予定表ごとに色が分かれることを確認する（依頼 711）。
+        // 色が分かれないと、複数の人の予定表を同期したときに、だれの予定かを色で区別できない。
         step("カレンダー：予定表ごとに色が分かれる") {
             // 色を決める優先順位は core（`caltint`）が決める。
             guard let a = try Cian.call("caltint", ["shelf": "#1fa3a3", "here": true]) as [String: Any]?,
@@ -675,16 +636,16 @@ enum Walk {
             else { return "塗りが返りません" }
             if a["hex"] as? String != "#1fa3a3" { return "予定表の色で塗っていません: \(a["hex"] ?? "")" }
             if b["hex"] as? String == a["hex"] as? String { return "別の予定表でも同じ色です" }
-            // **予定に書いてある色を、予定表の色より優先する。**
+            // 予定に書いてある色を、予定表の色より優先することを確認する。
             let mine = try Cian.call("caltint", ["color": "カーマイン", "shelf": "#1fa3a3", "here": true])
             if mine["hex"] as? String != "#c0392b" { return "予定の色が負けています: \(mine["hex"] ?? "")" }
-            // **色を読み取れない予定表では、従来と同じ表示にする。**
+            // 予定表の色を読み取れない場合は、core が色を決めず、「自分の色」を使うことを確認する。
             let old = try Cian.call("caltint", ["here": true])
             if old["from"] as? String != "here" { return "色が無いとき、前の決まりに落ちていません" }
             if !(old["hex"] as? String ?? "x").isEmpty { return "自分の色まで core が決めています" }
             return nil
         }
-        // **利用者が選択した色を、端末の色より優先することを確認する**（依頼 711）。
+        // 利用者が選択した色を、端末の予定表の色より優先することを確認する（依頼 711）。
     }
 
     /// 四の四。カレンダー表示設定と、読める形の書き出し（中ほど）。
@@ -700,19 +661,13 @@ enum Walk {
             if CalPrefs.shelfHex(title) != "#8e5cb3" {
                 return "選んだ色が反映されていません: \(CalPrefs.shelfHex(title))"
             }
-            // **端末の色に戻せることを確認する。**
+            // 選択した色を解除し、端末の予定表の色に戻せることを確認する。
             CalPrefs.shelfColors = [:]
             if CalPrefs.shelfHex(title) == "#8e5cb3" { return "選んだ色を外せません" }
             return nil
         }
-        // **端末の中だけにある予定表を「Default」と表示しないことを確認する**（依頼 710）。
-        // iOS の API は、端末の中だけにある予定表の出どころとして「Default」という名前を返す。
-        // 設定アプリは同じものを「このiPhone」と表示するため、API の文字をそのまま表示すると
-        // 利用者に意味が通じない。また、iCloud か端末の中だけかの違いによって、
-        // **予定表を共有できるかどうかが決まる。**
-        //
-        // **確認する対象が無い場合は、そう報告して不合格にする。** 通知せずに合格にすると、
-        // 予定表を1つも読めていない場合と、正しく言い換えている場合を区別できないため。
+        // 端末の中だけにある予定表を、iOS の API が返す「Default」の名前で表示しないことを確認する（依頼 710）。
+        // 予定表を1つも読めない場合は、正しく表示できた場合と区別できるように、不合格にする。
         step("カレンダー：端末の中だけの予定表を「Default」と呼ばない") {
             let rows = Phone.shelves
             if rows.isEmpty { return "予定表を一つも読めていないので、確かめられません" }
@@ -724,23 +679,19 @@ enum Walk {
             }
             return nil
         }
-        // **参照のみの予定表をグループの予定表に指定しても、選択できることを確認する**
-        // （依頼 698・利用者が決めた）。その場合に使えないのは予定の追加だけで、
-        // 追加しようとすると「書き込めない」と正しく断る。存在する予定表について
-        // 「まだありません。少し待ってから」と表示しないことも確認する。
+        // 参照のみの予定表に予定を追加しようとすると、「書き込めない」と表示することを確認する（依頼 698）。
+        // 予定表は存在するため、予定表が無いときの「まだありません」は表示しない。
         step("カレンダー：参照のみの予定表に追加しようとすると、書き込めないと表示する") {
-            // **この端末にどの予定表があるかには依存させない。** 参照のみの予定表が無い
-            // シミュレータでは、端末の予定表に依存した確認は**何も検出せずに合格する**。
-            // 「指摘が消えた」と「検査が何も確認していない」は区別できないため、
-            // エラーの文言そのものを確認する。
+            // エラーの文言は、端末の予定表を使わずに確認する。
+            // 参照のみの予定表が無いシミュレータでも、文言の誤りを検出できるようにするためである。
             let 無い = Phone.Trouble.noNamed("あ").localizedDescription
             let 読むだけ = Phone.Trouble.readOnly("あ").localizedDescription
             if !無い.contains("まだありません") { return "予定表が無いときの文言が違います: \(無い)" }
             if !読むだけ.contains("参照のみ") { return "書き込めないときの文言が違います: \(読むだけ)" }
-            // **2つのエラーの文言は同じにしない。** 同じ文言では、分けた意味が無くなるため。
+            // 予定表が無い場合と書き込めない場合を利用者が区別できるように、文言が違うことを確認する。
             if 無い == 読むだけ { return "予定表が無いときと書き込めないときが同じ文言です" }
             if 読むだけ.contains("少し待ってから") { return "待てば追加できるように読める文言です: \(読むだけ)" }
-            // この端末に無い名前を指定した場合は、「無い」と報告することを確認する。
+            // 端末に無い予定表の名前を指定した場合は、「無い」と報告することを確認する。
             do {
                 try Phone.add(title: "試し", day: "2026-09-11", at: "10:00",
                               into: "この端末には無い予定表")
@@ -750,7 +701,7 @@ enum Walk {
                     return "存在しない予定表に追加したときのエラーの文言が違います: \(e.localizedDescription)"
                 }
             }
-            // 参照のみの予定表がこの端末にある場合は、そちらも確認する。
+            // 端末に参照のみの予定表がある場合は、実際に追加を試して、断られることも確認する。
             if let name = Phone.shelves.first(where: { ($0["writable"] as? Bool) == false })?["title"] as? String {
                 do {
                     try Phone.add(title: "試し", day: "2026-09-11", at: "10:00", into: name)
@@ -763,10 +714,6 @@ enum Walk {
             }
             return nil
         }
-        // **グループの予定表を選び直した場合は、絞り込みが「両方」に戻ることを確認する**
-        // （依頼 707）。戻らないと、選択した予定表が空のときにカレンダーが空になり、
-        // ノートに書いた予定も表示されなくなるため。ノートの予定はグループ側に
-        // 表示しない作りなので、利用者には理由の分からない空の画面になる。
     }
 
     /// 四の四。カレンダー表示設定と、読める形の書き出し（後半）。
@@ -777,21 +724,19 @@ enum Walk {
             CalPrefs.groupName = "ambər グループ"
             CalPrefs.groupId = "c1@group.calendar.google.com"
             CalPrefs.side = "group"
-            // **設定の画面が呼び出すものと同じ関数を呼び出す。** 画面の中に判断が
-            // あると、総ざらいでは手順をコピーすることしかできず、**書いた手順を
-            // そのまま確認するだけの項目**になるため。
+            // 設定の画面と同じ関数を呼び出し、絞り込みが「両方」に戻ることを確認する（依頼 707）。
+            // 戻らないと、選択した予定表が空の場合に、ノートに書いた予定も表示されない。
             CalPrefs.pickGroup("ファミリー")
             if CalPrefs.side != "both" { return "絞り込みが \(CalPrefs.side) のままです" }
             if CalPrefs.groupName != "ファミリー" { return "選択した予定表が保存されていません: \(CalPrefs.groupName)" }
             if !CalPrefs.groupId.isEmpty { return "amber が作成していない予定表に変更したのに、id が残っています" }
-            // **amber が作成した名前に戻した場合は、id を削除しない。**
+            // amber が作成した予定表の名前に戻した場合は、予定表の id が残ることを確認する。
             CalPrefs.groupId = "c1@group.calendar.google.com"
             CalPrefs.pickGroup(CalPrefs.groupWord)
             if CalPrefs.groupId.isEmpty { return "自分が作った予定表なのに id を捨てました" }
             CalPrefs.groupName = "ファミリー"
             CalPrefs.groupId = ""
-            // **ノートの予定はグループ側に表示しない。** この動作が変わると、
-            // 「グループだけ」にしたときにノートの予定が消える動作も変わる。
+            // ノートの予定をグループの予定として扱わず、「グループだけ」のときに表示しないことを確認する。
             let note = Calendaring.Slot(day: "2026-09-01", at: nil, title: "t", path: "/x.md", kind: "note")
             if CalPrefs.inGroup(note) { return "ノートの予定がグループに入っています" }
             CalPrefs.side = "group"
@@ -800,8 +745,8 @@ enum Walk {
             if !CalPrefs.visible(note) { return "両方にしたのにノートが見えません" }
             return nil
         }
-        // **週と日の目盛りの表の並べ方を確認する**（依頼 751）。時刻が重なる予定は横に分け、
-        // 終わりの時刻が無い予定は三十分として表示する（デスクトップ版と同じ）。
+        // 週と日の目盛りの表の並べ方が、デスクトップ版と同じことを確認する（依頼 751）。
+        // 時刻が重なる予定は横に分け、終わりの時刻が無い予定は三十分として表示する。
         step("カレンダー：目盛りの表で、重なる予定は横に分かれ、終わりの無い予定は三十分") {
             func s(_ t: String, _ a: String, _ b: String?) -> Calendaring.Slot {
                 Calendaring.Slot(day: "2026-12-01", at: a, title: t, path: t, kind: "once", to: b)
@@ -813,8 +758,8 @@ enum Walk {
             if a.wide != 2 || b.wide != 2 || a.col == b.col { return "重なる予定が横に分かれていません" }
             return c.wide == 1 && c.col == 0 ? nil : "重ならない予定まで細くなっています"
         }
-        // **人のタグの色を、iPhone 版でも選択できることを確認する**（依頼 749）。
-        // 色を選択していないタグには、従来どおり順に色を割り当てる。
+        // 人のタグの色を選択できることを確認する（依頼 749）。
+        // 色を選択していないタグには、順番に色を割り当てる。
         step("カレンダー表示設定：人のタグの色を選ぶと、その色で塗る") {
             let was = (CalPrefs.tagsKnown, CalPrefs.tagColors)
             defer { CalPrefs.tagsKnown = was.0; CalPrefs.tagColors = was.1 }
@@ -885,8 +830,8 @@ enum Walk {
             desk.closeOthers(id)
             return desk.tabs.count == 1 ? nil : "ほかを閉じられません（\(desk.tabs.count)）"
         }
-        // **タブの上限はデスクトップ版と同じ 50 枚で、値と閉じる順は core の `tabtrim` が決める**（依頼 799）。
-        // 読み込んでいないタブは保存もファイル名の変更もしないため、存在しないパスのノートで確認できる。
+        // タブの上限は 50 枚で、値と閉じる順は core の `tabtrim` が決める（依頼 799・デスクトップ版と同じ）。
+        // 読み込んでいないタブは閉じるときに保存されないため、存在しないパスのノートで確認できる。
         step("タブ：50 枚を超えたら、古いものから閉じる（デスクトップ版と同じ上限）") {
             let many = Desk()
             func fake(_ i: Int) -> Note? { Note(["path": "/上限の試験/\(i).md"]) }
@@ -896,7 +841,7 @@ enum Walk {
             if many.showing != "/上限の試験/51.md" { return "表示中のタブが変わりました" }
             return many.trimmed == nil ? "閉じたことを知らせていません" : nil
         }
-        // **表示画面の文字を保存できない状態なら、切り替える前に確認する**（PAPER.ja.md 六章の戊・依頼 804）。
+        // 表示画面の文字を保存できない状態で切り替えると、先に確認することを調べる（PAPER.ja.md 六章の戊・依頼 804）。
         step("表示画面：保存できない状態では、切り替える前に確認する") {
             let d = Desk()
             guard let a = Note(["path": "/戊の試験/a.md"]), let b = Note(["path": "/戊の試験/b.md"]) else { return "ノートを作れません" }
@@ -926,9 +871,8 @@ enum Walk {
 
     /// 四の五。通知・通知設定・予定の登録・フォルダへの移動。
     private static func tabWalkB(_ store: NotesStore, _ note: Note, _ desk: Desk) async {
-        // **ノートに書いてある時刻の予定は、ノートを開いたときに OS へ通知を登録する**（依頼 723）。
-        // 「通知設定」の画面からしか登録しない作りでは、カレンダーから作成した予定と
-        // 同期で受け取った予定のアラームが鳴らないため。過ぎた予定は登録しない。
+        // ノートを開いたときに、ノートに書いてある時刻の予定を、OS の通知に登録することを確認する（依頼 723）。
+        // カレンダーや同期で追加された予定も通知するためである。過ぎた予定は登録しない。
         step("通知：ノートに書いてある時刻の予定は、開いたときに預ける（過ぎたものは預けない）") {
             let f = DateFormatter()
             f.dateFormat = "yyyy-MM-dd HH:mm"
@@ -948,9 +892,8 @@ enum Walk {
             if Bell.asked.contains("\(b.path)#once") { return "過ぎた予定まで預けています" }
             return nil
         }
-        // **「通知設定」で、終日の予定を消さないことを確認する**（依頼 724）。「通知設定」の画面は
-        // 時刻のある一度きりの予定しか読み取れないため、終日の予定があっても「一度だけ知らせる」は
-        // オフの状態で表示される。そのまま決定しても `remind:` を削除しないことを確認する。
+        // 「通知設定」をオフのまま決定しても、終日の予定の `remind:` が削除されないことを確認する（依頼 724）。
+        // 「通知設定」の画面は、終日の予定がある場合も「一度だけ知らせる」をオフで表示する。
         step("通知設定：終日の予定があるノートで、オフのまま決めても予定は消えない") {
             let text = "---\ntitle: 終日\nremind: 2026-12-05\n---\n# 終日\n"
             let had = try store.reminder(of: text)
@@ -962,8 +905,8 @@ enum Walk {
             let set = try Ringing.written(text, had: had, once: "2026-12-05 09:00", store)
             return set.contains("remind: 2026-12-05 09:00") ? nil : "オンにした時刻が書かれていません"
         }
-        // **予定の登録画面の入力の確認が正しいことを確認する**（依頼 728）。夜をまたぐ予定を
-        // 誤って断らないことと、「いつまで」が開始より前の予定は断ることを確認する。
+        // 予定の登録画面の、入力の確認を調べる（依頼 728）。
+        // 夜をまたぐ予定は受け付け、「いつまで」が開始より前の予定は断る。
         step("予定の登録：夜をまたぐ予定は通し、逆さの「いつまで」は断る") {
             let ok = { (start: String, till: String, last: String) in
                 EventForm.check(title: "夜勤", allDay: false, start: start, till: till,
@@ -975,9 +918,8 @@ enum Walk {
             if ok("09:00", "10:00", "2026-12-05") != nil { return "ふつうの予定を断りました" }
             return nil
         }
-        // **開いているノートをフォルダへ移動しても、タブが新しい場所を指すことを確認する**
-        // （依頼 730）。ファイルを移動しても、タブが古いパスのままだと、そのあとの
-        // 保存が古い場所に書き込まれるため。パスを2か所で持つ場合に起きる不具合である。
+        // 開いているノートをフォルダへ移動した後、タブが新しいパスを指すことを確認する（依頼 730）。
+        // タブに古いパスが残ると、移動した後の保存が古い場所に書き込まれるためである。
         step("フォルダへ移動：開いているノートを移しても、そのあとの編集は新しい場所に保存される") {
             guard let p = store.places.first(where: { $0.id == store.placeId }),
                   let root = store.url(of: p) else { return "保存ディレクトリが無い" }
@@ -1008,8 +950,7 @@ enum Walk {
 
     /// 四の五。フォルダの名前・一覧からの移動・通知の上限・前書きだけの変更。
     private static func tabWalkC(_ store: NotesStore, _ note: Note, _ desk: Desk) async {
-        // **フォルダの作成と名前の変更では、「/」を全角に置き換え、階層を作らない**（依頼 211・797）。
-        // デスクトップ版と同じく、下の階層は親のフォルダから作成するため。
+        // フォルダの作成と名前の変更で、「/」を全角に置き換え、階層を作らないことを確認する（依頼 211・797）。
         step("フォルダ：名前の「/」は全角になり、階層を作らない（作成・名前の変更）") {
             guard let p = store.places.first(where: { $0.id == store.placeId }),
                   let root = store.url(of: p) else { return "保存ディレクトリが無い" }
@@ -1030,9 +971,8 @@ enum Walk {
             try store.rename("区切り／作成", to: "区切り/変更")
             return fm.fileExists(atPath: renamed.path) ? nil : "名前の変更で「/」が全角になりません"
         }
-        // **一覧から移動しても・フォルダの名前を変えても、開いているタブが新しい場所を指すことを確認する**
-        // （依頼 730）。一覧の「移す」・ドラッグでの移動・共有・フォルダの名前の変更は、
-        // いずれも開いているタブに変更を伝える必要があるため。削除したノートのタブは閉じる。
+        // 一覧から移動した場合とフォルダの名前を変えた場合に、開いているタブのパスも変わることを確認する（依頼 730）。
+        // 削除したノートのタブは閉じる。
         step("フォルダへ移動：一覧から移しても・フォルダの名前を変えても、開いているタブが付いてくる") {
             guard let p = store.places.first(where: { $0.id == store.placeId }),
                   let root = store.url(of: p) else { return "保存ディレクトリが無い" }
@@ -1056,8 +996,8 @@ enum Walk {
             try store.remove(now)
             return desk.tabs.contains(where: { $0.id == renamed }) ? "消したノートのタブが残っています" : nil
         }
-        // **OS に登録する通知は、近い順に 64 件までとする**（依頼 745）。繰り返しの予定を先に選び、
-        // 一度きりの予定は早い順に選ぶ。
+        // OS に登録する通知を、上限の 64 件までに絞ることを確認する（依頼 745）。
+        // 繰り返しの予定を先に選び、一度きりの予定は早い順に選ぶ。
         step("通知：OS に預けるのは近い順に上限まで（繰り返しが先・過ぎたものは除く）") {
             let now = Date(timeIntervalSince1970: 1_800_000_000)
             let f = DateFormatter()
@@ -1072,10 +1012,8 @@ enum Walk {
             let got = Bell.pick(items, now: now, cap: 3)
             return got == ["毎週", "近い", "中くらい"] ? nil : "選んだもの: \(got.sorted())"
         }
-        // **前書きだけを変えても、ファイルに保存されることを確認する**（依頼 722）。
-        // 「タグ設定」と「通知設定」は前書きだけを書き換える（`adopt`）。保存が必要かを
-        // 本文だけで判定すると、どちらの変更もファイルに保存されないため。画面とベルの
-        // アイコンは変わるので、利用者は気づけない。画面と同じ処理（`Desk`）で実行する。
+        // 「タグ設定」と「通知設定」による前書きだけの変更が、ファイルに保存されることを確認する（依頼 722）。
+        // 画面と同じ処理を通すため、`Desk` の `adopt` を使う。
         step("タグ設定と通知設定：前書きだけを変えても、ファイルに保存される") {
             guard let n = try store.make(titled: "前書きだけの試し") else { return "作れませんでした" }
             defer { desk.close(n.path); try? store.remove(n) }
@@ -1092,9 +1030,8 @@ enum Walk {
         }
     }
 
-    /// 試験用の Drive（`scripts/fake-drive.js`）を相手に、アップロード・ダウンロード・
-    /// 名前の変更の反映・削除を確認する。
-    /// 相手の端末の操作は `/_put` `/_move` `/_trash` で再現する（デスクトップ版の `walk-sync.mjs` と同じ）。
+    /// 試験用の Drive（`scripts/fake-drive.js`）を使い、アップロードから削除までの同期を確認する。
+    /// 相手の端末の操作は `/_put`・`/_move`・`/_trash` で再現する（デスクトップ版の `walk-sync.mjs` と同じ）。
     private static func syncWalk(_ store: NotesStore, _ drive: String) async {
         await syncWalkA(store, drive)
         await syncWalkB(store, drive)
@@ -1172,10 +1109,8 @@ enum Walk {
             let there = await talk(drive, "/_get?rel=" + ("太郎のメモ.md".addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? ""))
             let far = (there["text"] as? String ?? "").replacingOccurrences(of: "こちらは十個", with: "向こうは六個")
             _ = await talk(drive, "/_put", ["rel": "太郎のメモ.md", "text": far, "by": "太郎の Mac"])
-            // **分かれたあとに、こちらも同じ行を直す**（依頼 682）。こちらの修正が
-            // 1回目の同期より前だけだと、分かれたあとに修正したのは相手だけになる。
-            // その場合は「相手の内容を採る」が正しい結果で、競合が起きないため、
-            // この項目の名前どおりの確認にならない。
+            // 相手の修正と分かれた後に、自分の端末でも同じ行を修正し、競合を起こす（依頼 682）。
+            // 修正が1回目の同期より前だけの場合は、相手の内容を採る結果になり、競合が起きない。
             desk.tabs[at].text = desk.tabs[at].text.replacingOccurrences(of: "こちらは十個", with: "こちらは九個")
             desk.tabs[at].text += "\nこちらでもう一行。\n"
             _ = try desk.save(note.path, store)
@@ -1261,7 +1196,7 @@ enum Walk {
             if r.gone != 1 { return "消えたのが \(r.gone) 本" }
             return (await driveRels(drive)).contains("ストラテジーパターン.md") ? "同期先に残っています" : nil
         }
-        // 受け取る側の共有フォルダ（RQ-F-SYN-23）。花子が共有フォルダを作り、こちらを招待した。
+        // 招待された側の共有フォルダを確認する（RQ-F-SYN-23）。花子が共有フォルダを作り、利用者を招待した状態を作る。
         let share = await talk(drive, "/_share", ["rel": "花子のおつかい"])
         let shareId = share["id"] as? String ?? ""
         _ = await talk(drive, "/_put", ["rel": "花子のおつかい/卵.md", "text": "# 卵\n\n- 6個\n", "by": "花子の iPhone",
@@ -1314,9 +1249,8 @@ enum Walk {
     }
 
 
-    /// **保存ディレクトリを2つ使う場合を確認する**（依頼 511・デスクトップ版の「二十の四」と同じ）。
-    /// 追加・切り替え・作成・移動・同期・解除を順に実行する。2つ目の保存ディレクトリは
-    /// アプリの一時フォルダに置き、設定には保存しない。
+    /// 保存ディレクトリを2つ使う場合の操作を確認する（依頼 511・デスクトップ版の「二十の四」と同じ）。
+    /// 2つ目の保存ディレクトリはアプリの一時フォルダに置き、設定には保存しない。
     private static func placeWalk(_ store: NotesStore, _ drive: String?) async {
         let dir = FileManager.default.temporaryDirectory
             .appendingPathComponent("二つ目-\(Int(Date().timeIntervalSince1970))", isDirectory: true)
@@ -1338,9 +1272,8 @@ enum Walk {
             if store.places[1].sync != "none" { return "追加した直後から同期する設定になっています" }
             return nil
         }
-        // **1つの保存ディレクトリが読めなくても、ほかの予定は表示されることを確認する**（依頼 729）。
-        // 1つ目で失敗した時点で予定の収集をやめると、残りの保存ディレクトリの予定も、
-        // この iPhone の予定表の予定も表示されないため。
+        // 1つの保存ディレクトリを読めない場合も、ほかの保存ディレクトリの予定が表示されることを確認する（依頼 729）。
+        // iPhone の予定表の予定も、同じように表示される。
         step("カレンダー：保存ディレクトリが一つ消えても、ほかの予定は表に出る") {
             let gone = FileManager.default.temporaryDirectory
                 .appendingPathComponent("消える-\(Int(Date().timeIntervalSince1970))", isDirectory: true)

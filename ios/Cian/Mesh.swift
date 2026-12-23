@@ -2,24 +2,8 @@
 import SwiftUI
 import WebKit
 
-/// **iPhone の総当たり。** 「表示」画面（`WKWebView`）で、位置 × 操作の組み合わせをすべて試す。
-///
-///     scripts/walk-phone.sh      # 総ざらいの最後に、この試験も実行される
-///
-/// デスクトップ版の総当たり（`scripts/grid.mjs`）と同じ考え方である。同じ操作を、行頭・行中・行末 ×
-/// ブロックの種類のすべてで実行し、**入力した文字が caret の位置に入るか・
-/// Markdown に戻せるか・行のどこで実行しても同じ結果か・決まり（`PAPER.ja.md` 六章）の
-/// とおりか**を確認する。デスクトップ版で合格しても、iPhone 版で合格したことにはならない。
-/// `WKWebView` の `contenteditable` は、Chromium と動作が異なるためである（四章）。
-///
-/// **実際の画面と同じ構成で作成する。** `Paper.page` を同じ構成（`Paper.Hand`・`amber://`）で
-/// 読み込み、書式のボタンの列の操作（`window.mark`）・絵文字（`window.putFace`）・キーの処理
-/// （`keydown`・`beforeinput`）を、iPhone 版が実際に使う経路で実行する。キーの入力そのものは
-/// 送れないため、標準の動作は `execCommand`（`insertText`・`delete`・
-/// `forwardDelete`・`insertParagraph`）で起こす。WebKit がキーの入力に対して行う標準の動作は、これらの `execCommand` と同じである。
-///
-/// 合否の判断は、画面の中のスクリプト（`script`）が返す。**正しい結果の表は、デスクトップ版の総当たりと同じ**
-/// （決まりをコピーしてある）。決まりの無い箇所は不合格にしない。
+/// iPhone 版の総当たり。「表示」画面で、位置 × 操作の組み合わせをすべて試す（`scripts/walk-phone.sh`）。
+/// 詳しい説明: docs/source-notes.ja.md
 @MainActor
 enum Mesh {
     struct Outcome {
@@ -157,9 +141,8 @@ enum Mesh {
             ?? error.localizedDescription
     }
 
-    /// 画面の中で実行するスクリプト。**デスクトップ版の総当たりの `grid-page.js` と `grid.mjs` のコピー**であり、
-    /// 操作の方法だけを iPhone 版の入口（`window.mark`・`window.putFace`・キーの処理）に
-    /// 合わせてある。決まりを追加した場合は、デスクトップ版の `expect` と一緒にここも直す。
+    /// 画面の中で実行するスクリプト。デスクトップ版の `grid-page.js` と `grid.mjs` のコピーである。
+    /// 操作の方法だけが異なる。決まりを追加する場合は、デスクトップ版の `expect` と両方を直す。
     static let script = #"""
     window.__mesh = (() => {
       const NORMAL = [
@@ -281,10 +264,8 @@ enum Mesh {
           case 'あ': document.execCommand('insertText', false, 'あ'); return;
           case '絵文字': window.putFace('😀'); return;
           case '太字→あ': window.mark('bold'); await pause(30); document.execCommand('insertText', false, 'あ'); return;
-          // 外付けのキーボードと同じ順に処理する。まず keydown を送り、処理されなければ
-          // 標準の動作（`execCommand`）を実行する。WebKit は削除する文字が無い場合に
-          // `beforeinput` を送らないため、keydown を先に送らないと、文書の先頭の
-          // 見出しの `#` が外れないためである。
+          // 外付けのキーボードと同じ順に、keydown を送り、処理されない場合に標準の動作を実行する。
+          // 削除する文字が無い場合は `beforeinput` が発生せず、文書の先頭の見出しを確認できないため。
           case 'Backspace': if (!key('Backspace')) document.execCommand('delete'); return;
           case 'Delete': if (!key('Delete')) document.execCommand('forwardDelete'); return;
           case 'Return': if (!key('Enter')) document.execCommand('insertParagraph'); return;
@@ -505,9 +486,8 @@ enum Mesh {
         return { md: now, why };
       }
 
-      /// 項目を2つ選択して文字を入力する（依頼 770）。デスクトップ版の総当たりの「[選ぶ] 行をまたぐ」と同じ決まりで、
-      /// 選択した範囲を削除して項目を1つにし、入れ子を残し、入力した文字はその項目に入る。
-      /// 文字の入力は、iPhone 版が実際に受け取る `beforeinput` を送り、処理されなければ標準の動作を実行する。
+      /// 項目を2つ選択して文字を入力する（依頼 770）。デスクトップ版の総当たりの「[選ぶ] 行をまたぐ」と同じ決まり。
+      /// 項目が1つになり、入れ子が残り、入力した文字が残った項目に入ることを確認する。
       async function runSel(html, md, op) {
         errors = [];
         window.show(html, md, false);
@@ -522,7 +502,7 @@ enum Mesh {
         const sel = getSelection();
         sel.removeAllRanges();
         sel.addRange(r);
-        // 実際の画面では、選択したときに caret の位置が記録される（`markCaret`）。絵文字はその位置に入るため。
+        // 実際の画面と同じく、選択した時点で caret の位置を記録させる（`markCaret`）。絵文字の挿入に使うため。
         document.dispatchEvent(new Event('selectionchange'));
         await pause(20);
         const why = [];
@@ -545,7 +525,7 @@ enum Mesh {
         return { md: now, why };
       }
 
-      /// 段落の先頭に記号を入力し、空白を入力する（依頼 805）。`# ` と `- [ ] ` は、その時点で形になる。
+      /// 段落の先頭に記号と空白を入力する（依頼 805）。`# ` と `- [ ] ` は、空白を入力した時点で書式になる。
       async function runShape(html, md, mark, want) {
         errors = [];
         window.show(html, md, false);

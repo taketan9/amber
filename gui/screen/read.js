@@ -1,11 +1,8 @@
 'use strict';
 // 表示画面の操作：保存までの流れ・表のセルの移動と表のボタン・書式の適用・コードブロック。
 
-/// このデスクトップ版の「表示」画面を、上の切り出しに繋ぐ薄い包み。
-///
-/// **切り出しの範囲の外に置く。** iPhone 版が使うのは上の切り出しの範囲だけで、この関数は
-/// `el('read')` と `state` を参照する。範囲の中に置くと、iPhone 版のバンドルに
-/// 「呼び出すと例外が発生する関数」が入るため。
+/// 表示画面を入力できる状態にする。デスクトップ版だけが使う `el('read')` と `state` を参照する。
+/// iPhone 版でも読み込む `paper.js` の切り出しの範囲には置かない。iPhone 版では例外が発生するためである。
 function armRead() {
     // ロックしたノートでは、画面を入力欄にしない（依頼 629）。見た目で入力を止めるのでは
     // なく、入力できる状態そのものにしない。
@@ -21,13 +18,11 @@ function readToMd() {
 /// 表示画面の文字を Markdown に戻せない状態かどうか（PAPER.ja.md 六章の戊）。
 let readStuck = false;
 
-/// 表示画面を描いた直後（または最後に保存した時点）の文字。`of` はそのノートのパス。
+/// 表示画面を描いた直後か、最後に保存した時点の文字（`md`）と、ノートのパス（`of`）。
 let readBase = null;
 
 /// 画面・ノート・タブを切り替えてよいかを返す（PAPER.ja.md 六章の戊）。
-///
-/// 表示画面の文字を Markdown に戻せない場合は、切り替える前に確認する。切り替えると
-/// 表示画面を作り直すため、画面にだけある文字が失われる。通知せずに失わないためである。
+/// 表示画面の文字を Markdown に戻せない場合は、切り替えると文字が失われるため、利用者に確認する。
 async function mayLeaveRead() {
     if (!leaveLoses()) return true;
     return askYes('切り替えると、入力した文字が失われます。文字をコピーしましたか。');
@@ -38,9 +33,8 @@ function leaveLoses() {
     return !(view === 'write' || !readCurrent() || readToMd() !== null);
 }
 
-/// 二つの文字が同じノートとみなせるかを返す。**末尾の空行の数だけは比較しない。**
-/// 末尾の空行の数は表示画面が自動で決めている（`tailStop`）ため、その差は
-/// 利用者が書き換えた結果ではない。
+/// 2つの文字を同じノートとみなせるかを返す。末尾の空行の数は比較しない。
+/// 末尾の空行は、利用者ではなく表示画面（`tailStop`）が追加するためである。
 function sameNote(a, b) {
     return String(a).replace(/\n+$/, '') === String(b).replace(/\n+$/, '');
 }
@@ -53,29 +47,24 @@ function readChanged() {
     drawSaveNow();
     drawStrip();
     clearTimeout(readTimer);
-    // **待ち時間が切れた時点で変換中なら、さらに待つ。** タイマーを掛け直すだけで、書き戻しはしない。
-    // 未確定の文字を保存しないため（`composing` のコメントを参照）。
+    // 待ち時間が切れた時点で日本語の変換中の場合は、未確定の文字を保存しないように、さらに待つ。
     readTimer = setTimeout(function again() {
         if (composing) { readTimer = setTimeout(again, 700); return; }
         syncRead();
     }, 700);
 }
 
-/// チェックボックスの行で押下した Enter を、`checkEnter` に渡す。**判断は切り出しの範囲の関数で行う。**
-/// iPhone 版も同じ関数を呼ぶため、端末によって動作が異なることがない。
+/// Enter を処理する。判断は、iPhone 版と共用する `paper.js` の関数（`checkEnter` など）が行う。
 el('read').addEventListener('keydown', (e) => {
     if (!isEnter(e) || imeBusy(e)) return;
     if (e.metaKey || e.ctrlKey) return;
     let n = getSelection()?.anchorNode;
     if (n && n.nodeType === 3) n = n.parentElement;
     if (!n || !el('read').contains(n)) return;
-    // **コードブロックの中では、最初にこの処理を行う**（依頼 644）。`⇧` が付いていても
-    // 同じ処理とする。コードブロックの中に `<br>` を入れる意味は無いため。
+    // コードブロックの中では、`⇧` の有無にかかわらず、コードの改行を入れる（依頼 644）。
     if (checkFenceReturn(el('read'))) { e.preventDefault(); readChanged(); return; }
-    // **範囲を選択している場合は、先に選択した範囲を削除する**（依頼 770・本人が決めた）。そのあと、
-    // 削除した位置で Enter を押下した場合と同じ処理をする。ブラウザの既定の動作に任せると、
-    // 複数のブロックにまたがる選択では新しい行ができず、見出しから選択すると文字が削除されないため。
-    // 表の複数のセルを選択している場合は、何も起きない（PAPER.ja.md 六章の B-6）。セルに改行は書けないため。
+    // 範囲を選択している場合は、選択した範囲を削除してから、Enter の処理をする（依頼 770）。
+    // 表の複数のセルを選択している場合は、セルに改行を書けないため、何もしない（PAPER.ja.md 六章の B-6）。
     if (cellSpan(el('read'))) { e.preventDefault(); return; }
     if (cutSpan(el('read'))) {
         e.preventDefault();
@@ -90,18 +79,15 @@ el('read').addEventListener('keydown', (e) => {
         readChanged();
         return;
     }
-    // **`⇧Enter` は段落の中の改行とし、Enter は新しい段落とする**（本人の決定）。
-    // Word・Google ドキュメント・Notion と同じ操作で使えるため。
+    // `⇧Enter` は段落の中の改行、Enter は新しい段落にする。Word や Google ドキュメントと同じ操作にするためである。
     if (e.shiftKey) {
         if (checkSoftReturn(el('read'))) {
             e.preventDefault();
             readChanged();
             return;
         }
-        // **見出しと箇条書きの項目の中では、Enter と同じ動作にする**（`PAPER.ja.md` 六章の乙）。
-        // 既定の動作に任せると `<br>` が見出しの中に入り、`# 見⏎出し` の形で
-        // ファイルに残るため。下の Enter と同じ処理を呼び、どの処理も
-        // 対象としない場合は、段落を分ける既定の動作を明示して呼ぶ。
+        // 見出しと箇条書きの項目では、`⇧Enter` も Enter と同じ動作にする（`PAPER.ja.md` 六章の乙）。
+        // 既定の動作では `<br>` が見出しの中に入り、改行を含む見出しがファイルに書かれるためである。
         const line = lineAt(el('read'));
         if (!line || !(line.tagName === 'LI' || /^H[1-6]$/.test(line.tagName))) return;
         const li = line.tagName === 'LI' ? line : null;
@@ -119,12 +105,11 @@ el('read').addEventListener('keydown', (e) => {
     readChanged();
 });
 
-/// 入力した文字を、書式の外へ出す。**文字を入力する直前に caret を書式の外へ出す。**
-/// 書式を付けた直後に選択範囲を動かすと、続けて ⌘I を押下して書式を重ねられなくなるため。
-/// IME の場合は変換の開始時に出す。変換の途中で選択範囲を動かすと、変換そのものが壊れるため。
+/// 文字を入力する直前に、caret を書式の外へ出す。書式を付けた直後に出すと、続けて別の書式を重ねられないためである。
+/// 日本語入力では、変換の途中で選択範囲を動かさないように、変換の開始時に出す。
 el('read').addEventListener('beforeinput', (e) => {
     if (e.isComposing || e.inputType !== 'insertText' || e.data == null) return;
-    // **範囲を選択して入力した場合は、先に選択した範囲を削除する**（依頼 770）。Backspace と同じ削除のしかたにするため。
+    // 範囲を選択して入力した場合は、選択した範囲を Backspace と同じ方法で削除してから、文字を入れる（依頼 770）。
     if (cutSpan(el('read'))) {
         e.preventDefault();
         typeIn(e.data);
@@ -141,9 +126,8 @@ el('read').addEventListener('beforeinput', (e) => {
     document.execCommand('insertText', false, e.data);
     readChanged();
 });
-/// **日本語入力で、範囲を選択して変換を始める場合も、先に選択した範囲を削除する**（依頼 770）。
-/// 変換の開始（`compositionstart`）では既に変換が始まっていて、DOM を変えると変換が中断される
-/// おそれがある。そのため、変換が始まる前のキー入力（`keyCode` が 229 で、まだ変換中でないもの）で削除する。
+/// 日本語入力で範囲を選択している場合は、変換が始まる前のキー入力（`keyCode` が 229）で、範囲を削除する（依頼 770）。
+/// 変換の開始後（`compositionstart`）に DOM を変えると、変換が中断される場合があるためである。
 el('read').addEventListener('keydown', (e) => {
     if (e.keyCode !== 229 || e.isComposing || e.metaKey || e.ctrlKey || e.altKey) return;
     if (cutSpan(el('read'))) readChanged();
@@ -156,23 +140,21 @@ el('read').addEventListener('compositionstart', () => {
 });
 el('read').addEventListener('compositionend', () => {
     composing = false;
-    // **確定した時点では再描画しない。** 再描画すると caret の位置が変わるため。
-    // 「入力している間は再描画しない」という決まりに含まれる。通常の待ち時間で書き戻すだけとする。
+    // 変換を確定した時点では、caret の位置が変わらないように再描画せず、待ち時間の後に書き戻す。
     readChanged();
     if (drawAfter) { drawAfter = false; readSoon(); }
 });
 
-/// Backspace と Delete を処理する。行頭の Backspace は、記号を一つ外す（`checkBack`）。
-/// 範囲を選択している場合は `checkCut`、行末の Delete は `checkDel` が処理する。
-/// **変換中は何もせず、キーを IME に渡す**（`PAPER.ja.md` 六章の丁）。
+/// Backspace と Delete を処理する。行頭では `checkBack`、範囲の選択中は `checkCut`、行末では `checkDel` を使う。
+/// 変換中は処理せず、キーを IME に渡す（`PAPER.ja.md` 六章の丁）。
 el('read').addEventListener('keydown', (e) => {
     if (!['Backspace', 'Delete'].includes(e.code) || imeBusy(e)) return;
     if (e.metaKey || e.ctrlKey || e.altKey) return;
     // 範囲を選択して削除する場合は、表を壊さず、どの操作でも同じ削除のしかたにする処理を先に適用する（`cutSpan`）。
     if (cutSpan(el('read'))) { e.preventDefault(); readChanged(); return; }
     if (e.code === 'Delete') {
-        // **コードブロックのすぐ上の行末では、何もしない**（`checkDel`）。既定の動作では
-        // コードブロックを丸ごと削除して下の段落とつなげてしまうため。
+        // コードブロックのすぐ上の行末では、何もしない（`checkDel`）。
+        // 既定の動作では、コードブロックが削除され、下の段落とつながるためである。
         if (checkDel(el('read'))) e.preventDefault();
         return;
     }
@@ -181,9 +163,8 @@ el('read').addEventListener('keydown', (e) => {
     readChanged();
 });
 
-/// 矢印キーでは、caret を置けないブロックを飛び越える（`checkArrow`）。
-///
-/// **変換中はキーを IME に渡す。** 変換中は、このキーで文節の区切りが動くため。
+/// 矢印キーで、caret を置けないブロックを飛び越える（`checkArrow`）。
+/// 変換中は、文節の区切りを動かす操作のため、キーを IME に渡す。
 el('read').addEventListener('keydown', (e) => {
     const dir = { ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'left', ArrowRight: 'right' }[e.code];
     if (!dir || imeBusy(e)) return;
@@ -193,18 +174,8 @@ el('read').addEventListener('keydown', (e) => {
     e.preventDefault();
 });
 
-/// **表の中の上下の矢印キーは、見た目どおり真下・真上のセルへ caret を移す**（依頼 559・本人）。
-///
-/// 既定の動作は「次の文字へ」のため、2×2 の表の左上で下を押すと**右上**のセルへ移る。
-/// 表は格子の形に表示されているのに、caret の移動だけが一列に並んだ文字の順になるため、
-/// Tab が「次のセルへ」移るのと同じ理由で、表示されている形に合わせる。
-///
-/// **セルの中で行が折り返している場合は、まずセルの中で移動する。** 一行に
-/// 見えて実際は二行のことがあるため、caret がセルの最後の行にある
-/// 場合だけ下の行のセルへ移す（上の場合は最初の行にあるときだけ）。
-///
-/// この関数は caret を表の外へは出さない。最後の行より下と最初の行より上は既定の動作に任せる
-/// （`checkArrow` が表そのものを飛び越える）。
+/// 表の中の上下の矢印キーで、真上か真下のセルへ caret を移し、移した場合は true を返す（依頼 559）。
+/// 既定の動作では、下を押すと右隣のセルへ移るためである。表の端では、既定の動作に任せる。
 function checkCellArrow(dir) {
     let n = getSelection()?.anchorNode;
     if (!n) return false;
@@ -214,9 +185,8 @@ function checkCellArrow(dir) {
     const r = getSelection().getRangeAt(0).getBoundingClientRect();
     const box = cell.getBoundingClientRect();
     const line = parseFloat(getComputedStyle(cell).lineHeight) || r.height || 16;
-    // **一行だけのセルでは、常に隣の行のセルへ移す**（ほとんどのセルが該当する）。折り返して
-    // いるセルだけ、まずセルの中で移動する。折り返しはセルの高さで判定する
-    // （余白の大きさに依存しないため）。
+    // 行が折り返しているセルでは、最初の行か最後の行に達するまで、セルの中で移動する。
+    // 折り返しているかは、セルの高さで判定する。
     const many = box.height > line * 1.8;
     if (many && dir === 'down' && r.bottom && r.bottom < box.bottom - line) return false;
     if (many && dir === 'up' && r.top && r.top > box.top + line) return false;
@@ -229,12 +199,8 @@ function checkCellArrow(dir) {
     return true;
 }
 
-/// Tab / Shift+Tab は、箇条書きの中では階層を変え、箇条書きの外ではインデントする（`checkTab`）。
-/// 表の中の Tab は、次のセルへ移る。表の中では、この表の処理を先に適用する。
-/// **表の入力は「セルからセルへ」と進めるもので、行ごとに入力するものではない。** 既定の Tab は
-/// フォーカスを画面の外へ移すため、入力の途中で表から外れてしまう。
-/// 最後のセルで押下した場合は**行を一つ追加する**。行の追加方法を利用者に探させないため。
-/// **変換中はキーを IME に渡す。** 変換中は、このキーで文節の区切りが動くため（`PAPER.ja.md` 六章の丁）。
+/// Tab で、箇条書きの階層かインデントを変える（`checkTab`）。表の中では次のセルへ移り、最後のセルでは行を追加する。
+/// 変換中は、文節の区切りを動かす操作のため、キーを IME に渡す（`PAPER.ja.md` 六章の丁）。
 el('read').addEventListener('keydown', (e) => {
     if (e.code !== 'Tab' || imeBusy(e)) return;
     // caret の位置は、テキストノードの場合とセルそのものの場合がある。
@@ -243,7 +209,7 @@ el('read').addEventListener('keydown', (e) => {
     if (n && n.nodeType === 3) n = n.parentElement;
     const cell = e.target.closest?.('td, th') || n?.closest?.('td, th');
     if (!cell || !el('read').contains(cell)) {
-        // **表の外の場合。** フォーカスを画面の外へ移さない。`checkTab` が処理した場合は既定の動作を止める。
+        // 表の外では `checkTab` に任せ、処理された場合だけ、フォーカスを画面の外へ移す既定の動作を止める。
         if (!checkTab(el('read'), e.shiftKey)) return;
         e.preventDefault();
         readChanged();
@@ -256,7 +222,7 @@ el('read').addEventListener('keydown', (e) => {
     const to = cells[at + (e.shiftKey ? -1 : 1)];
     if (to) { landInCell(to); return; }
     if (e.shiftKey) return;
-    // 最後のセルの場合は、行を追加して、その行の先頭のセルへ移る。
+    // 最後のセルの場合は、行を追加し、追加した行の先頭のセルへ移る。
     const body = table.tBodies[0] || table;
     const wide = (table.tHead?.rows[0] || body.rows[0])?.cells.length || 1;
     const row = body.insertRow();
@@ -277,36 +243,20 @@ function landInCell(cell) {
     sel.addRange(r);
 }
 
-/// 表示画面の DOM を文字に戻して、通常の保存の処理で保存する。
-///
-/// **再描画しない。** 入力の途中で再描画すると、caret の位置が変わるため。
-/// 画面は既に入力したとおりの表示になっているので、再描画する必要も無い。
+/// 表示画面の DOM を Markdown に戻して保存する。caret の位置が変わらないように、再描画はしない。
+/// `leaving` は、ノートを切り替えるときに真にする。
 async function syncRead(leaving) {
     if (syncing || !state.open || !editor) return;
-    // **変換の途中なら、書き戻さない。** 未確定の文字は、まだ利用者が確定した文字ではないため。
-    // 確定してから改めて書き戻す（`composing` のコメントを参照）。
-    //
-    // **ただし、ノートを去るときは別とする**（依頼 558）。変換の途中で一覧の別のノートを
-    // 押下したときに、ここで何もせずに戻ると、**入力した文字がどこにも保存されずに
-    // 消える**ため。日本語を入力する人は「一区切り入力して、まとめて変換する」ため、
-    // 一度に消える量が大きい。一覧のノートは `mousedown` で開く（依頼 477）ため、
-    // **変換の確定は押下のあとに来る**。確定を待つと間に合わないため、画面に表示されている文字をそのまま取得する。
-    // 未確定の文字は読みの仮名のまま保存されるが、**消えるよりはるかによい。**
+    // 変換の途中では書き戻さない。ただし、ノートを切り替えるときは、未確定の文字も書き戻す（依頼 558）。
+    // 変換の確定が切り替えの後になり、待つと入力した文字が失われるためである（`mousedown` で開く・依頼 477）。
     if (composing && !leaving) return;
-    // **画面の文字が、いま開いているノートのものでない場合は書き戻さない。**
-    // 書き戻すと、前のノートの文字を今のノートへ書くことになるため（`readDrawn`）。
-    //
-    // 同じ確認で、**空の画面**からも書き戻さない。コード画面だけを使って
-    // いる利用者の表示画面は一度も描画されず、空の画面を文字に戻すと `"\n"` になる。
-    // その結果、「一文字のノートに書き換えられた」として保存されるため。
-    // 描画していない画面にはラベル（`data-of`）も無いので、ここで止まる。
-    // **確認は一か所だけで行う。** 二か所に置くと、片方だけを直したときに必ず結果が異なるため。
+    // 表示画面が、開いているノートのものでない場合と、まだ描画していない場合は、書き戻さない（`readCurrent`）。
+    // 別のノートの文字や空の内容で、ノートを上書きすることを防ぐためである。
     if (!readCurrent()) return;
     const body = readToMd();
     if (body === null) {
-        // **何も通知せずに止めない。** 入力した文字が消えたように見えるのが、いちばん悪いため。
-        // 表示は1回だけにする（PAPER.ja.md 六章の戊）。書き戻しは 700ms ごとに試すため、毎回表示すると
-        // 入力の邪魔になる。状態の表示欄は、次に保存できるまで「保存できません」のままにする。
+        // 保存できないことを、最初の1回だけ通知する（PAPER.ja.md 六章の戊）。書き戻しは入力のたびに試すためである。
+        // 状態の表示欄は、次に保存できるまで「保存できません」のままにする。
         if (!readStuck) {
             readStuck = true;
             say('保存できません。入力した文字は画面にだけ表示されています。'
@@ -319,16 +269,8 @@ async function syncRead(leaving) {
     readStuck = false;
     // 描いた直後から画面が変わっていない場合は保存しない。開いただけのノートを書き換えないため。
     if (readBase && readBase.of === state.open.path && readBase.md === body) return;
-    // **末尾の空行の数だけが異なる場合は、変更とみなさない。**
-    //
-    // 表示画面は末尾に常に空の段落を一つ置く（`tailStop`）。表や罫線で
-    // 終わるノートにも caret を置く場所が必要なため。そのため文字に戻すと、末尾の
-    // 改行が元の文字より一つ多くなる。比較しないと、**参照しただけのノートが毎回「変更された」
-    // ことになる**。その場合、ノートAを参照してBを開くとAが保存され、履歴が
-    // 1 つ追加され、フォルダ全体の件数が数え直される。
-    //
-    // 末尾の空行の数は、表示画面では利用者が決められない（削除しても `tailStop` が
-    // 追加し直す）。**利用者が決められないものの差では、保存を実行しない。**
+    // 末尾の空行の数だけが異なる場合は、保存しない。空行は表示画面（`tailStop`）が追加するため、
+    // 保存すると、参照しただけのノートに履歴が追加される。
     if (sameNote(state.head + body, whole())) return;
     syncing = true;
     try {
@@ -347,8 +289,7 @@ async function syncRead(leaving) {
     }
 }
 
-/// 注記を挿入する。**種類は利用者に選択させる。** `> [!WARNING]` の書き方を覚えている人は
-/// 少なく、覚えていなければ機能が無いのと同じため。
+/// 利用者に種類を選択させ、注記（`> [!WARNING]` など）を挿入する。
 async function cmdAlert() {
     const kind = await askPick('どの注記', [
         { name: '備忘', sub: '覚えておくこと', value: 'NOTE' },
@@ -356,13 +297,12 @@ async function cmdAlert() {
         { name: '重要', sub: '見落とすと困ること', value: 'IMPORTANT' },
         { name: '注意', sub: '気をつけること', value: 'WARNING' },
         { name: '警告', sub: '取り返しがつかないこと', value: 'CAUTION' },
-    // **絞り込みの欄は表示しない**（依頼 615・本人「絞り込みの入力欄は不要」）。
-    // 五つの項目を絞り込む人はいないため、押下して選択するだけの一覧にする。
+    // 項目が五つだけのため、絞り込みの欄は表示しない（依頼 615）。
     ], 'GitHub でも同じ形で表示されます', true);
     if (kind === null) return;
     if (onRead()) {
-        // **注記の見出しの行だけを挿入し、その中の入力できる行に caret を置く**（本人の決定）。
-        // `> ` の行も書くと、次の保存で `>` に変わり、同期先に不要な差分が一度送られるため。
+        // 注記の見出しの行だけを挿入し、注記の中の入力できる行に caret を置く。
+        // 空の `> ` の行も書くと、次の保存で `>` に変わり、同期の差分になるためである。
         await readSourceEdit((md) => (md.trim() ? md + '\n\n' : '') + '> [!' + kind + ']', null, 'inside');
         return;
     }
@@ -371,11 +311,8 @@ async function cmdAlert() {
 
 // 表
 
-/// caret が表の中にあるとき、表のすぐ上に表のツールバーを表示する。
-///
-/// **利用者に縦棒を数えさせない。** 文字で入力する表は縦棒を数え続ける必要があり、配置の行
-/// （`:---` `---:`）の書き方はほとんどの人が覚えていないため。iPhone 版の表と同じ考え方で、
-/// 縦棒の数の管理は amber が行う。
+/// caret が表の中にある場合に、表のすぐ上に表のツールバーを表示する。
+/// 縦棒や配置の行（`:---`）を入力しなくても、行と列を編集できるようにするためである。
 function tableBar() {
     const bar = el('tablebar');
     const cell = caretCell();
@@ -396,7 +333,7 @@ function caretCell() {
     return cell && el('read').contains(cell) ? cell : null;
 }
 
-/// 表のツールバーの処理。DOM を直接組み替え、そのあと `readToMd` が文字に戻す。
+/// 表のツールバーの処理。DOM を直接変更し、変更した後の表を `readToMd` が Markdown に戻す。
 function tableDo(what) {
     const cell = caretCell();
     if (!cell) return;
@@ -408,8 +345,7 @@ function tableDo(what) {
 
     const blank = (tag) => {
         const c = document.createElement(tag);
-        // **空のセルは全角空白で埋める。** 中身が空のセルは表示する側によっては
-        // 消えてしまい、セルが消えた表は「作成に失敗した」ように見えるため。
+        // 空のセルには全角空白を入れる。中身の無いセルは、表示するアプリによっては表示されないためである。
         c.textContent = '　';
         return c;
     };
@@ -446,12 +382,8 @@ function tableDo(what) {
 
 // 表示画面の書式のボタンの処理
 
-/// caret が最後にあった、最上位のブロック。
-///
-/// **ボタンを押下した時点では、caret の位置はもう取得できない。** 書式のボタンの列のボタンを押下すると
-/// フォーカスはボタンへ移り、選択も解除される。そのとき `getSelection()` を呼んでも
-/// 位置は返らず、挿入する内容はノートの末尾に入ってしまう（図がノートのいちばん下に入る原因）。
-/// そのため、**caret が動いたときに位置を記録しておく**。
+/// caret が最後にあった、最上位のブロック。caret が動くたびに記録する。
+/// 書式のボタンを押下すると、フォーカスがボタンへ移り、`getSelection()` では位置を取得できないためである。
 let caretAt = null;
 
 document.addEventListener('selectionchange', () => {
@@ -461,8 +393,7 @@ document.addEventListener('selectionchange', () => {
     let n = sel.getRangeAt(0).startContainer;
     if (n.nodeType === 3) n = n.parentNode;
     if (!n || !box.contains(n)) return;
-    // 文字と文字のあいだの位置（切り出しの範囲の `caretSpot`・依頼 461）と、ブロック（依頼 204）を記録する。
-    // **二つは別のものを記録している。** 絵文字は前者の位置に挿入され、記号は後者のブロックに適用される。
+    // 絵文字を挿入する位置（`markCaret`・依頼 461）と、記号を適用するブロック（`caretAt`・依頼 204）を記録する。
     markCaret(box);
     while (n && n.parentElement !== box) n = n.parentElement;
     if (n) caretAt = n;
@@ -479,27 +410,20 @@ function caretBlock() {
             if (n) return n;
         }
     }
-    // フォーカスが外れたあとは、最後に caret があったブロックを返す。そのブロックがまだ画面にある場合だけ。
+    // フォーカスが外れている場合は、最後に caret があったブロックを返す。画面に無い場合は、最後のブロックを返す。
     if (caretAt && box.contains(caretAt)) return caretAt;
     return box.lastElementChild;
 }
 
-/// 選択した文字の書式をその場で変える処理。
-///
-/// `execCommand` は古い API だが、**`contenteditable` で選択した範囲に
-/// 書式を付ける方法は、現在も実質これしかない**。付くのは `<b>` や `<i>` で、
-/// 文字に戻すときに `**` や `*` になる（`inlineToMd`）。
+/// 選択した文字に書式を付ける。保存するときに、`inlineToMd` が `<b>` や `<i>` を `**` や `*` に戻す。
+/// `contenteditable` の範囲に書式を付ける標準の方法がほかに無いため、`execCommand` を使う。
 function readDress(cmd) {
     const box = el('read');
     box.focus();
     const sel = getSelection();
     const had = sel && !sel.isCollapsed;
-    // **見出しは対象から除く。** 見出しは既に太字で表示される。見た目が変わらないのに
-    // `## **見出し**` と記号だけが増えると、次の再描画で「何も変わって
-    // いない」ように見えて、同期先では差分になるため。
-    //
-    // 選択した範囲が見出しだけなら、何もしない。見出しが含まれる場合は、見出しを
-    // 除いた範囲に適用し直す。
+    // 太字は、選択した範囲から見出しを除いて付ける。見出しは既に太字で表示され、見た目が変わらないためである。
+    // 見出しに付けると、太字の記号だけが増えて、同期の差分になる。
     if (had && cmd === 'bold') {
         // 見出しを除いた範囲は、切り出しの範囲の関数（`dressRange`）が決める（依頼 777）。
         const r = dressRange(box);
@@ -508,12 +432,8 @@ function readDress(cmd) {
         sel.addRange(r);
     }
     document.execCommand(cmd);
-    // **書式を付けたあと、caret を書式の外へ移動する。**
-    //
-    // 選択した範囲に `<strong>` を付けると、caret はその中に残る。
-    // そのままでは、続けて入力した文字まで太字になる（「あああ だけ太字にしたいのに、
-    // その後もずっと太字」）。範囲を選択していた場合だけ、付けたタグの**すぐ後ろ**へ
-    // caret を移動する。選択していない場合は「ここから太字」の意味のため、そのままにする。
+    // 範囲に書式を付けた後は、caret を書式の外へ移す。続けて入力した文字に、同じ書式を付けないためである。
+    // 範囲を選択していない場合は、これから入力する文字に書式を付ける操作のため、移さない。
     if (!had) { readChanged(); return; }
     const now = getSelection();
     if (now && now.rangeCount) {
@@ -531,11 +451,8 @@ function readDress(cmd) {
     readChanged();
 }
 
-/// ブロックの種類を変える処理（見出し・箇条書き・引用）。
-///
-/// **判断は切り出しの範囲の関数（`blockAs`）で行う。** 判断の内容は、同じボタンをもう一度押下すると外す、
-/// 一行は見出しか箇条書きの項目のどちらか一つ、表のセルでは箇条書きにしない、の三つである。
-/// iPhone 版も同じ関数を呼ぶため、端末によって動作が異なることがない。
+/// 見出し・箇条書き・引用のように、ブロックの種類を変える。
+/// 種類の判断は、iPhone 版と共用する `blockAs` が行う。
 function readBlockAs(what) {
     const box = el('read');
     box.focus();
@@ -560,20 +477,15 @@ function inCell() {
     return !!cell && el('read').contains(cell);
 }
 
-/// Markdown の文字そのものを書き換える処理（チェックボックス・リンク・表など）。
-///
-/// **いったん全体を文字に戻してから書き換え、再描画する。** 画面の DOM の上で書き換えようと
-/// すると、チェックボックスや表のような「タグの構造が決まっているもの」を DOM の上で組み立て
-/// 直すことになり、その部分だけ別の作り方が必要になるため。
+/// Markdown の文字を書き換え、保存して再描画する（リンク・表・コードブロックなど）。
+/// `change` は、対象のブロックの Markdown を受け取り、新しい文字を返す関数である。
 async function readSourceEdit(change, node, stay, upto) {
     const box = el('read');
-    // 書き換える対象は、通常は caret のあるブロックである。**図の編集画面を開く場合だけは
-    // 別とする。** 右クリックは caret を動かさないため、右クリックされた要素を引数で渡す。
+    // 対象は、`node` を渡した場合は渡した要素、渡さない場合は caret のあるブロックである。
+    // 図の編集では、右クリックで caret が動かないため、右クリックした要素を渡す。
     const at = [...box.children].indexOf(node || caretBlock());
     if (at < 0) return;
-    // **選択した範囲が二つ以上のブロックにまたがることがある**（依頼 644 の
-    // コードブロック）。`upto` を渡すと、そこまでをまとめて `change` に渡し、
-    // 返ってきた文字で置き換える。渡さない場合は、従来どおり 1 つのブロックだけを対象とする。
+    // `upto` を渡した場合は、`upto` のブロックまでをまとめて `change` に渡し、返された文字で置き換える（依頼 644）。
     const end = upto ? Math.max(at, [...box.children].indexOf(upto)) : at;
     const blocks = [...box.children].map((n) =>
         richBlock(n) ? n.dataset.md : (blockToMd(n) ?? ''));
@@ -589,20 +501,15 @@ async function readSourceEdit(change, node, stay, upto) {
     }
     const body = blocks.filter((s) => s !== '').join('\n\n') + '\n';
     loading = true;
-    // front matter の後ろの空行一つを、ここでも戻す。`readToMd` も同じ処理をしており、
-    // ここだけ空行を詰めると、書式のボタンで一か所を直しただけのノートが**同期先で差分**になるため。
+    // front matter の後ろに空行を1つ入れる（`readToMd` と同じ）。
+    // 入れないと、書式を変えただけで空行が消え、同期の差分になるためである。
     editor.setValue(state.head ? '\n' + body : body);
     loading = false;
     state.dirty = true;
     await save();
     await drawRead();
-    // **挿入したブロックの次に caret を置く。** 再描画で caret は消えるため、
-    // 置き直さないと次に入力した文字がどこへ入るか分からない。
-    //
-    // `stay` の場合は、**その行の末尾に caret を残す**。チェックリストや引用は
-    // 「この行をその形にする」ためのボタンで、押下した人はその行に入力を続けるため。
-    // 次の行へ移すと、改行されたように見える（箇条書きは DOM を直接変更するので
-    // そうならず、二つのボタンの動作が異なっていた）。
+    // 再描画で caret が消えるため、挿入したブロックの次に置き直す。
+    // `stay` が真の場合は、同じ行に入力を続けられるように、変更した行の末尾に置く。
     landAfter(at, stay);
 }
 
@@ -612,7 +519,7 @@ function landAfter(n, stay) {
     const kids = [...box.children];
     let to = stay ? kids[n] : (kids[n + 1] || kids[kids.length - 1]);
     if (!to) return;
-    // **ブロックの中に caret を置く。** 注記を挿入したら、その中の入力できる行に caret を置く。
+    // 注記を挿入した場合は、注記の中の入力できる行に caret を置く。
     if (stay === 'inside') {
         to = kids[n + 1] || to;
         const inner = to.querySelector(':scope > p:not(.alert-h)');
@@ -622,7 +529,7 @@ function landAfter(n, stay) {
     box.focus();
     const r = document.createRange();
     r.selectNodeContents(to);
-    // その行に残る場合は行の末尾へ、次のブロックへ移る場合は先頭へ置く。
+    // 同じブロックに残る場合は末尾に、次のブロックへ移る場合は先頭に caret を置く。
     r.collapse(!stay);
     const sel = getSelection();
     sel.removeAllRanges();
@@ -636,20 +543,8 @@ const readMark = (kind, withWhat, stay) => readSourceEdit((md) =>
 
 const readPut = (text) => readSourceEdit((md) => (md.trim() ? md + '\n\n' : '') + text);
 
-/// 表示画面の「コードブロック」ボタンの処理。
-///
-/// **選択している文字があれば、それをコードブロックにする**（依頼 644・本人
-/// 「文字を範囲選択した状態で『コードブロック』を押下すると、選択した文字じゃ
-/// なく、その文字の下側にコードブロックがでてくる」）。
-///
-/// 太字も引用も選択した範囲に適用されるため、コードブロックも同じく選択した範囲に適用する。
-///
-/// **ブロック単位で囲む。** 段落の途中だけを選択しても、その段落全体がコードブロックに
-/// なる。引用や箇条書き（`readBlockAs`）と同じ考え方で、ブロックの種類を
-/// 変えるボタンはブロック単位で適用するため。二つ以上のブロックにまたがって選択した場合は、まとめて 1 つのコードブロックにする。
-///
-/// 何も選択していない場合は、空のコードブロックを下に挿入する（依頼 618）。中身は空のまま
-/// 挿入する。サンプルの文字を入れると、利用者はまずその文字を削除することになるため。
+/// 選択した文字を含むブロックの全体を、1つのコードブロックにする（依頼 644）。
+/// 何も選択していない場合は、中身が空のコードブロックを下に挿入する（依頼 618）。
 function readFence() {
     const box = el('read');
     const sel = getSelection();
@@ -665,8 +560,7 @@ function readFence() {
     const to = blockOf(r.endContainer) || from;
     if (!from) return readPut('```\n\n```');
     return readSourceEdit((md) => {
-        // **囲む記号は、中身にある記号より長くする。** 中に `` ``` `` があると、そこでコードブロックが
-        // 終わり、続きが本文として表示されるため（Markdown の決まり）。
+        // 囲む記号は、中身にある `` ``` `` より長くする。同じ長さでは、中身の記号でコードブロックが終わるためである。
         const longest = Math.max(0, ...md.split('\n')
             .map((l) => /^(`{3,})/.exec(l)?.[1].length || 0));
         const wall = '`'.repeat(Math.max(3, longest + 1));
@@ -674,9 +568,7 @@ function readFence() {
     }, from, false, to);
 }
 
-/// vim モードのオンとオフを切り替える。**設定（歯車のアイコン）の中だけに置く。**
-/// 書式のボタンの列には置かない。使う人は少なく、毎日表示する書式のボタンの列に置く必要は無いため。
-/// 選択した値は保存する。
+/// vim モードのオンとオフを選択させ、保存する。使う利用者が少ないため、書式のボタンの列には置かない。
 async function cmdVim() {
     const to = await askPick('vimモード', [
         { name: 'vim で入力する', sub: 'ノーマル / 挿入 / ビジュアル、`:w` も', value: true },
@@ -686,7 +578,7 @@ async function cmdVim() {
     setVim(to);
 }
 
-/// 行番号の表示のオンとオフを切り替える。**「コード」の画面だけに関わる設定である。**
+/// 「コード」の画面の行番号について、表示のオンとオフを選択させる。
 async function cmdLineNo() {
     const to = await askPick('行番号', [
         { name: '出す', sub: '「コード」の左に', value: true },
@@ -696,8 +588,7 @@ async function cmdLineNo() {
     setLineNo(to);
 }
 
-/// マークダウンの書き方の一覧を表示する。**選択できる形で表示し、選択した書き方をその場に挿入する。**
-/// 参照するだけの一覧にすると、利用者は読んだあとに自分で入力し直すことになるため。
+/// マークダウンの書き方の一覧を表示し、選択した書き方を caret の位置に挿入する。
 async function cmdSyntax() {
     const rows = [
         ['見出し', '# 大きい見出し', '# から始める。## で一段小さく'],

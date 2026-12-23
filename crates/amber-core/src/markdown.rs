@@ -1,13 +1,5 @@
-//! Markdown の解釈を 1 か所で行うモジュール。表示の方法が異なる 2 つのフロントエンドが使う。
-//!
-//! Markdown を認識する処理はこのモジュールに置き、表示する処理は各フロントエンドに置く。
-//! パーサーを 2 つ持つと、`*a_b*` の意味について解釈が 2 通りでき、
-//! 同じアプリの 2 つのフロントエンドで、同じ README の表示が異なるため。
-//!
-//! CommonMark には意図して準拠しない。このモジュールが読むのは、利用者が README やノートに
-//! 実際に書く Markdown（見出し・リスト・フェンス・表・チェックボックス・
-//! 4 種類のインライン記号）までである。完全な実装は依存が大きく、
-//! そのほとんどの機能は使われないため。
+//! Markdown の解釈を 1 か所で行うモジュール。デスクトップ版と iPhone 版の両方が使う。
+//! 詳しい説明: docs/source-notes.ja.md
 
 /// 同じ意味を持つ、ひと続きのテキスト。
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -17,26 +9,19 @@ pub enum Inline {
     Code(String),
     Bold(String),
     Italic(String),
-    /// `***both***`。太字と斜体の両方。このスキャナは入れ子を解釈しない
-    /// （`inline` のコメントを参照）ため、入れ子にせず 1 つのバリアントにする。
+    /// 太字と斜体の両方を指定したテキスト（アスタリスク 3 つで囲む）。
+    /// `inline` は入れ子を解釈しないため、入れ子で表さず 1 つのバリアントにする。
     BoldItalic(String),
     Strike(String),
     Link {
         text: String,
         url: String,
     },
-    /// 本文に何にも囲まれずに書かれた `https://…`（依頼 606・本人が決めた）。
-    ///
-    /// **クリックすれば開くが、ファイルの内容は 1 文字も変えない。** `[テキスト](url)` と
-    /// 同じ形にして保存すると、利用者が書いていない記号が増え、ほかのアプリで
-    /// 開いた利用者には別の文字列に見えるため。そのため `Link` とは別のバリアントにし、
-    /// 書き戻す側（`inlineToMd`）が「元から何にも囲まれていなかった」と判断できるように、
-    /// `data-bare` を付けて出力する。
+    /// 本文に何にも囲まれずに書かれた `https://…`（依頼 606）。押下すると開く。
+    /// `Link` と分けるのは、書き戻す側（`inlineToMd`）が `[…](…)` に書き換えず、元の URL だけを戻すためである。
     Bare(String),
-    /// `<span style="color:#rrggbb">…</span>`。このモジュールが解釈する唯一の HTML である。
-    /// Markdown には色の記法が無く、この書き方がほかのツールで最も広く解釈されるため。
-    /// **通すのは確認済みの 16 進の色だけ**のため、`html` の決まり
-    /// （ファイルから来たものはすべてエスケープする）は保たれる。
+    /// `<span style="color:#rrggbb">…</span>`。インラインの記法のうち、HTML のタグで書くのは色だけである。
+    /// Markdown に色の記法が無いためである。色として受け付けるのは、確認済みの 16 進の値だけである。
     Colored { text: String, color: String },
 }
 
@@ -67,12 +52,8 @@ pub enum Align {
     Right,
 }
 
-/// 1 行を、意味のまとまりごとに分割する。
-///
-/// 文法ではなく、先頭から順に読むスキャナとして書く。Markdown のインライン記号は、実際には
-/// 入れ子にならないため（斜体の中のリンクの中の太字を書く利用者はいない）。
-/// また、閉じていない記号をテキストのまま残すスキャナの動作は、対になっていない
-/// アスタリスクに対して利用者が期待する結果と一致するため。
+/// 1 行を、記法の要素とテキストに分割する。先頭から順に読み、入れ子は解釈しない。
+/// 閉じていない記号はテキストのまま残す。対になっていないアスタリスクを文字として表示するためである。
 pub fn inline(text: &str) -> Vec<Inline> {
     let chars: Vec<char> = text.chars().collect();
     let mut out: Vec<Inline> = Vec::new();
@@ -96,7 +77,7 @@ pub fn inline(text: &str) -> Vec<Inline> {
     out
 }
 
-/// inline が文字の位置ごとに試す記法。順番は判定の優先順位である（`***` は `**` より先）。
+/// inline が文字の位置ごとに試す記法。順番は判定の優先順位である（アスタリスク 3 つは 2 つより先）。
 /// 一致した場合は、記法の要素と、記法の次の文字の位置を返す。
 type Token = fn(&[char], usize) -> Option<(Inline, usize)>;
 const TOKENS: [Token; 8] = [
@@ -104,8 +85,8 @@ const TOKENS: [Token; 8] = [
     strike_token, italic_token, bare_url_token, link_token,
 ];
 
-// 色の span。`note::spans` と同じ判定（`note::first_color`）を使うため、
-// デスクトップ版と iPhone 版でノートの解釈が 2 通りにならない。
+// 色の span を読む。判定は `note::first_color` で行い、`note::spans` と共用する。
+// デスクトップ版と iPhone 版で、色の解釈を一致させるためである。
 fn color_token(chars: &[char], i: usize) -> Option<(Inline, usize)> {
     if chars[i] != '<' {
         return None;
@@ -115,8 +96,7 @@ fn color_token(chars: &[char], i: usize) -> Option<(Inline, usize)> {
     Some((Inline::Colored { text: inner, color }, i + took))
 }
 
-// インラインコードを先に判定する。バッククォートで囲まれた中はすべて文字どおりに扱うため、
-// そこにある `*` はアスタリスクであり、強調の開始ではない。
+// インラインコードを読む。バッククォートの中はすべて文字どおりに扱うため、強調の記号より先に判定する。
 fn code_token(chars: &[char], i: usize) -> Option<(Inline, usize)> {
     if chars[i] != '`' {
         return None;
@@ -125,14 +105,8 @@ fn code_token(chars: &[char], i: usize) -> Option<(Inline, usize)> {
     Some((Inline::Code(chars[i + 1..i + 1 + end].iter().collect()), i + end + 2))
 }
 
-// 太字と斜体の同時指定。`***…***` か `___…___`。
-//
-// **`**` より先に判定する。** 後に判定すると `**` が先に一致し、閉じの `***` の
-// 1 つ目までを中身にするため。その場合、太字の先頭にアスタリスクが 1 つ増えて表示される。
-// iPhone 版の表示画面（`ios/Cian/Paper.swift`）も `to_html` を使うため、両方の表示に影響する。
-//
-// 閉じの記号が無い場合は何もせず、下の `**` の判定に進む。そのため `***閉じていない**`
-// は、`**` の判定のとおりに読む。
+// 太字と斜体の同時指定（記号 3 つで囲む）を読む。閉じの記号が無い場合は None を返し、太字の判定に進む。
+// 太字より先に判定する。後にすると太字が先に一致し、先頭にアスタリスクが 1 つ余って表示されるためである。
 fn bold_italic_token(chars: &[char], i: usize) -> Option<(Inline, usize)> {
     let c = chars[i];
     if !((c == '*' || c == '_') && i + 2 < chars.len() && chars[i + 1] == c && chars[i + 2] == c) {
@@ -142,7 +116,7 @@ fn bold_italic_token(chars: &[char], i: usize) -> Option<(Inline, usize)> {
     Some((Inline::BoldItalic(chars[i + 3..end].iter().collect()), end + 3))
 }
 
-// 太字 **…** または __…__
+// 太字（アスタリスク 2 つ、またはアンダースコア 2 つで囲んだテキスト）を読む。
 fn bold_token(chars: &[char], i: usize) -> Option<(Inline, usize)> {
     let c = chars[i];
     if !((c == '*' || c == '_') && i + 1 < chars.len() && chars[i + 1] == c) {
@@ -176,12 +150,8 @@ fn italic_token(chars: &[char], i: usize) -> Option<(Inline, usize)> {
     Some((Inline::Italic(inner), end + 1))
 }
 
-// **何にも囲まれていない `https://…` も、押下すれば開く**（依頼 606）。
-//
-// `[テキスト](url)` の括弧の中の url を 2 回読み取らないため、直前が `(` の位置では
-// URL の開始としない（`starts_url`）。**URL は行の中の区切りの文字で終える。**
-// 日本語の文では URL のすぐ後ろに句点や閉じ括弧が来るため、それらまで URL に含めると
-// リンク先が正しくなくなるため（`https://x/a。` は開けない）。
+// 何にも囲まれていない `https://…` を、押下すると開くリンクとして読む（依頼 606）。
+// URL は `url_stop` の文字で終える。句点や閉じ括弧まで含めると、リンク先を開けないためである。
 fn bare_url_token(chars: &[char], i: usize) -> Option<(Inline, usize)> {
     let c = chars[i];
     if !((c == 'h' || c == 'H') && starts_url(chars, i)) {
@@ -221,10 +191,8 @@ fn link_token(chars: &[char], i: usize) -> Option<(Inline, usize)> {
     Some((link, after + 1 + paren + 1))
 }
 
-/// `http://` か `https://` が、この位置から始まっているかを判定する。
-///
-/// **直前が文字の場合は、開始位置としない。** `xhttps://…` や、既に `](` の中に
-/// ある url を 2 回読み取らないため。
+/// `at` の位置から `http://` か `https://` が始まっているかを判定する。直前が文字の場合は開始としない。
+/// `xhttps://…` や、`[テキスト](url)` の中の URL をリンクとして 2 回読み取らないためである。
 fn starts_url(chars: &[char], at: usize) -> bool {
     if at > 0 {
         let before = chars[at - 1];
@@ -237,7 +205,7 @@ fn starts_url(chars: &[char], at: usize) -> bool {
     low.starts_with("https://") || low.starts_with("http://")
 }
 
-/// URL の終わりとする文字かを判定する。**空白と、日本語の文で URL の後ろに来る文字**が対象である。
+/// URL の終わりとする文字かを判定する。対象は、空白と、日本語の文で URL の後ろに来る文字である。
 fn url_stop(c: char) -> bool {
     c.is_whitespace()
         || matches!(
@@ -247,25 +215,16 @@ fn url_stop(c: char) -> bool {
         )
 }
 
-/// `_` を強調の記号として扱ってよいかを判定する。**語の中の `_` は強調の記号として扱わない。**
-///
-/// CommonMark の決まりでは、`_` は語の中（前後が文字か数字）では強調にならない
-/// （`*` は語の中でも強調になる。`a*b*c` は斜体である）。この判定が無いと、
-/// **`READ_COUNT と LAST_UPDATED` が斜体として読まれる。** 表示画面から書き戻すと
-/// `READ*COUNT と LAST*UPDATED` になり、**ファイル名も Oracle のビュー名も壊れるため**（依頼 666）。
-/// `_` が 1 つだけの `MAX_LEN` は対にならないため影響を受けず、`_` が 2 つ以上ある行だけが壊れる。
-///
-/// `open` は開きの記号の先頭、`close` は閉じの記号の先頭、`run` は記号の長さである。
+/// `_` を強調の記号として扱うかを判定する。語の中（前後が文字か数字）の `_` は扱わない（CommonMark の決まり）。
+/// `open` と `close` は開きと閉じの記号の先頭の位置、`run` は記号の長さである（依頼 666）。
 fn uscore_ok(chars: &[char], open: usize, close: usize, run: usize) -> bool {
     let before = if open == 0 { None } else { Some(chars[open - 1]) };
     let after = chars.get(close + run).copied();
     !before.is_some_and(char::is_alphanumeric) && !after.is_some_and(char::is_alphanumeric)
 }
 
-/// 閉じの記号を探す。`_` の場合は、**語の中にある閉じの記号を読み飛ばして、次を探す。**
-///
-/// 読み飛ばさずに探すのをやめると、`_強調_ と MAX_LEN` のように後ろに語の中の `_` がある文で、
-/// 手前の正しい強調まで失われるため。
+/// 閉じの記号を探す。`_` の場合は、語の中にある記号を読み飛ばして、次を探す。
+/// 読み飛ばさずに終えると、`_強調_ と MAX_LEN` のような文で、手前の強調が失われるためである。
 fn close_run(chars: &[char], open: usize, from: usize, mark: char, run: usize) -> Option<usize> {
     let mut at = from;
     loop {
@@ -309,18 +268,8 @@ fn find_run(chars: &[char], from: usize, marker: [char; 2]) -> Option<usize> {
 //
 // どの関数も、1 行について 1 つのことだけを判定する。
 
-/// 見出しのアンカーを作成する。作り方は GitHub と同じで、小文字にし、空白をハイフンにし、
-/// 記号を除く。
-///
-/// **連続するハイフンは、意図してまとめない。** GitHub の slugger は
-/// `v1.2 — notes` を `v12--notes` にする（ダッシュが除かれ、その前後の空白が
-/// それぞれハイフンになる）。README の中のリンクはその結果に対して書かれているため、
-/// まとめると、その文書のどのリンクとも一致しないアンカーになる。
-///
-/// 日本語は除かずに*残す*。GitHub は href では percent encode し、id には
-/// 文字をそのまま残すため。日本語を除くと、日本語の文書ではすべての見出しが同じ空の
-/// アンカーになり、アンカーが無いより悪い。デスクトップ版は id を探す前に
-/// href を decode する。
+/// 見出しのアンカーを作成する。GitHub と同じく、小文字にし、空白をハイフンにし、記号を除く。日本語は残す。
+/// 連続するハイフンはまとめない。まとめると、GitHub 向けに書かれたリンクと一致しなくなるためである。
 pub fn slug(text: &str) -> String {
     let mut out = String::new();
     for c in text.trim().chars() {
@@ -355,11 +304,8 @@ pub fn is_rule(line: &str) -> bool {
     t.len() >= 3 && (t.chars().all(|c| c == '-') || t.chars().all(|c| c == '*') || t.chars().all(|c| c == '_'))
 }
 
-/// コードブロックの開始の行から言語を読む。` ```rust ` は `Some("rust")`、` ``` ` は `Some("")` を返す。
-/// **`~~~` もコードブロックの開始とする。** GFM は 3 つ以上の `` ` `` と `~` のどちらもコードブロックにするため。
-/// `~~~` を読まないと、中のテキストが段落として整形される。`~~` が取り消し線として
-/// 読まれ、中に `- ` があれば箇条書きの点になる。**コードが Markdown として解釈されるため、**
-/// 表示が崩れるだけでなく、書き戻した際にコードの内容が変わる。
+/// コードブロックの開始の行から言語を読む。言語の指定が無い場合は `Some("")` を返す。
+/// 開始の記号は、GFM と同じく、3 つ以上のバッククォートか `~` とする。
 pub fn fence_lang(line: &str) -> Option<String> {
     let t = line.trim_start();
     for mark in ["```", "~~~"] {
@@ -438,13 +384,8 @@ pub fn cell_align(sep: &str) -> Align {
     }
 }
 
-// ---- HTML への描画 ----
-//
-// デスクトップ版と iPhone 版の表示画面が使う HTML を作成する。
-//
-// **テキストはすべてエスケープする。** README は外部から来たファイルであり、
-// 中身をそのまま実行する表示画面は、clone したリポジトリに入っていたものを
-// 何でも実行してしまうため。
+// HTML への描画。デスクトップ版と iPhone 版の表示画面が使う。
+// 外部から来たファイルの中身を実行しないように、テキストはすべてエスケープする。
 
 /// そのままではマークアップとして解釈される 5 文字をエスケープする。
 fn esc(s: &str) -> String {
@@ -462,12 +403,8 @@ fn esc(s: &str) -> String {
     out
 }
 
-/// `href` に入れても安全な URL かを判定し、安全な場合だけ返す。
-///
-/// リンクの `javascript:` は古くからある攻撃の手口であり、README は外部から来たファイルのため。
-/// http・https・mailto・相対パスのいずれでもないものは、リンクにしない。
-/// テキストとして表示するため何も隠さず、クリックできないだけにする。
-///
+/// `href` に入れてよい URL（http・https・mailto・相対パス）だけを返す。
+/// `javascript:` などは攻撃に使われるため、リンクにせずテキストとして表示する。
 fn safe_url(url: &str) -> Option<String> {
     let u = url.trim();
     let lower = u.to_ascii_lowercase();
@@ -483,15 +420,8 @@ fn safe_url(url: &str) -> Option<String> {
     None
 }
 
-/// 段落の 1 行を、前後を削って、**行末の改行マークを保持したまま**返す。
-///
-/// **行頭の空白は削らない。** 全角空白（`　`）はインデントであり、利用者が入力したものである。
-/// `trim()` は全角空白も削るため、半角の空白と tab だけを除く。
-///
-/// **行末の改行マークは 2 種類ある。** 空白 2 つと `\` は、どちらも「ここで改行」を表す
-/// マーク（CommonMark の hard break）である。amber は改行をそのまま改行として表示するため
-/// **見た目は同じ**だが、利用者が入力した文字のため、**そのまま復元できるように**どちらのマークかを
-/// 記録する（制御文字を 1 つ挟む。制御文字は普通の Markdown には現れないため）。
+/// 段落の 1 行から前後の半角空白と tab を除き、行末の改行マーク（空白 2 つか `\`）を制御文字に置き換えて返す。
+/// 行頭の全角空白は、利用者が入力したインデントのため残す。
 fn mark_break(line: &str) -> String {
     let head = line.trim_start_matches([' ', '\t']);
     let body = head.trim_end_matches([' ', '\t']);
@@ -507,11 +437,8 @@ fn mark_break(line: &str) -> String {
     body.to_string()
 }
 
-/// 段落の中の改行を `<br>` にする。**改行マークがあった箇所は、マークごと保持する。**
-///
-/// GitHub（CommonMark）は段落の中の 1 つの改行を空白にしてつなぐが、amber はつながない
-/// （`PAPER.ja.md` 六章）。理由は見え方ではなく、**つなぐと文字が失われるため**である
-/// （`render` の段落のコメントを参照）。
+/// 段落の中の改行を `<br>` にする。改行マークがあった箇所は、マークの種類を `data-hard` に記録する。
+/// 空白でつながないのは、表示画面から書き戻す際に、改行が失われるためである（`PAPER.ja.md` 六章）。
 fn breaks(html: &str) -> String {
     html.replace("\u{1}\n", "<br data-hard=\"  \">")
         .replace("\u{2}\n", "<br data-hard=\"\\\">")
@@ -548,14 +475,8 @@ fn inline_html(text: &str) -> String {
                 out.push_str(&esc(&t));
                 out.push_str("</del>");
             }
-            // 色は、ここに来る前に 16 進 6 桁として確認済みである。style 属性を
-            // 書き出すのはここ 1 か所だけのため、ほかの内容が混ざることはない。
-            //
-            //
-            // **色の内側の記号は解釈する**（依頼 633）。中身を文字としてエスケープするだけだと、
-            // `<span …>**hoge**</span>` が `**hoge**` と表示されるため。OneNote から取り込んだ
-            // 表の見出し（濃い背景に白い太字）がこの形である。スキャナは入れ子を解釈しないが、
-            // **ここで 1 段だけ中を解釈する**場合も、同じ決まりを保てる。中のテキストもこの関数がエスケープするため。
+            // 色の値は 16 進 6 桁と確認済みのため、style 属性にそのまま書き出せる。
+            // 色の内側の記号は、1 段だけ解釈する（依頼 633）。OneNote の表の見出しは、色の中に太字があるためである。
             Inline::Colored { text, color } => {
                 out.push_str(&format!(
                     "<span style=\"color:{color}\">{}</span>",
@@ -569,8 +490,8 @@ fn inline_html(text: &str) -> String {
                 // 隠さずに表示する。ただし、クリックはできない。
                 None => out.push_str(&esc(&text)),
             },
-            // **`data-bare` は、書き戻す側との決まりである。** 書き戻す側はこれを参照し、`[…](…)` に
-            // せず URL の文字列だけを戻す。そのため、ファイルの内容が変わらない。
+            // `data-bare` は、書き戻す側（`inlineToMd`）が参照する目印である。
+            // 目印がある場合は `[…](…)` にせず URL だけを戻すため、ファイルの内容が変わらない。
             Inline::Bare(url) => match safe_url(&url) {
                 Some(href) => out.push_str(&format!(
                     "<a href=\"{href}\" data-bare=\"1\">{}</a>",
@@ -583,18 +504,10 @@ fn inline_html(text: &str) -> String {
     out
 }
 
-/// 書式のボタンの処理。**選択された文字列だけを受け取り、置き換えた文字列を返す。**
-///
-/// 位置（何文字目か）は受け取らない。JS は UTF-16 の単位で数え、Rust は
-/// 文字数で数えるため、絵文字が 1 つ混ざるだけで境界がずれるため。選択された文字列そのものを
-/// 受け取れば、そのずれは起きない。
-///
-/// **処理はこのモジュールに置く。** iPhone 版の `Marks.deepen` とデスクトップ版が別々に「見出しを
-/// 深くする」処理を持つと、2 つのフロントエンドで操作の結果が異なるため。現在はデスクトップ版だけが
-/// このモジュールを使い、iPhone 版は Swift で書いたコピーを持つ。**そろえる作業はまだ行っていない**
-/// （`REQUESTS.ja.md` に記録した）。
+/// 書式のボタンの処理。選択された文字列を受け取り、置き換えた文字列を返す。
+/// 位置で受け取らないのは、JS（UTF-16 の単位）と Rust（文字数）で、絵文字の数え方が異なるためである。
 pub mod marks {
-    /// 記号で囲む。**既に囲まれている場合は外す。** 誤って押下した場合に、もう一度押下して戻せるようにするため。
+    /// 記号で囲む。既に囲まれている場合は外す。誤って押下した場合に、もう一度押下して戻せるようにするためである。
     pub fn wrap(text: &str, mark: &str) -> String {
         if mark.is_empty() {
             return text.to_string();
@@ -613,12 +526,8 @@ pub mod marks {
         format!("{mark}{text}{mark}")
     }
 
-    /// 1 行を、インデント・引用の記号・本文に分ける。
-    ///
-    /// **インデントは半角の空白と tab だけとする。** 全角空白（`　`）は利用者が入力したインデントの
-    /// 文字で、Markdown の構造ではないため、本文に含める（`PAPER.ja.md` 6章の乙）。
-    /// 全角空白をインデントとして扱うと、`　- [ ] 段落` のように記号の前に残り、項目にも見出しにも
-    /// ならないため（依頼 774）。
+    /// 1 行を、インデント・引用の記号・本文に分ける。インデントは半角の空白と tab だけとする。
+    /// 全角空白は利用者が入力した文字のため、本文に含める（`PAPER.ja.md` 6章の乙・依頼 774）。
     fn parts(l: &str) -> (&str, &str, &str) {
         let rest = l.trim_start_matches([' ', '\t']);
         let indent = &l[..l.len() - rest.len()];
@@ -654,9 +563,8 @@ pub mod marks {
         mark.starts_with(|c: char| c.is_ascii_digit())
     }
 
-    /// 表の行か（`| 掃除 | 片づけ |`）を返す。**表の行には、行頭の記号を付けない**（依頼 773）。
-    /// Markdown の表のセルには見出しも一覧も書けず、記号を付けるとその行が表から外れて、
-    /// 表が2つに分かれるため（表示画面の表のセルでボタンが何もしないのと同じ決まり）。
+    /// 表の行（`| 掃除 | 片づけ |`）かを判定する。表の行には、行頭の記号を付けない（依頼 773）。
+    /// 行頭に記号を付けると、記号を付けた行が表から外れ、表が 2 つに分かれるためである。
     fn is_row(body: &str) -> bool {
         body.trim_start().starts_with('|')
     }
@@ -666,10 +574,8 @@ pub mod marks {
         super::alert_kind(l.trim()).is_some()
     }
 
-    /// 見出しの記号と全角空白のインデントを外した本文を返す。
-    ///
-    /// 見出し・項目にはインデントを付けず、1行は見出しか項目のどちらか一つにする（`PAPER.ja.md` 6章の丙）。
-    /// 外さないと `- # 見出し` や `　- インデント` になるため（依頼 774）。
+    /// 見出しの記号と全角空白のインデントを外した本文を返す。1 行は見出しか項目のどちらか一つにするためである。
+    /// 外さないと `- # 見出し` や `　- インデント` になる（`PAPER.ja.md` 6章の丙・依頼 774）。
     fn plain(body: &str) -> &str {
         let body = match super::heading(body) {
             Some(_) => body.trim_start_matches('#').trim_start(),
@@ -678,12 +584,8 @@ pub mod marks {
         body.trim_start_matches('\u{3000}')
     }
 
-    /// 行頭の記号。**すべての行に付いていれば外し、1 つでも無ければ付ける。**
-    ///
-    /// 付ける際は、先に**別の行頭の記号を外す。** 箇条書きを引用にした場合に
-    /// `> - もの` になるのは、たいてい利用者が望んだ結果ではないため。
-    /// 結果は表示画面と同じにする（`PAPER.ja.md` 6章の丙・依頼 774）。2つの画面で同じ操作の結果が
-    /// 異なると、利用者は画面ごとに結果を確認することになるため。
+    /// 行頭に記号を付ける。すべての行に付いている場合は外し、1 つでも無い場合は全行に付ける。
+    /// 別の種類の行頭の記号は、先に外す。結果を表示画面と同じにするためである（`PAPER.ja.md` 6章の丙・依頼 774）。
     pub fn prefix(text: &str, mark: &str) -> String {
         #[derive(PartialEq, Clone, Copy)]
         enum Kind {
@@ -725,8 +627,7 @@ pub mod marks {
         let mut out: Vec<String> = Vec::new();
         for l in &lines {
             if is_label(l) {
-                // **注記を外す場合は、ラベルの行も削除する**（依頼 771・本人が決めた）。
-                // ラベルだけが残ると、中身の無い注記が表示されるため。
+                // 注記を外す場合は、ラベルの行も削除する（依頼 771）。ラベルだけが残ると、中身の無い注記になるためである。
                 if (kind == Kind::Quote && all) || kind == Kind::Check {
                     continue;
                 }
@@ -802,11 +703,7 @@ pub mod marks {
     }
 
     /// 見出しにする行を、`(インデント, 引用の記号, 見出しの深さ, 本文)` に分ける。
-    ///
-    /// **項目の記号と全角空白のインデントは外す**（依頼 774）。1行は見出しか項目のどちらか一つで、
-    /// 見出しにはインデントが無いため（`PAPER.ja.md` 6章の丙）。外さないと `# - ひとつ` になる。
-    /// **引用の記号は残す**（`> # 引用の行`）。表示画面でも、引用の中の行は引用の中で見出しになるため。
-    /// 項目だった行は、入れ子のインデントも外す（表示画面では、いちばん外側へ出してから見出しにする）。
+    /// 項目の記号と、項目のインデントは外す。引用の記号は残す（`PAPER.ja.md` 6章の丙・依頼 774）。
     fn head_parts(l: &str) -> (&str, &str, usize, &str) {
         let (indent, q, body) = parts(l);
         let (indent, body) = match item(body) {
@@ -825,11 +722,8 @@ pub mod marks {
         l.trim().is_empty() || is_row(parts(l).2) || is_label(l)
     }
 
-    /// 見出しを、この深さにする。`0` なら見出しをやめる。
-    ///
-    /// **押下するたびに深くなる処理（[`deepen`]）とは別の処理である。** 書式のボタンの列のボタンは 1 つで
-    /// 済ませたいが、キーボードからは 1 回のキー入力で `###` にしたいため。Inkdrop も
-    /// `toggle-heading-1` … `-4` を別々に持っている。
+    /// 見出しの深さを `n` にする。`0` の場合は見出しをやめる。
+    /// [`deepen`] と分けるのは、キーボードから 1 回のキー入力で、深さを直接指定するためである。
     pub fn level(text: &str, n: usize) -> String {
         text.split('\n')
             .map(|l| {
@@ -846,9 +740,8 @@ pub mod marks {
             .join("\n")
     }
 
-    /// 見出し。**押下するたびに深くなる。** `#` → `##` → `###` → 見出しなし、の順に変わる。
-    ///
-    /// ボタンを 3 つ置くと、1 つの操作に 3 つの名前が付くため。
+    /// 見出しを 1 段深くする。`#` → `##` → `###` → 見出しなし、の順に変わる。
+    /// 1 つのボタンで、見出しのすべての深さを選択できるようにするためである。
     pub fn deepen(text: &str) -> String {
         text.split('\n')
             .map(|l| {
@@ -870,11 +763,8 @@ pub mod marks {
             .join("\n")
     }
 
-    /// `at` 行目（0 から数える）を含むブロックの、最後の行の番号を返す。
-    ///
-    /// 「コード」画面の表と水平線は、caret の位置で行を分けず、この行の後ろに入れる（依頼 772）。
-    /// 行の途中に入れると表にならず、元の行も2つに分かれて見出し・項目・表が壊れるため。
-    /// ブロックは空行で区切った行のまとまりとし、見出しは1行、コードブロックと front matter は閉じる行までとする。
+    /// `at` 行目（0 から数える）を含むブロックの、最後の行の番号を返す。表と水平線を挿入する位置に使う（依頼 772）。
+    /// ブロックは空行までとし、見出しは 1 行、コードブロックと front matter は閉じる行までとする。
     pub fn block_end(text: &str, at: usize) -> usize {
         let lines: Vec<&str> = text.split('\n').collect();
         let at = at.min(lines.len().saturating_sub(1));
@@ -914,14 +804,8 @@ pub mod marks {
     }
 }
 
-/// 埋め込んだマーカーを `data-line`・`data-span` の属性に変える。
-///
-/// マーカーは `\u{1}` 行番号 `\u{2}` である。**次のマーカーまでが、そのブロックが読んだ行**である。
-/// 何も出力しなかった行（空行など）はマーカーが続くだけのため、そのまま削除する。
-///
-/// 挿入先は**マーカーのすぐ後ろの開始タグ**である。表や引用のように中にタグを持つものでも、
-/// 外側の 1 つだけに挿入する。中のタグにまで挿入すると、クリックした場所によって異なる行が
-/// 返るため。
+/// 埋め込んだマーカー（`\u{1}` 行番号 `\u{2}`）を、直後の開始タグの `data-line`・`data-span` 属性に変える。
+/// 行数は次のマーカーまでとする。出力の無い行（空行など）のマーカーは削除する。
 fn stamps(raw: &str, total: usize) -> String {
     // 最初に、(マーカーの位置, 行番号, マーカーの長さ) を集める。
     let mut marks: Vec<(usize, usize, usize)> = Vec::new();
@@ -944,13 +828,11 @@ fn stamps(raw: &str, total: usize) -> String {
     for (k, &(at, line, len)) in marks.iter().enumerate() {
         out.push_str(&raw[cut..at]);
         cut = at + len;
-        // 次のマーカーの行番号までが、このブロックの行数である。
+        // 次のマーカーの行番号との差が、ブロックの行数である。
         let next = marks.get(k + 1).map(|m| m.1).unwrap_or(total);
         let span = next.saturating_sub(line).max(1);
-        // **終了タグは読み飛ばし、次の開始タグに挿入する。**
-        // 箇条書きの 2 つ目以降の項目は、前の項目を閉じてから始まるため、
-        // 最初に見つかる `>` は `</li>` のものである。そこに挿入すると、
-        // `</li data-line="10">` という、タグとして成立しないものができるため。
+        // 終了タグは読み飛ばし、次の開始タグに属性を挿入する。
+        // 箇条書きの 2 つ目以降の項目では、マーカーの直後に、前の項目の `</li>` が来るためである。
         let rest = &raw[cut..];
         let mut j = 0;
         loop {
@@ -980,17 +862,15 @@ fn stamps(raw: &str, total: usize) -> String {
     out
 }
 
-/// その行が `<details>` の開始かを判定する。**行全体がそのタグの場合だけ**開始とする。
-///
-/// `open` を書いてある場合は、初めから開いた状態で表示する（`<details open>`）。
+/// 行全体が `<details>` の開始タグかを判定する。
+/// `<details open>` の場合は、初めから開いた状態で表示する。
 pub fn is_details_open(t: &str) -> bool {
     let t = t.trim();
     t == "<details>" || (t.starts_with("<details ") && t.ends_with('>'))
 }
 
-/// `> [!NOTE]` の 1 行から、注記の種類を返す。**GitHub が読める 5 種類だけ**を受け付ける。
-///
-/// 種類を増やすと、amber だけが表示できる記法になり、同じノートが GitHub で正しく表示されないため。
+/// `> [!NOTE]` の 1 行から、注記の種類を返す。GitHub が表示できる 5 種類だけを受け付ける。
+/// 種類を増やすと、同じノートが GitHub で正しく表示されないためである。
 pub fn alert_kind(t: &str) -> Option<String> {
     let rest = t.strip_prefix('>')?.trim_start();
     let inner = rest.strip_prefix("[!")?.strip_suffix(']')?;
@@ -998,34 +878,17 @@ pub fn alert_kind(t: &str) -> Option<String> {
     matches!(k.as_str(), "note" | "tip" | "important" | "warning" | "caution").then_some(k)
 }
 
-/// Markdown を HTML として描画する。
-///
-/// 行単位で処理する。このモジュールが読むのは、利用者が実際に書く Markdown であり、
-/// 仕様書に書かれたすべての Markdown ではない。
+/// Markdown を HTML として描画する。行単位で処理する。
 pub fn to_html(lines: &[String]) -> String {
     render(lines, true)
 }
 
-/// 各ブロックに、**元のファイルの何行目から何行分か**を付ける。
-///
-/// 表示画面で直接編集するために必要な情報である。クリックしたブロックの元のテキストを取得できないと、
-/// 表示画面は閲覧専用のままになるため。チェックボックスが `data-line` を持つのと同じ理由で、
-/// **何番目のブロックかで数えると、front matter のあるノートで位置がずれる。**
-///
-/// マーカーはいったん制御文字で置き、最後に属性へ変える。ブロックが何行読んだかは、
-/// **次のブロックが始まる位置**を見るまで分からないため（コードブロックも表も引用も、
-/// 閉じるまで読み進める）。開始の位置は毎回の先頭で分かるため、マーカーだけを先に
-/// 置いておけば、`continue` で抜ける分岐でもマーカーが漏れない。
-///
-/// 引用や注記の中で呼び直す場合は付けない（`stamp = false`）。中の行番号は
-/// 切り出したあとの数え方であり、ファイルの行番号ではないため。
-/// 切り出したあとの数え方であり、ファイルの行番号ではないため。
+/// Markdown を HTML にする。`stamp` が真の場合は、各ブロックに元のファイルの行番号と行数を付ける。
+/// 引用や注記の中で呼び出す場合は付けない。切り出した後の行番号は、ファイルの行番号と異なるためである。
 fn render(lines: &[String], stamp: bool) -> String {
     let mut o = Html { html: String::new(), open: Vec::new(), li: false };
-    // front matter があれば取り除く。front matter はノート自身の情報であり本文ではなく、
-    // タイトルとタグは表示画面に既に表示されているため。先頭の `---` が front matter か水平線かは
-    // `note::front` が判断する。判断が 1 か所のため、iPhone 版とデスクトップ版で、
-    // 本文の開始位置の解釈が一致する。
+    // front matter を読み飛ばす。タイトルとタグは、表示画面が本文とは別に表示するためである。
+    // 先頭の `---` が front matter か水平線かは、`note::front` が判断する。
     let mut i = crate::note::front(lines).lines;
     while i < lines.len() {
         if stamp {
@@ -1055,28 +918,17 @@ const BLOCKS: [BlockWriter; 10] = [
 /// render が組み立てる HTML と、開いているリストの状態。
 struct Html {
     html: String,
-    // どのリストの階層が開いているかを、インデントごとに持つ。番号付きかどうかも持つ。
-    // Markdown の入れ子はインデントだけで決まるため、インデントだけで入れ子の構造を表せる。
-    // フラグは、どちらのタグで閉じるかだけを表す。
-    //
-    // **番号付きのリストは `<ol>` で出力する。** `<ul>` で出力すると、書いた `1. 2. 3.` が
-    // 黒丸で表示され、書いたものと表示が異なるため、Markdown が壊れているように見えるため。
-    // 何番から始めるかは、`list_item` が返す記号から取得する。
+    // 開いているリストの階層を、（インデント, 番号付きか）の組で持つ。
+    // 番号付きのリストは `<ol>` で出力し、閉じるタグも番号付きかどうかで選ぶ。
     open: Vec<(usize, bool)>,
 
-    // リストの項目は、ほかの要素が終わらせるまで開いたままにする。より深いリストは、
-    // 上の項目の*内側*に属するため。項目を書いた直後に `<li>` を閉じると、入れ子の
-    // `<ul>` が親の項目の中ではなく隣に置かれ、ブラウザは誤ったインデントで表示するため。
-    //
-    // `li_open` は「最も内側の開いているリストに、閉じていない項目がある」ことを表す。
-    // 深い階層に入る際は意図して開いたままにし、戻る際に閉じる。入れ子のリストを閉じると、
-    // 親のリストについても同じ判断が必要になる。親の項目も閉じていないため。
+    // 最も内側の開いているリストに、閉じていない項目があるかを表す。
+    // 項目は、入れ子のリストを `<li>` の中に入れるため、次の項目かリストの終わりまで開いたままにする。
     li: bool,
 }
 
 impl Html {
-    /// 開いているリストをすべて閉じる。リストの項目でない行は、すべてのリストを
-    /// 終わらせる。リストの後の段落は、そのリストの中ではないため。
+    /// 開いているリストをすべて閉じる。リストの項目でない行は、すべてのリストを終わらせるためである。
     fn close_lists(&mut self) {
         let html = &mut self.html;
         while let Some((_, ord)) = self.open.pop() {
@@ -1098,7 +950,7 @@ impl Html {
             }
             let (_, ord) = self.open.pop().unwrap();
             html.push_str(if ord { "</ol>\n" } else { "</ul>\n" });
-            // このリストを入れ子として含んでいた親の項目は、まだ開いている。
+            // 閉じたリストを入れ子として含む親の項目は、まだ開いている。
             self.li = !self.open.is_empty();
         }
         if self.li && !self.open.is_empty() {
@@ -1121,7 +973,7 @@ fn code_block(o: &mut Html, lines: &[String], mut i: usize) -> Option<usize> {
             body.push('\n');
             i += 1;
         }
-        i += 1; // the closing fence
+        i += 1; // 閉じるフェンスの行を読み飛ばす。
         let class = if lang.is_empty() {
             String::new()
         } else {
@@ -1151,9 +1003,8 @@ fn rule_block(o: &mut Html, lines: &[String], mut i: usize) -> Option<usize> {
     let t = raw.trim();
     if is_rule(raw) {
         o.close_lists();
-        // **書いた形をそのまま記録する。** `---`・`***`・`___` はどれも水平線で、見た目も同じである。
-        // ただし、テキストに戻す際に 1 つの形にまとめると、利用者の書いた行が書き換わり、
-        // 同期先では差分になるため。
+        // 水平線の書き方（`---`・`***`・`___`）を記録する。
+        // 1 つの形にまとめると、テキストに戻す際に、利用者の書いた行が書き換わるためである。
         o.html.push_str(&format!("<hr data-mark=\"{}\">\n", esc(t)));
         i += 1;
         return Some(i);
@@ -1166,9 +1017,7 @@ fn heading_block(o: &mut Html, lines: &[String], mut i: usize) -> Option<usize> 
     let raw = &lines[i];
     if let Some((level, text)) = heading(raw) {
         o.close_lists();
-        // アンカーを付ける。同じファイルの `[…](#usage)` のリンク先になるため。
-        // README のリンクのほとんどは、同じファイルか隣のファイルを指す。それらを辿れない
-        // 表示画面では、その文書が指すもののほとんどを開けないため。
+        // 見出しにアンカーを付ける。同じファイルの中のリンク（`[…](#usage)`）で移動できるようにするためである。
         o.html.push_str(&format!(
             "<h{level} id=\"{}\">{}</h{level}>\n",
             slug(&text),
@@ -1194,11 +1043,8 @@ fn table_block(o: &mut Html, lines: &[String], mut i: usize) -> Option<usize> {
             Align::Center => " style=\"text-align:center\"",
             Align::Right => " style=\"text-align:right\"",
         };
-        // **区切り行は、元のテキストのまま保持する。**
-        //
-        // `Align` は 3 種類しか無く、`:---` と `---` はどちらも `Left` になる。見た目は同じでよいが、
-        // `Align` だけから戻すと、**テキストに戻す際に `:---` が `---` になり**、利用者の書いた行が
-        // 書き換わるため。長さ（`-----`）も同じである。表示は `style` が、テキストへの戻し方はこの属性が担う。
+        // 区切り行のセルを、元のテキストのまま `data-sep` に保持する。
+        // `Align` から戻すと、`:---` が `---` になり、利用者の書いた行が書き換わるためである。
         let seps = split_cells(&lines[i + 1]);
         let sep = |n: usize| {
             seps.get(n)
@@ -1229,14 +1075,13 @@ fn table_block(o: &mut Html, lines: &[String], mut i: usize) -> Option<usize> {
 fn image_block(o: &mut Html, lines: &[String], mut i: usize) -> Option<usize> {
     let raw = &lines[i];
     let t = raw.trim();
-    // 行そのものが画像であれば、画像として出力する。**画像かどうかの判断は
-    // `note::lone_image` の 1 か所で行う。** iPhone 版が画像として表示する行をデスクトップ版が
-    // テキストで表示すると、同じノートの表示が端末によって異なるため。
+    // 行全体が画像の場合は、画像として出力する。判定は `note::lone_image` で行う。
+    // iPhone 版とデスクトップ版で、画像として表示する行を一致させるためである。
     if let Some(crate::note::Block::Image { alt, link }) = crate::note::lone_image(t) {
         o.close_lists();
         match safe_url(&link) {
             Some(src) => {
-                // **大きさは代替テキストの中に書く**（Marp と同じ・依頼 413）。
+                // 大きさは、代替テキストの中の指定から読む（Marp と同じ書き方・依頼 413）。
                 let (alt, size) = picture_size(&alt);
                 o.html.push_str(&format!(
                     "<img src=\"{src}\" alt=\"{}\"{size}>\n",
@@ -1244,7 +1089,7 @@ fn image_block(o: &mut Html, lines: &[String], mut i: usize) -> Option<usize> {
                 ));
             }
             // 表示できない参照先の場合は、書いてあったものをそのままテキストで表示する。
-            // **隠して利用者が気づかないより、表示して残すほうがよいため。**
+            // 参照先が書いてあることを、利用者が画面で確認できるようにするためである。
             None => o.html.push_str(&format!("<p>{}</p>\n", esc(t))),
         }
         i += 1;
@@ -1257,17 +1102,8 @@ fn image_block(o: &mut Html, lines: &[String], mut i: usize) -> Option<usize> {
 fn details_block(o: &mut Html, lines: &[String], mut i: usize) -> Option<usize> {
     let raw = &lines[i];
     let t = raw.trim();
-    // **折りたたみ**（依頼 619）。長いコードなどを `<summary>` で折りたためるようにする。
-    //
-    // **新しい記法は作らない。** `<details>` は GitHub がそのまま折りたたむ形式であり、
-    // メモ帳で開いた利用者にも「折りたたんであるもの」と読めるため。ambər だけの
-    // 記号を作ると、同じノートがほかのアプリで正しく表示されない。
-    //
-    // **行全体がタグの場合だけ**折りたたみとする。本文の途中に `<details>` と書いただけで
-    // 折りたたむと、山括弧を書いた行が表示されなくなるため（注記と同じ考え方）。
-    //
-    // 中身は通常どおり組み立てる（`render`）ため、折りたたんだ中にコードブロックも表も図も
-    // 入れられる。折りたたみたいのは、たいてい長いコードブロックのため。
+    // `<details>` を折りたたみとして出力する（依頼 619）。行全体がタグの場合だけを対象とする。
+    // 中身は `render` で組み立てるため、コードブロック・表・図も入れられる。
     if is_details_open(t) {
         o.close_lists();
         let open = t.contains(" open");
@@ -1283,8 +1119,7 @@ fn details_block(o: &mut Html, lines: &[String], mut i: usize) -> Option<usize> 
                 }
             }
         }
-        // **入れ子も数える。** 中の `</details>` で外側の折りたたみを閉じると、
-        // そこから下のすべてが折りたたみの外に表示されるため。
+        // 入れ子の数も数える。中の `</details>` で外側を閉じると、続きが折りたたみの外に表示されるためである。
         let mut body = Vec::new();
         let mut depth = 1usize;
         while i < lines.len() {
@@ -1304,8 +1139,8 @@ fn details_block(o: &mut Html, lines: &[String], mut i: usize) -> Option<usize> 
             body.push(lines[i].clone());
             i += 1;
         }
-        // **押下する場所の無い折りたたみは作らない。** 見出しを書かなかった場合も、
-        // 三角だけでなくテキストも表示する。閉じた状態で、何が折りたたんであるかを分かるようにするため。
+        // 見出しを書かなかった場合も、三角だけでなくテキストを表示する。
+        // 閉じた状態でも、押下できる場所を示すためである。
         let head = if title.trim().is_empty() {
             "詳しく".to_string()
         } else {
@@ -1326,12 +1161,8 @@ fn details_block(o: &mut Html, lines: &[String], mut i: usize) -> Option<usize> 
 fn alert_block(o: &mut Html, lines: &[String], mut i: usize) -> Option<usize> {
     let raw = &lines[i];
     let t = raw.trim();
-    // GitHub と同じ形式の注記。`> [!NOTE]` に続く引用を、色の付いた枠にする。
-    //
-    // **注記は、引用の 1 行目に書いた場合だけ始まる。** 本文に `[!NOTE]` と書いただけで
-    // 枠になると、角括弧を書いただけの行が表示されなくなるため。GitHub が
-    // 読めるものと同じ 5 種類だけを受け付ける。増やすと、amber だけが表示できる
-    // 記法になり、ノートが GitHub で正しく表示されないため。
+    // GitHub と同じ形式の注記。`> [!NOTE]` に続く引用を、色の付いた枠で表示する。
+    // 引用の 1 行目に書いた場合だけ注記とする。本文に書いた `[!NOTE]` は、文字のまま表示する。
     if let Some(kind) = alert_kind(t) {
         o.close_lists();
         let mut body = Vec::new();
@@ -1400,7 +1231,7 @@ fn list_block(o: &mut Html, lines: &[String], mut i: usize) -> Option<usize> {
             }
         };
         if o.open.last().is_some_and(|(d, _)| indent > *d) {
-            // より深い階層の場合は、親の項目を開いたままにし、このリストをその中に入れる。
+            // より深い階層の場合は、親の項目を開いたままにし、新しいリストを親の項目の中に入れる。
             o.open.push((indent, ord));
             o.html.push_str(&open_tag(ord));
         } else {
@@ -1415,21 +1246,14 @@ fn list_block(o: &mut Html, lines: &[String], mut i: usize) -> Option<usize> {
                 o.html.push_str(&open_tag(ord));
             }
         }
-        // **行の記号を、そのまま保持する。** `- `・`* `・`+ ` はどれも同じ黒丸で、
-        // `1. `・`1) ` はどれも番号である。見た目は同じだが、テキストに戻す際に 1 つの形に
-        // まとめると、利用者の書いた行が書き換わるため。番号そのものも記録する
-        // （`1. 1. 1.` と書いたリストを `1. 2. 3.` に振り直さないため）。
+        // 行頭の記号と番号を、書いたとおりに `data-mark` へ記録する。
+        // 1 つの形にまとめると、テキストに戻す際に、利用者の書いた行が書き換わるためである。
         let head = raw.trim_start();
         let mark_raw = &head[..head.len() - text.len()];
         let mark_at = format!(" data-mark=\"{}\"", esc(mark_raw));
         match task_item(&text) {
-            // 元の行番号を一緒に持たせる。表示されているのに押下できないチェックボックスは、
-            // 利用者にその行を自分で探させることになるため。`note::set_check` は
-            // 行番号を受け取るため、デスクトップ版が切り替えるために必要な情報は行番号だけである。
-            //
-            // **`<span>` ではなく `<button>` で出力する。** 押下できるものは、操作できる要素として
-            // 出力する必要があるため。`<span>` で出力すると、読み上げはただのテキストとして読み、
-            // Tab キーでは移動できず、キーボードだけで操作する利用者には存在しないのと同じになる。
+            // チェックボックスは、元の行番号を持つ `<button>` で出力する。切り替え（`note::set_check`）に行番号が要る。
+            // `<span>` にすると、Tab キーで移動できず、読み上げでも操作できる要素として扱われないためである。
             Some((done, rest)) => {
                 // チェックの文字（`[x]` か `[X]`）も、そのまま保持する。
                 let box_at = text.trim_start();
@@ -1455,26 +1279,8 @@ fn list_block(o: &mut Html, lines: &[String], mut i: usize) -> Option<usize> {
 
 /// 段落を出力し、次の行番号を返す。段落は、ほかのどのブロックでもない行が続くかぎりである。
 fn paragraph(o: &mut Html, lines: &[String], mut i: usize) -> usize {
-    // 段落。この行と、それに続く、ほかのどのブロックでもない行からなる。
-    //
-    // **段落の中の改行は、改行として表示する。** GitHub（CommonMark）は段落の中の
-    // 1 つの改行を空白にしてつなぐが、amber はつながない（`PAPER.ja.md` 六章）。
-    //
-    // 理由は見た目ではなく、**つなぐと文字が失われるため**である。「表示」画面は表示した
-    // 結果からテキストに戻す（`paperToMd`）ため、空白でつないだ段落は**空白で
-    // つながったまま保存される。** つまり、3 行で書いた段落が、画面で 1 文字
-    // 入力した時点で 1 行になる。同期しているフォルダでは、その変更がすべて
-    // 同期先へ差分として送られる。
-    //
-    // **ファイルは 1 文字も変わらない**（`\n` のまま）。変わるのは表示の方法だけである。
-    // GitHub で表示するとつながって見えるが、日本語の間に半角の空白が入る表示は、
-    // 記号を知らない利用者には「入力した改行が消えた」ように見えるため。行末の空白 2 つと `\` は、
-    // これまでどおり改行として扱う（`inline_html` が判定する）。
-    //
-    // **行頭の空白は削らない。** 全角空白（`　`）はインデントであり、利用者が入力したものである。
-    // `trim()` は全角空白も削るため、`trim_matches` で半角の空白と制御文字だけを除く。
-    // 行末は除いてよい（行末の空白 2 つは `inline_html` が改行に変換したあとのため、
-    // ここではもう意味を持たない）。
+    // 段落の中の改行は `<br>` にし、空白でつながない（`PAPER.ja.md` 六章）。
+    // 空白でつなぐと、表示画面から書き戻す際（`paperToMd`）に、3 行の段落が 1 行になって保存されるためである。
     o.close_lists();
     let mut para = Vec::new();
     while i < lines.len() {
@@ -1487,10 +1293,8 @@ fn paragraph(o: &mut Html, lines: &[String], mut i: usize) -> usize {
             || list_item(p).is_some()
             || pt.starts_with('|')
             || pt.starts_with('>')
-            // **折りたたみのタグで段落を区切る**（依頼 619）。区切らないと、
-            // `もとの一行。` の次の行に `<details>` と書いただけで段落に取り込まれ、
-            // 山括弧が文字として表示されるため。コードブロック（``` ）を `fence_lang` で
-            // 区切るのと同じ考え方である。
+            // 折りたたみのタグでも段落を区切る（依頼 619）。
+            // 区切らないと、`<details>` が前の段落に取り込まれ、山括弧が文字として表示されるためである。
             || is_details_open(pt)
             || pt == "</details>"
         {
@@ -1505,18 +1309,8 @@ fn paragraph(o: &mut Html, lines: &[String], mut i: usize) -> usize {
 
 
 
-/// **画像の大きさを、代替テキストの中の指定から読む**（依頼 413）。
-///
-/// 書き方は `![width:200px](猫.png)` で、Marp と同じである。新しい記法を作らない理由は、
-/// **amber で作った書き方はほかのどこでも通じないため**である。
-/// この書き方であれば、GitHub でも VS Code でも、この行はただの画像として表示され、壊れない。
-///
-/// 読むのは `width:`・`w:`・`height:`・`h:` の 4 つである。**残りは代替テキストとして**返す
-/// ため、`![猫 w:200px](…)` は「猫」という説明の付いた 200px の画像になる。
-///
-/// 長さは**数値と単位だけ**を受け付ける。この値は `style` にそのまま入るため、
-/// `}` や `;` の混ざったものは指定とみなさず、代替テキストの一部として残す
-/// （表示されなくなるより、表示されるほうがよいため）。
+/// 代替テキストから画像の大きさの指定（`width:`・`w:`・`height:`・`h:`）を読み、残りの文字列と style を返す（依頼 413）。
+/// 値は数値と単位だけを受け付ける。`style` に入れる値に、`}` や `;` を混ぜないためである。
 fn picture_size(alt: &str) -> (String, String) {
     let mut words = Vec::new();
     let (mut w, mut h) = (None, None);
@@ -1531,8 +1325,8 @@ fn picture_size(alt: &str) -> (String, String) {
             None => words.push(word),
         }
     }
-    // **片方だけが指定された場合は、もう片方を比率に合わせる。** `width` だけを指定して
-    // 高さを CSS のままにすると、`height:auto` を持たない表示環境で画像がゆがむため。
+    // 片方だけが指定された場合は、もう片方を比率に合わせる。
+    // 高さを省くと、CSS に `height:auto` の無い表示環境で、画像がゆがむためである。
     let css = match (w, h) {
         (None, None) => String::new(),
         (Some(w), None) => format!("width:{w};height:auto"),
@@ -1560,14 +1354,8 @@ fn length(v: &str) -> Option<String> {
     }
 }
 
-/// **画像の大きさを、押下して選択できるようにするための書き換え**（依頼 420）。
-///
-/// 記法を覚えていない利用者が、画像を押下して「小さめ」を選択すると、amber が
-/// `![猫 w:200px](…)` と**書き込む。** 書き方は、記法を覚えている利用者が入力するものと同じである。
-/// 2 つの方法の結果が同じ形になるため、片方で付けた大きさを、もう片方で変更できる。
-///
-/// `width` が `None` の場合は指定を外す（幅いっぱいに戻す）。
-/// **代替テキストは変えない。** 利用者が書いた言葉のため、順番も含めてそのまま残す。
+/// 画像の行の大きさの指定を書き換える（依頼 420）。`width` が `None` の場合は指定を外す。
+/// 代替テキストは変えない。書き込む形は、利用者が入力する記法（`![猫 w:200px](…)`）と同じである。
 pub fn set_picture_size(line: &str, width: Option<&str>) -> String {
     let Some(crate::note::Block::Image { alt, link }) = crate::note::lone_image(line.trim()) else {
         // 画像の行でない場合は、何も変えない。読めないものを書き換えないため。
@@ -1582,8 +1370,7 @@ pub fn set_picture_size(line: &str, width: Option<&str>) -> String {
     let hold;
     if let Some(w) = width {
         hold = format!("w:{w}");
-        // **大きさの指定は後ろに置く。** 代替テキストが先にあるほうが、コード画面を
-        // 開いた利用者が「何の画像か」を先に読めるため。
+        // 大きさの指定は、代替テキストの後ろに置く。「コード」画面で、何の画像かを先に読めるようにするためである。
         words.push(&hold);
     }
     format!("![{}]({link})", words.join(" "))
@@ -1602,10 +1389,8 @@ pub fn picture_alt(line: &str) -> Option<String> {
     Some(alt.split(' ').filter(|w| !w.is_empty() && !size_word(w)).collect::<Vec<_>>().join(" "))
 }
 
-/// 画像の行の説明文を書き換える（PAPER.ja.md 六章の甲・依頼 806）。大きさの指定はそのまま残す。
-///
-/// 改行は空白に、`[` `]` は全角に置き換える。そのまま書くと画像の記法が閉じ、画像が文字として表示されるためである。
-/// 画像の行でない場合は、何も変えない。
+/// 画像の行の説明文を書き換える（依頼 806）。大きさの指定は残し、画像の行でない場合は何も変えない。
+/// 改行は空白に、`[` `]` は全角に置き換える。そのまま書くと、画像の記法が途中で閉じるためである。
 pub fn set_picture_alt(line: &str, text: &str) -> String {
     let Some(crate::note::Block::Image { alt, link }) = crate::note::lone_image(line.trim()) else {
         return line.to_string();
@@ -1654,7 +1439,7 @@ mod tests {
         assert_eq!(one("![w:200px](a.png)", None), "![](a.png)");
         // 高さの指定も一緒に外す（大きさは 1 か所で決めるため）。
         assert_eq!(one("![猫 h:80px w:1](a.png)", Some("200px")), "![猫 w:200px](a.png)");
-        // **画像の行でないものは、変えない。**
+        // 画像の行でない場合は、何も変えない。
         assert_eq!(one("ただの本文", Some("200px")), "ただの本文");
         assert_eq!(one("# 見出し", None), "# 見出し");
         // 書き込んだ文字列を、もう一度読み取れる（書き込みと読み取りの結果が一致する）。
@@ -1680,13 +1465,12 @@ mod tests {
         let out = one("![w:200px h:80%](猫.png)");
         assert!(out.contains(r#"style="width:200px;height:80%""#), "{out}");
 
-        // 大きさの指定が無い画像は、これまでどおり表示する。
+        // 大きさの指定が無い画像には、style を付けない。
         let out = one("![猫](猫.png)");
         assert!(!out.contains("style="), "{out}");
         assert!(out.contains(r#"alt="猫""#), "{out}");
 
-        // **大きさの指定に見えないものは、指定として扱わない。** `style` に利用者が書いた文字列を
-        // そのまま入れる経路を作らないため。
+        // 大きさとして読めない指定は、代替テキストとして扱う。利用者の書いた文字列を `style` に入れないためである。
         for bad in ["w:200}", "w:red", "w:", "w:1;color:red", "width:2em;x"] {
             let out = one(&format!("![{bad}](猫.png)"));
             assert!(!out.contains("style="), "{bad} が通った: {out}");
@@ -1695,14 +1479,8 @@ mod tests {
     }
 
 
-    /// HTML の結果を確認する際は、**行のマーカーを外して比べる。**
-    ///
-    /// `data-line`・`data-span` は「元の何行目か」を記録する属性であり、HTML の組み立ての
-    /// 一部ではない。文字列をそのまま比べると、マーカーを追加した際に、組み立てが変わっていないのに
-    /// HTML の試験がすべて失敗するため。
-    ///
-    /// この関数は `super::to_html` と同じ名前のため、このモジュールの試験は自動でこの関数を
-    /// 使う。マーカー自体を確認する試験だけが `super::to_html` を名前で指定する。
+    /// `super::to_html` の結果から行のマーカー（`data-line`・`data-span`）を除いて返す。
+    /// マーカーの増減だけで HTML の試験が失敗しないようにするため、モジュール内の試験は同名の関数を使う。
     fn to_html(lines: &[String]) -> String {
         let mut out = super::to_html(lines);
         for key in [" data-line=\"", " data-span=\""] {
@@ -1716,9 +1494,8 @@ mod tests {
 
     #[test]
     fn 一行に色付きの語が二つあっても両方残る() {
-        // `find` はバイトを数え、走査は文字を数える。両者を混ぜると、
-        // 日本語を挟んだ場合に span の**先まで**読み飛ばし、次の span の途中から
-        // 文字が表示されるため、その状態にならないことを確認する。
+        // `find` はバイトを数え、走査は文字を数える。両者を混ぜると、日本語を挟んだ span の後ろの文字が失われる。
+        // span が 2 つある行で、文字が失われないことを確認する。
         let line = "ふつうの字と<span style=\"color:#D9822B\">だいだいの字</span>と、\
 <span style=\"color:#0E93A8\">シアン</span>。";
         let out = to_html(&lines(line));
@@ -1742,10 +1519,8 @@ mod tests {
 
     #[test]
     fn 語の中のアンダースコアは_強調にしない() {
-        // 依頼 666。`READ_COUNT と LAST_UPDATED` を斜体として読むと、表示画面から
-        // 書き戻した際に `READ*COUNT と LAST*UPDATED` になり、ファイル名も
-        // Oracle のビュー名も壊れるため、斜体として読まないことを確認する。
-        // `_` が 2 つ以上ある行だけが影響を受ける（1 つの場合は対にならないため）。
+        // 語の中の `_` を斜体として読まないことを確認する（依頼 666）。
+        // 斜体として読むと、書き戻した際に `READ_COUNT` が `READ*COUNT` になり、名前が壊れるためである。
         for line in [
             "表の READ_COUNT と LAST_UPDATED を見る",
             "snake_case_name を二つ my_var_name 書く",
@@ -1764,14 +1539,11 @@ mod tests {
 
     #[test]
     fn 本物の強調は_語の中の記号があっても生きる() {
-        // 語の中の `_` を見つけた時点で探すのをやめると、**手前の正しい強調まで失われる。**
-        // 読み飛ばして、次の閉じの記号を探す必要がある。
+        // 語の中の `_` は読み飛ばし、次の閉じの記号を探す。途中で終えると、手前の強調が失われるためである。
         let out = to_html(&lines("_強調_ と MAX_LEN"));
         assert!(out.contains("<em>強調</em>"), "{out}");
         assert!(out.contains("MAX_LEN"), "{out}");
-        // **閉じの候補が語の中にあっても、次を探す。** ここで探すのをやめると、
-        // `_foo_bar_` の強調がすべて失われるため（CommonMark は中の `_` を文字として
-        // 残したまま、最も後ろの `_` で閉じる）。
+        // `_foo_bar_` は、中の `_` を文字として残し、最も後ろの `_` で閉じる（CommonMark の決まり）。
         let mid = to_html(&lines("_foo_bar_"));
         assert!(mid.contains("<em>foo_bar</em>"), "{mid}");
         // `*` は語の中でも強調にする（CommonMark の決まり。`_` だけが別扱い）。
@@ -1781,8 +1553,7 @@ mod tests {
 
     #[test]
     fn 閉じない三連記号は_元の形に戻す() {
-        // 「3 つ並んでいたら必ず太字と斜体の両方」とすると、閉じていない記号のある行が
-        // これまでと異なる形に読まれ、利用者が変更していない行の表示が変わるため。
+        // 記号が 3 つ並んでいても、閉じの記号が 2 つの場合は、太字だけとして読む。
         let out = to_html(&lines("***閉じていない**"));
         assert!(out.contains("<strong>*閉じていない</strong>"), "{out}");
         // 2 つ並んだ太字は、太字と斜体の両方ではない。
@@ -1792,8 +1563,7 @@ mod tests {
         );
         assert_eq!(inline("2 * 3 = 6"), vec![Inline::Text("2 * 3 = 6".into())]);
         assert_eq!(inline("`a***b***c`"), vec![Inline::Code("a***b***c".into())]);
-        // **閉じの記号は 3 つ数える。** 中の `**` で閉じたことにすると、そこから
-        // 3 文字読み飛ばすため `b` が表示されない。見た目だけでなく、文字が失われる。
+        // 閉じの記号も 3 つ数える。中の 2 つで閉じると、続く 3 文字を読み飛ばし、`b` が失われるためである。
         assert_eq!(inline("***a**b***"), vec![Inline::BoldItalic("a**b".into())]);
     }
 
@@ -1802,7 +1572,7 @@ mod tests {
         let out = to_html(&lines("---\ntitle: 週報\ntags: [仕事]\n---\n\n# 見出し\n"));
         assert!(!out.contains("title:"), "{out}");
         assert!(out.contains("見出し"), "{out}");
-        // 先頭の `---` が front matter でない場合は、これまでどおり水平線とする。
+        // 先頭の `---` が front matter でない場合は、水平線とする。
         let rule = to_html(&lines("---\n\n本文。\n"));
         assert!(rule.contains("<hr"), "{rule}");
     }
@@ -1811,7 +1581,7 @@ mod tests {
     fn escape_を通っても色だけは残り_ほかは残らない() {
         let out = to_html(&lines("ふつうと<span style=\"color:#0E93A8\">シアン</span>。"));
         assert!(out.contains("<span style=\"color:#0e93a8\">シアン</span>"), "{out}");
-        // ほかの HTML は、これまでどおり文字として表示する。
+        // 色の span 以外の HTML は、文字として表示する。
         let out = to_html(&lines("<span onclick=\"x\">あ</span>"));
         assert!(out.contains("&lt;span"), "{out}");
         assert!(!out.contains("onclick=\"x\""), "{out}");
@@ -1842,26 +1612,22 @@ mod tests {
         );
     }
 
-    /// **何にも囲まれていない URL は、クリックできるが、ファイルの内容は変わらない**（依頼 606・本人が決めた）。
-    ///
-    /// GitHub と同じく、書いた `https://…` はそのまま押下して開ける。ただし
-    /// **ファイルの内容は 1 文字も変えない。** `[url](url)` に書き換えると、
-    /// 利用者が入力していない記号が増え、ほかのアプリで開いた利用者には別の文字列に見えるため。
-    /// 書き戻す側（`inlineToMd`）は、その目印（`data-bare`）を参照する。
+    /// 何にも囲まれていない URL はクリックできるが、ファイルの内容は変わらない（依頼 606）。
+    /// 書き戻す側（`inlineToMd`）が参照する目印（`data-bare`）が付くことを確認する。
     #[test]
     fn 裸の_url_は押せるが_文字は変わらない() {
         let got = super::to_html(&["見て https://example.com/a 。".to_string()]);
         assert!(got.contains("data-bare=\"1\""), "何にも囲まれていない URL の目印（data-bare）がありません: {got}");
         assert!(got.contains("href=\"https://example.com/a\""), "{got}");
-        // **句点を URL に含めない。** `…/a。` は開けないリンク先になるため。
+        // 句点を URL に含めない。`…/a。` は開けないリンク先になるためである。
         assert!(!got.contains("/a。"), "句点は URL の外: {got}");
-        // **英文の終止符も、文の一部として扱う。** 空白で区切られないため、末尾で除く。
+        // 英文の終止符とカンマも URL に含めない。後ろに空白が無い場合があるため、URL の末尾から除く。
         let dot = super::to_html(&["see https://example.com/a. next".to_string()]);
         assert!(dot.contains("href=\"https://example.com/a\""), "終止符は URL の外: {dot}");
         let comma = super::to_html(&["a https://example.com/b, b".to_string()]);
         assert!(comma.contains("href=\"https://example.com/b\""), "読点も外: {comma}");
 
-        // `[テキスト](url)` はこれまでどおりであり、何にも囲まれていない URL の目印は付かない。
+        // `[テキスト](url)` のリンクには、何にも囲まれていない URL の目印（`data-bare`）を付けない。
         let named = super::to_html(&["[例](https://example.com/a)".to_string()]);
         assert!(!named.contains("data-bare"), "名前付きのリンクに data-bare が付いています: {named}");
 
@@ -1869,7 +1635,7 @@ mod tests {
         let once = inline("[例](https://example.com/a)");
         assert_eq!(once.len(), 1, "{once:?}");
 
-        // **直前が文字の場合は、URL の開始位置としない。**
+        // 直前が文字の場合は、URL の開始位置としない。
         let glued = inline("xhttps://example.com/a");
         assert!(
             !glued.iter().any(|i| matches!(i, Inline::Bare(_))),
@@ -1887,10 +1653,7 @@ mod tests {
         assert!(!bad.iter().any(|i| matches!(i, Inline::Bare(_))), "{bad:?}");
     }
 
-    /// **折りたたみ**（依頼 619）。
-    ///
-    /// 記法は `<details>` である。GitHub がそのまま折りたたむ形式であり、メモ帳で開いた利用者にも
-    /// 「折りたたんであるもの」と読めるため。**ambər だけの記号は作らない。**
+    /// 折りたたみは、GitHub と同じ `<details>` で書く（依頼 619）。
     #[test]
     fn 折りたたみは_details_で出す() {
         let md = "<details>\n<summary>ながい **コード**</summary>\n\n                  ```js\nconst a = 1;\n```\n\n</details>\n";
@@ -1898,7 +1661,7 @@ mod tests {
         assert!(got.contains("<details"), "畳みにならない: {got}");
         assert!(got.contains("<summary>ながい <strong>コード</strong></summary>"),
                 "見出しの書式が出ない: {got}");
-        // **中は通常どおり組み立てる。** 折りたたみたいのは、たいてい長いコードブロックのため。
+        // 折りたたみの中のコードブロックも、通常どおり組み立てる。
         assert!(got.contains("<pre") && got.contains("const a = 1;"), "中の枠が出ない: {got}");
         // 山括弧が文字（`&lt;details&gt;`）として表示されていないこと。
         assert!(!got.contains("&lt;details"), "文字のまま出ている: {got}");
@@ -1911,8 +1674,7 @@ mod tests {
         let open = to_html(&lines("<details open>\n\n中身\n\n</details>\n"));
         assert!(open.contains("<details open"), "{open}");
 
-        // **入れ子も数える。** 中の `</details>` で外側の折りたたみを閉じると、
-        // そこから下のすべてが折りたたみの外に表示されるため。
+        // 入れ子の数も数える。中の `</details>` で外側を閉じると、続きが折りたたみの外に表示されるためである。
         let nest = to_html(&lines(
             "<details>\n<summary>そと</summary>\n\n<details>\n<summary>なか</summary>\n\n             おく\n\n</details>\n\n</details>\n\nそと側の段\n",
         ));
@@ -1922,19 +1684,19 @@ mod tests {
         let outer = &nest[nest.find("<details").unwrap()..];
         assert!(outer.find("なか").unwrap() < outer.find("</details>").unwrap(), "{nest}");
 
-        // **行全体がタグの場合だけ**折りたたみとする。本文の途中に書いた山括弧は文字のまま表示する。
+        // 折りたたみとするのは、行全体がタグの場合だけである。本文の途中に書いた山括弧は、文字のまま表示する。
         let mid = to_html(&lines("これは <details> という札です\n"));
         assert!(mid.contains("&lt;details&gt;"), "文字のまま出ない: {mid}");
 
-        // **段落の次の行でも折りたたみになる**（段落に取り込まれない）。
+        // 段落の次の行に書いた場合も、段落に取り込まれず、折りたたみになる。
         let after = to_html(&lines("まえの段。\n<details>\n\n中身\n\n</details>\n"));
         assert!(after.contains("<p") && after.contains("<details"), "飲み込まれた: {after}");
     }
 
     #[test]
     fn 閉じていない記号はテキストのまま() {
-        // 対になっていないアスタリスクは、アスタリスクのまま表示する。閉じない強調の開始として
-        // 扱うと、その行の残りがすべて強調になるため。
+        // 対になっていないアスタリスクは、文字のまま表示する。
+        // 強調の開始として扱うと、行の残りがすべて強調になるためである。
         assert_eq!(inline("2 * 3 = 6"), vec![Inline::Text("2 * 3 = 6".into())]);
     }
 
@@ -1975,8 +1737,7 @@ mod tests {
         // 通常の引用は、通常の引用のまま表示する。
         let out = to_html(&lines("> ふつう\n"));
         assert!(out.contains("<blockquote>") && !out.contains("alert"), "{out}");
-        // **注記は、引用の 1 行目に書いた場合だけ始まる。** 本文に書いた角括弧が
-        // 表示されなくなると、書いたものと表示が異なるため。
+        // 注記は、引用の 1 行目に書いた場合だけ始まる。本文に書いた角括弧は、文字のまま表示する。
         let out = to_html(&lines("本文に [!NOTE] と書いた\n"));
         assert!(out.contains("[!NOTE]"), "本文の角括弧が消えた: {out}");
         // 知らない種類は、通常の引用として表示する。amber だけが表示できる記法を増やさないため。
@@ -1990,15 +1751,14 @@ mod tests {
         // 取得できないと、表示画面は閲覧専用のままになるため。
         let out = super::to_html(&lines("---\ntitle: t\n---\n\n# 題\n\n本文。\n続き。\n"));
         assert!(out.contains("<h1 id=\"題\" data-line=\"4\" data-span=\"1\">"), "{out}");
-        // 2 行にわたる段落は、**1 つのブロックで 2 行分**になる。
+        // 2 行にわたる段落は、1 つのブロックとして 2 行分を数える。
         assert!(out.contains("<p data-line=\"6\" data-span=\"2\">"), "{out}");
 
         // コードブロックは、閉じるまでが 1 つのブロックになる。
         let out = super::to_html(&lines("```\na\nb\n```\nあと\n"));
         assert!(out.contains("<pre data-line=\"0\" data-span=\"4\">"), "{out}");
 
-        // **終了タグには挿入しない。** 箇条書きの 2 つ目の項目は前の項目を閉じてから
-        // 始まるため、単純に「次の `>`」を探すと `</li data-line=…>` になるため。
+        // 終了タグには属性を挿入しない。箇条書きの 2 つ目の項目では、マーカーの直後に `</li>` が来るためである。
         let out = super::to_html(&lines("- あ\n- い\n"));
         assert!(!out.contains("</li data-line"), "終了タグに挿入されている: {out}");
         assert!(out.contains("data-line=\"1\""), "二つ目に差さっていない: {out}");
@@ -2139,9 +1899,8 @@ mod tests {
         let html = to_html(&lines("| a | b |\n| :- | --: |\n| 1 | 2 |"));
         assert!(html.contains("<table>"), "{html}");
         assert!(html.contains(r#"text-align:right"#), "{html}");
-        // **区切り行は、元のテキストのまま保持する。** `Align` は 3 種類しか無く、
-        // `:-` と `-` はどちらも `Left` になる。見え方は同じでよいが、
-        // テキストに戻す際に `:-` が `---` になると、利用者の書いた行が書き換わるため。
+        // 区切り行は、元のテキストのまま保持する。
+        // `Align` では `:-` と `-` を区別できず、テキストに戻す際に書き換わるためである。
         assert!(html.contains(r#"data-sep=":-""#), "{html}");
         assert!(html.contains(r#"data-sep="--:""#), "{html}");
     }
@@ -2151,16 +1910,15 @@ mod tests {
         let html = to_html(&lines("- one\n  - deep\n- two"));
         assert_eq!(html.matches("<ul>").count(), 2, "{html}");
         assert_eq!(html.matches("</ul>").count(), 2, "{html}");
-        // **`<li` で数える。** 項目は記号を保持するため `<li data-mark=…>` の形であり、
-        // `<li>` で数えると 0 になるため。`</li>` は `<` の次が `/` のため、`<li` には一致しない。
+        // 項目は `<li data-mark=…>` の形のため、`<li>` ではなく `<li` で数える。
         assert_eq!(html.matches("<li").count(), 3, "{html}");
         assert_eq!(html.matches("</li>").count(), 3, "{html}");
     }
 
     #[test]
     fn 入れ子のリストは親の項目の中に入る() {
-        // `<li>one</li><ul>…</ul>` の形で出力すると、ブラウザは受け付けるが、
-        // 入れ子が異なるかのようにインデントされるため、`<ul>` が親の `</li>` より前にあることを確認する。
+        // 入れ子の `<ul>` が、親の `</li>` より前にあることを確認する。
+        // 親の項目の外に出力すると、ブラウザが誤ったインデントで表示するためである。
         let html = to_html(&lines("- one\n  - deep"));
         let li = html.find(">one").unwrap();
         let ul = html[li..].find("<ul>").unwrap();
@@ -2179,8 +1937,8 @@ mod tests {
 
     #[test]
     fn リストは次のものの前で閉じる() {
-        // 最も外側のリストの記録を、`</ul>` を出力せずに捨てると、リストの後の段落がリストの中に入り、
-        // リストのある文書のすべてで、以降の段落がインデントされたままになるため、閉じることを確認する。
+        // 最も外側のリストを `</ul>` で閉じることを確認する。
+        // 閉じないと、リストより後ろの段落が、すべてインデントされて表示されるためである。
         let html = to_html(&lines("- one\n  - deep\n- two\n\npara"));
         assert_eq!(html.matches("<ul>").count(), html.matches("</ul>").count(), "{html}");
         assert!(html.find("</ul>").unwrap() < html.find("<p>para").unwrap(), "{html}");
@@ -2190,17 +1948,15 @@ mod tests {
     fn 改行で折り返した段落は一つの段落() {
         let html = to_html(&lines("one\ntwo\n\nthree"));
         assert_eq!(html.matches("<p>").count(), 2, "{html}");
-        // **段落は 1 つである。ただし、改行は改行として表示する**（`PAPER.ja.md` 六章）。
-        // `one two` と空白でつなぐと、「表示」画面はこの結果からテキストに戻すため、
-        // **つないだまま保存され、3 行の段落が 1 行になる**ため。
+        // 段落は 1 つにまとめ、改行は `<br>` で表示する（`PAPER.ja.md` 六章）。
+        // 空白でつなぐと、表示画面から書き戻す際に、3 行の段落が 1 行になるためである。
         assert!(html.contains("<p>one<br>two</p>"), "{html}");
     }
 
     #[test]
     fn 行末の改行のマークは_そのまま憶える() {
-        // 空白 2 つと `\` は、どちらも「ここで改行」を表すマークである。amber は改行を
-        // そのまま表示するため**見た目は同じ**だが、利用者が入力した文字のため、
-        // テキストに戻す際にそのまま復元できるように保持する。
+        // 改行マーク（空白 2 つと `\`）は、見た目が同じでも、種類を `data-hard` に保持する。
+        // テキストに戻す際に、利用者が入力した文字を復元するためである。
         let two = to_html(&lines("one  \ntwo"));
         assert!(two.contains(r#"<br data-hard="  ">"#), "{two}");
         let slash = to_html(&lines("one\\\ntwo"));
@@ -2220,8 +1976,7 @@ mod tests {
 
     #[test]
     fn 波線の枠も_枠として組む() {
-        // `~~~` を読まないと、中のテキストが段落として整形され、`~~` が
-        // 取り消し線として読まれるため。つまり、**コードが Markdown として解釈される。**
+        // `~~~` もコードブロックとして読む。読まないと、中のコードが箇条書きや取り消し線として表示されるためである。
         let html = to_html(&lines("~~~\n- これは点ではない\n~~~"));
         assert!(html.contains("<pre><code>"), "{html}");
         assert!(!html.contains("<del>"), "{html}");
@@ -2245,8 +2000,8 @@ mod tests {
     fn 見出しにはリンク先のアンカーが付く() {
         assert_eq!(slug("Usage"), "usage");
         assert_eq!(slug("Getting started!"), "getting-started");
-        // 空白 2 つはハイフン 2 つになり、そのあいだで除かれたダッシュも同様に扱う。
-        // GitHub の slugger がそのように処理し、README のリンクはその結果に対して書かれているため。
+        // 連続する空白と、ダッシュを除いた跡は、まとめずにハイフン 2 つにする。
+        // GitHub のアンカーの作り方と同じで、README のリンクがそのまま使えるようにするためである。
         assert_eq!(slug("v1.2 — notes (draft)"), "v12--notes-draft");
         // 日本語は残す。除くと、日本語の文書ではすべての見出しが同じ空のアンカーになるため。
         assert_eq!(slug("使い方"), "使い方");

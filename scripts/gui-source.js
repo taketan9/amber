@@ -1,6 +1,6 @@
 'use strict';
-// デスクトップ版の画面の処理（gui/screen/*.js）を、gui/index.html が読み込む順に返す。
-// 試験はこの文字列から関数を切り出して使う。読み込む順の正本は index.html の script 要素だけにする。
+// デスクトップ版の画面の処理（gui/screen/*.js）を、index.html の script 要素の順につないで返す。
+// 試験は、返した文字列から関数を切り出して使う。
 
 const fs = require('fs');
 const path = require('path');

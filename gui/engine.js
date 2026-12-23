@@ -1,26 +1,14 @@
 'use strict';
-// `amber-server` を子プロセスとして起動し、その標準入出力を Promise で呼び出せる形にする。
-//
-// 送信も受信も、1行に JSON を1つ書く。応答は呼び出しの `id` を持っているため、
-// 複数の呼び出しを同時に送っても、応答の順序に依存しなくてよい。
-// ディレクトリの読み取りがキー入力の処理より遅くなると、応答の順序は入れ替わるため。
-//
-// cian の `gui/engine.js` と同じ構造である。**コピーしたのは通信の処理だけで、判断は
-// コピーしていない。** 判断を返すのは `amber_core::api` だけである。
+// `amber-server` を子プロセスとして起動し、標準入出力を Promise で呼び出せる形にする。
+// 送受信は1行に JSON を1つ書く。応答の順序は入れ替わるため、応答の `id` で呼び出しと対応付ける。
 
 const { spawn } = require('node:child_process');
 const readline = require('node:readline');
 const path = require('node:path');
 const fs = require('node:fs');
 
-/// エンジン（`amber-server`）のパスを返す。配布物とソースからの起動の両方に対応する。
-///
-/// 配布物では、`engine.js` と同じフォルダにある。ソースから起動する場合は `target/` の下にあり、
-/// **release と debug のうち、更新日時が新しいほうを使う。**
-///
-/// release を常に優先すると、古い release のビルドが残っている場合に、新しく
-/// `cargo build` した debug が使われないため。その場合デスクトップ版は古いエンジンを呼び出し、
-/// 新しく追加した操作に「知らない操作」というエラーが返る。
+/// エンジン（`amber-server`）のパスを返す。配布物では `engine.js` と同じフォルダのものを使う。
+/// ソースから起動した場合は release と debug の新しいほうを使う。古いと「知らない操作」のエラーが返るため。
 function enginePath() {
     const exe = process.platform === 'win32' ? 'amber-server.exe' : 'amber-server';
     const beside = path.join(__dirname, exe);
@@ -43,8 +31,7 @@ class Engine {
             try {
                 msg = JSON.parse(line);
             } catch {
-                // JSON ではない行。エンジンが出力した内容は、ログに記録する。
-                // 捨てると、後から見たときにエンジンが何も出力しなかったように見えるため。
+                // JSON ではない行は、エンジンが出力したメッセージとしてログに記録する。
                 console.error('engine said:', line);
                 return;
             }
@@ -62,11 +49,8 @@ class Engine {
             for (const { reject } of this.pending.values()) reject(dead);
             this.pending.clear();
         });
-        // **デスクトップ版を閉じる際の書き込みでは、エンジンが既に終了していることがある。**
-        // 閉じる直前には設定（大きさ・見た目・開いていたノート）を保存し、そのどれもがエンジンの呼び出しになる。
-        // 閉じたパイプへの書き込みは `write EOF` になり、処理する関数が無い `error` として
-        // Node が例外にするため、ここで受け止める。閉じかけのエンジンへの書き込みの失敗は
-        // 不具合ではない。どのみち応答は使わないため。
+        // 閉じる際に終了済みのエンジンへ設定を書き込むと、`write EOF` の `error` イベントが発生する。
+        // 処理する関数が無いと Node が例外にするので、`quiet` で受け止める。応答は使わないため、失敗しても支障は無い。
         const quiet = () => { this.gone = true; };
         this.child.stdin.on('error', quiet);
         this.child.on('error', quiet);

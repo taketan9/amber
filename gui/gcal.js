@@ -1,36 +1,11 @@
 'use strict';
-// Google カレンダーとの接続。**グループカレンダーを1つ作成する処理だけを持つ。**
-//
-// 予定の読み書きはこのファイルを通らない。端末のカレンダー（EventKit・`amber-cal`）が行う。
-// amber が作成したカレンダーは、Google アカウントを接続している Mac と iPhone に同期されるため。
-// そのため**通信が必要なのは「作成」と「招待」のときだけ**で、日々の読み書きでは通信しない。
-//
-// # スコープは `calendar.app.created` の1つだけ
-//
-// このスコープで可能な操作は「アプリが自分で作った二次カレンダーだけを作成・閲覧・変更・削除」である。
-// Drive の `drive.file` と同じ考え方で、**利用者のメインのカレンダーには一切アクセスしない**。
-// `calendar.app.created` は Google の区分で**非機密**（審査が不要）である。
-//
-// # 招待だけは、この処理を通らない
-//
-// 人を招待する API（`Acl: insert`）には `calendar.acls` が必要で、そちらは
-// **機密**（審査が必要）である。そのため現在は、**そのカレンダーの共有設定のページを開き、
-// 利用者にメールアドレスを入力してもらう**（本人の決定）。一般公開の際は、審査を通して
-// amber の中で招待を完結させる。
-//
-// # キーは Drive と同じものを使う
-//
-// `createDrive` の `token()` をそのまま渡す。**サインインを二度させないためである。**
-// 利用者から見れば「Google に接続する」操作は1回であるべきため。カレンダーの権限だけは、
-// **必要になった時点で**追加する（`drive.signIn({ scope })`）。
+// Google カレンダーに接続し、グループカレンダーの作成・確認・削除を行う。キーは Drive と同じものを使う。
+// 予定の読み書きは、端末の予定表（EventKit・`amber-cal`）で行う。詳しい説明: docs/source-notes.ja.md
 
 const CAL_API = 'https://www.googleapis.com/calendar/v3';
 
-/// カレンダーの設定ページ。**利用者がこのページで、グループの人を招待する。**
-///
-/// Google はこの URL に、カレンダーの id を base64 にして埋め込む（末尾の `=` は除く）。
-/// この形式は、Google の画面が表示する URL と一字一句同じである。
-/// id が無い場合のために、設定ページの入口の URL も持っておく。
+/// カレンダーの共有設定のページ。利用者が、グループに招待する人をページで入力する。
+/// URL には、カレンダーの id を base64 にし、末尾の `=` を除いて付ける。id が無い場合は、設定の最初のページを開く。
 const SETTINGS_URL = 'https://calendar.google.com/calendar/u/0/r/settings';
 
 function shareUrl(id) {
@@ -39,11 +14,8 @@ function shareUrl(id) {
     return SETTINGS_URL + '/calendar/' + encodeURIComponent(tag);
 }
 
-/// Google カレンダーとの接続を作成する。**キーの取得方法は呼び出し側が渡す**（通常は Drive と同じキー、試験では試験用のキー）。
-///
-/// - `token()`: 現在使えるキーを返す（無い場合は null）
-/// - `fetch`: 初期値は Node の fetch
-/// - `apiUrl`: 接続先の URL。試験では、Google の代わりに試験用のサーバーに接続するため
+/// Google カレンダーとの接続を作成する。`token()` は、使用できるキーか null を返す関数である。
+/// `fetch` と `apiUrl` は、試験で Google の代わりに試験用のサーバーへ接続するために渡す。
 function createCal(opts) {
     const {
         token,
@@ -51,7 +23,7 @@ function createCal(opts) {
         apiUrl = CAL_API,
     } = opts;
 
-    /// カレンダーの API を1回呼び出す。キーが無い場合は、**利用者が対処できる文言で**エラーを返す。
+    /// カレンダーの API を1回呼び出す。キーが無い場合は、サインインの方法を示す文言で例外を投げる。
     async function api(pathAndQuery, init = {}) {
         const access = await token();
         if (!access) {
@@ -66,8 +38,7 @@ function createCal(opts) {
         if (!r.ok) {
             let why = 'HTTP ' + r.status;
             try { why = JSON.parse(text).error.message || why; } catch { /* JSON でなければ HTTP の状態コードのまま */ }
-            // **権限が足りない場合は、そのことを文言で伝える。** 「HTTP 403」だけでは、もう一度
-            // サインインすれば直ることが利用者に分からないため。
+            // 権限が足りない場合は、カレンダーへのアクセスが許可されていないことを、エラーの文言に書く。
             if (r.status === 401 || r.status === 403) {
                 throw new Error('カレンダーへのアクセスが許可されていません（' + why + '）');
             }
@@ -76,14 +47,8 @@ function createCal(opts) {
         return text ? JSON.parse(text) : null;
     }
 
-    /// グループカレンダーを1つ作成する。返す値は `{ id, name }`。
-    ///
-    /// **同じ名前でも、作成するたびに別のカレンダーになる。** 2つ作成するとグループの予定が
-    /// 2つに分かれるため、**作成済みかどうかは呼び出し側が記録する**（設定に id を保存する）。
-    /// ここで名前から検索し直さないのは、`calendar.app.created` に一覧を読む権限が無いためである。
-    ///
-    /// **タイムゾーンを指定する**（依頼 706）。指定しないと Google は UTC で作成するため。
-    /// UTC のカレンダーに Google の画面から予定を追加すると、9時間ずれた時刻が初期値になる。
+    /// グループカレンダーを1つ作成し、`{ id, name }` を返す。同じ名前でも別のカレンダーになるため、id は呼び出し側が保存する。
+    /// 端末のタイムゾーンを指定する（依頼 706）。指定しないと UTC になり、日本では予定の初期値が9時間ずれる。
     async function make(name) {
         const body = { summary: name };
         const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
@@ -96,10 +61,7 @@ function createCal(opts) {
         return { id: got.id, name: got.summary || name };
     }
 
-    /// そのカレンダーが、まだ Google にあるかを確認する。**削除されていた場合は null を返す。**
-    ///
-    /// 利用者が Google の画面でカレンダーを削除することがあり、その場合 amber が記録している id は
-    /// 使えなくなる。通知せずに空の月を表示するのではなく、「もうありません」と表示できるようにするため。
+    /// カレンダーが Google に残っているかを確認する。利用者が Google の画面で削除していた場合は、null を返す。
     async function get(id) {
         try {
             const got = await api('/calendars/' + encodeURIComponent(id));
@@ -120,12 +82,8 @@ function createCal(opts) {
         return { ok: true };
     }
 
-    /// カレンダーを削除する。**呼び出し側は、押下の前に「グループの人からも消えます」と表示すること。**
-    /// グループカレンダーは、所有者が削除すると全員の画面から消えるため。
-    ///
-    /// **Google に既に無いカレンダーは、削除済みとして扱う**（依頼 536）。
-    /// 利用者が Google の画面で先に削除していることがあり、その場合に「Not Found」で処理を止めると、
-    /// **amber の設定に残った id を永久に外せなくなるため。** その場合は `gone` で、既に無かったことを返す。
+    /// カレンダーを削除する。グループ全員の画面から消えるため、呼び出し側は先に利用者へ確認する。
+    /// Google に既に無い場合は、`gone` を付けて削除済みとして返す（依頼 536）。amber の設定から id を外すためである。
     async function drop(id) {
         try {
             await api('/calendars/' + encodeURIComponent(id), { method: 'DELETE' });

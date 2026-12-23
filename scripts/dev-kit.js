@@ -1,35 +1,6 @@
 #!/usr/bin/env node
-/*
- * **会社で修正・ビルド・試験をするための一式（`amber-dev.zip`）を作成する**（依頼 640）。
- *
- *     node scripts/dev-kit.js --rust-version 1.98.0 \
- *                             --vendor vendor --engine dist/amber-server-win-x64.exe \
- *                             --out out/amber-dev.zip
- *
- * 配布物は次の二つに分けてある（本人が決めた）:
- *
- *   * `amber-src.zip`（10MB・依頼 639）: **ビルドだけができる。** 通常持ち込むのはこちら
- *   * `amber-dev.zip`（約 40MB・このスクリプトが作成する）: **修正もできる。** core（Rust）のソースまで含む
- *
- * 中身:
- *
- *   amber-dev/
- *     はじめに読んでください.txt   ← Rust のダウンロード先と、実行するコマンド
- *     amber/                       ← ソース一式（画面も core も・試験も含む）
- *       .cargo/config.toml         ← 依存クレートを下の vendor から読む設定（ネットワークに接続しない）
- *       vendor/                    ← 依存クレートのソース（`cargo vendor`）
- *       amber-server-win-x64.exe   ← ビルド済みのエンジン（ビルドする前でも画面を動かせる）
- *
- * **Rust 本体（375MB）は入れない**（依頼 641・本人が決めた）。
- * Rust 本体は amber の版が変わっても 1 バイトも変わらないので、版ごとに入れると
- * 同じ 375MB がリリースの数だけ増えるため。代わりに `はじめに読んでください.txt` に
- * **版の番号を埋め込んだ URL** を書く。ネットワークに接続できないのは会社の端末だけで、
- * **ダウンロードする人の端末は接続できるため。** ダウンロードは一度だけで、次からは USB の
- * ファイルを使い回せる。
- *
- * **Linux でしか使わない依存クレートは除外する**（`linux-raw-sys` ほか・18MB）。
- * Windows の環境では一度も使われないため。
- */
+/* 会社の端末で修正・ビルド・試験をするための `amber-dev.zip` を作成する（依頼 640・641）。
+ * 使い方: `node scripts/dev-kit.js --rust-version 版 --vendor フォルダ --engine 実行ファイル` */
 'use strict';
 const fs = require('node:fs');
 const { execFileSync } = require('node:child_process');
@@ -39,24 +10,19 @@ const { arg, die } = require('./kit-args');
 
 const ROOT = path.join(__dirname, '..');
 
-/// **Rust 本体のダウンロード先の URL を返す。** URL には版の番号を埋め込む。
-/// Rust が 1.99 になっても、1.98.0 のファイルはそのまま残る（rust-lang.org は古い版を削除しない）。
-/// CI がビルドに使った版をそのまま渡すので、**会社でインストールする Rust と、CI で
-/// ビルドに成功した Rust が同じものになる。**
+/// Rust のインストーラーの URL を、版の番号から作成して返す。
+/// CI がビルドに使った版を渡すと、会社でも同じ版をインストールできる。rust-lang.org は古い版も公開し続ける。
 const rustMsi = (v) =>
     `https://static.rust-lang.org/dist/rust-${v}-x86_64-pc-windows-gnu.msi`;
 
-/// Windows の環境では使われない依存クレート。**Windows でのビルドに不要なもの**だけを挙げる。
-/// 判断に迷うものは残す。除外して足りなくなるほうが、サイズが大きいことよりも対処に手間がかかるため。
+/// Windows のビルドに使わない依存クレート。不要か判断できないものは残す。
+/// 足りないとビルドが失敗し、会社の端末では追加で取得できないためである。
 const NOT_ON_WINDOWS = [
     'linux-raw-sys',   // Linux の system call の型（18MB）
 ];
 
-/// ソース一式には **git が管理しているファイルだけ**を入れる（依頼 640）。
-///
-/// 除外する名前を列挙する方法で選ぶと、**ビルドした場所にあった関係の無いファイルまで入る**ため。
-/// たとえば CI ではリポジトリのルートに `vendor/`（依存クレート 100MB）と `rustdist/`
-/// （Rust 本体 358MB）が置かれる。git の管理下のファイルだけを選べば、そうしたファイルは入らない。
+/// git が管理しているファイルのパスの一覧を返す（依頼 640）。
+/// CI のルートに置かれる `vendor/` や `rustdist/` など、管理していないファイルを一式に入れないためである。
 function tracked() {
     const out = execFileSync('git', ['-C', ROOT, 'ls-files', '-z'], { encoding: 'buffer' });
     return out.toString('utf8').split('\0').filter(Boolean);
@@ -135,8 +101,7 @@ function main() {
     const vendor = String(arg('vendor') || '');
     const engine = String(arg('engine') || arg('server') || '');
     const out = path.resolve(String(arg('out', 'out/amber-dev.zip')));
-    // **Rust の版は推測せず、引数で受け取る。** 版の番号は URL に埋め込むので、
-    // 誤った URL を配布すると、会社でダウンロードしたときに初めてファイルが無いと分かるため。
+    // Rust の版は、引数で受け取り、形式を確認する。版の番号は URL に埋め込むため、誤るとダウンロードできない。
     if (!/^\d+\.\d+\.\d+$/.test(rustVersion)) {
         die('Rust の版がありません（--rust-version 1.98.0 のように渡してください）: '
             + (rustVersion || '(指定されていません)'));
@@ -146,8 +111,7 @@ function main() {
     }
 
     const rows = [];
-    // 1. ソース一式（画面も core も、試験も依頼の記録ファイルも）。**git が管理している
-    // ファイルだけ**を入れる。ビルドした場所にある関係の無いファイルを含めないため。
+    // 1. ソース一式。git が管理しているファイルだけを入れる。
     for (const rel of tracked()) {
         const at = path.join(ROOT, rel);
         if (fs.existsSync(at) && fs.statSync(at).isFile()) {
@@ -156,7 +120,7 @@ function main() {
     }
     // 画面のライブラリ（gui/vendor）だけは git の管理外なので、別に追加する（`npm` が置いたファイルのコピー）。
     walk(path.join(ROOT, 'gui', 'vendor'), 'amber-dev/amber/gui/vendor', rows);
-    // 2. 依存クレートのソース。**Linux 専用のものは除外する。**
+    // 2. 依存クレートのソース。Linux 専用のものは除外する。
     const dropped = [];
     walk(vendor, 'amber-dev/amber/vendor', rows, (n) => {
         if (NOT_ON_WINDOWS.some((x) => n === x || n.startsWith(x + '-'))) {
@@ -168,7 +132,7 @@ function main() {
     // 3. ビルド済みのエンジン（Rust 本体は入れない。理由はファイルの先頭のコメントを参照）。
     rows.push({ at: engine, rel: 'amber-dev/amber/amber-server-win-x64.exe' });
 
-    // 4. 依存クレートの場所を Cargo に指定する設定ファイル。**ネットワークに接続させない**ための設定でもある。
+    // 4. 依存クレートを vendor から読ませる、Cargo の設定ファイル。ネットワークへの接続も止める。
     const conf = [
         '# 依存クレートは、同じ階層の vendor から読む（依頼 640）。',
         '# **ネットワークには接続しない。** 会社の端末は社内ネットワークの外に接続できないため。',
@@ -193,7 +157,7 @@ function main() {
     fs.writeFileSync(readAt, readmeText(version, rustVersion));
     rows.push({ at: readAt, rel: 'amber-dev/はじめに読んでください.txt' });
 
-    // **必要なファイルがそろっているかを確認する。** 入れ忘れは、持ち込んでから気づくことになるため。
+    // 必要なファイルがそろっているかを確認する。会社の端末では、足りないファイルを後から取得できない。
     const have = new Set(rows.map((r) => r.rel));
     const must = [
         'amber-dev/amber/Cargo.toml',

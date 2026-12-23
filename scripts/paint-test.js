@@ -1,18 +1,6 @@
 #!/usr/bin/env node
-/* **定義されていない色の変数を使っていないか**を確認する試験（依頼 474）。
- *
- *     node scripts/paint-test.js
- *
- * CSS の変数は、名前の綴りを間違えても**エラーにならずに適用されなくなる**。
- * `var(--ink3)` と書いたところは（正しくは `--ink-3`）、文字の色なら
- * 親要素から継承した色になり、背景なら**透明**になる。そのため、画面は表示されているのに、
- * 表示したはずの帯がどこにも無い、という形で現れる。
- * たとえば `background: color-mix(…var(--ink3)…)` と書くと、カレンダーの「終日」の帯が
- * すべて透明になり、画面に何も表示されない。
- *
- * そのため、**`var(--…)` で参照している名前が、どこかで定義されているか**を
- * 確認する。色の値が正しいかまでは確認しない（値は画面を目で見て確認する）。
- */
+/* `var(--…)` で参照している色の変数が、すべて定義されているかを確認する試験（依頼 474）。
+ * 実行: node scripts/paint-test.js（綴りを間違えた変数はエラーにならず、背景なら透明になる） */
 'use strict';
 const fs = require('fs');
 const path = require('path');
@@ -32,7 +20,7 @@ for (const rel of files) {
     }
     for (const [name, times] of used) {
         if (known.has(name)) continue;
-        // **代わりの値が書いてある場合は、問題としない**（`var(--x, #fff)`）。
+        // 代わりの値が書いてある場合（`var(--x, #fff)`）は、定義が無くても失敗にしない。
         const withFallback = new RegExp(
             'var\\(\\s*' + name.replace(/-/g, '\\-') + '\\s*,').test(src);
         if (withFallback) continue;
@@ -43,13 +31,8 @@ for (const rel of files) {
     console.log(`${rel}: 色の名前 ${known.size} 個、参照 ${used.size} 種`);
 }
 
-/* **同じ予定は、どの表示でも同じ色にする**（依頼 478）。
- *
- * カレンダーには表示が5種類ある（月のセル・週と日の帯・終日の行・
- * グループの帯・グループのセル）。色は5か所に別々に書いてあるため、
- * 予定の種類を1つ追加すると**どこかで書き忘れやすい。** 同じ予定が
- * 表示によって別の色にならないように、5か所すべてを確認する。
- */
+/* 同じ予定は、どの表示でも同じ色にする（依頼 478）。カレンダーの5種類の表示の色は別々に書いてあり、
+ * 予定の種類を追加したときに書き忘れやすいため、5か所すべてを確認する。 */
 {
     const src = fs.readFileSync(path.join(__dirname, '..', 'gui', 'index.html'), 'utf8');
     // 色を付けている種類（自分のノートは初期設定の琥珀色のため数えない）。
@@ -63,8 +46,7 @@ for (const rel of files) {
     ];
     for (const kind of kinds) {
         for (const [where, prefix] of places) {
-            // **前方一致では数えない。** `.team` は `.teamX` にも一致するため、
-            // 名前の区切りまで確認する。
+            // `.team` は `.teamX` にも一致するため、名前の区切りまで確認する。
             const at = new RegExp(
                 (prefix + kind).replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '(?![\\w-])');
             if (at.test(src)) continue;
@@ -76,15 +58,8 @@ for (const rel of files) {
     console.log(`予定の色: ${kinds.length} 種 × ${places.length} の表示`);
 }
 
-/* **押下できる要素は、マウスを乗せたときに表示が変わる**（依頼 613・本人「マウスが上に乗っている
- * 時の挙動を全般的に見直ししてもらえないかな？」）。
- *
- * カーソルの形（`cursor: pointer`）だけが変わり、色が変わらないと、利用者は押下できる要素だと
- * 気づかないため。
- *
- * **`#sheet .it` はここで数えない。** この要素はキーボードと同じ選択位置を動かすため、
- * CSS の `:hover` ではなく `onmouseenter` で処理する（`win-test.js` が確認する）。
- */
+/* 押下できる要素は、マウスを乗せたときに表示が変わる（依頼 613）。カーソルの形だけでは気づきにくいためである。
+ * `#sheet .it` は `:hover` ではなく `onmouseenter` で処理するため、`win-test.js` が確認する。 */
 {
     const src = fs.readFileSync(path.join(__dirname, '..', 'gui', 'index.html'), 'utf8');
     const css = src.slice(src.indexOf('<style>'), src.indexOf('</style>'));
@@ -94,9 +69,8 @@ for (const rel of files) {
                   '#calbox .allday .ad', '#calbox .crowd .span',
                   '.row', '.dest', '.tab', '#picked button', '#more button'];
     for (const sel of want) {
-        // **名前の区切りまで確認する。** 区切りを確認しないと、`#sparebox .cell` の検査が
-        // `#sparebox .cell.on:hover` に一致し、`#sparebox .cell:hover` を消しても
-        // 成功してしまうため。
+        // 名前の区切りまで確認する。確認しないと、`#sparebox .cell:hover` を消しても、
+        // `#sparebox .cell.on:hover` に一致して成功するためである。
         const at = new RegExp(sel.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + ':hover');
         if (at.test(css)) continue;
         bad += 1;

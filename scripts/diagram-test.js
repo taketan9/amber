@@ -1,21 +1,10 @@
 #!/usr/bin/env node
-/* 図の編集画面が、図を失わないかを確認する試験。
- *
- * **図を表で編集できるためには、表をテキストに戻せる必要がある。** 読み込んで組み立て直した文字が
- * 元の文字と1文字でも違うと、その差は保存したときにノートへ書き込まれる。つまり、利用者が編集していない
- * ところが書き換わる。そのため `cmdDiagram` が作る8種類すべてについて、
- * 「読み込み、組み立て直し、元と同じになる」ことを確認する。
- *
- * もう1つは逆の確認で、**読み込めない形を、読み込めたことにしない。** 枝の下の枝や、区切りが
- * 2つある予定表を平らに読み込むと、書き戻したときに利用者に通知せずに形が変わるため。
- * そのような図は `null` を返し、文字で編集する画面を表示するのが正しい。
- *
- *     node scripts/diagram-test.js
- */
+/* 図の編集画面が、図を読み込んで文字に戻したとき、元と同じになるかを確認する試験。
+ * 実行方法は `node scripts/diagram-test.js` である。詳しい説明: docs/source-notes.ja.md */
 'use strict';
 
-// 図を読み書きする gui/screen/diagram.js だけを読み込んで実行する。このファイルは DOM を使わない。
-// 間接の eval を使う。直接の eval では、関数がこのファイルのスコープに閉じ、下の試験から呼び出せないため。
+// 図を読み書きする gui/screen/diagram.js だけを読み込む。diagram.js は DOM を使わない。
+// 直接の eval では関数が eval の中に閉じ、下の試験から呼び出せないため、間接の eval を使う。
 (0, eval)(require('./gui-source').screenFile('diagram'));
 
 let bad = 0;
@@ -24,7 +13,7 @@ const ok = (yes, what) => {
     if (!yes) bad++;
 };
 
-// `cmdDiagram` が作る8種類の図。ここを直した場合は、`cmdDiagram` も直っているか確認すること。
+// `cmdDiagram` が作る8種類の図。`cmdDiagram` の図を変更した場合は、同じ内容に直す。
 const MADE = {
     '流れ図': 'flowchart LR\n  A[書く]\n  B[見直す]\n  C[出す]\n  A --> B\n  B --> C',
     '分かれ道': 'flowchart LR\n  A{足りている？}\n  B[出す]\n  C[足す]\n'
@@ -50,8 +39,7 @@ for (const [name, want] of Object.entries(MADE)) {
     const got = mmdBuild(d);
     ok(got === want, name);
     if (got !== want) console.log('--- 元 ---\n' + want + '\n--- 戻 ---\n' + got);
-    // 2回目も同じかを確認する。図の編集画面は開いて閉じてまた開かれるため、
-    // **1回目だけ一致しても、一致しているとは言えない。**
+    // 2回目も同じ文字になることを確認する。
     if (d) ok(mmdBuild(mmdParse(got) || d) === got, name + '（2回目）');
 }
 
@@ -78,8 +66,7 @@ console.log('枝の下の枝を、深さのまま読み込むか');
     const wide = mmdParse('mindmap\n  root((A))\n        B\n                C');
     ok(wide && wide.rows.map((r) => r.at).join(',') === '0,1', 'インデントの幅に頼らない');
 
-    // 親の無い孫の枝は、段を詰めて親のある形にする。そのまま持つと、書き戻した
-    // ときに mermaid がその枝を表示しないため。
+    // 親の無い孫の枝は、段を詰めて親のある形にする。段が飛んだまま書き戻すと、mermaid が孫の枝を表示しない。
     const jump = mmdParse('mindmap\n  root((A))\n          B\n    C');
     ok(jump && jump.rows.map((r) => r.at).join(',') === '0,0', '1段飛ばしを詰める');
 }
@@ -111,22 +98,22 @@ console.log('ノードごとの色');
     ok(!!d, '色の付いた図も、表になる');
     ok(d.rows[0].color === '#C4564E', '色はノードに付いて読み込まれる', d.rows[0].color);
     ok(d.rows[1].color === undefined, '色の無いノードには付かない');
-    // **読み込んで書き戻すと、同じテキストに戻る。** ずれると、開いて閉じただけの
-    // ノートが同期先で変更として扱われるため。
+    // 読み込んで書き戻すと、同じ文字に戻ることを確認する。
+    // 変わると、開いて閉じただけのノートが、同期先で変更として扱われる。
     ok(mmdBuild(d).trim() === painted.trim(), '往復しても同じ文字', mmdBuild(d));
 
-    // 色を外したら、style の行ごと消す。色の無い style が残ると、
-    // mermaid はそれを「透明に塗る」指定として扱うため。
+    // 色を外したノードは、style の行ごと消す。
+    // 色の無い style が残ると、mermaid が透明に塗る指定として扱うためである。
     d.rows[0].color = undefined;
     ok(!/style/.test(mmdBuild(d)), '色を外すと、行ごと消える', mmdBuild(d));
 
-    // ノードを削除したら、そのノードの色も書かない（線と同じ扱い）。
+    // 削除したノードの色が、書き戻した文字に残らないことを確認する。
     const e = mmdParse(painted);
     e.rows.splice(0, 1);
     ok(!/style A/.test(mmdBuild(e)), '削除したノードの色は残さない', mmdBuild(e));
 
-    // **amber が書いた形の style だけを読み込む。** 利用者が手で書いた複雑な `style` を、色だけの
-    // 表に入れると、書き戻したときに色以外の指定が消えるため。
+    // amber が書く形の style だけを読み込む。
+    // 手で書いた複雑な `style` を色だけの表に入れると、書き戻したときに色以外の指定が消えるためである。
     ok(mmdParse('flowchart LR\n  A[一]\n  style A fill:red,stroke-width:4px') === null,
        '知らない形の style は、表にしない');
 

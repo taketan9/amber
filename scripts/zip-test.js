@@ -1,20 +1,6 @@
 #!/usr/bin/env node
-/*
- * **ビルドした zip を、正しく展開できるかを確認する試験**（依頼 550）。
- *
- *     node scripts/zip-test.js
- *
- * `scripts/zip.js` は配布物の zip を作る唯一のスクリプトで、**zip が壊れていても、ビルドした側では
- * エラーにならない。** 壊れていることに気づくのは、受け取った人が展開したときになる。
- * 受け取るのはインターネットに接続できない会社の端末のため、そこで気づくと作り直しに時間がかかる。
- *
- * 確認するのは次の4つ:
- *
- *   1. 展開できる（中央ディレクトリと位置が合っている）
- *   2. **日本語の名前が、日本語のまま展開される**（UTF-8 のフラグ・汎用ビット 11）
- *   3. 中身が1文字も変わっていない（CRC と、読み直した中身そのもの）
- *   4. いちばん上のフォルダごと入っている（展開した人のデスクトップにファイルが散らばらない）
- */
+/* `scripts/zip.js` が作成した zip を、正しく展開できるかを確認する試験（依頼 550）。
+ * 実行方法は `node scripts/zip-test.js` である。詳しい説明: docs/source-notes.ja.md */
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
@@ -22,13 +8,8 @@ const zlib = require('node:zlib');
 const crypto = require('node:crypto');
 const { zipDir } = require('./zip');
 
-/**
- * CRC-32 を、`zip.js` とは**別の書き方でもう一度計算する。**
- *
- * `zip.js` の関数をそのまま使うと、その関数が壊れたときに試験も同じ誤った値を出し、
- * 誤りを検出しないため。こちらは表を作らず1ビットずつ
- * 計算する。遅いが、試験で扱うのは数 KB のため問題ない。
- */
+/** CRC-32 を、`zip.js` とは別の方法（表を作らず1ビットずつ）で計算する。
+ * `zip.js` の関数を使うと、関数が誤っていても同じ値になり、検出できないためである。 */
 function crcSlow(buf) {
     let c = 0xffffffff;
     for (let i = 0; i < buf.length; i += 1) {
@@ -52,13 +33,12 @@ fs.mkdirSync(path.join(src, 'resources', 'app'), { recursive: true });
 const letter = 'ambər 2.13.0（Windows x64）\r\namber.exe をダブルクリック\r\n';
 fs.writeFileSync(path.join(src, 'はじめにお読みください.txt'), letter);
 fs.writeFileSync(path.join(src, 'resources', 'app', 'squash.txt'), 'あ'.repeat(5000));
-// **本当の乱数を使う。** `i * 2654435761 & 0xff` のような規則のあるデータは圧縮できてしまい、
-// 「圧縮せずにそのまま入れる」処理を通らないため。
+// 圧縮できないデータとして乱数を使う。規則のあるデータは圧縮でき、「圧縮せずに入れる」処理を通らない。
 const noise = crypto.randomBytes(4096);
 fs.writeFileSync(path.join(src, 'noise.bin'), noise);
 fs.writeFileSync(path.join(src, 'empty.txt'), '');
-// シンボリックリンクは **zip に入れない**（Windows では作成できないため）。シンボリックリンクを
-// 作れない環境（権限が必要な Windows）では、この1つだけ確認しない。
+// シンボリックリンクは zip に入れない。Windows では作成できないためである。
+// 権限が無くシンボリックリンクを作れない環境では、確認を省く。
 let linked = false;
 try {
     fs.symlinkSync('empty.txt', path.join(src, 'link.txt'));
@@ -69,7 +49,7 @@ const zip = path.join(work, 'out.zip');
 const n = zipDir(src, zip);
 ok(n === 4, '4つのファイルがすべて入った（シンボリックリンクは数えない・' + n + '）');
 
-// zip をこの試験で読み直す。外部のコマンドは使わない（会社の端末に unzip は無いため）。
+// zip の中身を自前の処理で読む。会社の端末には unzip が無いためである。
 const buf = fs.readFileSync(zip);
 const end = (() => {
     for (let i = buf.length - 22; i >= 0; i -= 1) if (buf.readUInt32LE(i) === 0x06054b50) return i;
@@ -93,25 +73,24 @@ if (end >= 0) {
         const clen = buf.readUInt16LE(at + 32);
         const head = buf.readUInt32LE(at + 42);
         const name = buf.subarray(at + 46, at + 46 + nlen).toString('utf8');
-        // ローカルヘッダも読む。位置が1つでもずれていれば、ここでシグネチャが一致しないため。
+        // ローカルヘッダを読む。中央ディレクトリの位置が1つでもずれていれば、シグネチャが一致しない。
         const hnlen = buf.readUInt16LE(head + 26);
         const helen = buf.readUInt16LE(head + 28);
         const from = head + 30 + hnlen + helen;
         const body = buf.subarray(from, from + csize);
         found.set(name, {
             utf8: !!(flags & 0x800),
-            // **ローカルヘッダの UTF-8 のフラグも確認する。** 展開するソフトによっては、名前をローカルヘッダから読む。
-            // 中央ディレクトリにだけフラグを立てると、そのソフトでは名前が文字化けするため。
+            // ローカルヘッダの UTF-8 のフラグも確認する。
+            // 名前をローカルヘッダから読むソフトでは、中央ディレクトリだけにフラグがあっても、日本語の名前が正しく表示されない。
             utf8Local: !!(buf.readUInt16LE(head + 6) & 0x800),
             localName: buf.subarray(head + 30, head + 30 + hnlen).toString('utf8'),
             local: buf.readUInt32LE(head) === 0x04034b50,
-            // **ローカルヘッダのサイズと CRC も確認する。** 先頭から順に展開するソフトはローカルヘッダを
-            // 読むため、中央ディレクトリとだけ一致していても足りない。
+            // ローカルヘッダのサイズと CRC も確認する。先頭から順に展開するソフトは、ローカルヘッダの値を使う。
             localSame: buf.readUInt32LE(head + 14) === sum
                 && buf.readUInt32LE(head + 18) === csize
                 && buf.readUInt32LE(head + 22) === usize,
-            // **展開できなかった場合は null を記録する。** 圧縮方式だけが「deflate」で中身が圧縮されていない、
-            // という壊れ方を検出するため。例外で止まると、試験は「NG」ではなく異常終了になり、件数に入らない。
+            // 展開できない場合は null を記録し、試験を「NG」にする。
+            // 例外のままにすると、試験が異常終了し、残りの項目を確認できないためである。
             text: (() => {
                 try { return how === 8 ? zlib.inflateRawSync(body) : body; }
                 catch { return null; }
@@ -136,15 +115,14 @@ ok([...found.values()].every((f) => f.localSame),
 
 const squash = found.get('amber-win-x64/resources/app/squash.txt');
 ok([...found.values()].every((f) => f.text !== null), '中身がすべて展開できる（圧縮方式と中身が食い違っていない）');
-// **CRC を照合する。** 展開するソフトは必ず CRC を確認し、一致しない場合は
-// 「壊れています」とだけ表示するため。
+// CRC を照合する。展開するソフトは、CRC が一致しない zip を「壊れています」と表示して展開しない。
 ok([...found.values()].every((f) => f.text !== null && crcSlow(f.text) === f.sum),
    'CRC が中身と合っている');
 ok(!!squash && squash.csize < squash.usize, 'よく圧縮できる文字は圧縮されている');
 ok(!!squash && squash.text && squash.text.toString('utf8') === 'あ'.repeat(5000), '圧縮したものが元に戻る');
 
-// **圧縮できないものを大きくしない。** 既に圧縮されているもの（png・exe のリソース）を
-// deflate で圧縮するとサイズが増えることがあるため、zip.js には圧縮せずにそのまま入れる処理がある。
+// 圧縮できないデータが、圧縮せずに入っていることを確認する。
+// 圧縮済みのデータ（png・exe のリソース）を deflate で圧縮すると、サイズが増える場合がある。
 const bin = found.get('amber-win-x64/noise.bin');
 ok(!!bin && bin.csize === bin.usize, '圧縮できないものは、そのまま入っている（大きくしない）');
 ok(!!bin && bin.text && Buffer.compare(bin.text, noise) === 0, '乱数の中身がそのまま戻る');

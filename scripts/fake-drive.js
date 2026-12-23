@@ -1,35 +1,6 @@
 #!/usr/bin/env node
-/* **試験用の偽の Google Drive**。手元でサーバーを起動し、同期のアップロードとダウンロードを Google に接続せずに試験する。
- *
- *     node scripts/fake-drive.js 8790      # サーバーを起動して待つ
- *     const { start } = require('./fake-drive'); const { url, close } = await start();
- *
- * 応答するのは amber が使う API だけである（`gui/drive.js` が送るリクエストの形のまま）:
- *
- *   POST  /token                                   トークンの交換（サインインの試験）
- *   GET   /about                                   利用者の情報
- *   GET   /drive/v3/files?q=…                      一覧（appProperties で絞り込む）
- *   POST  /drive/v3/files                          フォルダの作成（JSON）
- *   POST  /upload/drive/v3/files?uploadType=multipart      新規のアップロード
- *   PATCH /upload/drive/v3/files/:id?uploadType=multipart  上書き
- *   GET   /drive/v3/files/:id?alt=media            ダウンロード
- *   PATCH /drive/v3/files/:id                      ゴミ箱へ移動（trashed: true）
- *
- * ほかに、**別の端末の操作を再現する API**（Google には無い）がある:
- *
- *   POST /_put   { rel, text, by, others }   別の端末がファイルを 1 つ置いた（既にあれば上書き）。
- *                                    `others: true` は、ほかの利用者が所有するファイル（`ownedByMe: false`）として置く
- *   GET  /_get?rel=…                 今 Drive にあるファイルの中身
- *   GET  /_list                      すべてのファイル
- *   POST /_trash { rel }             別の端末で削除した
- *   POST /_move  { rel, to }         別の端末で名前を変えた（ID はそのまま）
- *   POST /_share { rel }             ほかの利用者（花子）が共有フォルダを作り、こちらを招待した（RQ-F-SYN-23）。
- *                                    `/_put` に `parent`（返した id）を付けると、そのフォルダにファイルを置く
- *   POST /_reset                     空の状態に戻す
- *   POST /_break { on }              接続できない状態にする（Drive の API だけ、応答せずに切断する）
- *
- * **このサーバーは判断をしない。** 置かれたファイルを、置かれたとおりに保持するだけである。
- */
+/* 試験用の偽の Google Drive。置かれたファイルを保持し、amber が使う API と、別の端末の操作を再現する API に応答する。
+ * 実行: node scripts/fake-drive.js 8790（試験からは `start()` を呼ぶ。API の一覧: docs/source-notes.ja.md） */
 'use strict';
 const http = require('node:http');
 
@@ -47,7 +18,7 @@ const meta = (f) => ({ id: f.id, name: f.name, mimeType: f.mimeType, parents: f.
     ownedByMe: f.others !== true, owners: [{ displayName: f.others === true ? '花子' : '試し 太郎' }],
     permissions: f.permissions || [] });
 
-/// multipart/related を、metadata（JSON）と中身に分ける。**中身はバイト列のまま扱う**（画像を壊さないため）。
+/// multipart/related を、metadata（JSON）と中身に分ける。画像を壊さないように、中身はバイト列のまま扱う。
 function parts(body, type) {
     const m = /boundary="?([^";]+)"?/.exec(type || '');
     if (!m) return null;
@@ -104,6 +75,7 @@ function fakeOps(s, u, body, json) {
         }
         return json(200, meta(f));
     }
+    // ほかの利用者（花子）が共有フォルダを作り、試験の利用者を招待した状態にする（RQ-F-SYN-23）。
     if (u.pathname === '/_share') {
         const { rel } = JSON.parse(body || '{}');
         const f = { id: newId(s), name: rel.split('/').pop(), mimeType: 'application/vnd.google-apps.folder', parents: ['root'],

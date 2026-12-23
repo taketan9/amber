@@ -1,11 +1,6 @@
 #!/usr/bin/env node
-/* 3 行以上続くコメントの塊を、ファイルごとに数える。記録ファイル（scripts/comments-ledger.json）より増えた場合だけ失敗する。
- *     node scripts/comments-test.js                            記録ファイルと比べる
- *     node scripts/comments-test.js --update                   減った塊を記録ファイルから消す
- *     node scripts/comments-test.js --update --allow-new 理由  増えた塊も記録ファイルに入れる
- *
- * コメントには、今のコードがそう書かれている理由だけを書く。経緯は git と依頼の記録ファイル（REQUESTS.ja.md）で確認できるためである。
- */
+/* 3 行以上続くコメントの塊をファイルごとに数え、記録ファイルより増えた場合に失敗する。
+ * 実行: node scripts/comments-test.js [--update]（引数の説明: docs/source-notes.ja.md） */
 'use strict';
 const fs = require('node:fs');
 const path = require('node:path');

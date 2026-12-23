@@ -116,10 +116,7 @@ function studioPick(label, opts, value, set) {
 }
 
 /// 行の並んだ表を作る。利用者は行を上下に移動・削除・追加できる。
-///
-/// **並べ替えをドラッグで行わない。** ドラッグは掴む場所を探す必要があり、
-/// 離したときにどこへ移ったかが分かりにくいため。↑↓ のボタンであれば、
-/// 一行ずつ見ながら移動できる。
+/// 移動は ↑↓ のボタンで行う。ドラッグでは、離したときの移動先が分かりにくいためである。
 function studioRows(cols, rows, addName, blank, deep) {
     const box = tag('div', 'rows');
     const head = tag('div', 'row hd');
@@ -131,10 +128,8 @@ function studioRows(cols, rows, addName, blank, deep) {
     head.append(tag('span', 'sp' + (deep ? ' wide' : '')));
     box.append(head);
 
-    // **親の無い枝を作らせない。** 一段目の次にいきなり三段目を置くと、
-    // mermaid はその枝を捨てる。画面では追加したのに図に表示されないという、
-    // いちばん分かりにくい壊れ方になるため。深くできるのは「一つ上の行より
-    // 一段だけ」までとする。
+    // 枝の深さは、1つ上の行より1段深いところまでに制限する。
+    // 親の無い枝を mermaid は描画せず、追加した行が図に表示されないためである。
     const roof = (n) => (n === 0 ? 0 : (rows[n - 1].at || 0) + 1);
 
     rows.forEach((r, n) => {
@@ -186,8 +181,7 @@ function studioRows(cols, rows, addName, blank, deep) {
     const add = tag('button', 'add', '＋ ' + addName);
     add.onclick = () => {
         const fresh = blank();
-        // **追加した枝は、直前の枝と同じ深さにする。** 一段目に戻すと、枝の下に
-        // 続きを書いている途中で、追加するたびに深さが一段目に戻るため。
+        // 追加した枝は、直前の枝と同じ深さにする。枝の下に続けて追加する場合に、深さを指定し直さずに済む。
         if (deep && rows.length) fresh.at = rows[rows.length - 1].at || 0;
         rows.push(fresh);
         studioDraw();
@@ -267,9 +261,8 @@ function studioFlowNodes(d) {
         pick.classList.add('bare');
         pick.style.flex = '0 0 92px';
         line.append(pick);
-        // **色の欄は形の欄の隣に置く。** ノードごとに色を決められないと、流れ図は
-        // 「どれが主な流れでどれが行き止まりか」を形だけで表すことになるため。色の名前は
-        // フォルダと同じ十一色とし、利用者が覚える色の名前を画面ごとに増やさない。
+        // 色の欄は、形の欄の隣に置く。主な流れと行き止まりを、形だけでなく色でも区別できるようにするため。
+        // 色はフォルダと同じ11色とし、画面ごとに色の名前を増やさない。
         const paint = studioPick('', [['', '色なし'], ...PALETTE.map(([h, name]) => [h, name])],
                                  r.color || '', (v) => {
                                      r.color = v || undefined;
@@ -355,10 +348,8 @@ function studioFlowEdges(d) {
     return g2;
 }
 
-/// 流れ図の編集欄を作る。**ノードの表と線の表**の二つを並べる。
-///
-/// 線の始点と終点は、ノードの名前から選択させる。`A`、`B` のような ID を利用者に
-/// 入力させると、削除したノードを指したままの線が残るため。
+/// 流れ図の編集欄を作る。ノードの表と線の表の2つを並べる。
+/// 線の始点と終点はノードの名前から選択させる。ID を入力させると、削除したノードを指す線が残るため。
 function studioFlow() {
     const d = studio.data;
     const wrap = document.createDocumentFragment();
@@ -368,8 +359,7 @@ function studioFlow() {
     return wrap;
 }
 
-/// 色を選択するプルダウンを、選択した色で塗る。**色の名前だけでは色が分からないため。**
-/// たとえば「ベルガモット」がどの色かを覚えている利用者はいない。
+/// 色を選択するプルダウンを、選択した色で塗る。色の名前だけでは、どの色か分からないためである。
 function studioPaint(pick, hex) {
     const s = pick.querySelector('select');
     if (!s) return;
@@ -379,11 +369,8 @@ function studioPaint(pick, hex) {
     pick.style.borderRadius = hex ? '7px' : '';
 }
 
-/// ノードの名前を変更したら、線の「ここから／ここへ」に表示する名前も変更する。
-///
-/// **編集欄の全体を描き直さない。** 描き直すと、入力中の欄から caret が外れ、
-/// 一文字ごとに欄を選択し直すことになるため。変わるのは選択肢の表示名だけなので、
-/// 表示名だけを書き換える。
+/// ノードの名前を変更したら、線の「ここから／ここへ」の選択肢の表示名だけを書き換える。
+/// 編集欄の全体を描き直すと、入力中の欄から caret が外れるためである。
 function studioRelabel() {
     for (const pick of el('studio').querySelectorAll('.nodepick select')) {
         for (const o of pick.options) {
@@ -402,8 +389,7 @@ function freshId(used) {
     for (let n = 1; ; n++) if (!used.includes('N' + n)) return 'N' + n;
 }
 
-/// コードで編集する欄を作る。**表にできない図を編集する手段**であり、mermaid の書き方を
-/// 覚えた利用者には早く編集できる手段でもある。
+/// mermaid のコードで編集する欄を作る。表にできない図を編集する場合に使う。
 function studioRaw() {
     const wrap = tag('div', 'grp rawgrp');
     wrap.append(tag('label', '', 'mermaid のコード'));
@@ -436,8 +422,8 @@ function tag(name, cls, text) {
 
 // 図を描く
 
-/// 入力のたびに図を描き直す。**利用者を待たせない程度に間隔を置く。** 一文字ごとに
-/// 描くと、入力途中の不完全なコードに対して「図にできません」が点滅するため。
+/// 入力が 170 ミリ秒止まってから、図を描き直す。
+/// 1文字ごとに描くと、入力途中のコードに対して「図にできません」が点滅するためである。
 function studioShow() {
     clearTimeout(studioTimer);
     studioTimer = setTimeout(studioRender, 170);
@@ -457,9 +443,8 @@ async function studioRender() {
         return;
     }
     if (!studio) return;
-    // **図の編集画面は、mermaid の描画の残りがいちばん溜まる場所である。** 入力のたびに
-    // 描き直すので、図にならないコードを入力しているあいだは一文字ごとに描画が失敗する。
-    // 失敗した描画の残りを片付けないと、その数だけ溜まるため、`sweepMermaid` で取り除く。
+    // 描画に失敗すると、mermaid が大きさを測るための要素が画面に残る。
+    // 入力のたびに描き直して残る数が増えるため、`sweepMermaid` で削除する。
     const id = 'studio' + (++mermaidSeq);
     try {
         const { svg } = await lib.render(id, src);
@@ -469,8 +454,7 @@ async function studioRender() {
         err.hidden = true;
     } catch (e) {
         if (!studio) return;
-        // **直前に描画できた図を残したまま、エラーを表示する。** 図を消すと、入力を誤った
-        // 一文字のあいだ図が消え、利用者が何を編集していたのか分からなくなるため。
+        // 直前に描画できた図を残したまま、エラーを表示する。図を消すと、編集している対象が見えなくなるため。
         if (studio.good) view.innerHTML = studio.good;
         err.hidden = false;
         err.textContent = 'いまの書き方では図になりません: ' + (e && why(e) ? why(e) : e);
@@ -510,21 +494,14 @@ el('studioswap').onclick = () => {
 el('studiocancel').onclick = () => studioClose();
 el('studiook').onclick = () => studioOk();
 
-/// コードブロックに色を付ける。
-///
-/// **Monaco の色付けをそのまま使う。** 別のハイライタは使わない。
-/// Monaco は既にデスクトップ版の中で `rust` も `js` も色分けしており、同じ言語に
-/// 二つの色分けを持つと、編集画面と表示画面で色が異なるノートになるため。
-/// 対応する言語は `vendor/monaco/vs/basic-languages` にあるものがそのまま使われる。
+/// コードブロックに、編集画面と同じ Monaco の色を付ける。
+/// 別のハイライタを使うと、編集画面と表示画面で同じコードの色が異なるためである。
 async function paintCode() {
     const seq = readSeq;
     for (const code of el('read').querySelectorAll('pre > code[class^="language-"]')) {
         const lang = code.className.replace('language-', '').trim();
-        // mermaid は図として描画するので、文字に色を付けない。
-        //
-        // `amber` も Monaco に渡さない（依頼 437）。`amber` のブロックは絵であり、言語ではないため。
-        // Monaco は知らない言語でも文字を span で囲んで返し、その色が
-        // **amber のブロックの琥珀色を上書きして、文字が黒く表示される。**
+        // 図として描画する `mermaid` と `amber` には、色を付けない（依頼 437）。
+        // Monaco は知らない言語も span で囲み、`amber` のブロックの琥珀色を黒で上書きするためである。
         if (!lang || lang === 'mermaid' || lang === 'amber') continue;
         try {
             const painted = await monaco.editor.colorize(code.textContent, lang, { tabSize: 4 });
@@ -532,8 +509,7 @@ async function paintCode() {
             if (seq !== readSeq) return;
             code.innerHTML = painted;
         } catch {
-            // Monaco が知らない言語の場合は、色を付けずにそのまま表示する。
-            // **色が付かなくても、コードは読めるため。**
+            // Monaco が知らない言語の場合は、色を付けずに表示する。
         }
     }
 }
@@ -546,9 +522,8 @@ function findPictures() {
         if (src && !/^[a-z][a-z0-9+.-]*:/i.test(src) && !src.startsWith('//')) {
             showPicture(img, absPath(src, dir));
         }
-        // **`alt` は書いた人の説明文なので、画像の下に表示する。** 表示しなければ、
-        // 読み上げ機能でしか伝わらない文字になるため。`alt` が空の場合は何も追加しない。
-        // 空の説明欄を表示すると、説明が無いことを示しているように見えるため。
+        // 画像の `alt` は書いた人の説明文のため、画像の下に表示する。
+        // `alt` が空の場合は、空の説明欄が表示されないように何も追加しない。
         const alt = (img.getAttribute('alt') || '').trim();
         const box = document.createElement('figure');
         keepMark(img, box);

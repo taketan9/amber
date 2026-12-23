@@ -1,31 +1,17 @@
-//! iPhone 版がノートの機能を呼び出すための入口。
-//!
-//! デスクトップ版は `amber-server` をパイプ経由で呼び出し、操作名と JSON を渡して JSON を受け取る。
-//! iPhone 版も同じやり取りを行い、経路が C の ABI になる点だけが異なる。
-//!
-//! 公開する関数は 1 つ（`amber_call`）だけにする。C の ABI で公開した関数は、ブリッジング
-//! ヘッダーにも同じ宣言が必要になり、手作業で突き合わせて保守することになるため。
-//! 関数を増やすと、操作を 1 つ追加するたびに 3 か所の修正が必要になる。
-//! 3 か所目は Xcode の中にあり、このクレートの試験からは確認できない。
-//! 入口が 1 つであれば、`amber_core::api` の match に分岐を追加するだけで済む。
-//!
-//! このクレートは判断を持たない。タイトルの決め方も抜粋の切り方も `amber_core::note` にあり、
-//! デスクトップ版も同じコードを使う。このクレートは文字列の受け渡しだけを行う。
+//! iPhone 版が `amber_core::api` を呼び出すための、C の ABI の入口。文字列の受け渡しだけを行う。
+//! 詳しい説明: docs/source-notes.ja.md
 
 use std::ffi::{c_char, CStr, CString};
 
-/// リクエストを処理して応答を返す。引数はどちらも UTF-8 の C 文字列で、返り値は JSON である。
-/// 返り値は呼び出し側が [`amber_free`] で解放する。
+/// 操作の名前と JSON の引数を受け取り、応答の JSON を返す。null は返さない。
 ///
 /// # Safety
 ///
-/// `method` と `params` は NUL 終端の文字列か null とする。返したポインタの所有権は
-/// 呼び出し側に移り、解放には [`amber_free`] だけを使う。この関数は null を返さない。
+/// `method` と `params` は NUL 終端の文字列か null とする。返り値は [`amber_free`] で 1 回だけ解放する。
 #[no_mangle]
 pub unsafe extern "C" fn amber_call(method: *const c_char, params: *const c_char) -> *mut c_char {
     // panic を捕捉し、iPhone 版が表示できるエラーの JSON にして返す。
-    // C の ABI を越えて panic が巻き戻るのは未定義動作であり、呼び出し元の iPhone 版が
-    // 利用者に何も表示せずに終了してしまうため。
+    // C の ABI を越えて panic が伝わると、iPhone 版が異常終了する。
     let answer = std::panic::catch_unwind(|| {
         let method = unsafe { cstr(method) };
         let params = unsafe { cstr(params) };
@@ -50,8 +36,7 @@ pub unsafe extern "C" fn amber_call(method: *const c_char, params: *const c_char
 ///
 /// # Safety
 ///
-/// `p` はこのライブラリが返した、まだ解放していないポインタ。null を渡しても
-/// よく、その場合は何もしない（呼び出し側のエラー処理がそこを通る）。
+/// `p` は [`amber_call`] が返した解放前のポインタか null とする。null の場合は何もしない。
 #[no_mangle]
 pub unsafe extern "C" fn amber_free(p: *mut c_char) {
     if !p.is_null() {
@@ -68,9 +53,8 @@ unsafe fn cstr(p: *const c_char) -> String {
 
 fn into_c(v: serde_json::Value) -> *mut c_char {
     let text = v.to_string();
-    // 応答の途中に NUL 文字がある場合は、応答の代わりにエラーを返す。
-    // NUL 文字があると C の境界で応答が途中で切れ、通知せずに不完全な JSON を返すことになるため。
-    // `serde_json` が NUL 文字をエスケープするので、通常は発生しない。
+    // NUL 文字があると C の文字列が途中で切れるため、応答の代わりにエラーを返す。
+    // `serde_json` が NUL 文字をエスケープするため、通常は発生しない。
     CString::new(text)
         .unwrap_or_else(|_| CString::new(r#"{"error":"応答に NUL 文字が含まれていたため、応答を返せません。"}"#).unwrap())
         .into_raw()
@@ -80,8 +64,7 @@ fn err(why: String) -> serde_json::Value {
     serde_json::json!({ "error": why })
 }
 
-// 入口そのものの試験。判断の内容は `amber_core::api` の試験が確認している。
-// ここでは、C の境界を越えても応答が壊れないことだけを確認する。
+// C の境界を越えても、応答とエラーを正しく受け取れることを確認する。
 #[cfg(test)]
 mod tests {
     use super::*;

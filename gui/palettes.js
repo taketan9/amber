@@ -1,12 +1,5 @@
-/* **cian の配色のコピー**（依頼 495）。このファイルは手で編集しない。
- *
- *     node scripts/themes-test.js --write
- *
- * を実行すると、同じ階層の cian（`crates/cian-core/src/theme.rs` と `gui/index.html`）から作り直す。
- * 本人が決めた: 「全テーマを全く同一に合わせたい」。amber は cian のコードを参照しない
- * （依存は cian → amber の一方向）ので、配色の表をコピーして持つ。コピーが古くなった場合は
- * `themes-test` が失敗する。
- */
+// cian の配色のコピー（依頼 495）。配色の表は手で編集せず、`node scripts/themes-test.js --write` で作り直す。
+// amber は cian のコードを参照しないため、表をコピーして持つ。詳しい説明: docs/source-notes.ja.md
 'use strict';
 
 /// 18 の配色。並び順は cian の `:theme` と同じ。
@@ -39,8 +32,7 @@ const CIAN_LOOKS = {
 };
 
 /* cian の色を、amber の 15 の変数に変換する。
- * **色の計算はここにだけ書く。** デスクトップ版（gui/screen/）も iPhone 版（Palettes.swift を作るとき）も
- * この関数を使う。二か所に書くと、片方だけを直した場合に、同じ配色が端末によって異なる色になるため。 */
+ * デスクトップ版と iPhone 版（Palettes.swift の生成）で同じ色にするため、計算は `amberVarsOf` だけで行う。 */
 
 /// 明るい色かを判定する（cian-core の `is_light` と同じ・Rec. 601）。
 function lightColor(hex) {

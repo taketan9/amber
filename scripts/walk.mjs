@@ -1,25 +1,6 @@
 #!/usr/bin/env node
-/* デスクトップ版の**総ざらい**。利用者が操作する箇所を、順に実際に操作する。
- *
- *     scripts/walk.sh          # 試験のフォルダを作成し、デスクトップ版を起動し、このスクリプトを実行して、後片付けをする
- *     node scripts/walk.mjs    # ポート 9333 で起動済みのデスクトップ版に対して実行する
- *
- * **必要な理由。** 個別の試験（`round-test` など）が通っていても、実際のアプリでは失敗する場合がある。
- * 失敗するのは多くの場合「利用者が操作したときにだけ通る処理」で、その処理は単体の試験では実行されない。
- *
- * 確認するのは次の3つである。
- *   一。例外が発生しないこと（`Runtime.exceptionThrown`）
- *   二。`console.error` / `warning` が出力されないこと
- *   三。**操作したあとも、そのノートの表示画面の内容を Markdown に戻せること**（`paperToMd`）。
- *       戻せないノートは、以降の保存が通知なく止まるため
- *
- * 失敗した項目だけを表示する。すべて通った場合は1行だけ表示する。
- *
- * **ウィンドウへ送る文字列の中に、逆引用符と円記号を書かないこと。**
- * 送る文字列はテンプレート文字列の中にあるため、逆引用符を書くとそこでテンプレートが閉じ、
- * 円記号を書くと改行などのエスケープとして解釈されるため。送る文字列の中のコメントにも書けない。
- * 改行が必要な場合は String.fromCharCode(10) を使う。
- */
+/* デスクトップ版の総ざらい。起動済みのデスクトップ版（ポート 9333）を、利用者と同じ操作で順に確認する。
+ * 通常は `scripts/walk.sh` から実行する。詳しい説明: docs/source-notes.ja.md */
 import { readFileSync, writeFileSync } from 'node:fs';
 import { step, run, bad, tally, sleep, ready, report, NOTES, path, answering } from './walk-harness.mjs';
 import { syncWalk } from './walk-sync.mjs';
@@ -30,13 +11,8 @@ import { syncWalk } from './walk-sync.mjs';
 // 一。ノートを開いて、表示を切り替える
 await ready();
 
-// **試験用のホームフォルダが反映されているかを確認する**（依頼 717）。利用者のフォルダを1つも返さないこと。
-//
-// デスクトップ版には `AMBER_TEST_HOME` を渡してある。反映されていない場合は、
-// ドキュメントやクラウドのフォルダが利用者のホームフォルダの下を指し、開いている保存ディレクトリも
-// 利用者の設定から読み込まれる（利用者のノートの一覧が表示される）。**この確認を最初に行う。**
-// 反映されていない場合、以降の項目はすべて利用者のデータを操作することになるため。
-// このスクリプトは利用者の `$HOME` のまま実行されるため、環境変数 `HOME` が利用者のホームフォルダを指す。
+// 試験用のホームフォルダ（`AMBER_TEST_HOME`）が反映され、利用者のフォルダを1つも返さないかを最初に確認する（依頼 717）。
+// 反映されていない場合、以降の項目がすべて利用者のノートと設定を操作するためである。
 if (process.env.TEST_HOME) {
     const testHome = process.env.TEST_HOME;
     const realHome = process.env.HOME || '';
@@ -58,8 +34,8 @@ await step('ノートを開く（よくばり）', `await openNote(${path('よ�
 await step('表示 → コード', `setView('write'); return view;`, 'write');
 await step('コード → 並べて表示', `setView('split'); return view;`, 'split');
 await step('並べて表示 → 表示', `setView('read'); return view;`, 'read');
-// **表示の切り替えは「値が変わったか」で確認する。** 記録されている設定がどちらの状態から始まるかは
-// 分からないため、値そのもので確認すると、前回の設定によって失敗するため。
+// 目次の表示の切り替えは、値そのものではなく、値が変わったかで確認する。
+// 切り替える前の値は、記録されている設定によって異なるためである。
 await step('目次を入れ替える', `const was = tocOn; toggleToc(); return tocOn !== was;`, true);
 await step('目次を戻す', `const was = tocOn; toggleToc(); return tocOn !== was;`, true);
 await step('ノートだけ大きく', `setZen(true); return zen;`, true);
@@ -77,9 +53,8 @@ await step('フォルダへ', `state.dest = { kind: 'book', what: '仕事' }; dr
 await step('タグへ', `state.dest = { kind: 'tag', what: '仕事' }; drawRail(); drawList(); return true;`, true);
 await step('ブックマークへ', `state.dest = { kind: 'star', what: '' }; drawRail(); drawList(); return true;`, true);
 await step('すべてのノートへ', `state.dest = { kind: 'all', what: '' }; drawRail(); drawList(); return true;`, true);
-// **同じボタンを押下し続けると、6 とおりの並び順を順に切り替えて元へ戻る**（依頼 643・
-// 本人「同じボタンを押下したら昇順・降順を変更できないかな？」）。
-// ノートの一覧も毎回作り直されるため、どの並び順でも失敗しないことをここで確認する。
+// 並び順のボタンを続けて押下すると、すべての並び順を1回ずつ通って元へ戻ることを確認する（依頼 643）。
+// 並び順が変わるたびに一覧を作り直すため、どの並び順でも一覧が空にならないことも確認する。
 await step('並び順を回す', `
     const was = [order, asc].join();
     const seen = new Set();
@@ -90,9 +65,8 @@ await step('並び順を回す', `
     }
     if (seen.size !== ORDERS.length) return '同じ並びを二度通りました: ' + [...seen].join(' / ');
     return [order, asc].join() === was ? true : '元の並びに戻りません: ' + order + ' ' + asc;`, true);
-// **本文の中の、1本のノートにしか無い言葉で検索する。** 件数で確認するためである。
-// 「買い物」で検索するとタイトルが「買い物」と「買い物リスト」の2本に一致する（部分一致としては正しい）。
-// 「牛乳」は競合コピーのファイルにも入っているため、件数で確認できない。
+// 本文の「パン」で検索し、件数で確認する。「パン」を含むノートは1本だけである。
+// 「買い物」と「牛乳」は、2本以上のノートに含まれるため使わない。
 await step('言葉で探す', `
     el('find').value = 'パン';
     el('find').dispatchEvent(new Event('input'));
@@ -117,7 +91,7 @@ await step('タブを閉じる', `
     await closeTab(tabs[tabs.length - 1].path);
     return tabs.length === n - 1;`, true);
 
-// 三の二。**押下した回数だけ、タブが増える**（依頼 555・本人が依頼 522 の仮のタブを撤回した）。
+// 三の二。ノートを押下した回数だけ、タブが増えることを確認する（依頼 555）。
 await step('タブ：押したぶんだけ増える（入れ替わらない）', `
     for (const t of tabs.slice()) if (t.path !== showing) await closeTab(t.path);
     // 現在開いているノートとは別の2本で試験する。
@@ -137,22 +111,18 @@ await step('タブ：同じノートをもう一度押しても増えない', `
     await openNote(two[0]);
     if (tabs.length !== n0) return '同じノートでタブが増えました（' + tabs.length + '）';
     return showing === two[0] ? true : 'そのタブに移っていません';`, true);
-// 三の二の一の二。**待っているあいだに、タブの一覧が変わる場合がある。**
-// `openNote` はタブの番号を先に数えてから、書き戻し・保存・改名を `await` する。
-// その最中に `reload` が実行されると `dropGoneTabs` がタブを作り直すため、番号は別のタブを指す。
-// その場合は「`keep` を読めません」で失敗する。**失敗するのはノートを開く処理のため、
-// それ以降の操作はすべて前のノートに対して実行される。** 共有をやめた直後と、保存ディレクトリを
-// 移した直後に起きるため、この項目で確認する。
+// 三の二の一の二。`openNote` が保存や改名を待つあいだにタブの一覧が作り直されても、選択したノートが開くことを確認する。
+// 番号でタブを参照すると別のタブを指し、ノートを開く処理が失敗して、以降の操作が前のノートに対して実行される。
 await step('タブ：待っているあいだにタブの一覧が変わっても、ノートは開く', `
     const a = ${path('買い物.md')};
     const b = ${path('よくばり.md')};
     await openNote(a);
     await openNote(b, { tab: true });
     if (showing !== b) return '2本目のノートが表示されていません';
-    // a へ戻る。その途中で、a のタブをタブの一覧から外す（reload が行うのと同じ処理）。
+    // a へ戻る途中で、a のタブを一覧から外す（reload の中の dropGoneTabs と同じ処理）。
     const was = window.syncRead;
-    // **タブを外すのは1回だけにする。** openNote は書き戻しを2回呼ぶため、毎回外すと
-    // タブを一覧に戻した直後に再び外すことになり、実際のアプリでは起きない状況を試験することになるため。
+    // タブを外すのは1回だけにする。openNote は書き戻し（syncRead）を2回呼び出す。
+    // 毎回外すと、一覧に戻したタブが再び外れ、実際のアプリでは起きない状態になるためである。
     let once = true;
     window.syncRead = async (...x) => {
         const out = await was(...x);
@@ -166,12 +136,10 @@ await step('タブ：待っているあいだにタブの一覧が変わって�
     await closeTab(b);
     return true;`, true);
 
-// 三の二の二。**変換の途中で別のノートへ移っても、入力した文字が消えない**（依頼 558）。
-// 日本語を入力する人は、ひと区切り入力してからまとめて変換する。そのため、ここで文字が消えると、
-// 一度に消える量が大きい。
+// 三の二の二。日本語の変換の途中で別のノートへ移っても、入力した文字が保存されることを確認する（依頼 558）。
 await step('変換の途中で移っても、打った文字が残る', `
-    // **この項目専用のノートを作成して使う。** 既存の試験用のノートを書き換えると、
-    // **タイトルが1行目から決まる**ためファイル名が変わり、後続の項目に影響するため。
+    // 変換の試験だけに使うノートを作成する。ノートのファイル名は1行目から決まる。
+    // 既存の試験用のノートに入力すると、ファイル名が変わり、後続の項目が失敗するためである。
     const made = await window.amber.call('new', { dir: state.root, title: '変換の試し', tags: [], text: '' });
     const at = made.path || (made.note && made.note.path);
     await reload({ quiet: true });
@@ -181,7 +149,7 @@ await step('変換の途中で移っても、打った文字が残る', `
     if (!two.length) return 'ノートが足りません';
     setView('read');
     await new Promise((g) => setTimeout(g, 400));
-    // 確定した文字列を1つ入力してから、**変換中のまま**もう1つ入力する。
+    // 確定した文字列を1つ入力したあと、変換中の状態のまま、もう1つ入力する。
     const p = el('read').querySelector('p, div, h1, h2') || el('read');
     const sel = window.getSelection(); const r = document.createRange();
     r.selectNodeContents(p); r.collapse(false); sel.removeAllRanges(); sel.addRange(r);
@@ -192,22 +160,22 @@ await step('変換の途中で移っても、打った文字が残る', `
     document.execCommand('insertText', false, 'みかくていのじ');
     await new Promise((g) => setTimeout(g, 150));
     const here = showing;
-    // **確定より先に**別のノートへ移る（Windows ではキーの押下のあとに確定のイベントが来るため）。
+    // 変換の確定より先に、別のノートへ移る。Windows では、確定のイベントがキーの押下より後に届くためである。
     await openNote(two[0]);
     el('read').dispatchEvent(new CompositionEvent('compositionend', { bubbles: true }));
     await new Promise((g) => setTimeout(g, 600));
     await openNote(here);
     await new Promise((g) => setTimeout(g, 900));
     const now = el('read').textContent;
-    // **後片付けをしてから結果を返す。** 失敗した場合も後片付けをする。
-    // 後片付けをせずに次の項目へ進むと、次の失敗の原因がこの項目の残したノートなのか、アプリの不具合なのかを区別できないため。
+    // 結果を返す前に、試験の合否に関係なく、作成したノートを削除する。
+    // 残したノートが、後続の項目の失敗の原因になるのを防ぐためである。
     await closeTab(at);
     await ask('delete', { path: at });
     await reload({ quiet: true });
     if (!now.includes('かくてい')) return '確定した文字列まで消えました';
     return now.includes('みかくていのじ') ? true : '変換中だった文字列が消えました';`, true);
 
-// 三の二の三。**表の中で上下の矢印を押下すると、見た目どおりの位置へ移る**（依頼 559・本人）。
+// 三の二の三。表の中で上下の矢印キーを押下すると、caret が真上と真下のセルへ移ることを確認する（依頼 559）。
 await step('表：下矢印は右ではなく、真下のセルへ', `
     await openNote(${path('よくばり.md')});
     setView('read');
@@ -235,8 +203,8 @@ await step('表：上矢印は、真上のセルへ', `
     if (!now) return 'セルの外に出ました';
     return now === cells[1] ? true : '行った先は「' + now.textContent.trim() + '」です';`, true);
 
-// 三の二の四。**IME が有効なだけで `keyCode 229` になる場合も、⇧Enter の処理を飛ばさない**（依頼 560）。
-// 飛ばすと、Windows で「⇧Enter を2回押下しないと改行されない」状態になるため。
+// 三の二の四。IME が有効で `keyCode` が 229 になる場合も、⇧Enter の1回の押下で改行することを確認する（依頼 560）。
+// Windows では、変換中でなくても 229 が届く場合がある。
 await step('⇧Enter：IME の付いた 229 でも、一回で改行する', `
     await openNote(${path('途中.md')});
     setView('read');
@@ -248,7 +216,7 @@ await step('⇧Enter：IME の付いた 229 でも、一回で改行する', `
     const s2 = getSelection(); s2.removeAllRanges(); s2.addRange(r);
     el('read').focus();
     const was = p.querySelectorAll('br').length;
-    // **変換中ではない**のに keyCode が 229 で届く、Windows の場合の形。
+    // 変換中ではないのに keyCode が 229 で届く、Windows のイベントと同じ形で送る。
     el('read').dispatchEvent(new KeyboardEvent('keydown',
         { code: 'Enter', key: 'Enter', shiftKey: true, keyCode: 229, bubbles: true, cancelable: true }));
     await new Promise((g) => setTimeout(g, 300));
@@ -275,13 +243,12 @@ await step('⇧Enter：本当に変換中なら、IME に渡す', `
     await new Promise((g) => setTimeout(g, 300));
     return now === was ? true : '変換中なのに改行しました（br ' + was + ' → ' + now + '）';`, true);
 
-// 三の三。**タブの上限**（依頼 556）。上限は通常の利用では達しないため、この項目で確認する。
+// 三の三。タブの数が上限を超えると、古いタブから閉じることを確認する（依頼 556）。
 await step('タブ：50 枚を超えたら、古いものから閉じる', `
     const real = tabs.slice();
     const here = showing;
-    // 偽のタブを 60 枚作成する。**未保存の印は、最も古いタブに付ける。**
-    // 新しいタブに付けると、そのタブは閉じる順番にならないため、「未保存のタブは閉じない」処理を
-    // 一度も通らず、その処理を削除しても試験が失敗しないため。
+    // 試験用のタブを 60 枚作成し、最も古いタブに未保存の印を付ける。
+    // 新しいタブに付けると、閉じる対象にならず、「未保存のタブは閉じない」処理を確認できないためである。
     tabs = [{ path: here, keep: null, seen: 999 }];
     for (let i = 0; i < 60; i += 1) {
         tabs.push({ path: '/偽/' + i + '.md', keep: i === 59 ? { dirty: true } : null, seen: 60 - i });
@@ -291,8 +258,7 @@ await step('タブ：50 枚を超えたら、古いものから閉じる', `
     const left = tabs.length;
     const kept = tabs.some((t) => t.path === window.__dirty);
     const still = tabs.some((t) => t.path === here);
-    // 最も古い（seen が小さい）タブから閉じているかを確認する。未保存の1枚は閉じないため、
-    // その次に古い2枚が代わりに閉じられていること。
+    // 未保存のタブは残り、代わりに次に古い2枚が閉じていることを確認する。古いタブほど seen の値が小さい。
     const next2 = ['/偽/58.md', '/偽/57.md'].some((p) => tabs.some((t) => t.path === p));
     const young = tabs.some((t) => t.path === '/偽/0.md');
     tabs = real; showing = here;
@@ -329,11 +295,7 @@ await step('選びを解く', `unpickAll(); return state.picked.size;`, 0);
 
 // 五。表示画面で書く（書式のボタンの列のボタンをすべて押下する）
 await step('よくばりを開き直す', `await openNote(${path('よくばり.md')}); setView('read'); return view;`, 'read');
-// **表示画面の文字を文字に戻せない場合は、1回だけ知らせ、切り替える前に確認する**（PAPER.ja.md 六章の戊・依頼 804）。
-// 通常の操作では起きないため、図かコードブロックの元の文字（`data-md`）を外して起こす。
-// **段落の先頭の `# ` と `- [ ] ` は、入力した時点で形になる**（PAPER.ja.md 六章の己・依頼 805）。
-// ノートを書き換えないよう、末尾に足した段落で確かめ、書き戻しを取り消して画面を描き直す。
-// **時刻つきで日をまたぐ予定の始まりの日は、その日の終わりまで描く**（依頼 807・C-024）。描く長さは core が決める。
+// 時刻つきで日をまたぐ予定は、始まりの日の終わり（24:00）まで描く（依頼 807・C-024）。描く長さは core が決める。
 await step('カレンダー：日をまたぐ予定の始まりの日は、その日の終わりまで描く', `
     const rows = [
         { day: '2026-11-28', at: '09:00', end: '2026-11-30', to: '10:00', title: '研修', id: 'a', allDay: false },
@@ -343,6 +305,8 @@ await step('カレンダー：日をまたぐ予定の始まりの日は、そ�
     const show = got.map((s) => s.title + ' ' + s.day + ' ' + (s.to || '-')).join(' / ');
     const want = '研修 2026-11-28 24:00 / 研修 2026-11-29 - / 研修 2026-11-30 - / 会議 2026-11-05 10:30';
     return show === want ? true : show;`, true);
+// 段落の先頭の `# ` と `- [ ] ` は、入力した時点で見出しとチェックボックスになる（PAPER.ja.md 六章の己・依頼 805）。
+// ノートを書き換えないよう、末尾に足した段落で確認し、確認した後に画面を描き直す。
 await step('表示画面：段落の先頭の「# 」と「- [ ] 」は、入力した時点で形になる', `
     const box = el('read');
     const dirty = state.dirty;
@@ -371,7 +335,7 @@ await step('表示画面：段落の先頭の「# 」と「- [ ] 」は、入力
     el('state').textContent = label;
     const want = ['H1', 'H3', 'UL+box', 'そのまま'];
     return got.join(',') === want.join(',') ? true : got.join(',');`, true);
-// **画像の説明文は、画像のメニューから直せる**（PAPER.ja.md 六章の甲・依頼 806）。大きさの指定は残る。
+// 画像の説明文は、画像のメニューから直せる（PAPER.ja.md 六章の甲・依頼 806）。大きさの指定は残る。
 await step('表示画面：画像の説明文を直しても、大きさの指定は残る', `
     const r = await ask('imgalt', { line: '![猫 w:200px](a.png)', alt: '黒い猫' });
     const now = await ask('imgalt', { line: r.line });
@@ -379,6 +343,8 @@ await step('表示画面：画像の説明文を直しても、大きさの指�
     if (now.alt !== '黒い猫') return '説明文: ' + now.alt;
     if (!document.querySelector('#lensbar [data-do="alt"]')) return '原寸のウィンドウに「説明を直す」がありません';
     return true;`, true);
+// 表示画面の内容を文字に戻せない場合は、1回だけ通知し、切り替える前に確認する（PAPER.ja.md 六章の戊・依頼 804）。
+// 通常の操作では起きないため、図かコードブロックの元の文字（`data-md`）を外して再現する。
 await step('表示画面：文字に戻せないときは知らせ、切り替える前に確認する', `
     await new Promise((g) => setTimeout(g, 300));
     const rich = [...el('read').children].find((n) => richBlock(n) && n.dataset.md !== undefined);
@@ -430,12 +396,8 @@ await step('セルを押す', `
     b.click();
     return true;`, true);
 
-// 五の乙。コードブロック（依頼 644）
-//
-// **jsdom では再現しない形を、ここで確認する。** 表示画面のコードブロックは Monaco が色を付けたあとの形で、
-// 改行が br・空白が nbsp になっている。そのまま textContent で取得すると、修正したコードブロックが
-// 1行にまとまり、空白がすべて U+00A0 で保存される。paper-test は同じ形を手で作成して確認しているが、
-// **Monaco が実際にその形を作成するか**を確認できるのはこの項目だけである。
+// 五の乙。Monaco が色を付けたコードブロックを編集しても、改行と空白が元のまま保存されることを確認する（依頼 644）。
+// Monaco は改行を br、空白を nbsp に変える。Monaco が作る形は jsdom の試験では確認できない。
 await step('枠のノートを開く', `
     await openNote(${path('枠.md')});
     setView('read');
@@ -526,8 +488,8 @@ await step('何行もある枠の途中に打っても、行も空白も潰れ�
     const n = String.fromCharCode(10);
     const want = 'fn main() {' + n + '    let xy = 1;' + n + '}';
     return editor.getValue().includes(want) ? 'ok' : editor.getValue().slice(-220);`, 'ok');
-// **コードブロックの左クリックは入力のための操作になった**（依頼 644）ため、「コードで直す」と
-// 「消す」は右クリックのメニューへ移した。移した先のメニューに表示されるかを確認する。
+// 右クリックのメニューに「コードで直す」と「消す」が表示されることを確認する（依頼 644）。
+// コードブロックの左クリックは、文字を入力する操作に使うためである。
 await step('枠の右クリックに、コードで直すと消すが出る', `
     const pre = [...el('read').children].find((n) => n.tagName === 'PRE' && !richBlock(n));
     if (!pre) return '枠がありません';
@@ -616,7 +578,7 @@ await step('新しいノートのダイアログ：タイトルとタグを入�
     return true;`, true);
 await step('最大化・最小化の印：押すとノートだけになり、もう一度で戻る', `
     await openNote(${path('買い物.md')});
-    // ボタンの印は画像になった（依頼 652）ため、文字ではなく**印が入れ替わったか**で確認する。
+    // ボタンの表示は画像のため（依頼 652）、文字ではなく、画像が入れ替わったかで確認する。
     const was = el('zenbtn').innerHTML;
     el('zenbtn').click();
     const big = zen && el('zenbtn').innerHTML !== was;
@@ -658,7 +620,8 @@ await step('タイトルを戻す', `
     el('title').textContent = '買い物';
     await titleDone(true);
     return whole().includes('title: 買い物');`, true);
-// 九の二。**ファイル名をタイトルに合わせる**（依頼 492）。タイトルの欄から出た瞬間・ノートから離れたとき・同じタイトルの場合を確認する。
+// 九の二。ファイル名がタイトルに合わせて変わることを確認する（依頼 492）。
+// タイトルの欄から出たとき・ノートから離れたとき・タイトルが重複するときの3通りを試す。
 await step('名前：タイトルの欄から出た瞬間に、ファイル名がタイトルになる', `
     nameAuto = true;
     try {
@@ -693,7 +656,7 @@ await step('名前：同じタイトルは .2 になる', `
         return n ? true : 'ありません: ' + state.notes.filter((x) => /買い物|二本目/.test(x.path)).map((x) => x.path.split('/').pop()).join(' / ');
     } finally { nameAuto = false; }`, true);
 
-// **ダイアログを開く命令は `await` しない。** ★ はブックマークの登録先を確認するダイアログを開くため。
+// cmdStar は await しない。登録先を選ぶダイアログが開き、閉じるまで応答が返らないためである。
 await step('ブックマークに登録', `
     cmdStar();
     await new Promise((g) => setTimeout(g, 500));
@@ -738,8 +701,8 @@ await step('フォルダに色を付ける', `
     await reload({ quiet: true });
     return true;`, true);
 
-// 十一。履歴と、表示するだけの画面
-// **ダイアログを開く命令は `await` しない。** ダイアログを閉じる人がいないため、応答が返らない。
+// 十一。履歴と、表示するだけの画面。
+// ダイアログを開く命令は await しない。ダイアログを閉じるまで応答が返らないためである。
 await step('過去バージョンを開く', `
     cmdHistory();
     await new Promise((g) => setTimeout(g, 500));
@@ -766,8 +729,8 @@ await step('設定のメニューを出す', `
     closeMenu();
     return n > 3;`, true);
 
-// 十二。**右クリックのメニューをすべて確認する。** どれも「右クリックした瞬間にだけ通る処理」で、
-// 単体の試験では1つも実行されないため。
+// 十二。右クリックのメニューをすべて開いて確認する。
+// メニューを作る処理は右クリックしたときにだけ実行され、単体の試験では確認できないためである。
 const RIGHT = [
     ['左の列の行き先', `el('rail').querySelector('.dest')`],
     ['一覧の行', `el('list').querySelector('.row')`],
@@ -828,8 +791,8 @@ await step('選んでメニューを出す', `
     unpickAll();
     return out > 2;`, true);
 
-// 十三の二。**すべてのテーマ**（依頼 495）。amber 独自の3つと、cian と同じ21個。
-// どのテーマに切り替えても文字の色と背景の色が異なり、切り替えで例外が発生しないことを確認する。
+// 十三の二。すべてのテーマ（amber 独自の3つと cian と同じ21個）に切り替えられることを確認する（依頼 495）。
+// どのテーマでも、文字の色と背景の色が異なり、例外が発生しないことを確認する。
 await step('テーマ：二十四の配色ぜんぶ着せられる', `
     const was = theme;
     const out = [];
@@ -845,7 +808,7 @@ await step('テーマ：二十四の配色ぜんぶ着せられる', `
     if (THEMES.length !== 24) return '配色が ' + THEMES.length + ' 種類です（期待する値は 24）';
     return out.length ? out.join(' / ') : true;`, true);
 
-// 十四。**残りの命令。** ダイアログを開く命令は `await` しない。
+// 十四。残りの命令。ダイアログを開く命令は await しない。
 const LATER = [
     ['タグ設定', `cmdTags();`],
     ['フォルダへ移動', `cmdMove();`],
@@ -856,7 +819,7 @@ const LATER = [
     ['ambər について', `cmdAbout();`],
     ['ノートを探す', `openFind();`],
     ['期間で絞る', `openDrawer('when');`],
-    // 同期。サインインしていない場合は「Google でサインイン」のダイアログが表示され、この項目で閉じる。
+    // 同期。サインインしていない場合は「Google でサインイン」のダイアログが表示されるため、確認した後に閉じる。
     ['同期', `cmdSync();`],
 ];
 for (const [name, call] of LATER) {
@@ -875,15 +838,13 @@ await step('命令：現状バージョン保存', `await cmdKeepNow(); return t
 await step('命令：家族と共有する', answering(
     `await openNote(${path('買い物.md')}); cmdToShare();`,
     `return state.notes.some((n) => n.shared);`), true);
-// **確認するのは、そのノート1本だけとする。** フォルダを作成した時点で、そのフォルダに元からあった
-// ノート（`家族/買い物リスト.md`）も共有になる。そのため、「共有されたノートが1本も無いこと」で
-// 確認すると、結果が真にならないため。
+// 共有をやめたノート1本だけを確認する。共有フォルダに元からあるノート（`家族/買い物リスト.md`）は、
+// 共有のまま残るため、「共有のノートが1本も無いこと」では確認できない。
 await step('命令：共有をやめる', answering(
     `const was = state.open.title; cmdToShare();`,
     `return !state.notes.some((n) => n.title === was && n.shared);`), true);
-// **フォルダとブックマークグループの名前の「/」は全角になり、階層を作らない**（依頼 211・797）。
-// 作成・名前の変更・左の列の「＋」のどれから入力しても同じ結果になることを確認する。
-// 下の階層は親を右クリックして作成する決まりで、「/」で階層ができる操作が1つでも残ると、決まりが崩れるため。
+// フォルダとブックマークグループの名前に入力した「/」は全角になり、階層を作らない（依頼 211・797）。
+// 作成・名前の変更・左の列の「＋」のどれから入力しても、同じ結果になることを確認する。
 await step('フォルダ：名前の「/」は全角になり、階層を作らない（作成・名前の変更・グループ）', `
     const pause = () => new Promise((g) => setTimeout(g, 450));
     const root = state.root;
@@ -908,11 +869,8 @@ await step('フォルダ：名前の「/」は全角になり、階層を作ら�
     await dropShelf('区切り／週次');
     await reload({ quiet: true });
     return ok ? true : 'ブックマークグループ: ' + state.stars.join(' / ');`, true);
-// **ノートを移したあと、そのタブから保存できるかを確認する。**
-// 共有に入れる・外す・フォルダへ移す の操作は、ノートのパスを変える。タブが保存しているノートだけが
-// 古いパスのまま残ると、そのタブへ戻ったときに保存が「No such file」で失敗する。
-// 画面には変化が無く、同期が「変わっていません」と表示するまで気づけない。
-// そのため、**入力した文字がファイルに書き込まれるか**で確認する。
+// 共有やフォルダの移動でノートのパスが変わった後も、開いているタブからファイルへ保存できることを確認する。
+// タブに古いパスが残ると、保存が「No such file」で失敗する。画面には失敗が表示されないため、ファイルの中身で確認する。
 await step('移したあとでも、そのタブから保存できる', `
     await openNote(${path('よくばり.md')});
     await openNote(${path('買い物.md')});
@@ -934,7 +892,7 @@ await step('命令：サンプルのノートを入れる', answering(
     `cmdWelcome();`,
     `return state.notes.length > 0;`), true);
 
-// 十五。**処理に失敗する場合。** 失敗した場合の表示と処理を、ここで確認する。
+// 十五。処理に失敗する場合の、表示と後の動作を確認する。
 await step('無いノートを開く', `
     try { await openNote(state.root + '/ありません.md'); } catch { /* 例外になってよい */ }
     return true;`, true);
@@ -965,23 +923,14 @@ if (process.env.SITE) {
     await step('Web から取り込む', `
         const got = await window.amber.fetchPage(${JSON.stringify(process.env.SITE)});
         if (got.error) return got.error;
-        // **デスクトップ版の cmdClip と同じ呼び出し方にする。** 別の呼び出し方で確認すると、
-        // cmdClip の呼び出し方が変わった場合に、この項目だけが古い呼び出し方のまま通ってしまうため
-        // （この中には逆引用符を書けない。先頭の注意のとおり）。
+        // デスクトップ版の cmdClip と同じ呼び出し方にする。
+        // 呼び出し方が違うと、cmdClip の不具合を検出できないためである。
         const md = webToMd(bestPart(got.html), got.url);
         return md.includes('#') && md.length > 20;`, true);
 }
 
-/* 十六の二。**キーボードだけで一通り操作できるか**（依頼 447）
- *
- * ショートカットキーは2か所に書いてある。**表示する側**（CMDS の key）と、**処理する側**
- * （keydown の if の並び）である。別々に書いてあるため、片方だけを修正すると、メニューにも
- * パレットにも表示されているのに、押下しても何も起きないキーができる。
- *
- * 確認するのは2つである。**同じキーを、二つの命令が名乗っていないこと**（先に書いた命令が優先され、
- * あとの命令はそのキーで実行できないため）と、**一覧に載っているキーを押下すると
- * デスクトップ版の状態が変わること**。
- */
+/* 十六の二。ショートカットキーの重複が無く、一覧（CMDS の key）のキーがすべて動作することを確認する（依頼 447）。
+ * 一覧とキーを処理する側（keydown）は別に書いてあり、片方だけ直すと、動作しないキーが一覧に残る。 */
 
 await step('鍵：同じキーを、二つの命令が名乗っていない', `
     const seen = new Map();
@@ -994,8 +943,8 @@ await step('鍵：同じキーを、二つの命令が名乗っていない', `
     return dup.length ? dup.join(' / ') : true;
 `, true);
 
-// **この項目だけ待ち時間を長くする。** 約40個のキーを1つずつ、押下する前に状態を元に戻してから
-// 押下するため、初期設定の待ち時間では足りず、時間切れで失敗するため。
+// 次の項目だけ、待ち時間を 60 秒に延ばす。
+// 約40個のキーを、1つずつ状態を元に戻しながら押下するため、初期設定の待ち時間では時間切れになる。
 const patience = process.env.PATIENCE;
 process.env.PATIENCE = '60000';
 await step('鍵：表に載っているキーが、すべて動作する', `
@@ -1024,8 +973,8 @@ await step('鍵：表に載っているキーが、すべて動作する', `
             shiftKey: s.shift, altKey: s.alt, bubbles: true, cancelable: true,
         }));
     };
-    // **デスクトップ版の状態を記録する。** 何が起きたかまでは確認しない。確認しようとすると
-    // 命令ごとの確認を約40個書くことになり、保守できなくなるため。
+    // デスクトップ版の状態を文字列にする。キーの押下の前後で比べ、状態が変わったかだけを確認する。
+    // 命令ごとの動作は確認しない。
     const snap = () => JSON.stringify({
         view, zen, fontStep, railOff, listOff, tocOn,
         veil: !el('veil').hidden, more: !el('more').hidden,
@@ -1049,19 +998,15 @@ await step('鍵：表に載っているキーが、すべて動作する', `
         if (document.activeElement === el('find')) el('find').blur();
         el('say').classList.remove('on');
     };
-    // 押下する前に、キーが動作する状態にしておく。押下しても状態が変わらないのは、
-    // 「キーが動作していない」場合と「既にその状態になっている」場合の2通りがある。
-    // 後者を失敗として報告すると、この検査の結果を信頼できなくなるため。
+    // 押下する前に、キーが動作すると状態が変わる画面に整える。
+    // 既に押下後と同じ状態だと、動作したキーも「動作していない」と判定するためである。
     const pause = (ms) => new Promise((g) => setTimeout(g, ms));
     const NOTE = ${path('よくばり.md')};
     await openNote(NOTE);
     await pause(150);
     const first = editor ? editor.getValue() : '';
-    // 元に戻す操作の履歴を作る。**ノートを開き直すと履歴が消える**ため、そのキーを押下する直前に作る
-    // （前へ戻るキーが先に実行され、ノートを開き直しているため）。
-    // **保存は2回必要である。** 1回目は現在の状態を記録するだけで、履歴が積まれるのは
-    // 2回目からのため（keepStep）。**コード画面で**保存しないと、保存は表示画面の側の文字列を
-    // 使うため、エディタに入れた文字列が書き込まれない。
+    // 元に戻す操作の履歴を、対象のキーを押下する直前に作る。ノートを開き直すと履歴が消えるためである。
+    // コード画面で2回保存する。1回目は現在の状態の記録だけで、履歴が増えるのは2回目からである（keepStep）。
     const seed = async () => {
         await openNote(NOTE);
         await pause(150);
@@ -1083,8 +1028,8 @@ await step('鍵：表に載っているキーが、すべて動作する', `
     const dead = [];
     for (const c of CMDS) {
         if (!c.key) continue;
-        // **OS のダイアログを開くキーは押下しない。** ダイアログを閉じる人がいないため、
-        // ここで総ざらいが止まる（ダイアログを開く命令を await しないのと同じ理由）。
+        // OS のダイアログを開くキーは押下しない。
+        // ダイアログを閉じる操作を送れず、総ざらいが止まるためである。
         if (c.id === 'outside') continue;
         reset();
         if (ready[c.id]) await ready[c.id]();
@@ -1095,7 +1040,7 @@ await step('鍵：表に載っているキーが、すべて動作する', `
         if (snap() === before) dead.push(c.id + ' ' + c.key);
     }
     reset();
-    // 変更した文字列を元に戻す。このあとの往復の試験を、変更されたノートで始めないため。
+    // 変更した文字列を元に戻す。後続の往復の試験で、変更後のノートを使わないためである。
     await openNote(NOTE);
     await pause(150);
     setView('write');
@@ -1110,7 +1055,7 @@ await step('鍵：表に載っているキーが、すべて動作する', `
 `, true);
 if (patience === undefined) delete process.env.PATIENCE; else process.env.PATIENCE = patience;
 
-/* 十六の三。**ノートから使われていない画像**（依頼 449） */
+/* 十六の三。ノートから使われていない画像の一覧を確認する（依頼 449）。 */
 
 await step('使われていない画像：指されている 1 つは巻き込まない', `
     const got = await window.amber.call('spare', { path: state.root });
@@ -1130,15 +1075,11 @@ await step('使われていない画像：小さく並ぶ', `
     return cells > 0 && cells === shots;
 `, true);
 
-/* 十六の三の二。**ウィンドウをドラッグする領域の中に、押下できる要素を置かない**（依頼 477） */
+/* 十六の三の二。ウィンドウをドラッグする領域の中に、押下できる要素が無いことを確認する（依頼 477）。 */
 
 await step('上部のバー：押下できる要素が、ウィンドウをドラッグする領域の中に入っていない', `
-    // **none は「ドラッグしない」ではなく「ドラッグの領域から除外しない」という意味である。**
-    // 親要素がドラッグの領域（drag）の場合、何も指定していない子要素はその領域に含まれたままになり、
-    // OS が先にクリックを受け取る。その結果、onclick が一度も呼び出されない。
-    //
-    // **スクリプトから送ったクリックでは、この不具合を検出できない。** el.click() は OS を通らないため、
-    // タイトルを入力できない状態でも試験が通る。そのため、クリックの処理ではなく**ドラッグの領域の指定**を確認する。
+    // 領域の中の要素は、no-drag を指定しない限り OS が先にクリックを受け取り、onclick が呼び出されない。
+    // el.click() は OS を通らず不具合を検出できないため、クリックの結果ではなく CSS の指定を確認する。
     const region = (x) => getComputedStyle(x).webkitAppRegion;
     const stuck = [];
     for (const x of document.querySelectorAll(
@@ -1171,8 +1112,8 @@ await syncWalk();
 // 二十の四と十九の三〜十九の五。保存ディレクトリを2つにする・外のファイルを開いて直す（`walk-files.mjs`）。
 await import('./walk-files.mjs');
 
-// 二十。ようこそ画面（依頼 654）。総ざらいは**ようこそ画面を表示しない状態で始める**
-// （`walk.sh` が `greeted` を設定に記録する）ため、ここでは直接呼び出して確認する。
+// 二十。ようこそ画面を直接呼び出して確認する（依頼 654）。
+// 総ざらいは、`walk.sh` が設定に `greeted` を記録し、ようこそ画面を表示しない状態で始まる。
 await step('ようこそ画面：三行と、大きな一つと、小さな文字リンク', `
     const p = showHello();
     const box = el('hello');
@@ -1206,8 +1147,8 @@ await step('会社向け：保存場所の問いに、答えがある', `
         .map((x) => x.textContent);
     const head = document.querySelector('#veil #sheet .hd');
     const title = head ? head.textContent : '';
-    // **「このまま使う」で閉じられること**が重要である。閉じられないと、利用者が同じフォルダを選び直しても
-    // 「もう入っています」と表示されるだけで、先へ進めないため。
+    // 「このまま使う」を選択するとダイアログが閉じることを確認する。
+    // 閉じないと、利用者が今のフォルダを選び直しても「もう入っています」と表示され、先へ進めない。
     const keep = [...document.querySelectorAll('#veil #sheet .items .it')]
         .find((x) => x.textContent.includes('このまま使う'));
     if (!keep) { closeSheet(null); await p; OFFICE = was; return '選択肢: ' + names.join(' / '); }
@@ -1224,13 +1165,12 @@ await step('会社向け：保存場所の問いに、答えがある', `
 await step('ようこそ画面：会社向けのビルドには、出さない', `
     const was = OFFICE;
     OFFICE = true;
-    // **ようこそ画面そのものを表示しない**（本人が決めた決まり）。3つの特長のうち2つが共有の機能で、
-    // 依頼 602 で共有を無効にした会社向けのビルドでは、事実と異なる説明になるため。
+    // 会社向けのビルドでは、ようこそ画面を表示しないことを確認する。
+    // 3つの特長のうち2つが共有の機能の説明で、共有の無い会社向けのビルドでは事実と異なるためである（依頼 602）。
     const p = helloIfFirst({ greeted: false });
     await new Promise((g) => setTimeout(g, 500));
     const shown = !el('hello').hidden;
-    // **保存場所を確認するダイアログが表示される。** 閉じないと応答が返らないため、ここで閉じる
-    // （answering と同じ考え方。**スクリプトにバックティックは書かない**）。
+    // 保存場所を確認するダイアログを閉じる。閉じるまで helloIfFirst の応答が返らないためである。
     if (!el('veil').hidden) closeSheet(null);
     const road = await p;
     OFFICE = was;
@@ -1238,7 +1178,7 @@ await step('ようこそ画面：会社向けのビルドには、出さない',
     if (road !== 'place') return '戻り値が異なります: ' + road;
     return true;`, true);
 
-// 二十一。後片付けとして、総ざらいが作成したノートを削除する（`ask('delete')` で削除し、ゴミ箱へは入れない）
+// 二十一。後片付けとして、総ざらいが作成したノートを `ask('delete')` で削除する。
 await step('片づける', `
     for (const n of state.notes.filter((x) => relOf(x.book) === '歩き試し'
             || /複製|新しいノート|週報|二台目|名前は一行目から|ダイアログから作ったノート|終日の試し|今日の終日/.test(x.title || '')

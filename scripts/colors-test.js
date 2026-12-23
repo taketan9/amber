@@ -1,19 +1,6 @@
 #!/usr/bin/env node
-// **8色の表が、3か所でそろっているかを確認する試験**（依頼 711）。
-//
-//     node scripts/colors-test.js
-//
-// 色を決めるのは core（`caltint`）で、`#色:カーマイン` の「カーマイン」を
-// `#c0392b` に変換するのは core の役割。ただし **iPhone 版とデスクトップ版も同じ表を
-// 持っている。** 色を選択する丸のボタンを並べるために必要なためで、それは画面の役割。
-//
-// **3つの表が食い違うと、利用者に知らせずに誤った色になる。** 画面に「カーマイン」と表示して選択させ、
-// core が別の色を返すと、選択した色と表示される色が違う。しかも**一方の端末だけ**
-// ずれるため、気づくのは「iPhone と Mac で色が違う」と言われたときになる。
-//
-// これは `packaging/amber.py`（アイコンの葉の形を2か所で一致させる）と同じ形の検査。
-// 同じ表を複数の場所に持たせないのが基本方針だが、8色の表は画面が丸のボタンを描くのに必要なため、
-// **持たせたうえで、ずれたら試験を失敗させる。**
+// 色を選択する8色の表が、core・iPhone 版・デスクトップ版の3か所で同じかを確認する試験（依頼 711）。
+// 実行方法は `node scripts/colors-test.js` である。詳しい説明: docs/source-notes.ja.md
 'use strict';
 
 const { screenSource } = require('./gui-source');
@@ -36,8 +23,7 @@ function fromCore() {
     if (!block) { no('core の8色の表が見つかりません（caltint.rs の COLORS）'); return null; }
     const said = Number(block[1]);
     const out = [...block[2].matchAll(/\("(#[0-9a-f]{6})",\s*"([^"]+)"\)/g)].map((m) => [m[1], m[2]]);
-    // **宣言した数と、並んでいる数が一致しているかを確認する。** 一致を確認しないと、
-    // 書いたつもりの色が1つ抜けていても気づけないため。
+    // 宣言した色の数と、並んでいる色の数が一致しているかを確認する。
     if (out.length !== said) no(`core は ${said} 色と言っているのに、${out.length} 色しか並んでいません`);
     return out;
 }
@@ -64,9 +50,8 @@ const win = fromWindow();
 
 if (core && core.length === 0) no('core の表が空です');
 
-// **並び順まで確認する。** 色を選択するメニューと丸のボタンは、この表の順に色を並べる。
-// 順が違うと、同じ位置の色が端末によって変わるため。
-// 自動で割り当てる5色（`LANE_COLORS`）は別の表で、下で確認する。
+// 色の並び順も確認する。色を選択するメニューと丸のボタンは、表の順に色を並べる。
+// 順が違うと、同じ位置の色が端末によって異なる。
 for (const [who, got] of [['iPhone', phone], ['デスクトップ版', win]]) {
     if (!core || !got) continue;
     if (got.length !== core.length) {
@@ -81,9 +66,8 @@ for (const [who, got] of [['iPhone', phone], ['デスクトップ版', win]]) {
     }
 }
 
-// **タグに自動で割り当てる5色も、2か所でそろっているかを確認する**（依頼 748・試験の不備 T-004）。
-// デスクトップ版の `LANE_COLORS` と iPhone 版の `laneColors` の順が違うと、同じタグが
-// 端末によって違う色になるため。どれも8色の中の色であることも確認する。
+// タグに自動で割り当てる5色（`LANE_COLORS`・`laneColors`）も、両方で同じ順かを確認する（依頼 748・T-004）。
+// 順が違うと、同じタグが端末によって違う色になる。5色が8色の表にあることも確認する。
 const lane = (src, re) => { const m = src.match(re); return m ? [...m[1].matchAll(/'(#[0-9a-f]{6})'|"(#[0-9a-f]{6})"/g)].map((x) => x[1] || x[2]) : null; };
 const laneWin = lane(screenSource(), /const LANE_COLORS = \[([^\]]*)\]/);
 const lanePhone = lane(read('ios/Cian/CalPrefs.swift'), /static let laneColors = \[([^\]]*)\]/);

@@ -1,24 +1,5 @@
-/*
- * **zip ファイルを自前の処理で作成する**（依頼 550）。
- *
- *     const { zipDir } = require('./zip');
- *     zipDir('/path/to/amber-win-x64', '/path/to/out.zip');
- *
- * 外部のツールを呼び出さず、Node に含まれる `zlib` だけで作成する。
- *
- * **自前で作る理由。** 配布する zip を作成する場所には、社内ネットワークの外に接続できない
- * Windows も含まれる（依頼 550）。その環境に何がインストールされているかは当てにできないため。
- *
- * - `python3` は**ほぼ無い**（Windows の Python のコマンド名は `python` で、
- *   インストールされていないことのほうが多い）
- * - PowerShell の `Compress-Archive` はあるが、**日本語のファイル名が文字化けする。**
- *   Windows PowerShell 5.1 の `Compress-Archive` は UTF-8 のフラグ（汎用ビット 11）を
- *   設定しないので、`はじめにお読みください.txt` が別の文字で表示される端末がある
- *
- * このため**UTF-8 のフラグを必ず設定する。** zip を作成するのはこのファイルだけで、Mac も
- * Windows もこの処理を使う。ただし Mac の `.app` だけは `ditto` で作成する。`ditto` は
- * シンボリックリンクとリソースフォークを保持するので、この処理に置き換えると壊れるため。
- */
+/* zip ファイルを、Node の `zlib` だけで作成する（依頼 550）。日本語の名前のために UTF-8 のフラグを設定する。
+ * 使い方は `zipDir(フォルダ, 出力先)` である。詳しい説明: docs/source-notes.ja.md */
 const fs = require('node:fs');
 const path = require('node:path');
 const zlib = require('node:zlib');
@@ -61,28 +42,18 @@ function walk(dir, base, out) {
     return out;
 }
 
-/**
- * フォルダを 1 つの zip にする。**いちばん上のフォルダも含めて**入れる
- * （`ditto --keepParent` と同じ）。展開するとフォルダが 1 つ作成される。
- * フォルダを含めないと、展開した利用者のデスクトップに約 200 個のファイルが散らばるため。
- */
+/** フォルダを1つの zip にする。いちばん上のフォルダも含める（`ditto --keepParent` と同じ）。
+ * 含めないと、展開したデスクトップに約 200 個のファイルが直接置かれるためである。 */
 function zipDir(dir, out) {
     const base = path.dirname(dir);
     return zipFiles(walk(dir, base, []), out);
 }
 
-/**
- * 指定したファイルだけを 1 つの zip にする（依頼 639）。`rows` の各要素は `{ at, rel }` で、
- * `at` は実際のファイルのパス、`rel` は zip の中でのパスである。
- *
- * **フォルダをまとめて入れられない zip のための関数。** 同梱する側へ渡す
- * `amber-gui.zip` には `gui/**` と `packaging` の一部だけを入れ、それ以外は
- * 入れない。入れるファイルは呼び出す側が選び、この関数は zip にまとめるだけである。
- */
+/** 指定したファイルだけを1つの zip にする（依頼 639）。
+ * `rows` の各要素は `{ at, rel }` で、`at` は実際のファイルのパス、`rel` は zip の中でのパスである。 */
 function zipFiles(rows, out) {
-    // **フォルダの項目も書き込める**（`{ rel, dir: true }`）。ファイルの項目だけだと、
-    // Unix で展開したときに中に入れない（権限の無い）フォルダが作成されることがあるため
-    // （`packaging/gui_zip.py` のコメントを参照。同梱する側の CI がこれで止まった）。
+    // フォルダの項目（`{ rel, dir: true }`）も書き込む。
+    // ファイルの項目だけの zip は、Unix で展開すると、権限が無く中に入れないフォルダができる場合がある。
     const files = rows.map((r) => (r.dir
         ? { rel: r.rel.endsWith('/') ? r.rel : r.rel + '/', dir: true, st: { mtime: new Date(), mode: 0o40755 } }
         : { at: r.at, rel: r.rel, st: fs.statSync(r.at) }));
@@ -95,8 +66,8 @@ function zipFiles(rows, out) {
         const raw = f.dir ? Buffer.alloc(0) : fs.readFileSync(f.at);
         const sum = crc32(raw);
         const packed = zlib.deflateRawSync(raw, { level: 9 });
-        // **圧縮しても小さくならないファイルは、圧縮せずに入れる。** 既に圧縮されているもの
-        // （png・exe の中のリソース）は、deflate で圧縮するとサイズが増えることがあるため。
+        // 圧縮しても小さくならないファイルは、圧縮せずに入れる。
+        // 圧縮済みのデータ（png・exe の中のリソース）は、deflate でサイズが増える場合がある。
         const shrank = packed.length < raw.length;
         const body = shrank ? packed : raw;
         const how = shrank ? 8 : 0;
@@ -105,7 +76,7 @@ function zipFiles(rows, out) {
         const head = Buffer.alloc(30);
         head.writeUInt32LE(0x04034b50, 0);
         head.writeUInt16LE(20, 4);          // 展開に必要な版
-        head.writeUInt16LE(0x0800, 6);      // **名前は UTF-8**（ビット 11）
+        head.writeUInt16LE(0x0800, 6);      // 名前は UTF-8（ビット 11）
         head.writeUInt16LE(how, 8);
         head.writeUInt16LE(time, 10);
         head.writeUInt16LE(date, 12);
@@ -131,9 +102,8 @@ function zipFiles(rows, out) {
         dir1.writeUInt32LE(0, 30);          // extra + comment
         dir1.writeUInt16LE(0, 34);          // ディスク番号
         dir1.writeUInt16LE(0, 36);          // 内部ファイル属性
-        // **実行権限を残す。** Windows では意味を持たないが、Mac や Linux で
-        // 展開したときに `amber-server` を実行できないと、起動が止まるため。
-        // フォルダには MS-DOS のディレクトリ属性も設定する（Windows のツールが参照するため）。
+        // 実行権限を残す。Mac や Linux で展開したときに、`amber-server` を実行できるようにするためである。
+        // フォルダには MS-DOS のディレクトリ属性も設定する。Windows のツールが参照するためである。
         dir1.writeUInt32LE(f.dir
             ? ((0o40755 << 16) | 0x10) >>> 0
             : ((f.st.mode & 0o7777) || 0o644) << 16, 38);

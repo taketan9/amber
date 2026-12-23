@@ -1,14 +1,6 @@
 #!/usr/bin/env python3
-"""接続している実機を、1台を1行で表示する（依頼 541）。
-
-    名前<TAB>入れるときの識別子<TAB>ビルドに使う識別子<TAB>機種<TAB>困りごと
-
-**名前で突き合わせない。** `devicectl list devices` の文字の出力では、名前の
-「の」が `?` に変わり、`xcodebuild -showdestinations` 側の名前と一致しない。
-その結果、一致しなかった端末が通知されずに対象から外れるため。
-JSON の出力を読めば、**インストールに使う識別子（identifier）と、ビルドに使う
-識別子（udid）の両方**をそのまま取得できるので、端末を取り違えない。
-"""
+"""接続している実機を、1台を1行のタブ区切りで表示する（依頼 541）。列の説明: docs/source-notes.ja.md
+識別子は JSON の出力から取得する。文字の出力では、端末の名前の「の」が `?` に変わり、照合できない。"""
 
 import json
 import subprocess
@@ -35,9 +27,8 @@ def main() -> int:
         hw = x.get("hardwareProperties") or {}
         udid = hw.get("udid") or ""
         model = hw.get("marketingName") or hw.get("productType") or ""
-        # **入れられない理由は、端末が知っている**（依頼 542）。端末が報告する
-        # 状態をそのまま表示する。スクリプトが推測した理由（「ロックされているか、
-        # 接続されていません」など）を並べても、利用者は何をすればよいか分からないため。
+        # インストールできない理由は、端末が報告する状態から表示する（依頼 542）。
+        # 推測した理由を並べると、利用者が行う操作を判断できないためである。
         trouble = ""
         if (props.get("developerModeStatus") or "") == "disabled":
             trouble = ("デベロッパモードがオフです（設定 → プライバシーとセキュリティ"

@@ -1,14 +1,6 @@
 #!/bin/zsh
-# **iPhone の総ざらい**（依頼 448）。デスクトップ版の `walk.sh` に相当する。
-#
-#     scripts/walk-phone.sh
-#
-# 起動オプション `--walk` を付けて起動すると、iPhone 版は画面の代わりに `ios/Cian/Walk.swift` を実行し、
-# 失敗した件数を表示して自分で終了する。`Walk.swift` は `#if DEBUG` の中にあるため、配布するアプリには含まれない。
-#
-# **アプリを削除してから入れ直し、空の状態から始める。** そのため、保存ディレクトリを決める処理も、
-# サンプルのノートを入れる処理も、毎回実行される。デスクトップ版の `first-run.sh` と同じ考え方である。
-# 利用者のノートは変更しない。シミュレータの iPhone 版は、アプリ専用の保存領域の中で動くため。
+# iPhone 版の総ざらいを、シミュレータで1回実行する（依頼 448）。実行方法は `scripts/walk-phone.sh` である。
+# `--walk` を付けて起動し、`ios/Cian/Walk.swift` の項目を実行する。詳しい説明: docs/source-notes.ja.md
 set -e
 here="${0:A:h}"
 root="${here:h}"
@@ -24,8 +16,7 @@ quit() {
 }
 trap quit EXIT INT TERM
 
-# Web ページの取り込みを確認するための、手元のページを1つ作成する。**外部のページでは試験しない。**
-# 外部のページの内容が変わった場合に、失敗の原因が amber か相手のページかを区別できなくなるため。
+# ディスクの空きが少ない場合は始めない。
 need="${NEED_MB:-1500}"
 free="$(df -m "${TMPDIR:-/tmp}" | awk 'NR==2 { print $4 }')"
 if [ "$free" -lt "$need" ]; then
@@ -33,6 +24,8 @@ if [ "$free" -lt "$need" ]; then
   exit 1
 fi
 rm -rf "$work"; mkdir -p "$work"
+# Web ページの取り込みに使うページを作成する。外部のページでは試験しない。
+# 外部のページは内容が変わり、失敗の原因が amber かページかを区別できないためである。
 cat > "$work/index.html" <<'PAGE'
 <!doctype html><html lang="ja"><head><meta charset="utf-8">
 <title>取り込みの試し | example</title></head><body>
@@ -47,11 +40,11 @@ PAGE
 printf 'BEGIN:VCALENDAR\r\nVERSION:2.0\r\nX-WR-CALNAME:%s\r\nBEGIN:VEVENT\r\nDTSTART;TZID=Asia/Tokyo:20260904T183000\r\nSUMMARY:%s\r\nLOCATION:%s\r\nEND:VEVENT\r\nBEGIN:VEVENT\r\nDTSTART;VALUE=DATE:20260921\r\nDTEND;VALUE=DATE:20260924\r\nSUMMARY:%s\r\nEND:VEVENT\r\nBEGIN:VEVENT\r\nDTSTART;TZID=Asia/Tokyo:20260907T200000\r\nRRULE:FREQ=WEEKLY;BYDAY=MO\r\nSUMMARY:%s\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n' \
   '家の予定' '歯医者' '駅前' '旅行' 'ごみ出し' > "$work/away.ics"
 
-# **サーバーは括弧（サブシェル）の中で起動しない。**
-# 括弧の中で起動すると `$!` がサブシェルのプロセス番号になり、終了処理でサーバーが停止されずに残るため。
+# サーバーは、括弧（サブシェル）を使わずに起動する。
+# 括弧の中で起動すると、`$!` がサブシェルの番号になり、終了処理でサーバーを停止できない。
 python3 -m http.server "$port" --directory "$work" >/dev/null 2>&1 &
 site=$!
-# **偽の Google Drive**（依頼 500）。iPhone 版の同期を、Google に接続せずに試験するため。
+# 偽の Google Drive を起動する（依頼 500）。iPhone 版の同期を、Google に接続せずに試験する。
 driveport="${DRIVEPORT:-8733}"
 (node "$here/fake-drive.js" "$driveport" >/dev/null 2>&1 &)
 
@@ -71,12 +64,12 @@ fi
 built=$(ls -d ~/Library/Developer/Xcode/DerivedData/Cian-*/Build/Products/Debug-iphonesimulator/Cian.app 2>/dev/null | head -1)
 [ -d "$built" ] || { echo "ビルドした iPhone 版（Cian.app）が見つかりません。"; exit 2 }
 
-# **アプリを削除してから入れる。** 前回のノートが残っていると、「2回目は増えない」の確認が
-# 1回目から2回目の状態で始まり、初回の処理を確認できないため。
+# アプリを削除してから入れ、ノートの無い状態から始める。
+# 前回のノートが残っていると、サンプルのノートを入れる初回の処理を確認できないためである。
 xcrun simctl uninstall "$boot" "$app" >/dev/null 2>&1 || true
 xcrun simctl install "$boot" "$built"
-# **カレンダーへのアクセスを先に許可しておく。** 総ざらいは許可を求める画面のボタンを押下できない。
-# そのため、ここで許可しておかないと「許可されていない」場合の処理しか確認できない（依頼 460）。
+# カレンダーへのアクセスを許可しておく（依頼 460）。
+# 総ざらいは許可を求める画面のボタンをタップできず、許可が無い場合の処理しか確認できなくなるためである。
 xcrun simctl privacy "$boot" grant calendar "$app" >/dev/null 2>&1 || true
 
 out="$work/out.txt"
@@ -105,8 +98,8 @@ if [ -n "$late" ]; then
 fi
 xcrun simctl uninstall "$boot" "$app" >/dev/null 2>&1 || true
 
-# **`set -e` の下では `a && exit 1` と書かない。**
-# grep が一致しなかった場合に grep 自体の失敗でスクリプトが終了し、試験が通ったのに失敗として終わるため。
+# `set -e` の下では、`a && exit 1` ではなく if で書く。
+# grep が一致しなかった場合に、スクリプトが grep の終了コードで終わり、合格した試験が失敗になるためである。
 if grep -q 'おかしいです' "$out"; then
   exit 1
 fi

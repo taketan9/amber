@@ -1,29 +1,14 @@
-/* 総当たり（位置×操作の総当たり）のうち、**アプリの中で動く部分**。
- *
- *     scripts/grid.mjs が CDP でデスクトップ版に読み込ませ、`__g.…` として呼び出す。
- *
- * このファイルが持つのは「caret をどこに置くか」「どう操作するか」「現在何が表示されているか」だけである。
- * **何が正しいかは判断しない。** 判断は `grid.mjs` が行う。
- *
- * **切り出した表示画面のコードと同じ決まりで書く。** 画面の要素を直接操作せず、`el('read')` と
- * デスクトップ版の関数（`openNote`・`setView`・`save`・`MARKS`・`putFace`…）だけを呼び出す。
- * iPhone 版の `WKWebView` で使う場合に、そのまま読み込めるようにするためである。
- *
- * **このファイルは通常の JS のファイルである。** `walk.mjs` の先頭の注意（逆引用符と
- * 円記号をテンプレートの中に書けない）は、このファイルには当てはまらない。
- * `grid.mjs` がこのファイルを読み込み、そのまま `Runtime.evaluate` に渡すためである。
- */
+/* 総当たりのうち、デスクトップ版の画面の中で動く部分。`grid.mjs` が読み込ませ、`__g.…` として呼び出す。
+ * 操作と状態の取得だけを行い、結果が正しいかは `grid.mjs` が判断する。詳しい説明: docs/source-notes.ja.md */
 window.__g = {
-    /// 現在操作の対象にしている1行の要素と、その中の caret の位置。
+    /// 操作の対象にしている1行の要素と、要素の中の caret の位置。
     line: null,
     pos: 0,
 
     pause(ms) { return new Promise((g) => setTimeout(g, ms)); },
 
-    /// 本文をすべて置き換えて、表示画面を作り直す。**front matter は残す。**
-    ///
-    /// `readSourceEdit` と同じ書き方（front matter の後ろに1行空ける）にする。
-    /// 空けないと、本文を置いただけで往復の試験に差分が出るため。
+    /// 本文をすべて置き換えて、表示画面を作り直す。front matter は残す。
+    /// `readSourceEdit` と同じように front matter の後ろに1行空けないと、往復の試験に差分が出る。
     async body(md, note) {
         if (!state.open || state.open.path !== note) {
             await openNote(note);
@@ -67,7 +52,7 @@ window.__g = {
         return n ? n.closest('li, p, h1, h2, h3, h4, h5, h6, td, th') : null;
     },
 
-    /// 表示画面の直下で、そのノードを含むブロックの番号を返す。
+    /// 表示画面の直下で、`node` を含むブロックの番号を返す。
     blockIndex(node) {
         const box = el('read');
         let n = node && node.nodeType === 3 ? node.parentElement : node;
@@ -75,11 +60,8 @@ window.__g = {
         return n ? [...box.children].indexOf(n) : -1;
     },
 
-    /// `text` の**先頭・中央・末尾**に caret を置く。
-    ///
-    /// **利用者が押下したときと同じ手順にする。** 画面にフォーカスを渡し、選択範囲を置き、
-    /// `selectionchange` を発生させる。デスクトップ版はこのイベントで caret の位置を記録するため（依頼 461）。
-    /// 戻り値は、caret を置いたノードとブロックの番号、およびノードの文字列の中で何文字目か。
+    /// `text` の先頭・中央・末尾に caret を置き、置いたノード・ブロックの番号・ノードの中の文字の位置を返す。
+    /// デスクトップ版は `selectionchange` で caret の位置を記録するため、イベントも発生させる（依頼 461）。
     spot(text, where) {
         const box = el('read');
         let node;
@@ -167,7 +149,7 @@ window.__g = {
             : blockToMd(n)));
     },
 
-    /// 現在の状態を返す。**判断はせず**、表示されているものを返すだけとする。
+    /// 現在表示されているものを返す。正しいかどうかの判断はしない。
     state() {
         const box = el('read');
         const sel = getSelection();
@@ -178,7 +160,7 @@ window.__g = {
         try { again = paperToMd(box, state.head); } catch (e) { again = 'throw: ' + e.message; }
         return {
             md: whole(),
-            // **front matter を付けて返す。** `whole()` と同じ形で比較できるようにするため。
+            // `whole()` と同じ形で比較できるように、front matter を付けて返す。
             again: typeof again === 'string' && !again.startsWith('throw:') ? state.head + again : again,
             caretRead,
             focusRead: document.activeElement === box || box.contains(document.activeElement),
@@ -218,8 +200,8 @@ window.__g = {
         return true;
     },
 
-    /// 絵文字を、**絵文字の一覧を開いてから**入力する。
-    /// 一覧を開くとフォーカスが一覧へ移り、それが依頼 461 の不具合の原因だったため、開かずに入力すると試験にならない。
+    /// 絵文字の一覧を開いてから、絵文字を入力する。一覧を開くとフォーカスが一覧へ移るため、
+    /// 開かずに入力すると、caret の位置が失われる不具合（依頼 461）を検出できない。
     async face(ch) {
         await openEmoji();
         await this.pause(200);

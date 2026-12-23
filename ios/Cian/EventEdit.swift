@@ -1,13 +1,7 @@
 import SwiftUI
 
-/// **予定を修正する画面**（依頼 754）。
-///
-/// 修正できる項目は、デスクトップ版（`askEvent` の修正の形）と同じである。
-/// 対象は、タイトル・日付・終日・開始・終了・日をまたぐ（いつまで）と、
-/// グループの予定の場合は「だれの」である。
-///
-/// **登録先・アラーム・色は表示しない。** 登録先を変えることは別の予定表へ移すことに
-/// なり、色は「色を変える」で修正するため。
+/// 予定を修正する画面（依頼 754）。項目は、デスクトップ版の `askEvent` の修正の画面と同じである。
+/// 登録先と色は別のメニューで変更するため、登録先・アラーム・色は表示しない。
 struct EventEdit: View {
     let slot: Calendaring.Slot
     /// グループカレンダーの名前（空の場合は、まだ作成していない）。
@@ -38,14 +32,14 @@ struct EventEdit: View {
     @State private var said = ""
     @State private var naming = false
     @State private var typed = ""
-    /// 現在の予定の内容を入力欄に設定し終えたか。**設定し終えるまでは、開始を変更しても
-    /// 終了を一時間後に設定し直さない。** 設定し直すと、画面を開いただけで終わりの時刻が変わるため。
+    /// 現在の予定の内容を、入力欄に設定し終えたか。設定し終えるまでは、終了の時刻を自動で変えない。
+    /// 開始を設定しただけで、終了が一時間後に変わり、予定の内容と異なる時刻になるため。
     @State private var ready = false
 
     private var isGroup: Bool { !groupName.isEmpty && slot.from == groupName }
 
-    /// 十五分刻みの時刻に、現在の予定の時刻を加えた一覧。予定表アプリで 10:10 と入力した
-    /// 予定を開いても、その時刻が選択肢から消えないようにするため。
+    /// 十五分刻みの時刻に、現在の予定の時刻を加えた一覧を返す。
+    /// 予定表アプリで 10:10 と登録した予定も、開いたときの時刻のまま選択できるようにするため。
     private func choices(_ now: String) -> [String] {
         EventForm.times.contains(now) || now.isEmpty ? EventForm.times : (EventForm.times + [now]).sorted()
     }
@@ -116,7 +110,7 @@ struct EventEdit: View {
         until = Self.date(manyDays ? last : first) ?? date
         known = CalPrefs.tagsKnown
         who = slot.tags
-        // 予定に付いている名前のうち、この端末がまだ読み込んでいない名前も表示する。
+        // 予定に付いている名前のうち、iPhone に保存されていない名前も、選択肢に加える。
         for t in slot.tags where !known.contains(t) { known.append(t) }
         DispatchQueue.main.async { ready = true }
     }

@@ -3,12 +3,8 @@
 
 use super::*;
 
-/// ---- 以前の版（履歴） ----------------------------------------------
-///
-/// **履歴の判断は core で行う。** いつ 1 世代として保存するか、何世代残すか、いつ削除するかは、
-/// デスクトップ版と iPhone 版で同じである必要がある。同じフォルダを 2 つの端末で使うため、
-/// 決まりが異なると、片方の端末が削除した版を、もう片方の端末が残っていると判断するため。
-/// 現在の内容を 1 つの版として保存する。前回の保存から `gap` 秒たっていない場合は何もしない。
+/// 現在の内容を、履歴の 1 つの版として保存する。前回の保存から `gap` 秒たっていない場合は保存しない。
+/// 保存する間隔や残す数がデスクトップ版と iPhone 版で異ならないように、`crate::history` が判定する。
 pub(super) fn keep(p: &serde_json::Value) -> anyhow::Result<serde_json::Value> {
     let root = std::path::PathBuf::from(arg(p, "root"));
     let note = std::path::PathBuf::from(arg(p, "path"));
@@ -72,16 +68,8 @@ pub(super) fn restore(p: &serde_json::Value) -> anyhow::Result<serde_json::Value
     Ok(serde_json::json!({ "put": put, "kept": kept }))
 }
 
-/// バックアップを、どこにでも保存できる zip として作成する。
-///
-/// 範囲は呼び出し側が選択し、結果は zip のファイルで返す。amber はクラウドの保存先を知らないが、
-/// iPhone の共有シートはすべての保存先を扱えるため。フォルダのコピーではなく zip にする理由は、
-/// フォルダはメールアプリに添付できないためである。
-///
-/// `all`: ノートのルート配下のすべて。画像も含む。
-/// `book`: ノートブック 1 つとその配下。
-/// `tag`: そのタグを持つすべてのノート。場所は問わない。
-/// `note`: ノート 1 つ。
+/// バックアップの zip を作成する。`scope` は `all`（すべて）・`book`・`tag`・`note` のどれかである。
+/// `what` には、`book` の場合はフォルダ、`tag` の場合はタグ、`note` の場合はノートのパスを渡す。
 pub(super) fn backup(p: &serde_json::Value) -> anyhow::Result<serde_json::Value> {
     let root = std::path::PathBuf::from(arg(p, "path"));
     let scope = arg(p, "scope");
@@ -135,8 +123,8 @@ pub(super) fn backup(p: &serde_json::Value) -> anyhow::Result<serde_json::Value>
     let cancel = std::sync::atomic::AtomicBool::new(false);
     let mut nothing = |_: usize, _: usize| {};
     let mut ctl = crate::Ctl { cancel: &cancel, on_progress: &mut nothing };
-    // 何のバックアップかを zip の中に書いておく。戻す際に、先頭のフォルダを外すかどうかを
-    // この情報で決めるため（`zipbox::LABEL` を参照）。
+    // バックアップの範囲を zip の中に書く。
+    // 復元する際に、先頭のフォルダの名前を取り除くかどうかを判定するために使う（`zipbox::LABEL`）。
     let label = serde_json::json!({
         "scope": scope, "what": what, "made": crate::note::today(),
     })

@@ -4,14 +4,8 @@ import CryptoKit
 import Security
 import UIKit
 
-/// **Google Drive と通信する処理**（iPhone 版・依頼 500）。デスクトップ版の `gui/drive.js` と同じ処理である。
-///
-/// 利用者がタップするのは「Google でサインイン」だけとする。URL の入力や、Drive の設定画面の
-/// 操作は求めない（本人の決定）。アクセスのためのキーはキーチェーンに保存する。**同期の判断はしない。**
-/// 何を同期するかは core の `syncplan` が決め、同期を実行するのは `Syncing` である。ここは通信だけを行う。
-///
-/// iOS 用のクライアント ID には秘密の値が無い（Google の仕様）ため、
-/// アプリに埋め込んでよい。認証後の戻り先は、そのクライアントの URL スキームである。
+/// Google Drive と通信する処理（依頼 500・デスクトップ版の `gui/drive.js` と同じ）。
+/// 同期する対象は core の `syncplan` が決め、`Syncing` が実行する。詳しい説明: docs/source-notes.ja.md
 final class Drive {
     static let shared = Drive()
 
@@ -19,10 +13,8 @@ final class Drive {
     static let scheme = "com.googleusercontent.apps.306373349806-paqosepmbnclbibibnq9ktodk42h6qbr"
     static let redirect = scheme + ":/oauth2redirect"
     static let scope = "https://www.googleapis.com/auth/drive.file"
-    /// **カレンダーの権限は、必要になった時点で追加する**（依頼 532・デスクトップ版の `CAL_SCOPE` と同じ）。
-    /// ノートの同期だけを使う利用者には、カレンダーの権限を求めない。同意の画面に
-    /// 並ぶ権限が増えるほど、同意せずに中止する利用者が増えるためである。`calendar.app.created` は
-    /// 「アプリが自分で作成したカレンダーだけ」を対象とする権限で、**非機密**（Google の審査が不要）である。
+    /// カレンダーの権限。amber が作成したカレンダーだけを対象とし、Google の審査が不要である（依頼 532）。
+    /// ノートの同期だけを使う利用者に求めないように、カレンダーを使う時点で追加する。
     static let calScope = "https://www.googleapis.com/auth/calendar.app.created"
     static let homeName = "ambər"
 
@@ -34,7 +26,7 @@ final class Drive {
     private var revokeUrl: String { env["AMBER_DRIVE_URL"].map { $0 + "/revoke" } ?? "https://oauth2.googleapis.com/revoke" }
     private var fakeToken: String? { env["AMBER_DRIVE_TOKEN"] }
 
-    /// この端末の名前（ほかの端末に「誰が変更したか」を表示するために使う）。
+    /// 端末の名前。ほかの端末で、だれが変更したかを表示するために使う。
     var by: String { env["AMBER_DEVICE"] ?? UIDevice.current.name }
 
     struct Who: Codable, Equatable { let name: String; let email: String }
@@ -43,8 +35,8 @@ final class Drive {
         var refresh: String?
         var until: TimeInterval
         var who: Who?
-        /// **実際に付与された権限**（要求した権限ではない）。拒否された権限を持っていると
-        /// 判断すると、その権限を使う時点まで誤りに気づけないためである。
+        /// 実際に付与された権限。
+        /// 利用者が一部の権限を拒否する場合があるため、要求した権限とは別に保存する。
         var scope: String?
     }
     struct Remote { let rel: String; let id: String; let tag: String; let by: String }
@@ -89,18 +81,15 @@ final class Drive {
             .replacingOccurrences(of: "/", with: "_").replacingOccurrences(of: "=", with: "")
     }
 
-    /// その権限を持っているかを返す。**API を呼び出す前に確認する。** 権限が無いまま呼び出すと、
-    /// 利用者には「HTTP 403」としか表示されないためである。
+    /// 指定した権限が付与されているかを返す。
+    /// 権限が無いまま API を呼び出すと「HTTP 403」としか表示されないため、呼び出す前に確認する。
     func grants(_ one: String) -> Bool {
         guard let kept = load() else { return false }
         return (kept.scope ?? Self.scope).split(separator: " ").map(String.init).contains(one)
     }
 
-    /// 利用者にブラウザで「許可」をタップしてもらい、受け取ったコードをキーに交換してキーチェーンに保存する。
-    /// 戻り値はサインインしたアカウントである。`want` を渡すと、その権限だけを追加で要求する。
-    ///
-    /// **この関数には `@MainActor` を付ける。** ブラウザの画面を表示するためである。
-    /// 付ける位置を誤っても、ビルドは成功するため注意する。
+    /// ブラウザでサインインし、受け取ったコードをキーに交換してキーチェーンに保存する。
+    /// サインインしたアカウントを返す。`want` を渡すと、指定した権限だけを追加で要求する。
     @MainActor
     func signIn(want: String? = nil) async throws -> Who {
         var raw = [UInt8](repeating: 0, count: 32)
@@ -116,8 +105,8 @@ final class Drive {
             .init(name: "redirect_uri", value: Self.redirect),
             .init(name: "response_type", value: "code"),
             .init(name: "scope", value: want ?? Self.scope),
-            // **以前に付与された権限を残す。** 残さないと、カレンダーの権限を
-            // 追加した時点で Drive の権限が消え、同期が通知なく止まるためである。
+            // 以前に付与された権限を残す。
+            // 残さないと、カレンダーの権限を追加した時点で Drive の権限が消え、同期が止まる。
             .init(name: "include_granted_scopes", value: "true"),
             .init(name: "code_challenge", value: challenge),
             .init(name: "code_challenge_method", value: "S256"),
@@ -236,24 +225,16 @@ final class Drive {
         s.addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? s
     }
 
-    /// **グループカレンダーを 1 つ作成する**（依頼 532）。戻り値は `(id, name)` である。
-    ///
-    /// **利用者のタップは 1 回で済むようにする。** サインインもカレンダーの権限も、この関数で処理し、
-    /// 利用者に複数の手順を求めない。まだ Google にサインインしていない場合は、2 つの権限をまとめて
-    /// 要求する（「サインイン」と「カレンダーの権限」で、ブラウザを 2 回開かせないため）。
-    ///
-    /// **予定の読み書きには、この関数を使わない。** 作成したカレンダーは、Google の
-    /// アカウントが iPhone に追加してあれば、端末のカレンダーに同期される。
-    /// それ以降は EventKit が処理するため、amber からの通信は不要である。
+    /// グループカレンダーを1つ作成し、`(id, name)` を返す（依頼 532）。必要な場合は、サインインと権限の要求も行う。
+    /// ブラウザを1回だけ開くように、未サインインの場合は Drive とカレンダーの権限をまとめて要求する。
     func makeGroupCalendar(named name: String) async throws -> (id: String, name: String) {
         if !grants(Self.calScope) {
             let want = (load() == nil) ? Self.scope + " " + Self.calScope : Self.calScope
             _ = try await signIn(want: want)
             if !grants(Self.calScope) { throw Trouble.bad("カレンダーへのアクセスが許可されませんでした") }
         }
-        // **タイムゾーンを指定する**（依頼 706）。指定しないと、Google は UTC のカレンダーを作成する。
-        // UTC のカレンダーに Google の画面から予定を追加すると、初期値の時刻が
-        // 日本時間から 9 時間ずれるためである。このため、端末のタイムゾーンを渡す。
+        // 端末のタイムゾーンを指定する（依頼 706）。
+        // 指定しないと UTC のカレンダーになり、Google の画面で追加する予定の時刻が、日本時間から 9 時間ずれる。
         let body = try JSONSerialization.data(withJSONObject: [
             "summary": name, "timeZone": TimeZone.current.identifier,
         ])
@@ -263,13 +244,8 @@ final class Drive {
         return (id, (got["summary"] as? String) ?? name)
     }
 
-    /// **グループカレンダーを削除する**（依頼 535）。所有者が削除すると、グループの
-    /// ほかの人の画面からも削除される。呼び出し側は、利用者がタップする前にそのことを表示すること。
-    ///
-    /// **Google 側に既に無い場合は、削除が完了したものとして扱う**（依頼 536）。利用者が Google の
-    /// 画面で先に削除している場合がある。そこで「Not Found」のエラーで止まると、
-    /// **amber に保存したカレンダーの設定を削除できなくなる**ためである。戻り値は「実際に削除したか」で、
-    /// `false` は「既に無かった」ことを表す。
+    /// グループカレンダーを削除する（依頼 535）。所有者が削除すると、グループ全員の画面から削除される。
+    /// Google 側に既に無い場合は、エラーにせず `false` を返し、amber の設定を削除できるようにする（依頼 536）。
     @discardableResult
     func dropGroupCalendar(_ id: String) async throws -> Bool {
         guard !id.isEmpty else { throw Trouble.bad("削除するカレンダーが特定できません") }
@@ -307,8 +283,8 @@ final class Drive {
         if dirIds.isEmpty {
             let got = try await json("/drive/v3/files?q=" + Self.q("appProperties has { key='amber' and value='dir' } and trashed=false") + "&fields=files(id,appProperties,ownedByMe)&pageSize=1000")
             for f in got["files"] as? [[String: Any]] ?? [] {
-                // **ほかの人のフォルダは含めない**（RQ-F-SYN-23・`gui/drive.js` の `dir` と同じ）。共有されたフォルダも
-                // 同じ印を持つため、含めると自分のノートを相手のフォルダへアップロードするためである。
+                // ほかの人のフォルダは含めない（RQ-F-SYN-23・`gui/drive.js` の `dir` と同じ）。
+                // 共有されたフォルダも `appProperties` の値が同じで、自分のノートの保存先と誤るためである。
                 if (f["ownedByMe"] as? Bool) == false { continue }
                 if let ap = f["appProperties"] as? [String: Any], let rel = ap["rel"] as? String, let id = f["id"] as? String { dirIds[rel] = id }
             }
@@ -329,12 +305,8 @@ final class Drive {
     /// ほかの人から受け取った共有フォルダ（RQ-F-SYN-23）。`files` の `rel` は、共有フォルダからの相対パスである。
     struct Inbox { let id: String; let name: String; let rel: String; let by: String; var files: [Remote] }
 
-    /// Drive 上にあるノートと画像の一覧を、自分の保存ディレクトリのものと、受け取った共有フォルダのものに分けて返す。
-    ///
-    /// 分け方は `gui/drive.js` の `snapshot` と同じで、ノートが入っている Drive のフォルダの所有者で決める。
-    /// - ほかの人のフォルダに入っているノートは `inbox` に入れる。自分がそのフォルダに書いたノートも同じである
-    /// - 自分のフォルダに入っているノートは `mine` に入れる。共有した相手が書いたノートも同じである
-    /// - どちらのフォルダにも入っていない、ほかの人のノートは対象にしない（依頼 521）
+    /// Drive 上のノートと画像の一覧を、フォルダの所有者によって `mine` と `inbox` に分けて返す。
+    /// `inbox` は受け取った共有フォルダのもの。どちらのフォルダにも無い、ほかの人のノートは含めない（依頼 521）。
     func snapshot() async throws -> (mine: [Remote], inbox: Inbox?) {
         var dirs: [[String: Any]] = []
         var pageToken = ""
@@ -392,8 +364,8 @@ final class Drive {
         try await snapshot().mine
     }
 
-    /// 共有フォルダに人を招待する（RQ-F-SYN-23）。常に「編集できる」権限で招待する（利用者の決定）。
-    /// フォルダに `share: "1"` の印を付ける。招待された人の amber は、この印で共有フォルダを見つける。
+    /// 共有フォルダに、「編集できる」権限で人を招待する（RQ-F-SYN-23）。
+    /// 招待された人の amber は、フォルダの `appProperties` の `share: "1"` をもとに共有フォルダを見つける。
     func invite(rel: String, email: String) async throws {
         let mail = email.trimmingCharacters(in: .whitespaces)
         guard mail.range(of: "^[^@\\s]+@[^@\\s]+$", options: .regularExpression) != nil else {
@@ -413,8 +385,8 @@ final class Drive {
                 "heic": "image/heic", "bmp": "image/bmp", "svg": "image/svg+xml"][e] ?? "application/octet-stream"
     }
 
-    /// 1 件のファイルをアップロードする（`id` があれば上書きする）。対象は文字列か画像で、戻り値は新しい id である。
-    /// `into` がある場合は、そのフォルダへアップロードする（受け取った共有フォルダ・RQ-F-SYN-23）。
+    /// 文字列か画像のファイルを1件アップロードし、ファイルの id を返す。`id` を渡すと上書きする。
+    /// `into` を渡すと、指定したフォルダ（受け取った共有フォルダ）へアップロードする（RQ-F-SYN-23）。
     func upload(rel: String, text: String? = nil, bytes: Data? = nil, print: String, id: String?, into: String? = nil) async throws -> String {
         let relDir = rel.contains("/") ? String(rel[..<rel.lastIndex(of: "/")!]) : ""
         let parent: String?
@@ -446,7 +418,7 @@ final class Drive {
         let (data, _) = try await api("/drive/v3/files/" + Self.q(id) + "?alt=media")
         return data
     }
-    /// Drive 上のファイルを削除する（Drive のゴミ箱へ移す）。
+    /// Drive 上のファイルを、`trashed` にして削除する。利用者は Drive の画面から元に戻せる。
     func trash(_ id: String) async throws {
         _ = try await json("/drive/v3/files/" + Self.q(id), method: "PATCH",
                            body: try JSONSerialization.data(withJSONObject: ["trashed": true]), contentType: "application/json")

@@ -1,21 +1,5 @@
-//! OneNote を取り込む（依頼 621）。⚙「OneNote を取り込む」の処理を実装する。
-//!
-//! **ファイルの読み込みは `amber-onenote` が行い、どこにどういう名前で保存するかはこのモジュールが決める。**
-//! 名前の決まり（名前は 60 文字まで・使えない文字は `-`・同じ名前には `-2`）は
-//! `note::file_stem` と `note::create` の決まりをそのまま使う。取り込んだ
-//! ノートと手で作成したノートが、同じフォルダの中で別の決まりの名前にならないようにするため。
-//!
-//! 保存する場所の構成（本人が確認したもの）:
-//!
-//! ```text
-//! <出力先>/<ノートブック>/<セクショングループ>/…/<セクション>/<ページ>.md
-//!                                                        /attachments/<ページ>-001.png
-//! ```
-//!
-//! **一度にすべてを書き込まない。** エンジンは 1 本のスレッドで順にリクエストを処理するため、大きい
-//! `.onepkg` を 1 回の呼び出しで書き込むと、その間は画面からのどの問い合わせにも応答できなくなる。
-//! `open` で読み込みを終えてメモリに保持し、書き込みは `write` で**セクションを 1 つずつ**行う。
-//! これにより、デスクトップ版は書き込みの合間に「3/12」のような進み具合を表示できる。
+//! OneNote のファイルを Markdown のノートとして保存する（依頼 621）。ファイルの解析は `amber-onenote` が行う。
+//! 詳しい説明: docs/source-notes.ja.md
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -23,8 +7,8 @@ use std::sync::Mutex;
 
 use amber_onenote::{Opened, PageOut};
 
-/// 開いた OneNote の内容を保持する場所。**キーは数値とする。** パスをキーにすると、同じ `.onepkg` を
-/// 2 回開いたときに、片方の `close` がもう片方の内容も削除するため。
+/// 開いた OneNote の内容を、番号をキーにして保持する。
+/// パスをキーにすると、同じファイルを 2 回開いた場合に、片方の `close` でもう片方の内容も消える。
 static OPENED: Mutex<Option<(u64, HashMap<u64, Opened>)>> = Mutex::new(None);
 
 /// 取り込む前の一覧に表示する `.onepkg` の 1 件。
@@ -37,9 +21,8 @@ pub struct Found {
     pub modified: u64,
 }
 
-/// `.onepkg` を探す。**探すのは渡されたフォルダの直下だけとする。** ドキュメントのフォルダの下を
-/// すべて探すと、会社の端末では共有ドライブのコピーまで探しに行き、処理が終わらなくなるため。
-/// 結果は新しい順に並べる（直前に書き出したファイルが一番上になる）。
+/// 渡されたフォルダの直下にある `.onepkg` を、新しい順に返す。
+/// 共有ドライブまで探して時間がかかるのを避けるため、下の階層は探さない。
 pub fn find(dirs: &[PathBuf]) -> Vec<Found> {
     let mut out = Vec::new();
     for d in dirs {
@@ -75,10 +58,8 @@ pub fn find(dirs: &[PathBuf]) -> Vec<Found> {
     out
 }
 
-/// ファイルを開いて読み込み、内容を [`OPENED`] に保持する。返すのはキーと、内容の一覧（書き込む前に画面に表示するため）。
-///
-/// **パーサーの panic をここで捕捉する。** 壊れた `.onepkg` は珍しくなく、
-/// 外部クレートのパーサーが panic すると、エンジンが異常終了してアプリ全体が止まるため。
+/// ファイルを読み込んで [`OPENED`] に保持し、キーと、画面に表示する内容の一覧を返す。
+/// 壊れたファイルの解析で panic が発生しても、エンジンを止めずにエラーを返す。
 pub fn open(path: &Path) -> anyhow::Result<(u64, serde_json::Value)> {
     let got = std::panic::catch_unwind(|| amber_onenote::open(path))
         .map_err(|_| anyhow::anyhow!("ファイルの形式を読み込めませんでした（ファイルが壊れている可能性があります）。"))??;
@@ -108,9 +89,8 @@ fn summary(o: &Opened) -> serde_json::Value {
         "book": o.book,
         "units": units,
         "pages": o.units.iter().map(|u| u.pages.len()).sum::<usize>(),
-        // **読み込めなかったファイルを、画面に渡す**（依頼 715）。
-        // 値が入るのはフォルダを開いたときだけである。通知せずに除外すると、画面には
-        // 「取り込みました」と表示されるのに、取り込んだ内容が足りなくなるため。
+        // 読み込めなかったファイルの一覧（依頼 715）。フォルダを開いた場合だけ値が入る。
+        // 利用者が、取り込まれていないファイルを画面で確認できるようにする。
         "skipped": o.skipped.iter().map(|s| serde_json::json!({
             "name": s.name,
             "bytes": s.bytes,
@@ -119,8 +99,7 @@ fn summary(o: &Opened) -> serde_json::Value {
     })
 }
 
-/// 保持している内容を破棄する。**書き込みが終わったら必ず呼び出す。** 画像の中身まで保持しているため、
-/// 破棄しないと取り込むたびにエンジンのメモリ使用量が増えるため。
+/// 保持している内容を破棄する。画像の中身も保持しているため、呼び出し側は、書き込みが終わった後に呼ぶ。
 pub fn close(key: u64) {
     let mut slot = OPENED.lock().unwrap_or_else(|e| e.into_inner());
     if let Some((_, map)) = slot.as_mut() {
@@ -137,7 +116,7 @@ pub struct Wrote {
     pub files: usize,
 }
 
-/// セクションを 1 つ書き込む。`to` は出力先とする（その下にノートブック名のフォルダを作成する）。
+/// セクションを 1 つ書き込む。`to` は出力先で、`to` の下にノートブック名のフォルダを作成する。
 pub fn write(key: u64, i: usize, to: &Path) -> anyhow::Result<Wrote> {
     let slot = OPENED.lock().unwrap_or_else(|e| e.into_inner());
     let Some(o) = slot.as_ref().and_then(|(_, m)| m.get(&key)) else {
@@ -165,8 +144,8 @@ pub fn write(key: u64, i: usize, to: &Path) -> anyhow::Result<Wrote> {
     Ok(wrote)
 }
 
-/// ページを 1 つ書き込む。**既存のファイルは上書きしない。** 同じタイトルには `-2` を付ける（手で作成するノートと同じ）。
-/// 2 回取り込むとノートが 2 つになる。1 つ目のノートを通知せずに上書きしないためである。
+/// ページを 1 つ、ノートとして書き込み、保存した画像と添付ファイルの数を返す。
+/// 同じ名前のファイルがある場合は、上書きせずに `-2` などの番号を付ける。
 fn page(dir: &Path, p: &PageOut) -> anyhow::Result<(usize, usize)> {
     let stem = match crate::note::file_stem(&p.title) {
         s if s.is_empty() => "無題".to_string(),
@@ -183,8 +162,7 @@ fn page(dir: &Path, p: &PageOut) -> anyhow::Result<(usize, usize)> {
         std::fs::create_dir_all(dir.join("attachments"))?;
     }
     for (n, pic) in p.pictures.iter().enumerate() {
-        // 画像の名前は、ページの名前と番号にする（`段取り-001.png`）。**フォルダを開いた人が、
-        // どのページの画像かを判断できるようにするため。**
+        // 画像の名前は、どのページの画像か分かるように、ページの名前と番号にする（`段取り-001.png`）。
         let got = fresh(&dir.join("attachments"), &format!("{}-{:03}", plain(&stem), n + 1), &pic.ext)?;
         std::fs::write(&got, &pic.bytes)?;
         pics.push(link(&got));
@@ -220,16 +198,15 @@ fn one_line(s: &str) -> String {
     s.split_whitespace().collect::<Vec<_>>().join(" ")
 }
 
-/// Markdown に書くパス（`attachments/名前`）を作る。**名前はエンコードせずにそのまま書く。** デスクトップ版はパスを
-/// 自分で URL に変換するため、ここで `%20` に変換すると二重に変換されて画像が表示されなくなる。
-/// その代わりに、保存するファイルの名前から空白と括弧を取り除いておく（[`plain`]）。
+/// Markdown に書くパス（`attachments/名前`）を返す。空白などは [`plain`] が取り除いている。
+/// デスクトップ版がパスを URL に変換するため、`%20` などへの変換は行わない。
 fn link(file: &Path) -> String {
     let name = file.file_name().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
     format!("attachments/{name}")
 }
 
-/// 添付ファイルの名前に使う形に変換する。**空白と括弧は `-` に置き換える。** `![](a b.png)` も
-/// `![](a(1).png)` も、パーサーによってはその位置でパスが途切れるため。
+/// ファイル名の空白や括弧などを `-` に置き換える。
+/// Markdown のリンクに空白や括弧があると、環境によってはパスが途中で切れる。
 fn plain(stem: &str) -> String {
     let mut out = String::new();
     for c in stem.chars() {
@@ -242,11 +219,8 @@ fn plain(stem: &str) -> String {
     out.trim_matches('-').to_string()
 }
 
-/// まだ使われていない名前（`名前.ext`、`名前-2.ext`、…）でファイルを作成する。
-///
-/// `note::fresh_file` と同じ方法（`create_new`）で作成するが、**番号の上限を 99 ではなく 100,000 とする。**
-/// 手で作成するノートが 99 個同じ名前になることは無いが、OneNote のセクションに
-/// 「無題」のページが 100 ページ以上あることはありうるため。
+/// 使われていない名前（`名前.ext`、`名前-2.ext`、…）でファイルを作成し、パスを返す。
+/// OneNote には名前の無いページが 100 件以上ある場合があるため、番号の上限を 100,000 にする。
 fn fresh(dir: &Path, stem: &str, ext: &str) -> anyhow::Result<PathBuf> {
     std::fs::create_dir_all(dir)?;
     let name = |n: usize| {
@@ -272,11 +246,7 @@ mod tests {
         PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../amber-onenote/tests/samples")
     }
 
-    /// 依頼 715。**読み込めなかったファイルを、画面に渡すことを確認する。**
-    ///
-    /// フォルダの中に読み込めない `.one` があっても、残りを読み込み、どのファイルが
-    /// なぜ読み込めなかったかを返す。返さないと、画面には「取り込みました」と表示されるのに、
-    /// 取り込んだ内容が足りなくなるため。
+    /// 読み込めないファイルがあっても残りを読み込み、読み込めなかったファイルの情報を返すことを確認する（依頼 715）。
     #[test]
     fn 読めなかった一本は_名前と大きさと理由つきで返る() {
         let d = tempfile::tempdir().unwrap();
@@ -296,8 +266,7 @@ mod tests {
         assert!(!sk[0]["why"].as_str().unwrap().is_empty());
         close(key);
 
-        // 読み込めるファイルだけの場合、`skipped` は空の配列になる（`skipped` の欄そのものは必ず存在する。
-        // 欄が無いと、画面側が `undefined` に対して繰り返し処理を行うことになるため）。
+        // すべて読み込めた場合も `skipped` の項目があり、空の配列であることを確認する。
         let (key2, sum2) = open(&samples().join("notebook")).unwrap();
         assert!(sum2["skipped"].is_array());
         assert_eq!(sum2["skipped"].as_array().unwrap().len(), 0);
@@ -339,7 +308,7 @@ mod tests {
         let jpg = std::fs::read(w.dir.join("attachments/Test-Page-001.jpg")).unwrap();
         assert!(jpg.starts_with(b"\xff\xd8\xff"));
 
-        // **2 回書き込んでも上書きしないことを確認する。**
+        // 2 回書き込んだ場合に、1 回目のノートを上書きしないことを確認する。
         let w2 = write(key, 0, t.path()).unwrap();
         assert_eq!(w2.pages, 1);
         let md2 = std::fs::read_to_string(w.dir.join("Test Page-2.md")).unwrap();

@@ -1,24 +1,6 @@
 #!/usr/bin/env node
-/* 「表示」画面でキーを押下したとき、Markdown のテキストがどう変わるかを確認する。
- *
- * `round-test.js` は**操作せずに**変換を往復させる。この試験は**キーを押下してから**
- * 往復させ、押下した操作がテキストに反映されるかと、
- * 操作していない行が変わっていないかを確認する。
- *
- *     もとの .md → 画面 → キーを押下する → paperToMd → テキスト
- *
- * 決まりは `PAPER.ja.md` 6章の乙（キー操作）に書いてある。基本方針は次の3つである。
- *
- *   1. 画面での1回のキー入力は、テキストの1つの記号の変更に対応する
- *      （行頭の Backspace で記号が1つ外れ、Tab でインデントが1段深くなる。
- *        「何も起きない」「フォーカスが移る」という動作は無い。それはブラウザの
- *        既定の動作による不具合として扱う）
- *   2. 選択してからの操作は利用者の意図として扱い、1回のキー入力は誤操作として扱う
- *      （選択せずに押下した1回のキー入力では、図やコードブロックを削除しない）
- *   3. 編集できない要素には caret を置かない・文字を入力させない
- *
- *     node scripts/key-test.js
- */
+/* 「表示」画面でキーを押下してから Markdown に戻し、操作した行だけが変わるかを確認する試験。
+ * 実行方法は `node scripts/key-test.js` である。詳しい説明: docs/source-notes.ja.md */
 'use strict';
 const { startPaper } = require('./page-engine');
 
@@ -63,8 +45,8 @@ function caretAt(node, n) {
     return true;
 }
 
-/// 中の文字でノードを探す。**いちばん内側のノードを返す。** 入れ子の一覧では、
-/// 外側の項目も中の文字を含む（`textContent` は子の文字まで取得する）ため。
+/// 指定した文字を含むノードのうち、いちばん内側のものを返す。
+/// 入れ子の一覧では、外側の項目の `textContent` にも中の文字が含まれるためである。
 const find = (text) => [...box.querySelectorAll('li, p, h1, h2, h3, td, th, blockquote > p, .alert > p')]
     .filter((n) => n.textContent.includes(text))
     .pop();
@@ -76,11 +58,8 @@ const ok = (yes, what, got) => {
 };
 const say = (s) => console.log(s);
 
-/// キーを押下して、テキストに戻す。
-///
-/// caret は **`where` の直前から数えて `at` 文字目**に置く。段落の中の
-/// 改行は `<br>` のため、2行の引用は1つのノードになり、ノードの先頭から
-/// 数えると2行目に caret を置けないため。
+/// caret を `where` の直前から `at` 文字目に置いてキーを押下し、Markdown に戻した結果を返す。
+/// 改行のある引用は1つのノードのため、ノードの先頭から数えず、`where` の位置から数える。
 async function press(md, where, at, hit) {
     await draw(md);
     const node = find(where);
@@ -139,8 +118,7 @@ async function press(md, where, at, hit) {
         r = await press('## 見出し', '見出し', 0, () => checkBack(box));
         ok(r.md === '見出し\n', '見出しは段落になる', r.md);
 
-        // インデントの `　` は**ただの文字**のため、Backspace はブラウザの既定の動作で
-        // 1文字を削除すればよい（`PAPER.ja.md` 6章の基本方針 1 がそのまま当てはまる）。
+        // 段落の先頭の全角空白は文字として扱い、Backspace で1文字削除する（`PAPER.ja.md` 6章の基本方針 1）。
         r = await press('　インデントた段落。', 'インデントた', 0, () => checkBack(box));
         ok(r.took === false, 'インデントは、ただの文字として1回のキー入力で削除される（既定の動作）', r.took);
 
@@ -166,8 +144,8 @@ async function press(md, where, at, hit) {
         ok(r.md === '## 見出し\n\nの途中\n', '途中で押下したら、後ろは段落になる', r.md);
 
         r = await press('## 見出し', '見出し', 0, () => checkReturn(box));
-        // **既定の動作に任せない。** Chromium の既定の動作では空の見出しが上に作成され、
-        // `# ` だけの1行がファイルに残るため（総当たりで検出した不具合）。
+        // 見出しの先頭の Enter は、amber が処理する。
+        // ブラウザの既定の動作では、空の見出しが上に作られ、`# ` だけの行がファイルに残るためである。
         ok(r.took === true, '先頭ではキーを処理する（上に空の段落を置く）', r.took);
         ok(r.md === '## 見出し\n', '空の段落はテキストに書かれない（見出しは見出しのまま）', r.md);
         ok(box.firstElementChild.tagName === 'P' && box.children[1].tagName === 'H2',
@@ -208,9 +186,8 @@ async function press(md, where, at, hit) {
 
     say('編集できないブロックは、1回のキー入力では削除されない');
     {
-        // **試験の入力には図を使う。** コードブロックは編集できるブロックになった
-        // （依頼 644）ため、保護が必要なのは図と画像だけである。入力をコードブロックの
-        // ままにすると、この確認は何も検査していないのに成功し続けるため。
+        // 図のすぐ下の行頭で、Backspace が図を削除しないことを確認する。
+        // コードブロックは編集できるため、保護の対象は図と画像だけである（依頼 644）。
         const md = '```mermaid\nflowchart LR\n  A --> B\n```\n\nそのあと。';
         let r = await press(md, 'そのあと', 0, () => checkBack(box));
         ok(r.took === true, '図のすぐ下の行頭では、何も起きない（キーを処理して止める）', r.took);
@@ -317,8 +294,7 @@ async function press(md, where, at, hit) {
         r = await press(md, '上の段落', 2, () => checkArrow(box, 'down'));
         ok(r.took === false, '行の途中では、通常どおり移動する（既定の動作に任せる）', r.took);
 
-        // **コードブロックは飛び越えない**（依頼 644）。コードブロックは編集できる
-        // ブロックのため、↓ で中に入れる。飛び越えると、中に caret を置く方法が無くなるため。
+        // コードブロックは飛び越えず、↓ で中に入る（依頼 644）。
         const fence = '上の段落。\n\n```\nコード\n```\n\n下の段落。';
         r = await press(fence, '上の段落', 5, () => checkArrow(box, 'down'));
         ok(r.took === false, 'コードブロックは飛び越えない（中へ入れる）', r.took);
@@ -333,8 +309,7 @@ async function press(md, where, at, hit) {
         ok(paperToMd(box, '') === top + '\n',
            'その1行は、テキストに戻すときに除かれる（ファイルの内容は増えない）', paperToMd(box, ''));
 
-        // **コードブロックで始まるノートには、この1行を追加しない**（依頼 644）。
-        // コードブロックの中に caret を置けるため、上に空の1行を追加する理由が無い。
+        // コードブロックで始まるノートには、先頭に空の1行を追加しない（依頼 644）。コードブロックの中に caret を置ける。
         await draw('```\nコード\n```\n\n下の段落。');
         headStop(box);
         ok(box.firstElementChild.tagName === 'PRE',
@@ -362,9 +337,8 @@ async function press(md, where, at, hit) {
 
     say('段落の中に入った一覧を、失わない（Chromium の insertOrderedList が作る形）');
     {
-        // jsdom には `execCommand` が無いため、Chromium が作る形を DOM の操作で作成する。
-        // **`innerHTML` では作成できない。** HTML の文字列としては `<p><ol>` は不正な形で、
-        // 解析する側が `<p></p><ol>…</ol><p></p>` に変換してしまうため。
+        // Chromium が作る `<p><ol>` の入れ子を、DOM の操作で作成する。jsdom には `execCommand` が無い。
+        // `innerHTML` に書くと、HTML の解析で `<p></p><ol>…</ol><p></p>` に変わる。
         const nest = (outer, innerTag, text, lead) => {
             box.innerHTML = '';
             const wrap = document.createElement(outer);
@@ -395,7 +369,7 @@ async function press(md, where, at, hit) {
     {
         await draw('- ひとつ\n- ふたつ\n- みっつ');
         caretAt(find('ふたつ'), 0);
-        // jsdom には `formatBlock` が無いため、その前の「箇条書きの記号を外す」処理だけを確認する。
+        // jsdom には `formatBlock` が無いため、見出しにする前の「箇条書きの記号を外す」処理だけを確認する。
         blockAs(box, 'h2');
         ok(paperToMd(box, '') === '- ひとつ\n\nふたつ\n\n- みっつ\n',
            '見出しにする前に、箇条書きの記号が外れて段落になる', paperToMd(box, ''));
@@ -445,8 +419,8 @@ async function press(md, where, at, hit) {
         caretAt(find('インデントた'), 0);
         checkLine(box);
         ok(paperToMd(box, '') === '- [ ] インデントた段落。\n', 'インデントは外れる', paperToMd(box, ''));
-        // テキストでは `trim()` が `　` を除くため、**画面の側**でも外れていることを確認する。
-        // 画面で外さないと、次に画面を作り直すまで `　` が表示されたまま残るため。
+        // 画面の側でも全角空白が外れていることを確認する。
+        // Markdown に戻すときの `trim()` が全角空白を除くため、戻した文字だけでは確認できない。
         ok(!box.querySelector('li').textContent.startsWith('　'), '画面でもインデントが消えている', box.querySelector('li').textContent);
 
         const t = '| a | b |\n| --- | --- |\n| 1 | 2 |';
@@ -581,7 +555,7 @@ async function press(md, where, at, hit) {
         ok(r.md === '覚えておくこと。\n', '注記の最初の行も注記の外へ出られる（ラベルごと消える）', r.md);
     }
 
-    // ここから下は、総当たりの報告（2026-11-29）で見つけた不具合と、本人が決めたことの試験である（依頼 770〜781）。
+    // 以下は、選択範囲・コードブロック・表などの、組み合わせの操作の試験である（依頼 770〜781）。
 
     /// `a` の先頭から `b` の末尾までを選択する（総当たりの `__g.select` と同じ選び方）。
     const pick = (a, b) => {

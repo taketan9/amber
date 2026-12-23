@@ -1,17 +1,12 @@
 import SwiftUI
 
-/// 絵文字の選択画面である（依頼 418）。**利用者は絵文字をタップして入力するだけである。**
-///
-/// `:tada:` のような記法には対応しない。記法を覚える手間が増えるだけで、
-/// ノートに保存されるのはどちらも同じ 1 文字のためである。
-///
-/// 絵文字の表は core が持つ。デスクトップ版と iPhone 版で、並びと名前が異なる状態を作らないため。
-/// 表をネットワークから取得しないため、電波が無い場所でも同じ表が表示される。
+/// 絵文字をタップして入力する選択画面（依頼 418）。`:tada:` のような記法は扱わない。
+/// 絵文字の表は core が持ち、デスクトップ版と同じ並びと名前で表示する。
 struct Faces: View {
     /// 選択された絵文字を渡す関数。画面を閉じるかどうかは、呼び出し側が決める。
     let put: (String) -> Void
     @Environment(\.dismiss) private var dismiss
-    /// 最近使った絵文字。**保存するのは文字だけである。** 名前は表から取得できるため。
+    /// 最近使った絵文字。名前は表から取得できるため、文字だけを保存する。
     @AppStorage("amber.faces") private var usedRaw = ""
     @State private var table: FaceTable?
     @State private var trouble: String?
@@ -103,8 +98,7 @@ struct Faces: View {
         .padding(.vertical, 5)
     }
 
-    /// 表示する絵文字の一覧を返す。**検索中は、グループを無視して全体から探す。**
-    /// 検索する利用者が知りたいのは絵文字そのもので、どのグループに属するかではないため。
+    /// 表示する絵文字の一覧を返す。検索中は、グループに関係なく全体から探す。
     private func shown(_ t: FaceTable) -> [Face] {
         let all = t.groups.flatMap(\.faces)
         let q = find.trimmingCharacters(in: .whitespaces).lowercased()
@@ -144,7 +138,7 @@ struct FaceTable {
     let first: [String]
     let groups: [FaceGroup]
 
-    /// **表は一度だけ core から取得する。** 表の内容は変わらないため、画面を開くたびに取得しない。
+    /// core から取得した絵文字の表。内容が変わらないため、一度だけ取得して使い続ける。
     static var kept: FaceTable?
 
     static func load() throws -> FaceTable {

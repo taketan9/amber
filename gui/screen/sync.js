@@ -3,7 +3,7 @@
 
 // 同期（Google Drive）
 
-/// 同期の状態（メニューの横に表示する）。**利用者が押下する前に、いまの状態を表示する。**
+/// 同期の状態。メニューの「同期」の横に表示する。
 let syncAccount = { signedIn: false };
 function syncLabel() {
     if (!syncAccount.signedIn) return '同期していません';
@@ -18,21 +18,12 @@ async function loadSync() {
     if (syncAccount.signedIn) { syncClock(); syncSoon(6000); } else { clearInterval(syncTick); syncTick = null; }
     drawSyncState();
 }
-// 起動の直後に一度、同期の状態を読み込む。メニューの横の状態を、押下する前から正しく表示するため。
-// **会社向けのビルドでは、状態を問い合わせない**（依頼 602）。サインインの有無を
-// 問い合わせること自体が、外部の認証情報の保存先にアクセスすることになるため。
+// 起動の直後に、メニューに表示する同期の状態を読み込む。
+// 会社向けのビルドでは、外部の認証情報の保存先を参照しないように、読み込まない（依頼 602）。
 officeReady.then(() => { if (!OFFICE) loadSync(); });
 
-/* ファイル名はタイトルに合わせる（依頼 492）
- *
- * **どの名前にするかは core（`settle`）が決め、いつ改名するかはここで決める。**
- * タイトルの欄から出たとき（`titleDone`）は、その場で改名する。見出しや一行目でタイトルが決まる
- * ノートは、**そのノートから離れたとき**（別のノートを開く・ウィンドウから出る・
- * 入力が十秒止まったとき）に改名する。入力のたびに改名すると、「牛乳」を「牛乳と
- * パン」に直すあいだにファイルの名前が三度変わるため。
- */
-/// 自動で改名するか。**総ざらいは、この設定を切ってから実行する。** 総ざらいは
-/// 固定のファイル名で操作するため、名前が変わると次の項目がファイルを見つけられないため。
+/// ファイル名をタイトルに合わせて、自動で改名するか（依頼 492）。名前は core（`settle`）が決める。
+/// 改名は入力のたびではなく、タイトルの欄やノートから離れたとき、または入力が10秒止まったときに行う。
 let nameAuto = true;
 let nameTimer = null;
 
@@ -57,7 +48,7 @@ function afterRename(from, to) {
         window.amber.remember({ open: to });
     }
     rememberTabs();
-    // ファイルの監視（`onChanged`）が、この変更を自分の書き込みとして読み飛ばせるようにするため。
+    // ファイルの監視（`onChanged`）が、改名を自分の書き込みと判定できるように記録する。
     lastWrote = to;
     lastWroteAt = Date.now();
 }
@@ -94,19 +85,11 @@ window.addEventListener('blur', () => {
     if (state.open && !state.dirty && !state.guest) settleName(state.open.path);
 });
 
-/* 同期の実行
- *
- * **判断は core（`syncplan`）が行い、ファイルの送受信はここで行う。** 同期先の一覧を取得し、
- * core から手順を受け取って一つずつ実行し、完了したぶんを core に記録させる（`synced`）。
- * 途中で切れても、完了したぶんは記録に残るため、次回は続きから実行する。
- *
- * 同期する時機: 保存して三秒後・三十秒ごと・デスクトップ版に戻ったとき・サインインした
- * とき。**入力中のノートは書き換えない。** ダウンロードしたものは、ファイルが変わった
- * ときの処理（ファイルの監視 → 読み直す・入力中なら保存の際にマージする）で画面に反映される。
- */
+/* 同期の実行。手順は core（`syncplan`）が決め、画面の側はファイルを送受信して、完了した分を `synced` で記録する。
+ * 保存の3秒後・30秒ごと・デスクトップ版に戻ったとき・サインインしたときに同期する。 */
 let syncBusy = false;
-/// 自動で同期するか。**総ざらいは、この設定を切ってから操作する**（保存のたびに裏で
-/// 同期すると、総ざらいが確認している件数が変わるため）。手で呼ぶ `syncNow('手')` は、切っていても実行する。
+/// 自動で同期するか。総ざらいでは、確認する件数が裏の同期で変わらないように無効にする。
+/// 無効の場合も、`syncNow('手')` は同期を実行する。
 let syncAuto = true;
 let syncTimer = null;
 let syncTick = null;
@@ -136,11 +119,8 @@ window.addEventListener('focus', () => { if (syncAccount.signedIn) syncNow('戻�
 /// 同期の対象。同期先を Drive にしてある保存ディレクトリのうち、読み込めているものだけを対象にする（依頼 511）。
 const syncTargets = () => state.places.filter((p) => p.sync === 'drive' && !state.placeTrouble[p.dir]);
 
-/// 同期先の一覧のうち、この保存ディレクトリのぶんを返す（パスは保存ディレクトリからの相対にする）。
-///
-/// **一つ目の保存ディレクトリは `ambər` の直下、二つ目からは `ambər/<at>/` に置く。**
-/// いままでのノートを一つも動かさずに、二つ目の保存ディレクトリを追加できるようにするため。
-/// `at` が '' のもの（一つ目）は、ほかの保存ディレクトリの接頭辞を持たないファイルすべてを受け持つ。
+/// 同期先の一覧から `place` のファイルを選び、保存ディレクトリからの相対パスにして返す。
+/// 1つ目は `ambər` の直下、2つ目からは `ambər/<at>/` に置く。直下は、ほかの `at` に入らないファイルとする。
 function remoteOf(all, place) {
     const others = state.places.map((p) => p.at).filter((a) => a && a !== place.at);
     const pre = place.at ? place.at + '/' : '';
@@ -157,9 +137,8 @@ function remoteOf(all, place) {
     return out;
 }
 
-/// 一度同期する。同期した件数を返す（試験が確認する）。
-/// 保存ディレクトリごとに順に同期し、件数を合計する。`places` には保存ディレクトリごとの件数も残す。
-/// 同期した直後の列に「仕事: アップロード1本」のように表示するため。
+/// すべての保存ディレクトリを順に1回同期し、件数の報告を返す。
+/// `places` には、画面に「仕事: アップロード1本」のように表示するための、保存ディレクトリごとの件数を入れる。
 async function syncNow(reason) {
     const targets = syncTargets();
     if (!syncAccount.signedIn || syncBusy || !targets.length || state.guest) return null;
@@ -172,7 +151,7 @@ async function syncNow(reason) {
         const all = snap.mine || [];
         let touched = false;
         let openTouched = false;
-        // `key` は保存ディレクトリごとの件数の名前、`head` は問題の文の先頭に付ける名前である。
+        // `key` は保存ディレクトリごとの件数の名前、`head` はエラーの文の先頭に付ける名前である。
         const add = (key, head, one) => {
             for (const k of ['up', 'down', 'gone', 'clash', 'moved', 'eyes']) report[k] += one[k];
             for (const t of one.trouble) report.trouble.push(head + t);
@@ -184,14 +163,14 @@ async function syncNow(reason) {
             const one = await syncPlace(place, remoteOf(all, place));
             add(place.name, manyPlaces() ? place.name + ' › ' : '', one);
         }
-        // **ほかの人から受け取った共有フォルダを同期する**（RQ-F-SYN-23）。利用者には選択させない。
+        // ほかの人から受け取った共有フォルダを同期する（RQ-F-SYN-23）。利用者の設定は不要である。
         if (snap.inbox) {
             const one = await syncInbox(snap.inbox, targets);
             if (one) add('共有フォルダ', '共有フォルダ › ', one);
         }
         if (touched) await reload({ quiet: true });
-        // 開いているノートをダウンロードした場合。入力中でなければ、ダウンロードした内容で開き直す
-        // （お知らせ欄と選択画面もここで表示される）。入力中なら、保存の際のマージに任せる。
+        // 開いているノートをダウンロードした場合は、入力中でなければ開き直して、お知らせ欄と選択のボタンも表示する。
+        // 入力中の場合は開き直さず、保存の際にマージする。
         if (openTouched && state.open && !state.dirty && !calOn) {
             clearTimeout(readTimer);
             await syncRead(true);
@@ -217,9 +196,8 @@ async function syncNow(reason) {
     return report;
 }
 
-// ファイルと同じ内容の本文を返す（依頼 676）。`read().text` は末尾の改行を持たないため、
-// ディスクから読んだマージの基準の内容とマージすると、最後の行が `パンパン` のようにつながるため。
-// アップロードする内容も、ファイルと同じ内容にそろえる。
+// ファイルと同じ内容の本文を返す（依頼 676）。`read().text` は末尾の改行を持たないため、付け直す。
+// 改行が無いままマージすると、最後の行が次の行とつながるためである。
 const asFiled = (r) => (r.text || '') + (r.trailing_eol ? '\n' : '');
 
 /// 同期の手順を 1 つ実行する。結果の件数は c.one に足す。
@@ -233,8 +211,8 @@ async function syncStep(s, c) {
         const r = s.bin
             ? await window.amber.driveUploadFile({ rel: pre + s.rel, file: at, print, id: s.id || undefined, parent })
             : await window.amber.driveUpload({ rel: pre + s.rel, text: asFiled(await ask('read', { path: at })), print, id: s.id || undefined, parent });
-        // **アップロードした内容のハッシュを渡す**（依頼 675）。渡さないと、同期の途中で入力した文字まで
-        // アップロード済みとして記録される。その文字はアップロードされないまま、同期先の変更で上書きされるため。
+        // アップロードした内容のハッシュを渡す（依頼 675）。
+        // 渡さないと、同期の途中で入力した文字もアップロード済みと記録され、同期先の変更で上書きされるためである。
         done.push({ rel: s.rel, id: r.id, tag: r.tag, hash: print });
         one.up += 1;
     } else if (s.do === 'down') {
@@ -251,8 +229,8 @@ async function syncStep(s, c) {
         one.touched = true;
         if (isOpen) one.openTouched = true;
     } else if (s.do === 'clash' && s.bin) {
-        // **画像はマージできない。** この端末の画像を残し、同期先の画像は `名前.2.png` として
-        // 同じフォルダに置く。どちらも失わないようにするため。`名前.2.png` は、次の同期でアップロードされる。
+        // 画像はマージできないため、同期先の画像を `名前.2.png` として同じフォルダに保存し、両方を残す。
+        // `名前.2.png` は、次の同期でアップロードされる。
         const dot = at.lastIndexOf('.');
         let beside = at.slice(0, dot) + '.2' + at.slice(dot);
         for (let n = 3; n < 100; n += 1) {
@@ -267,7 +245,7 @@ async function syncStep(s, c) {
         one.down += 1;
         one.touched = true;
     } else if (s.do === 'drophere') {
-        // 同期先で削除され、この端末では変更していない場合。**ゴミ箱へ移す**（完全には削除しない）。
+        // 同期先で削除され、端末の側では変更していないファイルは、完全に削除せずにごみ箱へ移す。
         await toBin(at);
         gone.push(s.rel);
         one.gone += 1;
@@ -277,14 +255,14 @@ async function syncStep(s, c) {
         gone.push(s.rel);
         one.gone += 1;
     } else if (s.do === 'movethere') {
-        // この端末で改名した場合は、同期先も改名する（ID は変えない・依頼 492）。
+        // 端末の側で改名した場合は、同期先のファイルも改名する。ID は変えない（依頼 492）。
         await window.amber.driveRename({ id: s.id, rel: pre + s.rel, parent });
         const there = remote.find((x) => x.id === s.id);
         done.push({ rel: s.rel, id: s.id, tag: there ? there.tag : '' });
         moved.push(s.rel);
         one.moved += 1;
     } else if (s.do === 'movehere') {
-        // 同期先で改名された場合は、この端末でも改名する。
+        // 同期先で改名された場合は、端末のファイルも改名する。
         const from = root + '/' + s.from;
         const wasOpen = !!(state.open && state.open.path === from);
         const r = await ask('syncmove', { path: root, from: s.from, to: s.rel });
@@ -295,14 +273,13 @@ async function syncStep(s, c) {
         one.touched = true;
         if (wasOpen) one.openTouched = true;
     } else if (s.do === 'clash') {
-        // **両方で変更された場合は、マージする。** マージの基準（分かれる前の内容）は、
-        // `synced` が保存しておいたものを使う。基準が無い場合は空とする。その場合は全体が
-        // 競合した箇所になり、両方の内容を残して利用者が選ぶ。どちらの内容も失わないようにするため。
+        // 両方で変更された場合は、`synced` が保存した基準の内容（分かれる前の内容）を使ってマージする。
+        // 基準が無い場合は、全体を競合した箇所として両方の内容を残し、利用者が選択する。
         const theirs = await window.amber.driveDownload(s.id);
         const ours = asFiled(await ask('read', { path: at }));
         const base = s.base ? (await ask('baseread', { path: root, hash: s.base })).text : null;
         const got = await ask('merge', { was: base || '', ours, theirs });
-        // マージする前のこの端末の内容を履歴に保存する（Git の ORIG_HEAD と同じ考え方）。
+        // マージする前の、端末の側の内容を履歴に残す。利用者がマージの前へ戻せるようにするためである。
         try { await ask('keep', { root, path: at, text: ours, gap: 0, force: true }); } catch { /* 履歴を保存できなくてもマージする */ }
         const print = (await ask('syncdown', { path: at, text: got.text })).print;
         const r = await window.amber.driveUpload({ rel: pre + s.rel, text: got.text, print, id: s.id });
@@ -316,12 +293,8 @@ async function syncStep(s, c) {
     }
 }
 
-/// 一つの保存ディレクトリを同期する。`remote` はその保存ディレクトリのぶんの一覧（相対パス）。
-///
-/// core（`syncplan`・`synced`）は保存ディレクトリ一つの中だけを扱う。同期の記録
-/// （`.amber/sync.json`）も保存ディレクトリの中にある。Drive 上のパスにだけ、`pre` を先頭に付ける。
-/// 受け取った共有フォルダを同期する場合は、`place` に `{ dir, pre, parent }` を渡す。`pre` は Drive 上の
-/// 共有フォルダのパス、`parent` はそのフォルダの ID である。アップロードと改名は、そのフォルダの中で行う。
+/// 1つの保存ディレクトリを同期する。`remote` は、保存ディレクトリのファイルの一覧（相対パス）である。
+/// 受け取った共有フォルダでは、`place.pre` に Drive 上のパス、`place.parent` にフォルダの ID を渡す。
 async function syncPlace(place, remote) {
     const root = place.dir;
     const pre = place.pre !== undefined ? place.pre : place.at ? place.at + '/' : '';
@@ -331,10 +304,8 @@ async function syncPlace(place, remote) {
     const done = [];
     const gone = [];
     const moved = [];
-    // **開いているノートを書き換えたかを記録する。** ファイルの監視（`onChanged`）は、保存した
-    // 直後の数秒間、そのノートの変更を自分の書き込みとして読み飛ばす。そのため、同期で
-    // ダウンロードした内容が読み飛ばされ、画面が古いまま残ることがある。
-    // 同期の処理が自分で開き直すのはこのためである（入力中なら開き直さず、保存の際にマージする）。
+    // 開いているノートを書き換えたかを `openTouched` に記録し、同期の後に開き直す。
+    // ファイルの監視は、保存の直後の変更を自分の書き込みとして無視する場合があるためである。
     for (const s of plan.steps || []) {
         try {
             await syncStep(s, { root, pre, parent, remote, one, done, gone, moved });
@@ -346,11 +317,8 @@ async function syncPlace(place, remote) {
     return one;
 }
 
-/// ほかの人から受け取った共有フォルダを同期する（RQ-F-SYN-23）。
-///
-/// 受け取るフォルダは、1 つ目の保存ディレクトリの直下に置く。フォルダの名前は core（`receive`）が決める。
-/// 自分の保存ディレクトリの同期は、このフォルダを含めない（core の `syncplan` が除く）。
-/// 中のノートは相手の Drive のフォルダへアップロードするため、相手とこちらの両方から見える。
+/// ほかの人から受け取った共有フォルダを、1つ目の保存ディレクトリの直下に置いて同期する（RQ-F-SYN-23）。
+/// 中のノートは相手の Drive のフォルダへアップロードする。自分の Drive への同期には含めない。
 async function syncInbox(inbox, targets) {
     const place = targets.find((p) => !p.at) || targets[0];
     if (!place) return null;
@@ -367,8 +335,8 @@ async function syncInbox(inbox, targets) {
     return one;
 }
 
-/// 同期先とマージした記録（同期先から来た行・競合した箇所）を、そのノートについて保存する。
-/// ノートを開いている場合は、お知らせ欄（`drawBand`）と選択画面を表示する。
+/// マージの結果（同期先から来た行・競合した箇所）を、`path` のノートの記録として保存する。
+/// ノートを開いている場合は、お知らせ欄（`drawBand`）と選択のボタンを表示する。
 function noteIncoming(path, got, who) {
     const rows = rowsOf(got.text);
     const entry = {
@@ -407,15 +375,12 @@ function syncTroubleFace(t) {
     return { text: e, button: 'もう一度試す', go: 'retry' };
 }
 
-/// **同期の状態を、一覧の先頭に表示する**（依頼 491・本人が決めた案甲）。
-///
-/// 色つきの列（`#syncsay`）を表示するのは、次の3 つの場合だけである。まだ同期を始めていない・
-/// 同期に失敗している・同期した直後（数秒）。それ以外は一行（`#syncmark`）で表示する。
-/// 画面の文字には「アップロード」「ダウンロード」「同期」を使う。
+/// 同期の状態を、一覧の先頭に表示する（依頼 491）。通常は一行（`#syncmark`）で表示する。
+/// 同期を始めていない・失敗している・同期した直後の場合だけ、色つきの列（`#syncsay`）で表示する。
 function drawSyncState() {
     const box = el('syncsay');
     const mark = el('syncmark');
-    // 会社向けのビルドでは、この二つの要素を表示しない（依頼 602）。
+    // 会社向けのビルドでは、同期の状態を表示しない（依頼 602）。
     if (OFFICE) {
         for (const x of [box, mark]) { if (x) { x.hidden = true; x.innerHTML = ''; } }
         return;
@@ -425,8 +390,7 @@ function drawSyncState() {
     if (state.guest || !state.places.length) { hide(box); hide(mark); return; }
     const who = syncAccount.who || {};
 
-    // **どの保存ディレクトリも「同期しない」の場合は、灰色の一行を表示する**（依頼 511）。
-    // この場合はサインインを勧めない。利用者が同期したい場合は、保存ディレクトリの同期先から設定する。
+    // どの保存ディレクトリも「同期しない」の場合は、灰色の一行を表示し、サインインを勧めない（依頼 511）。
     if (!state.places.some((p) => p.sync === 'drive')) {
         hide(box);
         el('syncmark').innerHTML = '';
@@ -498,8 +462,7 @@ function drawSyncState() {
             if (r.moved) parts.push('名前の変更' + r.moved + '件');
             return parts;
         };
-        // 保存ディレクトリが二つ以上ある場合は、**同期した保存ディレクトリの名前を先頭に付ける**（依頼 511）。
-        // 通常の一行には名前を表示しない。名前が必要なのは、ファイルが同期されたときだけであるため。
+        // 保存ディレクトリが2つ以上ある場合は、同期した保存ディレクトリの名前を件数の前に付ける（依頼 511）。
         const each = Object.entries(syncFresh.places || {}).filter(([, r]) => partsOf(r).length);
         const text = manyPlaces() && each.length
             ? each.map(([name, r]) => name + ': ' + partsOf(r).join('・')).join('　')
@@ -511,7 +474,7 @@ function drawSyncState() {
     line('', '同期しています' + (syncLast ? ' ・ 最終 ' + hhmm(syncLast) : '') + (who.email ? ' ・ ' + who.email : ''));
 }
 
-/// サインインに失敗したときのエラーを、**利用者が次に何をすればよいか**が分かる文に変換する。
+/// サインインに失敗したときのエラーを、利用者が次に行う操作の分かる文に変換する。
 function signInTrouble(err) {
     const e = String(err || '');
     if (/client_secret/i.test(e)) {
@@ -527,17 +490,12 @@ function signInTrouble(err) {
     return 'サインインできませんでした: ' + e;
 }
 
-/// **保存ディレクトリの外から開いたファイルを、ambər に取り込む**（依頼 658・本人が決めた）。
-///
-/// **コピーではなく、移動する。** 元のファイルは削除されるため、押下する前に、そう表示した
-/// 画面で一度確認する。利用者が知らずに元のファイルを削除する操作を作らないため。
-///
-/// 移動は core（`adopt`）が行う。手順は、コピー → 画像もコピー → 内容が同じか確認 →
-/// **最後に元のファイルを削除**、である。一つでもコピーできなければ、何も削除しない。
+/// 保存ディレクトリの外から開いたファイルを、ambər に取り込む（依頼 658）。元のファイルは残さない。
+/// core（`adopt`）が、画像も含めてコピーし、内容が同じことを確認してから元のファイルを削除する。
 async function guestAdopt() {
     if (!state.guest || !state.open) return;
     const at = state.open.path;
-    // 取り込み先。**保存ディレクトリが二つ以上ある場合は、利用者に選択させる。** 自動で一つ目へ入れないため。
+    // 取り込み先。保存ディレクトリが2つ以上ある場合は、利用者に選択させる。
     let place = state.places[0];
     if (state.places.length > 1) {
         const pick = await askPick('どこに取り込みますか', state.places.map((p) => ({
@@ -547,8 +505,7 @@ async function guestAdopt() {
         place = state.places.find((p) => p.dir === pick);
     }
     if (!place) { say('取り込む先がありません'); return; }
-    // **「元のファイルは消えます」を、押下する前に表示する。**
-    // 利用者が知らずに元のファイルを削除する操作を作らないため（本人が「本当に消す」を選んだ）。
+    // 取り込む前に、元のファイルが削除されることを表示して確認する。
     const txt = /\.txt$/i.test(at);
     const why2 = '元のファイルは消えます。'
         + (txt ? ' 一覧に出るように、名前を .md にします。' : '');
@@ -577,13 +534,8 @@ async function guestAdopt() {
 /// 「どのフォルダにも入っていないノート」を表す値（core の `notebook::LOOSE`）。
 const LOOSE = '';
 
-/// この保存ディレクトリのノートを、**最上位のフォルダごと**に数える。
-///
-/// **入れ子のフォルダのノートは、最上位のフォルダに数える。** たとえば `仕事/2026/見積.md` は
-/// `仕事` の一件とする。深い階層まで並べると、選択肢が一画面に収まらないため。
-///
-/// **保存ディレクトリの直下のノートも数える。** 直下には `パスワード.md` のようなノートが
-/// あることがあり、フォルダだけを並べると、直下のノートが利用者に知らされずにアップロードされるため。
+/// 保存ディレクトリのノートの件数を、最上位のフォルダごとに数える（`仕事/2026/見積.md` は `仕事` に数える）。
+/// 直下のノートも、利用者が知らないままアップロードされないように、項目として数える。
 function countTops(place) {
     const out = new Map();
     for (const n of state.notes) {
@@ -596,22 +548,11 @@ function countTops(place) {
         || b[1] - a[1] || a[0].localeCompare(b[0], 'ja'));
 }
 
-/// 同期先の一覧を取得する関数。**試験で差し替えるための変数**（`ringNow` と同じ形）である。
-/// preload が `window.amber` を凍結するため、`window.amber` の関数は試験で差し替えられないため。
+/// 同期先の一覧を取得する関数。preload が `window.amber` を凍結するため、試験で差し替えられるよう変数にする。
 let driveListNow = () => window.amber.driveList();
 
-/// サインインした直後に一度だけ表示する。同期を始めたかどうかを返す。
-///
-/// **初期設定ではすべてをアップロードし、利用者があとで対象から外せる**（本人が決めた）。
-/// 外す単位は最上位のフォルダである。**外しても同期先のファイルは削除しない。** これから
-/// 同期しないだけとする。削除すると、家族の端末からもノートが消えるため。
-///
-/// **同期先にすでにノートがある場合は、文言を変える**（本人が書いた文）。
-/// 「Drive に ambər のノートがあります。この端末に反映させます。」
-/// 機種変更・二台目・入れ直しの場合は、この文言になる。
-///
-/// **保存ディレクトリが二つ以上ある場合は表示しない。** この画面は初回のためのもので、
-/// 保存ディレクトリを二つ以上作った利用者は、同期の対象をすでに自分で決めているため。
+/// 初回の同期の前に、対象のフォルダを確認する画面を表示し、同期を始めたかどうかを返す。
+/// 保存ディレクトリが2つ以上ある場合は、利用者が同期先を設定済みとみなし、表示しない。
 async function firstSyncSheet() {
     const place = state.places[0];
     if (!place || state.places.length > 1 || OFFICE) return false;
@@ -619,8 +560,7 @@ async function firstSyncSheet() {
     try {
         remote = remoteOf(await driveListNow(), place);
     } catch (e) {
-        // **Drive に接続できない場合は、この画面を表示しない。** 表示しても押下した先で失敗し、
-        // 「同期する」を押下したのに何も起きない状態になるため。エラーは画面の下に表示する一言（`say`）で知らせる。
+        // Drive に接続できない場合は、確認の画面を表示せずに、画面の下にエラーを表示する。
         say('Drive に繋がりませんでした: ' + why(e));
         return false;
     }
@@ -653,7 +593,7 @@ async function firstSyncSheet() {
         rows.hidden = !tops.length;
     };
 
-    // **文言は、同期の向きによって変える**（本人が書いた文）。
+    // 見出しの文は、同期先と端末のどちらにノートがあるかによって変える。
     const head = [];
     if (there) head.push('Drive に ' + BRAND + ' のノートがあります。この端末に反映させます。');
     if (here) head.push(there ? 'この端末のノートも、Drive にアップロードします。'
@@ -669,8 +609,8 @@ async function firstSyncSheet() {
         const shut = async (go) => {
             box.hidden = true;
             if (!go) {
-                // **「あとで」を押下した場合は、同期しない。** サインインしたまま初期設定が
-                // 「同期する」だと、利用者が押下した覚えのないノートがアップロードされるため。
+                // 「あとで」を押下した場合は、保存ディレクトリを「同期しない」に設定する。
+                // 設定しないと、利用者が同意していないノートがアップロードされるためである。
                 place.sync = 'none';
                 savePlaces();
                 drawSyncState();
@@ -693,17 +633,8 @@ async function firstSyncSheet() {
 
 // はじめの案内（依頼 656）
 
-/// 五つの吹き出し。**文は本人が書いた。**
-///
-/// 指す先は**左の列を上から**（カレンダー → 新しいノート → フォルダ）並べる。この
-/// 並びは iPhone 版の一覧と同じ順に揃えてあるため（依頼 505・247）、両方の
-/// amber で同じ案内を使える。最後の一つだけ、ノートを開いて書式のボタンの列（`#marks`）を指す。
-///
-/// **三つ目に指す先が無いのは、意図したものである。** 共有の項目は `state.shares` がある
-/// 場合だけ表示されるため、初めて使う利用者の列には無い。そのため、吹き出しを画面の中央に
-/// 置いて読ませる。文も、場所ではなく「何に使えるか」を説明している。
-///
-/// `office: false` は、会社向けのビルドで除く項目である（依頼 602 で共有を無効にしている）。
+/// はじめの案内の5つの吹き出し。`at` は指す要素で、左の列の上から並べる。iPhone 版と同じ順である（依頼 505・247）。
+/// `at` が null の項目は画面の中央に表示し、`office: false` の項目は会社向けのビルドで除く（依頼 602）。
 const TOUR = [
     { at: '#rail .dest[data-kind="cal"]', say: '予定表はここから。' },
     { at: '#new', say: 'ノートはここから。' },
@@ -717,14 +648,8 @@ const TOUR = [
 let tourOn = false;
 let tourStop = null;
 
-/// 指している要素を枠線で囲み、吹き出しを隣に置く。
-///
-/// **周りを暗くするには、枠線の影を広げる**（`box-shadow` を画面より大きくする）。
-/// 四枚の板で囲う方法では、角の丸みと 1px のずれが出るため。
-///
-/// 吹き出しは右へ置き、入らなければ下へ、それも入らなければ上へ置く。**最後に必ず
-/// 画面の中へ収める。** 狭いウィンドウで吹き出しが画面の外に出ると「次へ」を押下できず、
-/// 案内を先へ進められなくなるため。
+/// 指す要素を枠線で囲み、枠線の影（`box-shadow`）で周りを暗くする。吹き出しは、右・下・上の順に入る場所へ置く。
+/// 最後に吹き出しの位置を画面の中に収める。画面の外に出ると、「次へ」を押下できないためである。
 function tourPlace(mark) {
     const ring = document.querySelector('#tour .ring');
     const bub = document.querySelector('#tour .bub');
@@ -742,9 +667,7 @@ function tourPlace(mark) {
     }
     const r = mark.getBoundingClientRect();
     ring.hidden = false;
-    // **枠線の影を、そのまま暗い幕として使う。** 幕と影を重ねると濃さが足し算になり、
-    // 後ろの画面がほとんど見えなくなるため。案内は「どこにあるか」を見せるものなので、
-    // 後ろの画面が見えないと意味が無い。
+    // 枠線の影が周りを暗くするため、暗い幕（`.veil`）は表示しない。重ねると、後ろの画面が見えなくなる。
     veil.hidden = true;
     ring.style.left = (r.left - pad) + 'px';
     ring.style.top = (r.top - pad) + 'px';
@@ -763,11 +686,8 @@ function tourPlace(mark) {
     bub.style.top = Math.max(12, Math.min(y, H - bh - 12)) + 'px';
 }
 
-/// 最後の項目のために、サンプルのノートを一つ開く。
-///
-/// **表示画面で開く。** 編集画面で開くと Monaco の `setValue` が変更イベントを起こし、
-/// 利用者が触っていないサンプルの更新時刻が変わるため。案内はアップロードの直後に実行されるため、
-/// 同期先には「この端末で編集した」と見える。表示画面なら Monaco を通らない。
+/// 書式のボタンの列を指す項目のために、サンプルのノートを表示画面で開く。
+/// 編集画面で開くと、Monaco の `setValue` の変更イベントで、サンプルの更新時刻が変わるためである。
 async function tourOpenSample() {
     if (state.open) return true;
     const want = state.notes.find((n) => (n.title || '').includes('ようこそ')) || state.notes[0];
@@ -777,16 +697,11 @@ async function tourOpenSample() {
     return !!state.open;
 }
 
-/// 案内を表示する。`forced` の場合は、一度見ていても表示する（設定から呼ぶとき）。
-///
-/// **指す先が画面に無い項目は、通知せずに飛ばす。** `#marks` は `#work` の中に
-/// あってノートを開くまで表示されず、共有の項目は共有を持っていない利用者の列には無い。
-/// 無い要素を指して止まると、案内を先へ進められなくなるため。
-/// **項目が一つも残らない場合は、何も表示しない。**
+/// はじめの案内を表示する。`forced` が真の場合は、表示済みでも表示する（設定から呼ぶ場合）。
+/// 指す要素が画面に無い項目は除き、項目が残らない場合は表示しない。
 async function startTour(forced) {
     if (tourOn) return;
-    // **保存ディレクトリの外から開いたファイルを表示しているときは、案内しない**（依頼 658）。
-    // その利用者は開きたいファイルがあって起動したため、ファイルの上に案内を重ねない。
+    // 保存ディレクトリの外のファイルを開いているときは、案内を表示しない（依頼 658）。
     if (state.guest) { if (forced) say('外のファイルを閉じてから、もう一度どうぞ'); return; }
     const rows = TOUR.filter((r) => !(OFFICE && r.office === false));
     const box = el('tour');
@@ -824,7 +739,7 @@ async function startTour(forced) {
             text.textContent = r.say;
             count.textContent = (n + 1) + ' / ' + plan.length;
             next.textContent = n === plan.length - 1 ? 'はじめる' : '次へ';
-            // **吹き出しの大きさは、文を書いたあとに測る。** 文の長さで吹き出しの高さが変わるため。
+            // 吹き出しの位置は、文を入れた後に決める。文の長さで吹き出しの大きさが変わるためである。
             tourPlace(r.at ? document.querySelector(r.at) : null);
         };
         next.onclick = () => { n += 1; if (n >= plan.length) shut(); else draw(); };
@@ -834,7 +749,7 @@ async function startTour(forced) {
     });
 }
 
-/// 初めて使う利用者に、続けて案内を表示する。**ようこそ画面を閉じたあとに呼ぶ。**
+/// 案内を表示したことが無い利用者に、案内を表示する。ようこそ画面を閉じた後に呼ぶ。
 async function tourIfFirst(saved) {
     if (saved.toured) return;
     await startTour(false);
@@ -842,14 +757,8 @@ async function tourIfFirst(saved) {
 
 // ようこそ画面（依頼 654）
 
-/// 初めて起動した利用者に表示する三行（**本人が決めた文**）。
-///
-/// **Markdown という語は、最後に一度だけ使う。** 対象の利用者は記法を知らない人なので、
-/// 先に「きれい・簡単」を見せて、Markdown の説明を後ろに置くため。
-///
-/// **会社向けのビルドには表示しない**（本人が決めた）。三行のうち二行が共有の説明で、
-/// 依頼 602 で共有を無効にしてある会社向けのビルドでは、事実と異なる説明になるため。
-/// また、会社で使う利用者は**何のアプリかをすでに知っており**、必要なのは保存場所の設定だけであるため。
+/// ようこそ画面に表示する三行。Markdown を知らない利用者に向けて、Markdown の説明は最後に置く。
+/// 共有の説明を含むため、共有が無効な会社向けのビルドには表示しない（依頼 602）。
 const HELLO_SELL = [
     ['家族やグループと、同じカレンダーを。', '予定表を共有できます。'],
     ['家族やグループと、同じノートを。', '買い物リストや旅行表など共有できます。'],
@@ -859,12 +768,8 @@ const HELLO_SELL = [
 /// ようこそ画面を表示しているか。
 let helloOn = false;
 
-/// ようこそ画面を組み立てて表示し、利用者が選んだ操作に応じて閉じる。返す値は `'in'`（サインインした）・
-/// `'skip'`（いまはしない）・`'place'`（会社向けのビルドで保存場所を選んだ）のいずれかである。
-///
-/// **押下できるものは二つだけにする。** 大きなボタン一つと、小さな文字のリンク一つである。
-/// 三つ目を追加すると「どれでもよい」ように見え、初回の目的（同期まで進めること）が
-/// 伝わらなくなるため。Esc キーは小さいリンクと同じ扱いにする（Esc キーを無効にすると、画面を閉じられなくなるため）。
+/// ようこそ画面を表示し、選択の結果を返す。`'in'` はサインインした場合、`'skip'` はしなかった場合である。
+/// 押下できるものは、サインインのボタンと「連携しない」のリンクの2つにする。Esc はリンクと同じ動作にする。
 function showHello() {
     const box = el('hello');
     if (!box) return Promise.resolve('skip');
@@ -883,8 +788,7 @@ function showHello() {
         li.append(b, tail);
         sell.append(li);
     }
-    // **押下したあとに何が起きるかを、ボタンに書く**（本人が決めた）。「始める」だけだと、
-    // 押下した先で Google の同意画面が表示され、利用者が驚くため。もう一つのリンクも同じ言葉で揃える。
+    // ボタンには、押下した後に起きることを書く。「始める」だけでは、Google の同意画面が開くことが分からないため。
     go.textContent = 'Google アカウント連携して始める';
     skip.textContent = 'いまはアカウント連携しない';
     helloOn = true;
@@ -896,15 +800,13 @@ function showHello() {
             helloOn = false;
             box.hidden = true;
             document.body.classList.remove('hello');
-            // **表示済みの記録は、画面を閉じたときに保存する。** 開いたときに保存すると、途中で
-            // アプリが終了した場合に二度と表示されず、初めての利用者がこの画面を一度も見られないため。
+            // 表示済みの記録は、画面を閉じたときに保存する。
+            // 開いたときに保存すると、途中でアプリが終了した場合に、ようこそ画面が二度と表示されないためである。
             window.amber.remember({ greeted: true });
             done(road);
         };
         go.onclick = async () => {
-            // **ここでは画面を閉じない。** ブラウザが開いているあいだ画面を残して
-            // おかないと、戻ってきた利用者には「押下したのに何も起きなかった」ように
-            // 見えるため（サインインには十数秒かかる）。
+            // サインインが終わるまで、画面を閉じない。ブラウザでの操作を待つあいだに閉じると、結果が分からないためである。
             const ok = await signInNow();
             shut(ok ? 'in' : 'skip');
         };
@@ -916,15 +818,8 @@ function showHello() {
 /// Esc キーでようこそ画面を閉じるための関数（`keydown` の処理から呼ぶ）。
 let helloShut = null;
 
-/// 会社向けのビルドの初回に、保存場所を確認する（依頼 654）。
-///
-/// **利用者が答えられる形で確認する。** 選択肢は「このまま使う」と「別のフォルダにする」の二つである。
-/// 「保存ディレクトリ」の画面（追加・名前の変更・削除）には「このままでよい」の選択肢が無いため。
-/// crmaine の同梱版が作った `~/Documents/amber` を `firstRoot()` が見つけ、すでに使える状態に
-/// なっていることが多い。
-///
-/// 別のフォルダは、**保存ディレクトリを付け替える**（`placeMove`）。追加すると、空の
-/// 保存ディレクトリが一覧に残り、二つ並ぶため。
+/// 会社向けのビルドの初回に、保存場所をそのまま使うか、別のフォルダにするかを確認する（依頼 654）。
+/// 別のフォルダは追加ではなく変更（`placeMove`）とし、空の保存ディレクトリを一覧に残さない。
 async function officeFirstPlace() {
     const p = state.places[0];
     if (!p) return;
@@ -935,13 +830,11 @@ async function officeFirstPlace() {
     if (go === 'move') await placeMove(p);
 }
 
-/// 初回の起動かどうかを判定する。**「ノートが空か」では判定しない。** ノートを消して閉じた利用者に
-/// 毎回表示されることを防ぐため（`seedWelcome` と同じ考え方）。
+/// 初回の起動の場合に、ようこそ画面を表示する。初回かどうかは、表示済みの記録（`greeted`）で判定する。
+/// ノートの有無で判定すると、ノートをすべて削除した利用者に毎回表示されるためである。
 async function helloIfFirst(saved) {
     if (saved.greeted) return null;
-    // **会社向けのビルドには、ようこそ画面を表示しない**（本人が決めた）。
-    // 必要なのは保存場所の確認だけである。会社ではノートの保存場所が決まっている
-    // （共有フォルダや、ロックの指定）ことが多いため。
+    // 会社向けのビルドでは、ようこそ画面の代わりに、保存場所の確認だけを表示する。
     if (OFFICE) {
         window.amber.remember({ greeted: true });
         await officeFirstPlace();
@@ -950,19 +843,14 @@ async function helloIfFirst(saved) {
     return showHello();
 }
 
-/// **Google のサインインは、この関数だけで行う**（依頼 654）。ようこそ画面（`#hello`）と
-/// 「同期」のコマンドの両方から呼ぶ。二か所に書くと、片方だけ直したときに、
-/// 「デスクトップ版のどこから操作したかで動作が異なる」不具合になるため。
-///
-/// サインインできたかどうかを返す。**失敗しても、もう一度は勧めない**（本人が決めた）。
-/// 二度目の勧誘は利用者に嫌われるため。
+/// Google にサインインし、サインインできたかどうかを返す（依頼 654）。ようこそ画面と「同期」のコマンドが使う。
+/// 失敗した場合は理由を表示し、再度のサインインは勧めない。
 async function signInNow() {
     say('ブラウザで Google にサインインしてください');
     let got;
     try { got = await window.amber.driveSignIn(); } catch (e) { got = { error: why(e) }; }
     if (!got || got.error) {
-        // **消えない形で表示する。** 画面の下に表示する一言（`say`）は数秒で消え、見逃すと「押下したのに
-        // 何も起きない」としか見えないため。
+        // 失敗の理由は、数秒で消える画面の下の一言（`say`）ではなく、ダイアログで表示する。
         await askPick('サインインできませんでした', [{ name: '閉じる', value: 0 }],
             signInTrouble(got ? got.error : '応答がありません'), true);
         return false;
@@ -973,9 +861,7 @@ async function signInNow() {
     return true;
 }
 
-/// 「同期」。**利用者が押下するのは3 つ、入力するのは Google のパスワードだけにする**（本人が決めた案 甲）。
-/// 手順は、amber の中で「Google でサインイン」を押下 → ブラウザで「許可」→ デスクトップ版に戻る、である。
-/// URL は入力させない。
+/// 「同期」のコマンド。サインインしていない場合は、ブラウザで Google のサインインを開始する。
 async function cmdSync() {
     await loadSync();
     if (!syncAccount.signedIn) {
@@ -1000,15 +886,12 @@ async function cmdSync() {
 
 const SYNC_WORDS = { none: '同期しない', drive: 'Google Drive' };
 
-/// ⚙「保存ディレクトリの追加・変更・削除」（依頼 511・本人が決めた三階層の画面）。
-/// **一つの入口ですべての操作を行う。** 手順は、一覧 → 一つを選ぶ → 同期先／名前／場所／外す、である。
-/// 同期の有効・無効もここで設定する（保存ディレクトリごとに同期先を持つ作りのため）。
+/// ⚙「保存ディレクトリの追加・変更・削除」の画面（依頼 511）。
+/// 一覧から1つを選択し、同期先・名前・場所の変更と、一覧から外す操作を行う。
 async function cmdPlaces() {
     for (;;) {
-        // **パスは一行に収める**（依頼 603）。深い階層に置いた保存ディレクトリのパスは 80 文字を
-        // 超えることがあり、3 つや 4 つ並ぶと、名前よりパスのほうが目立つため。
-        // 同期先は、**「同期しない」以外の場合だけ**表示する。
-        // 同期していない利用者の一覧に、同じ文字が何行も並ぶことを防ぐため。
+        // パスは一行に収まる長さに縮める（依頼 603）。名前よりパスが目立つのを防ぐためである。
+        // 同期先は、「同期しない」以外の場合だけ表示する。
         const items = state.places.map((p, i) => ({
             name: p.name,
             sub: [shortPath(p.dir),
@@ -1044,7 +927,7 @@ async function placeSheet(p) {
     else if (go === 'drop') await placeDrop(p);
 }
 
-/// 同期先（三階層目）。**同期しない／Google Drive** から選ぶ（iCloud・OneDrive はまだ作っていない）。
+/// 同期先を「同期しない」と「Google Drive」から選択させる。iCloud と OneDrive はまだ作っていない。
 async function placeSyncSheet(p) {
     const who = syncAccount.who || {};
     const now = (k) => (p.sync === k ? 'いまはこれ' : '');
@@ -1080,16 +963,10 @@ async function placeRename(p) {
     say('「' + name + '」に変えました');
 }
 
-/// 保存場所を選択させる（追加するときも、変更するときも同じダイアログを使う）。
-///
-/// **クラウドのフォルダは、サービスの名前で選択させる。** どのサービスもデスクトップ版から見れば
-/// ただのフォルダなので、amber は同期の仕組みを知らなくてよい。ただし、
-/// `~/Library/Mobile Documents/com~apple~CloudDocs` のようなパスを覚えている利用者はいないため。
-/// この端末に入っているサービスだけを並べる。クラウドのフォルダの直下には置かない。
-/// 同期フォルダのルートにノートを置くと、ほかのファイルと混ざって分けられなくなるため。
+/// 保存場所を選択させる。保存ディレクトリの追加と変更の両方で使う。端末にあるクラウドのフォルダを名前で並べる。
+/// クラウドを選択した場合は、ほかのファイルと混ざらないように、直下ではなく中のフォルダに置く。
 async function pickPlaceDir(current) {
-    // **会社向けのビルドでは、クラウドのフォルダを並べず、フォルダを選択する画面を直接開く**（依頼 602）。
-    // クラウドのフォルダは同期のための選択肢で、残る選択肢が「別の場所を選ぶ」の一つだけになるため。
+    // 会社向けのビルドでは、クラウドのフォルダを並べず、フォルダを選択する画面を直接開く（依頼 602）。
     if (OFFICE) return (await window.amber.pickFolder()) || null;
     let found = [];
     try { found = await window.amber.clouds(); } catch { /* クラウドのフォルダが一つも無い環境 */ }
@@ -1117,8 +994,8 @@ async function pickPlaceDir(current) {
     return dir;
 }
 
-/// ほかの保存ディレクトリと重なるか（同じ・中・外）を判定する。**保存ディレクトリは入れ子にしない。**
-/// 同じノートが二つの保存ディレクトリから見えると、二度数えられ、二度同期されるため。
+/// `dir` が、ほかの保存ディレクトリと同じか、入れ子になるかを返す。
+/// 入れ子にすると、同じノートが二重に表示され、二重に同期されるためである。
 function overlaps(dir, except) {
     return state.places.some((x) => x !== except && (within(dir, x.dir) || within(x.dir, dir)));
 }
@@ -1130,10 +1007,8 @@ async function addPlace() {
     if (name) say('「' + name + '」を追加しました。同期する場合は「' + name + '」→「同期先」から設定してください');
 }
 
-/// 保存ディレクトリを一つ追加する（名前を返す。追加できなければ null を返す）。
-/// **追加の処理はこの関数だけにする。** ⚙ から追加する場合も、OneNote の書き出し先を追加する場合も
-/// この関数を通る（依頼 621）。処理を二つに分けると、Drive 上の保存先の名前の重複を
-/// 避ける処理を、片方だけ忘れるため。
+/// 保存ディレクトリを1つ追加し、名前を返す（追加できない場合は null）。
+/// ⚙ からの追加と OneNote の書き出し先の追加の両方で使い、Drive 上の保存先の名前の重複を避ける（依頼 621）。
 async function putPlace(dir) {
     if (state.places.some((x) => x.dir === dir)) { say('「' + bookName(dir) + '」はもう入っています'); return null; }
     if (overlaps(dir)) { say('そこは、ほかの保存ディレクトリと重なります（入れ子にはできません）'); return null; }
@@ -1148,8 +1023,7 @@ async function putPlace(dir) {
     ]);
     let at = name;
     for (let n = 2; taken.has(at); n += 1) at = name + ' ' + n;
-    // **追加した直後は同期しない**（本人が決めた）。会社の共有フォルダを
-    // 追加した利用者のノートを、利用者に知らせずに Drive へアップロードしないため。
+    // 追加した直後は「同期しない」とする。会社の共有フォルダなどが、知らないうちに Drive へ送られるのを防ぐため。
     state.places.push({ name, dir, sync: 'none', at });
     savePlaces();
     await rewatch();
@@ -1165,20 +1039,16 @@ async function placeMove(p) {
         say('そこは、ほかの保存ディレクトリと重なります（入れ子にはできません）');
         return;
     }
-    // **保存ディレクトリを変更しても、いままでのノートは自動では移動しない。**
-    // 新しいフォルダが空の場合、利用者が知らずに場所を変更すると、書いたノートが
-    // すべて表示されなくなるため、移すかどうかを確認する（iPhone 版も同じく確認する）。
+    // 保存ディレクトリを変更する場合は、いままでのノートも新しい場所へ移すかを確認する。
+    // 移さずに変更すると、ノートが一覧に表示されなくなるためである。
     const had = state.notes.filter((n) => n.root === p.dir).length;
     if (had > 0 && await askYes('いままでの ' + had + ' 件を、新しい場所へ移しますか')) {
         try {
-            // **表示する件数は、ノートの件数にする。** `migrate` が返すのは移動した
-            // ファイルの数（画像・履歴・`.amber` も含む）で、6 件のノートでも
-            // 「14 件を移しました」と表示され、利用者には何の件数か分からないため。
+            // 移した件数には、ノートの件数を表示する。`migrate` は、画像や履歴も含むファイルの数を返すためである。
             await ask('migrate', { from: p.dir, to: dir });
             say('ノート ' + had + ' 件を、画像と履歴ごと移しました');
         } catch (e) {
-            // **移動に失敗した場合は、保存場所を変更しない。** 一部だけ移動した状態で
-            // 新しい場所を表示すると、残りのノートが消えたように見えるため。
+            // 移動に失敗した場合は、保存場所を変更しない。変更すると、移っていないノートが一覧から消えるためである。
             say('移せません: ' + why(e));
             return;
         }
@@ -1192,7 +1062,7 @@ async function placeMove(p) {
     say('保存場所を変えました: ' + shortPath(dir));
 }
 
-/// 保存ディレクトリを一覧から外す。**ファイルは削除しない**（外すのは ambər の設定だけ）。
+/// 保存ディレクトリを一覧から外す。ファイルは削除せず、ambər の設定だけを変更する。
 async function placeDrop(p) {
     if (state.places.length < 2) {
         say('保存ディレクトリは、少なくとも一つ必要です。別のディレクトリにするなら「場所を変更する」を選択');
@@ -1219,17 +1089,8 @@ async function placeDrop(p) {
     return true;
 }
 
-/// 実行中の amber の版と保存場所を表示する。
-///
-/// **不具合の報告は、他の人を経由して届くことが多いため、この画面が必要である。** amber の画面は
-/// crmaine の中でも動いており、crmaine は社内の Windows 端末に配布される。届く報告は
-/// たいてい「amber が変です」だけで、どの版のどのエンジンかは書かれていない。
-/// 3 つ（版・エンジン・保存場所）を押下すれば読める場所に表示しておくと、
-/// 報告する側も確認する側も一度のやり取りで済むため。
-///
-/// **画面とエンジンの版を別々に表示する。** 同梱する際は実行ファイルだけを差し替え
-/// られるため、二つの版が異なることがある。版の違いが原因のときに、
-/// 版を一つしか表示していないと原因を特定できないため。
+/// 実行中の amber の版（画面とエンジン）と保存場所を表示する。不具合の報告に添えてもらうためである。
+/// 同梱するアプリでは実行ファイルだけを差し替える場合があるため、画面とエンジンの版を別々に表示する。
 async function cmdAbout() {
     let engine = '（応答がありません）';
     try {
@@ -1238,41 +1099,25 @@ async function cmdAbout() {
     } catch (e) {
         engine = '応答がありません: ' + why(e);
     }
-    // **ダイアログのタイトルは空にし、各行の名前をタイトルの代わりにする。** 上に「ambər について」と書き、その下に
-    // もう一度 ambər と表示すると、同じことを二度表示するだけになるため。
+    // ダイアログのタイトルは空にする。各行に名前があり、ambər の名前を二重に表示しないためである。
     await askPick('', [
         { name: '画面', sub: 'ambər ' + (await window.amber.appVersion() || '?'), value: null },
         { name: 'エンジン', sub: engine, value: null },
-        // **保存ディレクトリは一つずつ、一行ずつ表示する**（依頼 603）。パスを `・` で
-        // つないで一行にすると、保存ディレクトリが増えるほど横に伸び、
-        // ダイアログからはみ出して読めなくなるため。
+        // 保存ディレクトリは1行に1つずつ表示する（依頼 603）。つなげると、ダイアログからはみ出すためである。
         ...(state.places.length
             ? state.places.map((p, i) => ({
                 name: i === 0 ? '保存ディレクトリ' : '', sub: shortPath(p.dir), value: null }))
             : [{ name: '保存ディレクトリ', sub: '（まだ決めていません）', value: null }]),
-    // **`bare` には真を渡す。** 渡さないと `bare ?? few`（3 つ以下なら隠す）が適用され、
-    // 行が四つを超えたときに**絞り込みの欄が表示される。** この画面は参照のみで、絞り込む対象が無いため。
-    // `false` は渡せない（`??` が置き換えるのは null と undefined だけなので、
-    // 偽を渡しても通過し、同じく欄が表示されるため）。
+    // `bare` には真を渡し、絞り込みの欄を表示しない。
+    // 省略すると、行が4つ以上の場合に欄が表示されるためである。
     ], '不具合を伝えるときは、この3 つを添えてください', true,
        'Advanced Markdown Browser & Editor for Readability');
 }
 
 // 過去のバージョン
 
-/// **読み直す**（F5・⌘R・依頼 604）。
-///
-/// ファイルの監視（`fs.watch`）は、**監視しているフォルダそのものが削除されると停止する。**
-/// そのとき監視は `eyes` から外れるだけで、監視を再び開始しない。amber の外で
-/// まとめて削除した・別の端末の同期がダウンロードした・ネットワーク上のフォルダが
-/// 一度切断された、のどれでも「画面だけが古いまま」になる。
-///
-/// **実行すると必ず読み直す。** 監視を再び開始してから数え直し、開いている
-/// ノートが削除されていれば閉じる（無いノートを表示し続けると、次の保存で
-/// ファイルを作り直してしまうため）。
-///
-/// **入力中のノートは閉じない。** 入力している最中に実行しても、そのノートは開いたまま残す。
-/// 読み直しで、まだ保存していない文字を失わないようにするため。
+/// 保存ディレクトリの監視を設定し直し、一覧を読み直す（F5・⌘R・依頼 604）。
+/// 監視（`fs.watch`）は、フォルダが削除されると停止するためである。入力中のノートは閉じない。
 async function cmdRefresh() {
     say('読み直しています');
     await rewatch();
@@ -1285,12 +1130,8 @@ async function cmdRefresh() {
     say('読み直しました ・ ノート ' + state.notes.length + ' 本');
 }
 
-/// サンプルのノートを、いまの保存場所に置く。
-///
-/// **初回にサンプルが置かれなかった利用者のための操作である。** 自動で置くのは、ノートが
-/// 一つも無いときの一度だけである。すでにノートがあるフォルダに三つのファイルを置くと、
-/// 利用者のフォルダが散らかるため。それでも利用者がサンプルを求めた場合に入れられる場所が
-/// 必要である（iPhone 版の設定にも同じものがある）。
+/// サンプルのノートを、使用中の保存場所に入れる。
+/// 自動で入れるのは、ノートが1つも無い初回だけのためである。
 async function cmdWelcome() {
     const go = await askYes('サンプルのノートを、いまの保存場所に入れますか');
     if (!go) return;
@@ -1303,15 +1144,8 @@ async function cmdWelcome() {
     }
 }
 
-/// ⌘S。**保存ではなく、いまのバージョンを残す操作とする。**
-///
-/// amber はキー入力の 0.9 秒後に保存するため、保存という操作が無い。それでも
-/// 利用者は習慣で ⌘S を押す。何も起きないと「保存されたのか」と不安になり、
-/// 「自動保存です」と表示しても役に立たないため。
-///
-/// ⌘S を押すと、いまのバージョンに**削除されない印**が付く。五十世代・三十日の上限から
-/// 外れるため、利用者は「ここまでは正しく動く状態」を自分で記録できる。これは自動保存では
-/// 作れない、利用者にしか分からない区切りである。
+/// ⌘S で、現在の内容を過去バージョンとして残す。自動保存があるため、⌘S は保存以外の動作に割り当てる。
+/// 残したバージョンは、世代の数と日数の上限で削除されない。
 async function cmdKeepNow() {
     if (!state.open) return;
     if (state.dirty) await save();

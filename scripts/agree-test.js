@@ -1,28 +1,6 @@
 #!/usr/bin/env node
-/* デスクトップ版と iPhone 版が、**同じノートを同じテキストに戻すか**を確認する試験（依頼 427）。
- *
- *     .md → to_html → デスクトップ版のつなぎの処理（findPictures） → paperToMd → 戻った .md
- *     .md → to_html → iPhone 版のつなぎの処理（Paper.swift）       → paperToMd → 戻った .md
- *
- *     2つの「戻った .md」が同じかを確認する。
- *
- * **切り出した関数を共有していても、前後の処理は別に書いてある。** テキストに戻す関数
- * （`paperToMd`／`blockToMd`）は両方が同じものを使うが、**その前後のつなぎの処理は
- * 別々に書いてある。** デスクトップ版は `gui/screen/paper.js`、iPhone 版は `ios/Cian/Paper.swift`
- * の中の JS に書いてある。片方だけに処理を追加したり、追加を忘れたりすると、同じノートが端末によって
- * 別の文字で保存されるため。
- *
- * たとえば、デスクトップ版だけが `<img>` を `<figure>` で囲んで元の文字を持たせ、
- * iPhone 版が囲んでいないと、「表示」画面で1回入力しただけで、iPhone 版でだけ画像が消える。
- * 往復の試験（`round-test`）はデスクトップ版のつなぎの処理だけを通すため、この不具合を検出できない。
- *
- * 確認するのは次の2つ:
- *   1. 同じ `.md` が、両方のつなぎの処理を通して同じテキストに戻ること
- *   2. **iPhone 版のつなぎの処理が、切り出した関数を上書きしていないこと。**
- *      同じ名前で書き直すと、片方だけを直したときに、通知されずに動作がずれるため
- *
- *     node scripts/agree-test.js
- */
+/* デスクトップ版と iPhone 版が、同じノートを同じ文字に戻すかを確認する試験（依頼 427）。
+ * 実行方法は `node scripts/agree-test.js` である。詳しい説明: docs/source-notes.ja.md */
 'use strict';
 const fs = require('fs');
 const path = require('path');
@@ -37,8 +15,7 @@ const slice = paperSrc;
 /// デスクトップ版のつなぎの処理。`drawRead` が HTML を組み立てたあとに呼び出す。
 const windowGlue = screenFunction('function findPictures(');
 
-/// iPhone 版のつなぎの処理。`Paper.swift` の中の `window.show` が、各ブロックに元の文字を割り当てたあとに
-/// 画像を囲む処理。**その部分だけを切り出す**（前後は Swift の文字列の中のため）。
+/// iPhone 版で、画像を囲む処理。`Paper.swift` の中の `window.show` から、画像を囲む部分だけを切り出す。
 const swift = fs.readFileSync(path.join(ROOT, 'ios', 'Cian', 'Paper.swift'), 'utf8');
 const phoneFrom = swift.indexOf("for (const img of box.querySelectorAll('img')) {\n        const alt");
 if (phoneFrom < 0) {
@@ -80,9 +57,7 @@ global.el = () => box;
 global.state = { open: { path: '/notes/試し.md' } };
 global.window.amber = { fileBytes: async () => null };
 
-/// 1件ずつ、エンジン（amber-server）に HTML を組み立てさせる。
-/// 試験に使うノート。**画像のあるノート**を多めにする。2つのつなぎの処理（`findPictures` と
-/// `Paper.swift` の画像を囲む処理）が扱うのは画像のため。
+/// 比べるノートの一覧。端末で処理が分かれるのは画像を囲む部分のため、画像のあるノートを多めにする。
 const CASES = [
     '![説明](attachments/あ.png)',
     '![](attachments/あ.png)',

@@ -1,17 +1,6 @@
 #!/usr/bin/env node
-/* ボタンのアイコンが、記号の文字で書かれていないかを確認する試験。
- *
- *     node scripts/icon-test.js
- *
- * **記号の文字は、表示がフォントによって変わる。** `⚙` も `☰` も `‹` も、太さ・大きさ・向きが
- * 環境のフォントで変わる。隣に並ぶ SVG のアイコン（ベルのアイコン・矢印）と見た目がそろわないため、
- * `gui/screen/note.js` の `STEP_ICON` の説明に「矢印は文字ではなく線で描く」と書いてある。
- * この試験は、設定・目次・ページ送り・閉じるのボタンのように、その決まりから漏れたものを検出する。
- *
- * **確認するのは「アイコンとして置かれた記号」だけ。** 文字の隣の `▾`（`ノート ▾`）や、
- * キーの表記（`⌘N`）や、一覧の行頭の記号（`● `）は文字のままでよい。これらはアイコンではなく、
- * 読む文字の一部のため。
- */
+/* ボタンのアイコンに、記号の文字（`⚙` や `☰`）を使っていないかを確認する試験。実行: node scripts/icon-test.js
+ * 記号は太さや大きさがフォントで変わり、SVG のアイコンとそろわない。詳しい説明: docs/source-notes.ja.md */
 'use strict';
 const { screenFiles } = require('./gui-source');
 const fs = require('node:fs');
@@ -19,11 +8,10 @@ const path = require('node:path');
 
 const ROOT = path.join(__dirname, '..');
 
-/// アイコンの代わりに使われやすい記号。**仮名・漢字・英数字は入れない。**
+/// アイコンの代わりに使われやすい記号。仮名・漢字・英数字は入れない。
 const MARKS = /^[ -⯿〈-】︐-﹯！-｠\u{1F300}-\u{1FAFF}\s]+$/u;
 
-/// 直さないと決めたもの。**1つずつ理由を書く。** 理由を書けない例外は、
-/// 例外ではなく直し忘れのため。
+/// 直さないと決めたもの。1つずつ理由を書く。理由を書けない場合は、例外にせずに直す。
 const KEEP = [
     {
         what: "box.textContent = done ? '☑' : '☐';",
@@ -45,7 +33,7 @@ function rows(file, text) {
     const out = [];
     const lines = text.split('\n');
     if (file.endsWith('.html')) {
-        // `<button …>ここ</button>` の「ここ」が記号だけなら、アイコンとして置いたものと判定する。
+        // `<button …>` と `</button>` の間が記号だけなら、アイコンとして置いたものと判定する。
         const re = /<button\b[^>]*>([^<]*)<\/button>/g;
         lines.forEach((line, i) => {
             for (let m = re.exec(line); m; m = re.exec(line)) {
@@ -55,9 +43,8 @@ function rows(file, text) {
         });
         return out;
     }
-    // `textContent = '✕'` / `textContent = 済 ? '☑' : '☐'` のように、**右辺全体が
-    // 記号の場合だけ**を検出する。`名前 + ' ▾'` のように文字に足しているものは、アイコンではなく
-    // 読む文字の一部のため確認しない（確認すると、ほぼすべての行を検出してしまう）。
+    // `textContent = '✕'` のように、右辺全体が記号の場合だけを検出する。
+    // `名前 + ' ▾'` のように文字に足した記号は、読む文字の一部のため対象にしない。
     const re = /(?:textContent|innerHTML)\s*=\s*([^;]+);/g;
     const only = (v) => {
         const t = v.trim();

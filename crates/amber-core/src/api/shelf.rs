@@ -1,5 +1,5 @@
-//! フォルダと保存場所の操作。ノートのコピー・移動・削除と、外のファイルの取り込みもここで行う。
-//! `api::call` の対応表から呼ばれる。引数と結果の形は `api.rs` の説明のとおりである。
+//! フォルダと保存場所の操作、ノートのコピー・移動・削除、外部のファイルの取り込みを行う。
+//! `api::call` の対応表から呼ばれる。引数と結果の形は `api.rs` の説明にある。
 
 use super::*;
 
@@ -33,7 +33,7 @@ pub(super) fn migrate(p: &serde_json::Value) -> anyhow::Result<serde_json::Value
     Ok(serde_json::json!({ "moved": crate::notebook::migrate(&from, &to)? }))
 }
 
-/// 保存ディレクトリの外から .md のファイルを取り込む。**既存のファイルは上書きしない**（`notebook::bring`）。
+/// 保存フォルダの外から Markdown ファイルを取り込む。既存のファイルは上書きしない（`notebook::bring`）。
 pub(super) fn bring(p: &serde_json::Value) -> anyhow::Result<serde_json::Value> {
     let to = std::path::PathBuf::from(arg(p, "to"));
     keep_out(p, &to.join("入れるもの.md"))?;
@@ -45,10 +45,8 @@ pub(super) fn bring(p: &serde_json::Value) -> anyhow::Result<serde_json::Value> 
     Ok(serde_json::json!({ "put": r.put, "renamed": r.renamed, "failed": r.failed }))
 }
 
-/// **保存ディレクトリの外から開いたファイルを、保存ディレクトリへ取り込む**（依頼 658）。
-///
-/// コピーする → 画像もコピーする → 確認する → **確認できてから元のファイルを削除する**。
-/// `.txt` は `.md` に改名する（一覧に表示されるのは `.md` だけのため）。
+/// 保存フォルダの外から開いたノートを、画像と一緒に保存フォルダへ取り込む（依頼 658）。
+/// コピーした内容を確認できた場合だけ、元のノートを削除する（`notebook::adopt`）。
 pub(super) fn adopt(p: &serde_json::Value) -> anyhow::Result<serde_json::Value> {
     let note = std::path::PathBuf::from(arg(p, "path"));
     let to = std::path::PathBuf::from(arg(p, "to"));
@@ -76,14 +74,8 @@ pub(super) fn book(p: &serde_json::Value) -> anyhow::Result<serde_json::Value> {
     };
     let from = inside(&from)?;
     if p["drop"].as_bool().unwrap_or(false) {
-        // **保存ディレクトリそのものは削除できないようにする**（依頼 714）。
-        // この下の処理は `remove_dir_all` のため、保存ディレクトリを指したまま実行すると
-        // すべてのノートが削除されるため。`inside` の確認では防げない。
-        // `root` は `root` の下にあると判定されるため。
-        //
-        // **文字列では比べない。** 空の文字列のほかに、`.` や `仕事/..` でも
-        // 保存ディレクトリを指すため。正規化したあとのパスが保存ディレクトリと同じかを確認する。
-        // 画面の側にも確認はあるが、**削除を実行する側の確認は core に置く。**
+        // すべてのノートが削除されるのを防ぐため、保存フォルダ自体の削除はエラーにする（依頼 714）。
+        // `.` や `仕事/..` も保存フォルダを指すため、文字列ではなく正規化したパスで比較する。
         if from == root {
             anyhow::bail!("保存ディレクトリそのものは消せません");
         }
@@ -114,12 +106,8 @@ pub(super) fn book(p: &serde_json::Value) -> anyhow::Result<serde_json::Value> {
     Ok(serde_json::json!({ "path": to.display().to_string() }))
 }
 
-/// **どのノートからも使われていない画像を返す**（依頼 449）。
-///
-/// 数えるだけで、削除しない。削除するのは呼び出し側である（デスクトップ版はゴミ箱へ入れる）。
-/// 読めなかったノートがある場合は、`unsure` で知らせる。「使われていない」と判断できるのは
-/// すべてのノートを読み終えた場合だけであり、読めなかったノートを通知せずに
-/// 少なく数えると、使われている画像を削除する危険があるため。
+/// どのノートも参照していない画像の一覧を返す（依頼 449）。画像の削除は呼び出し側が行う。
+/// 読めないノートがある場合は、使用中の画像を削除しないように、読めなかったことを `unsure` で返す。
 pub(super) fn spare(p: &serde_json::Value) -> anyhow::Result<serde_json::Value> {
     let (dir, walk) = survey_all(p)?;
     let got = crate::spare::find(&dir, &walk.rows);
@@ -139,17 +127,15 @@ pub(super) fn spare(p: &serde_json::Value) -> anyhow::Result<serde_json::Value> 
 /// 同じ中身のノートを、もう 1 つ作成する（依頼 412）。
 pub(super) fn copy(p: &serde_json::Value) -> anyhow::Result<serde_json::Value> {
     let at = std::path::PathBuf::from(arg(p, "path"));
-    // `dir` を渡された場合は、そのフォルダへコピーする（テンプレートから作成する場合）。
+    // `dir` を渡された場合は、`dir` のフォルダへコピーする（テンプレートから作成する場合）。
     let into = p["dir"].as_str().map(std::path::PathBuf::from);
     keep_out(p, into.as_deref().map(|d| d.join("写し.md")).as_deref().unwrap_or(&at))?;
     let made = crate::note::duplicate(&at, into.as_deref(), &crate::note::today())?;
     Ok(serde_json::json!({ "path": made.display().to_string() }))
 }
 
-/// ノートを別のノートブックへ移動する。画像も一緒に移動する。
-///
-/// `root` を渡された場合は、履歴のディレクトリ・共有から戻す場所・同期の記録も一緒に移す
-/// （依頼 496）。同期では「削除して新しくアップロードする」ではなく「名前が変わった」として扱うため。
+/// ノートを、画像と一緒に別のフォルダへ移動する。
+/// `root` がある場合は、同期で名前の変更として扱えるように、履歴と同期の記録も移す（依頼 496）。
 pub(super) fn move_note(p: &serde_json::Value) -> anyhow::Result<serde_json::Value> {
     let note = std::path::PathBuf::from(arg(p, "path"));
     let dir = std::path::PathBuf::from(arg(p, "dir"));
@@ -166,13 +152,8 @@ pub(super) fn move_note(p: &serde_json::Value) -> anyhow::Result<serde_json::Val
     Ok(serde_json::json!({ "path": at.display().to_string() }))
 }
 
-/// クラウドのフォルダの中に、amber の保存場所を用意する。保存場所の実体はフォルダであり、
-/// 同じ場所を Mac から参照するとフォルダとして見える。
-///
-/// **`mkbook` とは別の操作にする。** `mkbook` は「新しいフォルダを作る」操作であり、
-/// フォルダが既にある場合はエラーにするのが正しい（同じ名前のフォルダを、通知せずに 2 つ作らないため）。
-/// この操作は「ここに保存したい」であり、**2 回目に同じ場所を選択した利用者を
-/// 止める理由が無い。** 1 回目に作成したフォルダが、2 回目にエラーになるのは不自然なため。
+/// クラウドのフォルダの中に、amber の保存フォルダを用意する。
+/// 同じ場所を再び選択できるように、`mkbook` と異なり、フォルダが既にある場合もエラーにしない。
 pub(super) fn place(p: &serde_json::Value) -> anyhow::Result<serde_json::Value> {
     let dir = std::path::PathBuf::from(arg(p, "dir"));
     if dir.as_os_str().is_empty() {
@@ -195,10 +176,7 @@ pub(super) fn mkbook(p: &serde_json::Value) -> anyhow::Result<serde_json::Value>
     Ok(serde_json::json!({ "path": dir.display().to_string() }))
 }
 
-/// ノートを削除する。
-///
-/// ファイルを完全に削除する。この操作はゴミ箱へは移さない。
-/// 呼び出し側が利用者に確認したことを前提にしており、この削除は取り消せない。
+/// ノートのファイルを完全に削除する。元には戻せないため、呼び出し側が利用者に確認してから呼ぶ。
 pub(super) fn delete(p: &serde_json::Value) -> anyhow::Result<serde_json::Value> {
     let path = std::path::PathBuf::from(arg(p, "path"));
     if !path.is_file() {

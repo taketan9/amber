@@ -1,66 +1,30 @@
 'use strict';
-// Google Drive との接続。**メインプロセス（Node）で動作する。**
-//
-// このファイルが行うのは、サインイン・キーの保持・キーの更新・サインアウトと、ファイルの転送だけである。
-// 何をアップロード・ダウンロードするかは core（`sync::plan`）が判断し、このファイルは転送だけを行う
-// （`PLANS.ja.md` 一章「通信は core に入れない」）。
-//
-// # 利用者の操作
-//
-// 「Google でサインイン」を押下する → 既定のブラウザが開く → 「許可」を押下する
-// → デスクトップ版に戻る。操作はこれだけである（本人の決定・案 甲）。
-// 利用者に URL を入力させず、Google の設定画面も操作させないため。
-//
-// # 仕組み（OAuth 2.0・PKCE・リダイレクト先は 127.0.0.1）
-//
-// amber は「公開クライアント」（RFC 8252）である。公開クライアントは秘密の値を保持できない前提の
-// 設計で、秘密の値の代わりに **PKCE**（認証のたびに作成する使い捨ての値）を使う。
-// クライアント ID は秘密ではない（Joplin も同じ方式で、配布物に埋め込んで配布している）。
-//
-//   1. 使い捨ての値（verifier）と、そのハッシュ（challenge）を作成する
-//   2. 127.0.0.1 の空いているポートで、応答を一度だけ受け取るサーバーを起動する
-//   3. ブラウザで Google の許可の画面を開く（challenge とリダイレクト先を添える）
-//   4. Google がブラウザをリダイレクト先へ戻す。その URL に「code」が付いている
-//   5. code と verifier を Google に送信して、キー（token）と交換する
-//
-// # キーの保存場所
-//
-// `userData/drive.token`。**暗号化して保存する**（Electron の `safeStorage` を使う。
-// mac ではキーチェーン、Windows では DPAPI）。ノートのフォルダには保存しない。
-// ノートのフォルダは同期で他の端末にコピーされるため。
-//
-// # クライアント シークレット
-//
-// Google はデスクトップ向けの登録にもシークレットを発行し、「インストール型の
-// シークレットは秘密として扱わない」と説明している。**シークレットはリポジトリには置かない。**
-// 必要な場合は `userData/google.json` の `{"secret": "..."}` から読み込む（本人の端末にだけある）。
-// PKCE だけで認証できる場合は、置かなくてよい。
+// Google Drive との接続。メインプロセス（Node）で動作し、サインイン・キーの管理・ファイルの転送だけを行う。
+// 何を転送するかは core（`sync::plan`）が判断する。詳しい説明: docs/source-notes.ja.md
 
 const crypto = require('node:crypto');
 const http = require('node:http');
 const fs = require('node:fs');
 const path = require('node:path');
 
-/// 登録済みのクライアント（`PLANS.ja.md` 一章）。**秘密ではない。**
+/// Google に登録済みのクライアントの ID（`PLANS.ja.md` 一章）。秘密の値ではないため、ソースに書いてよい。
 const CLIENT_ID = '306373349806-bskgnk86ciamokeeblmoqgi3t88sqqmf.apps.googleusercontent.com';
 const SCOPE = 'https://www.googleapis.com/auth/drive.file';
-// **カレンダーの権限は、必要になった時点で追加する**（依頼 525）。ノートの同期だけを
-// 使う利用者には、カレンダーの権限を要求しない。同意の画面に並ぶ権限が多いほど、
-// 許可せずに中断する利用者が増えるため。`calendar.app.created` で操作できるのは
-// アプリが作った二次カレンダーだけで、Google の区分では**非機密**（審査が不要）である。
+// カレンダーの権限は、利用者がカレンダーの同期を始めるときに要求する（依頼 525）。
+// ノートの同期だけを使う利用者に、使わない権限の許可を求めないためである。
 const CAL_SCOPE = 'https://www.googleapis.com/auth/calendar.app.created';
 const AUTH_URL = 'https://accounts.google.com/o/oauth2/v2/auth';
 const TOKEN_URL = 'https://oauth2.googleapis.com/token';
 const REVOKE_URL = 'https://oauth2.googleapis.com/revoke';
 const ABOUT_URL = 'https://www.googleapis.com/drive/v3/about?fields=user';
 const API_URL = 'https://www.googleapis.com';
-/// Drive の中の、amber が使うフォルダの名前。**利用者が Drive の画面で見たときに、
-/// amber のファイルがこのフォルダにあると分かるようにするため。**
+/// Drive の中で amber が使うフォルダの名前。
+/// 利用者が Drive の画面で見たときに、amber のファイルの場所だと分かる名前にする。
 const HOME_NAME = 'ambər';
 
 const b64url = (buf) => Buffer.from(buf).toString('base64').replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 
-/// PKCE の使い捨ての値（verifier）とそのハッシュ（challenge）を作成する。
+/// PKCE の使い捨ての値（verifier）と、verifier のハッシュ（challenge）を作成する。
 function pkce() {
     const verifier = b64url(crypto.randomBytes(32));
     const challenge = b64url(crypto.createHash('sha256').update(verifier).digest());
@@ -74,20 +38,20 @@ function authUrl({ clientId, redirect, challenge, state, authUrl, scope }) {
     u.searchParams.set('redirect_uri', redirect);
     u.searchParams.set('response_type', 'code');
     u.searchParams.set('scope', scope || SCOPE);
-    // **以前に許可された権限を残す。** この指定が無いと、カレンダーの権限を
-    // 追加した時点で Drive の権限が消え、同期が通知せずに止まるため。
+    // 以前に許可された権限を残すよう、Google に指定する。指定が無いと、カレンダーの権限を追加した時点で
+    // Drive の権限が消え、同期が通知せずに止まるためである。
     u.searchParams.set('include_granted_scopes', 'true');
     u.searchParams.set('code_challenge', challenge);
     u.searchParams.set('code_challenge_method', 'S256');
-    // **更新用のキー（refresh token）を受け取る。** 無いとキーが1時間で期限切れになり、
-    // 利用者に毎日サインインさせることになるため。
+    // 更新用のキー（refresh token）を受け取る。
+    // 無い場合はキーが1時間で期限切れになり、利用者がサインインを繰り返すことになるためである。
     u.searchParams.set('access_type', 'offline');
     u.searchParams.set('prompt', 'consent');
     u.searchParams.set('state', state);
     return u.href;
 }
 
-/// リダイレクト後にブラウザに表示するページ。**結果を一文だけ表示する。**
+/// リダイレクト後にブラウザに表示するページの HTML を返す。サインインの結果を1文だけ表示する。
 function landing(ok) {
     const say = ok
         ? 'サインインできました。ambər に戻ってください。このタブは閉じてかまいません。'
@@ -97,12 +61,8 @@ function landing(ok) {
         + '<p style="font-size:1.2rem">' + say + '</p></body>';
 }
 
-/// Google Drive との接続を作成する。**OS の機能を使う関数は呼び出し側が渡す**（試験で代わりの関数を渡せるようにするため）。
-///
-/// - `open(url)`: ブラウザで開く（デスクトップ版では `shell.openExternal`）
-/// - `vault`: キーの保存場所と暗号化の関数（`{ dir, encrypt, decrypt }`）
-/// - `secretFile`: クライアント シークレットのファイル（無い場合はシークレットを使わない）
-/// - `fetch`: 初期値は Node の fetch
+/// Google Drive との接続。`open(url)` はブラウザで開く関数、`vault` はキーの保存場所と暗号化の関数である。
+/// OS の機能を使う関数を呼び出し側が渡す形にし、試験では代わりの関数を渡す。
 class Drive {
     constructor(opts) {
         const {
@@ -116,7 +76,7 @@ class Drive {
             apiUrl = API_URL,
             fetch: doFetch = globalThis.fetch,
             patience = 180_000,
-            /// この端末の名前。他の端末に「どの端末が保存した版か」を表示するためのラベル。
+            /// amber を実行している端末の名前。他の端末に、どの端末が保存した版かを表示するために使う。
             by = 'Mac',
             /// 試験用のキー（ある場合は、サインインせずに使える）。
             fakeToken = null,
@@ -153,9 +113,8 @@ class Drive {
         console.error('[同期] ' + line);
     }
 
-    /// クライアント シークレットを返す（無い場合は null）。**ファイルが無い場合だけ、何も出力しない。**
-    /// ファイルはあるのに読み込めない場合は、シークレットを付けずに交換して Google に断られる。
-    /// その際に理由がターミナルに残らないと、設定の誤りに気付けないためである。
+    /// クライアント シークレットを返す（無い場合は null）。ファイルがあるのに読み込めない場合は、理由を出力する。
+    /// シークレットを付けずに交換すると Google に断られ、設定の誤りが原因だと分からないためである。
     secret() {
         try {
             const j = JSON.parse(fs.readFileSync(this.secretFile, 'utf8'));
@@ -167,9 +126,8 @@ class Drive {
     }
 
 
-    /// 保存しているキーを返す（無い場合は null）。**ファイルはあるのに読み込めない場合は、理由を
-    /// `unreadable` に記録してターミナルに出力する。** 復号できない場合（キーチェーンの項目が変わった場合など）も
-    /// null を返すため、記録しないと「サインインしていない」場合と区別できないためである。
+    /// 保存しているキーを返す（無い場合は null）。ファイルがあるのに読み込めない場合は、理由も記録する。
+    /// 復号の失敗と「サインインしていない」状態とを、`unreadable` の値で区別するためである。
     load() {
         if (this.fakeToken) {
             return { access: this.fakeToken, refresh: null, until: Date.now() + 3_600_000,
@@ -216,7 +174,7 @@ class Drive {
         return j;
     }
 
-    /// **サインインする。** ブラウザを開き、リダイレクトを待ち、キーを交換して保存する。
+    /// サインインする。ブラウザを開き、リダイレクトを待ち、キーを交換して保存する。
     /// 返す値は `{ ok: true, who }` か `{ error }`（利用者に表示する文言）。
     async signIn(want = {}) {
         const scope = want.scope || SCOPE;
@@ -224,8 +182,8 @@ class Drive {
         const state = b64url(crypto.randomBytes(16));
         let settle;
         const got = new Promise((go) => { settle = go; });
-        // **ブラウザへの応答は、キーの交換が済んでから返す。** 先に「できました」と
-        // 表示してから交換に失敗すると、ブラウザは成功、デスクトップ版は失敗と、表示が食い違うため。
+        // ブラウザへの応答は、キーの交換が済んでから返す。
+        // 先に成功と表示すると、交換に失敗した場合に、ブラウザとデスクトップ版の表示が食い違うためである。
         let browser = null;
         const tell = (ok) => {
             if (!browser) return;
@@ -265,9 +223,8 @@ class Drive {
                 access: tok.access_token,
                 refresh: tok.refresh_token || null,
                 until: now + Math.max(60, Number(tok.expires_in || 3600) - 60) * 1000,
-                // **Google が返した権限をそのまま記録する。** 要求した権限ではなく、
-                // Google が返した権限を保持する。要求したが拒否された権限を
-                // 持っていると扱うと、使う時点まで気づけないため。
+                // 要求した権限ではなく、Google が返した権限を記録する。
+                // 利用者が許可しなかった権限を、許可された権限として扱わないためである。
                 scope: tok.scope || scope,
                 who: null,
             };
@@ -296,9 +253,8 @@ class Drive {
     }
 
 
-    /// 現在使えるキーを返す。**期限の1分前を過ぎている場合は、利用者に確認せずに更新する。** 無い場合は null。
-    /// 更新に失敗した場合も null を返すが、理由を `refreshFailed` に記録してターミナルに出力する。
-    /// 通信の失敗と、Google が更新を断った場合（`invalid_grant`）とで、利用者が行う対処が異なるためである。
+    /// 現在使えるキーを返す（無い場合は null）。期限の1分前を過ぎている場合は、利用者に確認せずに更新する。
+    /// 更新に失敗した場合は null を返し、通信の失敗などの理由を `refreshFailed` に記録する。
     async token() {
         const kept = this.load();
         if (!kept) return null;
@@ -323,8 +279,8 @@ class Drive {
         }
     }
 
-    /// その権限を持っているかを返す。**API を呼び出す前に確認する。** 権限が無いまま
-    /// 呼び出すと、利用者には「HTTP 403」としか表示されないため。
+    /// 指定した権限を持っているかを返す。API を呼び出す前に確認する。
+    /// 権限が無いまま呼び出すと、利用者には「HTTP 403」としか表示されないためである。
     grants(one) {
         const kept = this.load();
         if (!kept) return false;
@@ -356,8 +312,8 @@ class Drive {
     /// Drive の API を1回呼び出す。キーが無い場合は、利用者が対処できる文言でエラーを返す。
     async api(pathAndQuery, init = {}) {
         const access = await this.token();
-        // **キーの更新に失敗した場合は、失敗した理由をエラーの文に含める。** 理由を含めないと、通信の失敗も
-        // 「サインインが切れています」と表示され、利用者はサインインし直しても直らないためである。
+        // キーの更新に失敗した場合は、失敗した理由をエラーの文に含める。通信の失敗を「サインインが切れています」と
+        // 表示すると、利用者がサインインし直しても直らないためである。
         if (!access && this.refreshFailed) throw new Error('Google のキーを更新できませんでした（' + this.refreshFailed + '）。通信の状態を確認してから、もう一度同期してください');
         if (!access) throw new Error('同期のサインインが切れています。⚙ の「同期」からもう一度サインインしてください');
         const r = await this.doFetch(this.apiUrl + pathAndQuery, {
@@ -398,8 +354,8 @@ class Drive {
         if (!this.dirIds.size) {
             // 最初の1回だけ、amber が作成したフォルダをすべて読み込む。
             const got = await this.api('/drive/v3/files?q=' + encodeURIComponent(`appProperties has { key='amber' and value='dir' } and trashed=false`) + '&fields=files(id,appProperties,ownedByMe)&pageSize=1000');
-            // **ほかの人のフォルダは含めない。** 共有されたフォルダも同じ印を持つため、含めると自分のノートを
-            // 相手のフォルダへアップロードするためである（RQ-F-SYN-23）。
+            // ほかの人のフォルダは含めない（RQ-F-SYN-23）。共有されたフォルダにも同じ `appProperties` があり、
+            // 含めると自分のノートを相手のフォルダへアップロードするためである。
             for (const f of got.files || []) if (f.ownedByMe !== false && f.appProperties && f.appProperties.rel) this.dirIds.set(f.appProperties.rel, f.id);
             if (this.dirIds.has(relDir)) return this.dirIds.get(relDir);
         }
@@ -414,11 +370,8 @@ class Drive {
         return made.id;
     }
 
-    /// Drive にあるノートの一覧を、自分の保存ディレクトリの分（`mine`）と、ほかの人から受け取った共有フォルダの分
-    /// （`inbox`）に分けて返す（RQ-F-SYN-23）。分け方は、ノートが入っている Drive のフォルダの所有者で決める。
-    /// ノートの所有者で分けると、共有フォルダに相手が書いたノートが、どちらの同期にも入らないためである。
-    /// `tag` はアップロードした端末が付けたハッシュ（無い場合は Drive の md5）。`inbox` の形式は
-    /// `{ id, name, rel, by, files }` で、`files` の `rel` は共有フォルダからの相対パスである。
+    /// Drive にあるノートの一覧を、自分の分（`mine`）と、受け取った共有フォルダの分（`inbox`）に分けて返す。
+    /// ノートの所有者ではなく、ノートが入っている Drive のフォルダの所有者で分ける（RQ-F-SYN-23）。
     async snapshot() {
         const dirs = [];
         let pageToken = '';
@@ -432,7 +385,7 @@ class Drive {
         const theirs = new Set(dirs.filter((d) => d.ownedByMe === false).map((d) => d.id));
         const ours = new Set(dirs.filter((d) => d.ownedByMe !== false).map((d) => d.id));
         if (this.homeId) ours.add(this.homeId);
-        // **受け取る共有フォルダは 1 つだけにする。** 2 つ目の共有フォルダは扱わないと利用者が決めたためである。
+        // 受け取る共有フォルダは1つだけにする。2つ目の共有フォルダは扱わないと、利用者が決めたためである。
         const share = dirs.filter((d) => d.ownedByMe === false && (d.appProperties || {}).share === '1')
             .sort((a, b) => String(a.id).localeCompare(String(b.id)))[0];
         const shareRel = share ? String((share.appProperties || {}).rel || share.name || '') : '';
@@ -457,7 +410,7 @@ class Drive {
                     if (rel) inbox.files.push({ ...row, rel });
                     continue;
                 }
-                // **自分が所有するファイルか、自分のフォルダに相手が置いたファイルだけを対象にする**（依頼 521）。
+                // 自分が所有するファイルか、自分のフォルダに相手が置いたファイルだけを対象にする（依頼 521）。
                 if (f.ownedByMe === false && !parents.some((p) => ours.has(p))) continue;
                 mine.push(row);
             }
@@ -471,9 +424,8 @@ class Drive {
         return (await this.snapshot()).mine;
     }
 
-    /// 共有フォルダに人を招待する（RQ-F-SYN-23）。**常に「編集できる」権限で招待する**（利用者の決定）。
-    /// `rel` は Drive 上のフォルダのパス（保存ディレクトリの接頭辞を含む）。
-    /// フォルダに `share: '1'` の印を付ける。招待された人の amber は、この印で共有フォルダを見つける。
+    /// 共有フォルダに人を「編集できる」権限で招待する（RQ-F-SYN-23）。`rel` は Drive 上のフォルダのパス。
+    /// フォルダに `share: '1'` を記録し、招待された人の amber が共有フォルダを見つけられるようにする。
     async invite({ rel, email }) {
         const mail = String(email || '').trim();
         if (!/^[^@\s]+@[^@\s]+$/.test(mail)) throw new Error('メールアドレスの形ではありません');
@@ -493,8 +445,8 @@ class Drive {
                  heic: 'image/heic', bmp: 'image/bmp', svg: 'image/svg+xml' }[e] || 'application/octet-stream';
     }
 
-    /// ファイルを1件アップロードする（`id` がある場合は上書き）。文字（`text`）か画像（`bytes`・依頼 497）。返す値は `{ id, tag }`。
-    /// `parent` がある場合は、そのフォルダへアップロードする（受け取った共有フォルダ・RQ-F-SYN-23）。
+    /// ファイルを1件アップロードし、`{ id, tag }` を返す。中身は文字（`text`）か画像（`bytes`・依頼 497）で渡す。
+    /// `id` を渡すと上書きし、`parent` を渡すと受け取った共有フォルダの中に作成する（RQ-F-SYN-23）。
     async upload({ rel, text, bytes, print, id, parent: into }) {
         const relDir = rel.includes('/') ? rel.slice(0, rel.lastIndexOf('/')) : '';
         const parent = id ? null : (into || await this.dir(relDir));
@@ -524,9 +476,8 @@ class Drive {
         return this.api('/drive/v3/files/' + encodeURIComponent(id) + '?alt=media', { bytes: true });
     }
 
-    /// Drive 上のファイルの名前を変更する（依頼 492）。中身は転送しない。フォルダが変わる
-    /// 場合は親フォルダも変更する。**ID は変わらない**ため、履歴と Drive 上の版はそのまま残る。
-    /// `parent` がある場合は、フォルダを変えない（受け取った共有フォルダの中での改名・RQ-F-SYN-23）。
+    /// Drive 上のファイルの名前と、必要なら親フォルダを変更する（依頼 492）。ID は変わらず、Drive 上の版も残る。
+    /// `parent` を渡すと、ファイルを受け取った共有フォルダの中に置いたままにする（RQ-F-SYN-23）。
     async rename({ id, rel, parent: into }) {
         const name = rel.split('/').pop();
         const relDir = rel.includes('/') ? rel.slice(0, rel.lastIndexOf('/')) : '';
@@ -543,7 +494,7 @@ class Drive {
         return { ok: true };
     }
 
-    /// Drive 上のファイルを削除する。**完全には削除せず、ゴミ箱へ移す**（利用者が Drive で元に戻せるようにするため）。
+    /// Drive 上のファイルを、完全には削除せず `trashed` の状態にする。利用者が Drive で元に戻せるようにするためである。
     async trash(id) {
         await this.api('/drive/v3/files/' + encodeURIComponent(id), { method: 'PATCH',
             headers: { 'content-type': 'application/json' }, body: JSON.stringify({ trashed: true }) });

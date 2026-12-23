@@ -6,8 +6,7 @@ use super::*;
 pub(super) fn version(_p: &serde_json::Value) -> anyhow::Result<serde_json::Value> {
     Ok(serde_json::json!({
         "amber": env!("CARGO_PKG_VERSION"),
-        // このビルドにデスクトップ版の機能（feature `desktop`）が含まれているかを返す。
-        // iPhone 版のビルドでは false になる。
+        // ビルドにデスクトップ版の機能（feature `desktop`）を含むかどうか。iPhone 版では `false` になる。
         "desktop": crate::DESKTOP,
     }))
 }
@@ -22,25 +21,21 @@ pub(super) fn notes(p: &serde_json::Value) -> anyhow::Result<serde_json::Value> 
         depth: p["depth"].as_u64().unwrap_or(6) as usize,
         rows: crate::survey::ALL,
         hidden: false,
-        // フォルダの大きさは、この操作では使わないため数えない（数えると時間がかかるため）
+        // フォルダの大きさは一覧で使わず、数えると時間がかかるため、数えない。
         size_budget: 0,
     };
-    // **フォルダを開いた際に、以前の隠しフォルダの内容を移す。** `.cian` と `.amber` の
-    // 2 つが利用者のノートのフォルダに並んだままにすると、いずれ片方だけが削除されるため。
-    // 移すものが無い場合は何もしない。
+    // 以前の隠しフォルダ（`.cian`）が残っている場合は、中の設定を `.amber` へ移す。
     crate::notebook::tidy(&dir);
     let stop = std::sync::atomic::AtomicBool::new(false);
     let (found, walk) = crate::note::list(&dir, limits, &stop);
     let book = crate::notebook::read(&dir);
-    // **共有かどうかは、フォルダの中の印で判断する。** 設定に書くと、共有した相手の amber には
-    // 伝わらず、受け取った利用者が自分で設定し直す必要があるため（`notebook::SHARE_MARK` のコメント）。
+    // 共有フォルダかどうかは、フォルダの中にある `notebook::SHARE_MARK` のファイルで判定する。
     let shares = crate::notebook::shares(&dir, &walk.rows);
     let inbox = crate::notebook::received(&dir).map(|(rel, _)| rel);
     let shelves = star_shelves(&book, &found);
     let notes: Vec<serde_json::Value> = found.iter().map(|f| note_row(f, &shares, inbox.as_ref())).collect();
-    // フォルダの一覧も同じ走査の結果から作成する。**ノートからではなく、ディレクトリから作成する。**
-    // 作成したばかりのノートブックは空のため、中のノートから作成した一覧には表示されない。
-    // その場合、利用者は「フォルダが作成されなかった」と区別できないため。
+    // フォルダの一覧は、走査で見つかったディレクトリから作成する。
+    // ノートの場所から作成すると、作成したばかりの空のフォルダが表示されない。
     let mut books: Vec<String> = walk
         .rows
         .iter()
@@ -49,31 +44,27 @@ pub(super) fn notes(p: &serde_json::Value) -> anyhow::Result<serde_json::Value> 
         .map(|r| r.rel.clone())
         .collect();
     books.sort();
-    // ロックされたフォルダを集める（依頼 629）。**同じ走査の結果から取得する。** デスクトップ版が
-    // フォルダごとに問い合わせ直すと、一覧を作成するたびに何十回も呼び出しが発生するため。
-    // ルート自身も確認する（保存ディレクトリ全体のロック）。
+    // ロックされたフォルダを、走査の結果から集める（依頼 629）。保存フォルダのルートも確認する。
+    // デスクトップ版がフォルダごとに問い合わせると、一覧を表示するたびに多数の呼び出しが発生する。
     let locks: Vec<String> = std::iter::once(String::new())
         .chain(books.iter().cloned())
         .filter(|rel| dir.join(rel).join(crate::lock::MARK).exists())
         .collect();
-    // **まだダウンロードされていないノートを集める。** iCloud は中身を削除して
-    // `.買い物リスト.md.icloud` というプレースホルダを置くため、名前が異なり一覧に表示されない。
-    // 何も表示しないと、利用者には「ノートが消えた」ように見えるが、
-    // 実際にはダウンロードを待てば元に戻るため、その旨を画面に伝える。
+    // iCloud からまだダウンロードされていないノートを集める。端末には `.買い物リスト.md.icloud` だけがある。
+    // 画面でダウンロード待ちと表示し、ノートが消えたと誤解されないようにする。
     let waiting: Vec<serde_json::Value> = crate::cloud::waiting(&dir, &walk.rows)
         .into_iter()
         .map(|at| {
             serde_json::json!({
                 "of": at.file_name().and_then(|f| f.to_str()).unwrap_or(""),
-                // 本来のパス。iPhone 版はこのパスを iOS に渡して、ダウンロードを依頼する。
+                // ダウンロード後のノートのパス。iPhone 版が iOS にダウンロードを依頼する際に使う。
                 "at": at.to_string_lossy(),
             })
         })
         .collect();
     Ok(serde_json::json!({
         "root": dir.display().to_string(),
-        // **共有のフォルダは 1 つとは限らない。** 家族用と仕事用のフォルダが両方あってよい。
-        // 共有の目印はフォルダごとに置くため、数を制限する理由が無い。
+        // 共有フォルダの一覧。家族用と仕事用のように、複数の共有フォルダを持てる。
         "shares": shares.iter().map(|s| serde_json::json!({
             "at": s,
             "by": crate::notebook::share_mark(&dir.join(s))
@@ -87,9 +78,7 @@ pub(super) fn notes(p: &serde_json::Value) -> anyhow::Result<serde_json::Value> 
         "locks": locks,
         "stars": shelves,
         "colors": book.colors,
-        // 共有へ入れたノートの、元のフォルダ。**一覧と一緒に渡す。** メニューに
-        // 「どこへ戻すか」を表示するために必要なため（別に問い合わせると、
-        // 押下する前に情報を使い切ってしまうため）。
+        // 共有フォルダへ入れたノートの、移動前のフォルダ。画面のメニューに戻し先を表示するために渡す。
         "came": book.came,
         "notes": notes,
         "partial": walk.partial().then(|| serde_json::json!({
@@ -100,9 +89,8 @@ pub(super) fn notes(p: &serde_json::Value) -> anyhow::Result<serde_json::Value> 
     }))
 }
 
-/// お気に入りのフォルダを集める。ノートが実際に入っているフォルダに加えて、作成しただけで
-/// まだ空のフォルダも含める。空のフォルダを含めないと、最後のノートを外した時点で
-/// フォルダが一覧から消え、amber がフォルダを失ったように見えるため。
+/// お気に入りのフォルダの一覧を返す。ノートの `star:` にあるフォルダと、設定にあるフォルダを合わせる。
+/// 最後のノートを外した後も、空のフォルダを一覧に残すためである。
 fn star_shelves(book: &crate::notebook::Book, found: &[crate::note::Found]) -> Vec<String> {
     let mut shelves: Vec<String> = book.stars.clone();
     for f in found {
@@ -126,8 +114,7 @@ fn note_row(f: &crate::note::Found, shares: &[String], inbox: Option<&String>) -
     serde_json::json!({
         "path": n.path.display().to_string(),
         "rel": f.rel,
-        // そのノートが入っているディレクトリ（ルートからの相対パス）。
-        // デスクトップ版と同じく、ノートブックはディレクトリを指す。
+        // ノートが入っているフォルダの、ルートからの相対パス。
         "book": f.rel.rsplit_once('/').map(|(d, _)| d).unwrap_or(""),
         "title": n.title,
         "excerpt": n.excerpt,
@@ -136,23 +123,19 @@ fn note_row(f: &crate::note::Found, shares: &[String], inbox: Option<&String>) -
         "created": n.created,
         "bytes": n.bytes,
         "star": n.star,
-        // iPhone 版が一覧を絞り込む際の照合対象。`#仕事` でデスクトップ版と同じノートが
-        // 見つかるように、iPhone 版で作成させず、core から送る。
-        // iPhone 版で作成させると、端末によって検索の結果が異なるようになるため。
+        // iPhone 版が一覧を絞り込む際に照合する文字列。
+        // デスクトップ版と同じ検索結果になるように、core で作成する。
         "search": crate::note::haystack(n),
-        // **家族と共有しているノートかどうか。** 判断は core の 1 か所で行う。
-        // デスクトップ版と iPhone 版に別々に書くと、片方にだけ「共有」と表示される
-        // ノートができるため。
+        // 共有フォルダの中にあるノートかどうか。
         "shared": crate::notebook::shared(
             shares,
             f.rel.rsplit_once('/').map(|(d, _)| d).unwrap_or(""),
         ),
-        // **ほかの人から受け取った共有フォルダのノートかどうか**（RQ-F-SYN-23）。
-        // 画面は、このノートに「移動」と「共有をやめる」を表示しない。
+        // ほかの人から受け取った共有フォルダのノートかどうか（RQ-F-SYN-23）。
+        // 真の場合、画面は「移動」と「共有をやめる」を表示しない。
         "received": inbox.is_some_and(|d| crate::notebook::inside(&f.rel, d)),
-        // **クラウドの同期が作った競合のコピーであれば、その情報を返す。**
-        // 一覧からは除かない。除くと、利用者が中身を取り戻す手段が無くなるため。
-        // 一覧に表示したうえで、目印を付ける。
+        // クラウドの同期が作った競合のコピーの場合は、元の名前などの情報を返す。
+        // 利用者が中身を取り戻せるように、一覧から除かず、画面で目印を付ける。
         "clash": n.path.file_name()
             .and_then(|f| f.to_str())
             .and_then(crate::cloud::shape)
@@ -161,11 +144,8 @@ fn note_row(f: &crate::note::Found, shares: &[String], inbox: Option<&String>) -
     })
 }
 
-/// ノート 1 件の本文と、読んだ時点でのファイルの状態（スタンプ）を返す。
-///
-/// スタンプも一緒に返す。iPhone 版は保存の際にスタンプを渡し直す必要があるため。
-/// この仕組みは、同期したディレクトリを 2 台の端末で使う場合に、相手の変更を上書きしないためのものである。
-/// 「このファイルは自分が開いたときのままか」の判断は core が行い、呼び出し側は判断の方法を知らなくてよい。
+/// ノート 1 件の本文と、読んだ時点のファイルの状態（スタンプ）を返す。
+/// 保存の際にスタンプを渡すと、ほかの端末が先に変更していないかを core が確認できる。
 pub(super) fn read(p: &serde_json::Value) -> anyhow::Result<serde_json::Value> {
     let path = std::path::PathBuf::from(arg(p, "path"));
     let f = crate::text::read(&path)?;
@@ -180,11 +160,8 @@ pub(super) fn read(p: &serde_json::Value) -> anyhow::Result<serde_json::Value> {
     }))
 }
 
-/// ノートを保存する。ただし、先にほかの端末が書き込んでいた場合は保存しない。
-///
-/// 文字コード・改行コード・末尾の改行は、ファイル自身のものをここでもう一度読む。
-/// Shift_JIS と CRLF で読んだノートは、その形式で保存する。iPhone 版が UTF-8 と LF で
-/// 保存すると、Mac からは、編集していない行も含めてすべての行が変更されたように見えるため。
+/// ノートを保存する。スタンプを取得した後にほかの端末が変更していた場合は、保存せずに競合を返す。
+/// 変更していない行まで差分にならないように、文字コードと改行コードは現在のファイルに合わせる。
 pub(super) fn write(p: &serde_json::Value) -> anyhow::Result<serde_json::Value> {
     let path = std::path::PathBuf::from(arg(p, "path"));
     let text = arg(p, "text");
@@ -203,9 +180,8 @@ pub(super) fn write(p: &serde_json::Value) -> anyhow::Result<serde_json::Value> 
     // まだ存在しないノートは新規のノートとして扱い、失敗にしない。
     // iPhone 版は作成したばかりのノートを書き込むため。
     let mut f = crate::text::read(&path).unwrap_or_default();
-    // **「今だけ編集する」で保存しても、ロックは外れない**（依頼 629）。保存は front matter も
-    // 含めて書き直すため、`locked: true` の行が無い内容を書くとロックまで外れるため。
-    // ロックを外す操作は「ロックをやめる」だけにする、と本人が決めた。
+    // ロックされたノートを保存した後も、ロックを残す（依頼 629）。
+    // 「今だけ編集する」で渡された本文に `locked: true` が無い場合も、書き足してから保存する。
     let text = if crate::lock::note_locked(&path) {
         crate::note::set_field(&text, "locked", Some("true"))
     } else {
@@ -235,9 +211,8 @@ pub(super) fn new(p: &serde_json::Value) -> anyhow::Result<serde_json::Value> {
     }))
 }
 
-/// ノートを表示の単位（ブロック）に分割して返す。iPhone 版の表示画面が使う。
-/// どの行が見出しかは `crate::note` が決め、見出しをどう表示するかは iPhone 版が決める。
-/// 逆に分けると、Rust の試験の対象外の場所に Markdown のパーサーを置くことになるため。
+/// ノートをブロックに分割して返す。iPhone 版の表示画面が使う。
+/// 行の種類は `crate::note` が決め、表示の方法は iPhone 版が決める。
 pub(super) fn blocks(p: &serde_json::Value) -> anyhow::Result<serde_json::Value> {
     let text = if p["text"].is_string() {
         arg(p, "text")
@@ -284,9 +259,7 @@ pub(super) fn blocks(p: &serde_json::Value) -> anyhow::Result<serde_json::Value>
             Block::Image { alt, link } => {
                 serde_json::json!({ "kind": "image", "alt": alt, "link": link })
             }
-            // **セルは `runs` を付けて渡す。** 表の中にも太字は書かれる。
-            // 受け取る側が自分で `**` を取り除くと、Markdown を解釈する処理が
-            // 2 か所に増えるため。
+            // セルの文字は、色ごとに分けた `runs` を付けて渡す。画面の側が記法を解釈せずに済むようにするためである。
             Block::Table { head, align, rows } => serde_json::json!({
                 "kind": "table",
                 "align": align.iter().map(|a| match a {
@@ -313,11 +286,8 @@ pub(super) fn blocks(p: &serde_json::Value) -> anyhow::Result<serde_json::Value>
     Ok(serde_json::json!({ "blocks": out }))
 }
 
-/// 書式のボタンを 1 回押下した結果を返す。**押下したときに何が起きるかは、core が決める。**
-///
-/// 呼び出し側が渡すのは**選択された文字列だけ**で、位置は渡さない。JS は UTF-16 の単位で
-/// 数え、Rust は文字で数えるため、絵文字が 1 つ混ざると境目がずれるため。
-/// 呼び出し側は、返した文字列で選択範囲を置き換える。
+/// 書式のボタンを押下した結果の文字列を返す。呼び出し側は、選択範囲を返された文字列で置き換える。
+/// JavaScript と Rust は文字の数え方が異なるため、位置ではなく、選択された文字列を受け取る。
 pub(super) fn mark(p: &serde_json::Value) -> anyhow::Result<serde_json::Value> {
     let text = arg(p, "text");
     let with = arg(p, "with");
@@ -335,21 +305,16 @@ pub(super) fn mark(p: &serde_json::Value) -> anyhow::Result<serde_json::Value> {
     Ok(serde_json::json!({ "text": out }))
 }
 
-/// caret のある行を含むブロックの、最後の行の番号を返す（依頼 772）。
-///
-/// 「コード」画面の表と水平線は、この行の後ろに入れる。行の番号（0 から数える）は、
-/// UTF-16 と文字の数え方の違いの影響を受けないため、位置として渡してよい。
+/// `line` の行を含むブロックの、最後の行の番号（0 起点）を返す（依頼 772）。
+/// 「コード」画面で、表と水平線をブロックの後ろに入れる位置を決めるために使う。
 pub(super) fn block_end(p: &serde_json::Value) -> anyhow::Result<serde_json::Value> {
     let text = arg(p, "text");
     let line = p["line"].as_u64().unwrap_or(0) as usize;
     Ok(serde_json::json!({ "line": crate::markdown::marks::block_end(&text, line) }))
 }
 
-/// ファイルを 1 つだけ、ノートとして読む。
-///
-/// `notes` はフォルダを走査する操作のため、**amber の保存ディレクトリの外にあるファイル**には
-/// 使えない。一方で、画面の側がタイトルを自分で決めると、そのファイルだけ別の規則のタイトルになるため。
-/// タイトルの規則（`title:` → 最初の見出し → 本文の 1 行目 → ファイル名）は `note::read` の 1 か所にある。
+/// ファイルを 1 つだけ、ノートとして読む。保存フォルダの外にあるファイルにも使う。
+/// `notes` の一覧と同じ規則でタイトルを決めるため、`note::read` を使う。
 pub(super) fn note(p: &serde_json::Value) -> anyhow::Result<serde_json::Value> {
     let path = std::path::PathBuf::from(arg(p, "path"));
     let Some(n) = crate::note::read(&path, 40) else {
@@ -371,16 +336,8 @@ pub(super) fn note(p: &serde_json::Value) -> anyhow::Result<serde_json::Value> {
     }))
 }
 
-/// 表示画面の HTML を返す。**HTML の組み立ては core が行い、見た目は画面の側が決める。**
-///
-/// `blocks` とは別の操作にする理由は、デスクトップ版と iPhone 版で表示の方法が異なるためである。
-/// iPhone 版は SwiftUI の View を組み立てるため `blocks` を使い、デスクトップ版は
-/// HTML を流し込むほうが速い。**解釈は 1 つである。** どちらも `note::blocks` と同じ
-/// 行単位の読み方を使い、異なるのは最後の組み立てだけである。
-///
-/// エスケープ（`javascript:` を除く、`onclick` も `class` も文字として表示する、
-/// 色は確認済みの 6 桁だけを通す）は `markdown::to_html` の中で行う。
-/// **ここに追加すると、エスケープの処理が 2 か所になるため。**
+/// ノートを HTML に変換して返す。デスクトップ版の表示画面が使い、見た目は画面の側が決める。
+/// 危険な HTML を除くエスケープの処理は、`markdown::to_html` だけで行う。
 pub(super) fn html(p: &serde_json::Value) -> anyhow::Result<serde_json::Value> {
     let text = if p["text"].is_string() {
         arg(p, "text")
@@ -392,11 +349,8 @@ pub(super) fn html(p: &serde_json::Value) -> anyhow::Result<serde_json::Value> {
     Ok(serde_json::json!({ "html": crate::markdown::to_html(&lines) }))
 }
 
-/// ノートをお気に入りフォルダに入れる、または外す。
-///
-/// ほかの編集と同じく、テキストを受け取ってテキストを返す。お気に入りの情報は
-/// ノート自身の front matter の 1 行のため、ノートと一緒に移動し、
-/// Mac でも同じ項目を読む。
+/// ノートのテキストを受け取り、お気に入りに入れるか外したテキストを返す。
+/// `shelf` は、最上位の場合は空の文字列、外す場合は指定なしとする。以前の書き方の `pinned` は削除する。
 pub(super) fn star(p: &serde_json::Value) -> anyhow::Result<serde_json::Value> {
     let text = arg(p, "text");
     let shelf = p["shelf"].as_str();
@@ -413,8 +367,8 @@ pub(super) fn star(p: &serde_json::Value) -> anyhow::Result<serde_json::Value> {
     Ok(serde_json::json!({ "text": out }))
 }
 
-/// **タイトルに合わせてファイル名を変更する**（依頼 492）。変更した場合は新しいパスを返す。
-/// いつ呼ぶかは呼び出し側が決める（タイトルの欄から離れた場合・ノートから離れた場合）。
+/// タイトルに合わせてファイル名を変更し、現在のパスを返す（依頼 492）。
+/// 呼び出し側は、利用者がタイトルの欄から離れたときと、ノートから離れたときに呼ぶ。
 pub(super) fn settle(p: &serde_json::Value) -> anyhow::Result<serde_json::Value> {
     let root = std::path::PathBuf::from(arg(p, "path"));
     let note = std::path::PathBuf::from(arg(p, "note"));
@@ -426,17 +380,15 @@ pub(super) fn settle(p: &serde_json::Value) -> anyhow::Result<serde_json::Value>
     }
 }
 
-/// テキストを色の span で囲む。形式は amber が読む形式と同じにする。この処理は画面の側ではなく
-/// core に置く。記法は 1 つの決まりごとであり、書く場所が 2 か所あると、
-/// 片方を修正した時点で記法が 2 種類になるため。
+/// テキストを色の span で囲んで返す。
+/// 読む側の `note::spans` と記法を一致させるため、core で行う。
 pub(super) fn paint(p: &serde_json::Value) -> anyhow::Result<serde_json::Value> {
     Ok(serde_json::json!({
         "text": crate::note::paint(&arg(p, "text"), &arg(p, "color")),
     }))
 }
 
-/// フォルダに付けられる色の一覧を返す。**色の定義は core が持つ。** デスクトップ版と
-/// iPhone 版に同じ表を別々に書くと、色の値が端末によって異なるようになるため。
+/// フォルダに付けられる色の値と名前の一覧を返す。デスクトップ版と iPhone 版の色を一致させるため、core で持つ。
 pub(super) fn palette(_p: &serde_json::Value) -> anyhow::Result<serde_json::Value> {
     Ok(serde_json::json!({
         "colors": crate::notebook::PALETTE
@@ -446,14 +398,10 @@ pub(super) fn palette(_p: &serde_json::Value) -> anyhow::Result<serde_json::Valu
     }))
 }
 
-/// 検索ボックスの入力の意味を、語のグループとして返す。
-///
-/// ノートごとではなく、クエリごとに 1 回問い合わせる。クエリの意味は決まりごとであり、core で決めるため。
-/// iPhone 版のメモリ上にある一覧に対して照合する処理は、iPhone 版が行う。
+/// 検索ボックスの入力を、語のグループに分けて返す。画面の側は、入力ごとに 1 回だけ呼ぶ。
+/// iPhone 版は、返されたグループを使い、メモリ上の一覧と照合する。
 pub(super) fn terms(p: &serde_json::Value) -> anyhow::Result<serde_json::Value> {
-    // 画面の側は **項目ごとに探し分ける**（タイトルだけ・タグだけ・フォルダだけ）。
-    // そのため項目の情報（`field`）も返す。文字列だけを渡すと、`tag:定型` と入力しても
-    // 「tag:定型」という文字列を本文から探すことになるため。
+    // 画面の側がタイトル・タグ・フォルダを分けて探せるように、項目の名前（`field`）も返す。
     let groups: Vec<serde_json::Value> = crate::note::terms(&arg(p, "q"))
         .into_iter()
         .map(|g| {
@@ -469,13 +417,8 @@ pub(super) fn terms(p: &serde_json::Value) -> anyhow::Result<serde_json::Value> 
     Ok(serde_json::json!({ "groups": groups }))
 }
 
-/// ノートを front matter と本文に分ける。
-///
-/// **編集画面が本文だけを表示できるようにするため。** front matter は amber の管理情報
-/// （タイトル・日付・設定画面から設定したタグ）であり、front matter を入力していない利用者が、
-/// 本文の 1 行目に移動するためにスクロールする必要は無い。
-/// front matter がどこで終わるかは `note::front` が決め、表示画面もデスクトップ版も
-/// 同じ結果を使う。
+/// ノートを front matter と本文に分けて返す。
+/// 編集画面に本文だけを表示し、利用者が入力していない front matter を隠すために使う。
 pub(super) fn split(p: &serde_json::Value) -> anyhow::Result<serde_json::Value> {
     let text = arg(p, "text");
     let lines: Vec<String> = text.lines().map(str::to_string).collect();
@@ -493,12 +436,8 @@ pub(super) fn split(p: &serde_json::Value) -> anyhow::Result<serde_json::Value> 
     Ok(serde_json::json!({ "head": head, "body": body }))
 }
 
-/// チェックボックスを 1 つ切り替える。どのチェックボックスかは行番号で指定する。
-///
-/// ほかの編集と同じく、テキストを受け取ってテキストを返す。呼び出し側が通常の手順で
-/// 保存するため、チェックボックスを押下する操作も、入力と同じく、ディスク上のファイルとの
-/// 競合の確認を通る。この確認は特に重要である。チェックボックスは、利用者が
-/// 編集画面を開かずに行う唯一の編集のため。
+/// 行番号で指定したチェックボックスを切り替え、ノートのテキストを返す。
+/// 呼び出し側が本文と同じ手順で保存し、競合を確認できるように、ファイルには書き込まない。
 pub(super) fn check(p: &serde_json::Value) -> anyhow::Result<serde_json::Value> {
     let text = arg(p, "text");
     let line = p["line"].as_u64().unwrap_or(0) as usize;
@@ -506,19 +445,13 @@ pub(super) fn check(p: &serde_json::Value) -> anyhow::Result<serde_json::Value> 
     Ok(serde_json::json!({ "text": crate::note::set_check(&text, line, done) }))
 }
 
-/// 一覧が既に持っている情報だけでなく、ノートの本文の全体を検索する。
-///
-/// 一覧はノートごとに 1 行の情報（タイトル・タグ・先頭 100 文字）を持ち、検索欄はそれに対して
-/// すぐに絞り込む。ただし、利用者が覚えている文は、たいてい本文のもっと下にあるため、
-/// この操作でファイルを走査して検索する。
+/// 保存フォルダのノートについて、本文の全体を検索する。
+/// 一覧の絞り込みは本文の先頭の文字だけが対象のため、本文の後ろにある語は `find` で検索する。
 pub(super) fn find(p: &serde_json::Value) -> anyhow::Result<serde_json::Value> {
     let root = std::path::PathBuf::from(arg(p, "path"));
     let cap = p["limit"].as_u64().unwrap_or(200) as usize;
     let cancel = std::sync::atomic::AtomicBool::new(false);
-    // 検索の判断は core の `note::find` で行う。**cian の grep は使わない。** cian の grep は
-    // 入力した文字列をそのまま含むかを調べるだけで、デスクトップ版の `/` の絞り込みの
-    // AND と OR が使えないため。`note::find` を使うと、同じ言葉で検索した場合に、
-    // どのフロントエンドでも同じノートが見つかる。結果は 1 つのノートにつき 1 行である。
+    // 一覧の絞り込みと同じ書き方（AND・OR・除外）で検索できるように、`note::find` を使う。
     let hits: Vec<serde_json::Value> = crate::note::find(
         &root,
         &arg(p, "needle"),
@@ -540,10 +473,8 @@ pub(super) fn find(p: &serde_json::Value) -> anyhow::Result<serde_json::Value> {
     Ok(serde_json::json!({ "hits": hits }))
 }
 
-/// タグを付ける、または外す。テキストを受け取ってテキストを返す。呼び出し側は
-/// ほかの編集と同じ手順で保存するため、タグの変更も入力と同じ競合の確認を通る。
-/// この操作が自分でファイルを書くと、ノートを保存する経路が 2 つになり、
-/// 2 つ目の経路がほかの人の書いた段落を上書きして消す場合があるため。
+/// ノートのタグを入れ替えたテキストを返す。
+/// 呼び出し側が本文と同じ手順で保存し、競合を確認できるように、ファイルには書き込まない。
 pub(super) fn settags(p: &serde_json::Value) -> anyhow::Result<serde_json::Value> {
     let tags: Vec<String> = p["tags"]
         .as_array()
@@ -563,9 +494,6 @@ pub(super) fn setfield(p: &serde_json::Value) -> anyhow::Result<serde_json::Valu
     }))
 }
 
-/// 画像の大きさを、押下して選択した大きさに書き換える（依頼 420）。
-/// **書き方を決めるのは core の 1 か所である。** デスクトップ版と iPhone 版が別々に文字列を
-/// 書き換えると、片方で付けた大きさを、もう片方が読めない形式になるため。
 /// 画像の説明文を返す。`alt` を渡した場合は、説明文を書き換えた行も返す（依頼 806）。
 pub(super) fn imgalt(p: &serde_json::Value) -> anyhow::Result<serde_json::Value> {
     let line = arg(p, "line");
@@ -575,6 +503,7 @@ pub(super) fn imgalt(p: &serde_json::Value) -> anyhow::Result<serde_json::Value>
     }))
 }
 
+/// 画像の行に、選択された大きさ（`width`）を書き込んで返す（依頼 420）。
 pub(super) fn imgsize(p: &serde_json::Value) -> anyhow::Result<serde_json::Value> {
     let width = p["width"].as_str();
     Ok(serde_json::json!({
@@ -603,8 +532,7 @@ pub(super) fn tabtrim(p: &serde_json::Value) -> anyhow::Result<serde_json::Value
     }))
 }
 
-/// フォルダとブックマークグループの1階層分の名前を返す。デスクトップ版と iPhone 版が、
-/// 名前の入力欄の値をこの操作に通してから作成する（依頼 797）。
+/// 入力された名前を、フォルダとブックマークグループに使える 1 階層分の名前に変えて返す（依頼 797）。
 pub(super) fn leafname(p: &serde_json::Value) -> anyhow::Result<serde_json::Value> {
     Ok(serde_json::json!({ "name": crate::naming::leaf_name(&arg(p, "name")) }))
 }
@@ -615,15 +543,14 @@ pub(super) fn weburl(p: &serde_json::Value) -> anyhow::Result<serde_json::Value>
     Ok(serde_json::json!({ "url": crate::ics::page_url(&arg(p, "url")) }))
 }
 
-/// 絵文字の表を返す（依頼 418）。**一度受け取ったあとの処理は、画面の側が行う。**
-/// 外部のサーバーから取得しない。社内の閉じたネットワークの端末でも動くようにするため。
+/// 絵文字の表を返す（依頼 418）。
+/// 外部に接続できない社内の端末でも使えるように、サーバーから取得せず、core に含める。
 pub(super) fn emoji(_p: &serde_json::Value) -> anyhow::Result<serde_json::Value> {
     Ok(crate::emoji::table())
 }
 
-/// 写真を、ノートと同じフォルダの `attachments/` に保存する。iPhone 版が base64 で送る理由は、C の文字列で
-/// 渡せるためである。保存場所に関わる判断はすべて `crate::note::attach` にあり、
-/// デスクトップ版がエディタにスクリーンショットを貼り付けた際に呼ぶ関数と同じである。
+/// base64 で受け取った画像を、ノートと同じフォルダの `attachments/` に保存し、本文に書く相対パスを返す。
+/// iPhone 版は C の文字列でデータを渡すため、画像を base64 に変換して送る。
 pub(super) fn image(p: &serde_json::Value) -> anyhow::Result<serde_json::Value> {
     let note = std::path::PathBuf::from(arg(p, "note"));
     keep_out(p, &note)?;
@@ -632,8 +559,8 @@ pub(super) fn image(p: &serde_json::Value) -> anyhow::Result<serde_json::Value> 
     Ok(serde_json::json!({ "link": link, "bytes": bytes.len() }))
 }
 
-/// ロックを設定する（依頼 629）。**ロックの設定と解除**はこの操作で行う。**今だけ編集する**場合は、
-/// 書き込む際に `unlock: true` を付ける（その場合、ロックはそのまま残る）。
+/// ノートまたはフォルダのロックを、設定または解除する（依頼 629）。
+/// 「今だけ編集する」場合は、ロックを解除せず、`write` に `unlock: true` を渡す。
 pub(super) fn lock(p: &serde_json::Value) -> anyhow::Result<serde_json::Value> {
     let path = std::path::PathBuf::from(arg(p, "path"));
     let on = p["on"].as_bool().unwrap_or(true);
@@ -645,7 +572,7 @@ pub(super) fn lock(p: &serde_json::Value) -> anyhow::Result<serde_json::Value> {
     Ok(crate::lock::tell(&path))
 }
 
-/// 現在ロックされているかを返す。**そのノート自身と、上位のすべてのフォルダ**を確認した結果である。
+/// ノート自身か上位のフォルダがロックされているかを返す。
 pub(super) fn locked(p: &serde_json::Value) -> anyhow::Result<serde_json::Value> {
     Ok(crate::lock::tell(std::path::Path::new(&arg(p, "path"))))
 }

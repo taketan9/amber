@@ -1,17 +1,6 @@
 #!/usr/bin/env node
-/* 設計の約束（`docs/design-rules.ja.md`）に書いた試験が実在するかを確認する。
- *
- *     node scripts/rules-test.js
- *
- * 約束の表は「どの試験がその約束を確認しているか」が要点である。試験のファイル名・
- * 総ざらいの項目名・Rust の試験関数名を変更すると、表は通知なく誤った内容になるため、
- * 表の「確認する試験」の列に書いた名前を1つずつ探す。
- *
- * 列の書き方は3種類で、どれも逆引用符で囲む。
- *   - ファイル（`scripts/paper-test.js` など）: そのファイルが追跡されていること
- *   - 総ざらいの項目名（`walk: 項目名`）: `scripts/walk*.mjs` に `step('項目名'` があること
- *   - それ以外（Rust の試験関数名）: `crates/` の .rs に `fn 名前(` があること
- */
+/* 設計の決まり（`docs/design-rules.ja.md`）の表に書いた試験が、実在するかを確認する。
+ * 実行方法は `node scripts/rules-test.js` である。詳しい説明: docs/source-notes.ja.md */
 'use strict';
 const fs = require('node:fs');
 const path = require('node:path');

@@ -49,9 +49,8 @@ struct Ringing: View {
                         DatePicker("時刻", selection: $clock, displayedComponents: .hourAndMinute)
                     }
                 } footer: {
-                    // 繰り返しの動作を正しく説明するための一文である。iOS はファイルを書き込ませる
-                    // ためにアプリを起動しないため、繰り返しのノートは、利用者が amber を開いた
-                    // ときにだけ作成される。この文がないと、利用者は時刻にノートが作成されると誤解するため。
+                    // 繰り返しのノートが、設定した時刻ではなく、次に amber を開いたときに作成されることを説明する。
+                    // iOS は、ファイルを書き込ませるためにアプリを起動しないため。
                     Text("繰り返しの通知は、設定した時刻に届きます。その日のノートは、次に ambər を開いたときに作成されます（iPhone はアプリを自動で起動しないため）。")
                 }
             }
@@ -101,12 +100,8 @@ struct Ringing: View {
         dismiss()
     }
 
-    /// 「一度だけ知らせる」の設定を、front matter の `remind:` に書き込む。
-    ///
-    /// **終日の予定は変更しない**（依頼 724）。この画面が読み取れるのは時刻のある
-    /// 一度だけの通知だけで、終日の予定（`remind: 2026-12-05`）があっても「一度だけ
-    /// 知らせる」はオフの状態で開く。そのまま「決定」をタップした場合に `remind:` を消すと、
-    /// 通知設定の画面を開いて閉じただけで、カレンダーの予定が消えるため。
+    /// 「一度だけ知らせる」の設定を、front matter の `remind:` に書き込む。オフの場合は `remind:` を消す。
+    /// 終日の予定は、通知設定の画面に表示されないため、オフのままでも消さない（依頼 724）。
     static func written(_ text: String, had: Reminder, once: String?, _ store: NotesStore) throws -> String {
         if let once { return try store.field(text, "remind", once) }
         if !had.day.isEmpty { return text }

@@ -1,16 +1,8 @@
 import SwiftUI
 import JavaScriptCore
 
-/// 図のソースの読み込みと書き出しを行う。図の編集画面で、図を表示しながら編集するために使う。
-///
-/// **デスクトップ版と同じ解析の処理を使う。** 8 種類の図の処理を Swift で別に書くと、結果が
-/// 2 通りになり、特に確認しにくい箇所（マインドマップの深さや予定表の日付）で結果が異なるためである。
-/// デスクトップ版と共用する `gui/screen/diagram.js` を、`JavaScriptCore` で実行する。
-/// `scripts/diagram-test.js` が同じ切り出し方で、読み込んで書き出すと元に戻ることを確認しているため、
-/// iPhone 版が使うのは**試験に合格した処理そのもの**である。
-///
-/// WebView ではなく `JSContext` を使う。この処理は単純な関数であり、画面も
-/// DOM も不要なためである。図の描画は、これまでどおり `Drawing` が行う。
+/// 図のソースと表を相互に変換する。デスクトップ版と共用する `gui/screen/diagram.js` を実行する。
+/// 画面や DOM は不要なため、WebView ではなく `JSContext` を使う。図の描画は `Drawing` が行う。
 enum Mmd {
     /// 図のソースを表に変換する。解釈できなければ `nil` を返す（その場合は、ソースを直接編集する画面になる）。
     static func parse(_ src: String) -> [String: Any]? {
@@ -43,20 +35,15 @@ enum Mmd {
         // 将来追加された場合に、通知なく例外で止まらないよう、例外の処理だけを設定しておく。
         ctx.exceptionHandler = { _, e in print("[図] \(e?.toString() ?? "?")") }
         ctx.evaluateScript(src)
-        // **`const` で宣言した値は、グローバルオブジェクトのプロパティにならない。** `function` の宣言は
-        // グローバルオブジェクトに追加されるため `mmdParse` は参照できるが、`const DIAGRAM_FORM` は
-        // グローバルのレキシカル環境にあり、`objectForKeyedSubscript` から参照できない。
-        // そのままでは表の形が空になり、「種類は選べるのに名前を入力する欄が無い」画面になる。
-        // あとから実行する 1 行のスクリプトからは参照できるため、そこでグローバルオブジェクトに代入する。
+        // `DIAGRAM_FORM` をグローバルオブジェクトに代入し、`objectForKeyedSubscript` で参照できるようにする。
+        // `const` で宣言した値は、グローバルオブジェクトのプロパティにならず、直接参照できないため。
         ctx.evaluateScript("globalThis.amberForm = DIAGRAM_FORM;")
         return ctx
     }()
 }
 
-/// iPhone 版の、図の編集画面である。
-///
-/// デスクトップ版は左に表・右に図の 2 列だが、402pt の幅には入らない。このため、**上に図、
-/// 下に表**を表示する。表を編集すると上の図が描き直されるため、「図を見ながら編集する」ことは変わらない。
+/// iPhone 版の、図の編集画面。上に図、下に表を表示し、表を編集すると図を描き直す。
+/// デスクトップ版のように表と図を左右に並べると、402pt の画面の幅に入らないため。
 struct Studio: View {
     let source: String
     let onDone: (String) -> Void
@@ -74,8 +61,7 @@ struct Studio: View {
     var body: some View {
         NavigationStack {
             VStack(spacing: 0) {
-                // **図を上に置く。** 編集の結果が見えない位置に図を置くと、
-                // 「図を見ながら編集する」ことができなくなるためである。
+                // 図は上に置き、表を編集している間も結果を確認できるようにする。
                 Drawing(source: live.isEmpty ? source : live)
                     .padding(.horizontal, 12)
                     .padding(.top, 6)
@@ -189,16 +175,13 @@ struct Studio: View {
                     Text("四角").tag("box"); Text("丸み").tag("round"); Text("ひし形").tag("diamond")
                 }
                 .labelsHidden().pickerStyle(.menu)
-                // **図形の色を、iPhone 版でも変更できるようにする。**
-                // デスクトップ版は右クリックのメニューと図の編集画面の両方から色を変更できる。
-                // 片方の端末でしか変更できないと、利用者は iPhone 版では色を変更できないことに
-                // 気づけず、色の機能が無いように見えるためである。
+                // 図形の色を変更するメニュー。デスクトップ版の右クリックのメニューと同じ色を選択できる。
                 Menu {
                     Button("色なし") { paint(n, nil) }
                     ForEach(Colouring.palette, id: \.0) { hex, name in
                         Button { paint(n, hex) } label: {
-                            // **`systemImage:` を使うと、11 個とも同じ色になる。**
-                            // メニューはアイコンをアクセント色で塗るためである（`Colouring.dot` のコメントを参照）。
+                            // 色の丸は、`systemImage:` ではなく画像で表示する（`Colouring.dot`）。
+                            // メニューは `systemImage:` のアイコンをアクセント色で塗り、どれも同じ色になるため。
                             Label { Text(name) } icon: { Image(uiImage: Colouring.dot(hex)) }
                         }
                     }
@@ -242,8 +225,7 @@ struct Studio: View {
         }
     }
 
-    /// 線の行は**2 段**にする。402pt の幅に「ここから・言葉・ここへ」を横に 3 つ
-    /// 並べると、図形の名前が 2 文字ずつで折り返され、読めなくなるためである。
+    /// 線の行は2段にする。402pt の幅に「ここから・言葉・ここへ」を並べると、図形の名前が折り返されるため。
     @ViewBuilder
     private func edge(_ n: Int) -> some View {
         VStack(alignment: .leading, spacing: 4) {
@@ -282,8 +264,8 @@ struct Studio: View {
         Binding(get: { String(describing: edges[n][k] ?? "") },
                 set: { edges[n][k] = $0; redraw() })
     }
-    /// 図形の色を設定する。`nil` の場合は色を外す。**色を外す際は、キーごと削除する。**
-    /// 空の文字列を入れると、図のソースに書き戻す際に、色の無い `style` の行が出力されるためである。
+    /// 図形の色を設定する。`nil` の場合は、キーごと削除して色を外す。
+    /// 空の文字列を入れると、図のソースに、色の無い `style` の行が出力されるため。
     private func paint(_ n: Int, _ hex: String?) {
         if let hex { rows[n]["color"] = hex } else { rows[n].removeValue(forKey: "color") }
         redraw()
@@ -326,9 +308,8 @@ struct Studio: View {
         return "N\(n)"
     }
 
-    /// **親の無い 3 段目の枝を作らせない。** 1 段目の次にいきなり 3 段目を置くと、
-    /// mermaid はその枝を表示しない。その結果、「追加したのに図に表示されない」という
-    /// 原因の分かりにくい不具合になるためである。
+    /// 枝に設定できる最も深い段を返す。直前の枝の1つ下までとする。
+    /// 親の無い段に枝を置くと、mermaid が枝を表示しないため。
     private func roof(_ n: Int) -> Int { n == 0 ? 0 : ((rows[n - 1]["at"] as? Int) ?? 0) + 1 }
 
     private func shift(_ n: Int, _ by: Int) {

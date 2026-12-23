@@ -1,26 +1,12 @@
-//! この端末と同期先の内容を、どう合わせるかを決める。**決めるだけで、同期先とは通信しない。**
-//!
-//! `amber-core` の規則は「判断だけを持ち、I/O と UI に依存しない」である。通信は I/O
-//! のため、このモジュールには含めない。このモジュールが返すのは**手順の一覧**で、
-//! 実際の通信はデスクトップ版（Node）と iPhone 版（URLSession）が行う。
-//!
-//! このように分けるのは、**判断を 1 か所にまとめるため**である。同じ「どちらが新しいか」を
-//! 2 つの環境で別々に書くと、いずれ片方だけが異なる結果を返し、ノートが失われる。
-//! しかも、利用者が気づくのは何日も後になる。このモジュールは通信しないため、通信なしで全部を試験できる。
-//!
-//! # 迷ったら残す
-//!
-//! 削除は元に戻せないが、残したものは後から削除できる。**片方で削除し、もう片方で
-//! 書き足した場合、amber は書き足したほうを残す。** 削除したかったノートが
-//! 1 つ残るほうが、書いた内容が通知されずに失われるより、はるかに被害が小さいため。
+//! 端末と同期先のノートを比べ、同期の手順の一覧を組み立てる。通信はせず、デスクトップ版と iPhone 版が行う。
+//! 片方で削除し、もう片方で書き足した場合は、書き足したほうを残す。詳しい説明: docs/source-notes.ja.md
 
-/// この端末にあるノート 1 つ。
+/// 端末にあるノート 1 つ。
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Here {
     /// ルートからの相対パス（`家族/買い物リスト.md`）。
     pub rel: String,
-    /// 中身のハッシュ。**時刻では比較しない。** 同期サービスからダウンロードしたファイルの
-    /// 時刻は、書いた時刻とは限らないため。
+    /// 中身のハッシュ。ダウンロードしたファイルの時刻は書いた時刻とは限らないため、時刻では比較しない。
     pub hash: String,
 }
 
@@ -34,8 +20,7 @@ pub struct There {
     pub tag: String,
 }
 
-/// 前回同期したときの状態。**これが「分かれる前」の状態であり、** 三方向マージの基準にも
-/// なる。
+/// 前回同期したときの状態。端末と同期先のどちらが変更されたかの判定と、三方向マージの基準に使う。
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Was {
     pub rel: String,
@@ -47,20 +32,20 @@ pub struct Was {
 /// 手順 1 つ。
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Step {
-    /// この端末のノートを、同期先へ送信する。`id` が無い場合は新しく作成する。
+    /// 端末のノートを、同期先へ送信する。`id` が無い場合は新しく作成する。
     Up { rel: String, id: Option<String> },
-    /// 同期先のノートを、この端末へ受信する。
+    /// 同期先のノートを、端末へ受信する。
     Down { rel: String, id: String },
-    /// 同期先で削除されたため、この端末からも削除する。
+    /// 同期先で削除されたため、端末からも削除する。
     DropHere { rel: String },
-    /// この端末で削除したため、同期先からも削除する。
+    /// 端末で削除したため、同期先からも削除する。
     DropThere { rel: String, id: String },
-    /// 両方で変更された。**内容をマージする**（マージの方法は `merge` が決める）。
+    /// 両方で変更されたため、内容をマージする（マージの方法は `merge` が決める）。
     Clash { rel: String, id: String },
-    /// この端末で名前が変わった（依頼 492）。同期先も改名する。**削除と新規作成には
-    /// しない**（Drive の ID は同じままで、履歴も同期先の版も引き継がれるため）。
+    /// 端末で名前が変わったため、同期先も改名する（依頼 492）。
+    /// 削除と新規作成に分けないのは、Drive の ID と、同期先の版の履歴を引き継ぐためである。
     MoveThere { from: String, to: String, id: String },
-    /// 同期先で名前が変わった。この端末でも改名する。
+    /// 同期先で名前が変わったため、端末でも改名する。
     MoveHere { from: String, to: String, id: String },
 }
 
@@ -89,25 +74,17 @@ impl Step {
     }
 }
 
-/// この端末で改名して、**まだ同期先に反映していない**改名（現在のパス, 同期先がまだ持つパス）。
+/// 端末で改名し、まだ同期先に反映していないもの。（現在のパス, 同期先にあるパス）の組である。
 pub type Move = (String, String);
 
-/// 手順を組み立てる。
-///
-/// 判定に使うのは 3 つで、現在この端末にあるもの、現在同期先にあるもの、前回同期した
-/// ときの状態である。**時刻は判定に使わない**（時刻で比較すると、時計のずれた
-/// 端末が毎回優先されるか、毎回負けるため）。
+/// 端末・同期先・前回の状態の 3 つを比べて、手順を組み立てる。
+/// 時刻は判定に使わない。時計のずれた端末の内容が、毎回優先されるか、毎回上書きされるためである。
 pub fn plan(here: &[Here], there: &[There], was: &[Was]) -> Vec<Step> {
     plan_with_moves(here, there, was, &[])
 }
 
-/// 改名も含めて手順を組み立てる（依頼 492）。
-///
-/// 名前で突き合わせる前に、**ID で改名を見つける**。同期先のノートは ID が
-/// 変わらないため、この端末で改名したノート（`moves`）は同期先を改名し、同期先で
-/// 改名されたノート（記録と異なるパスに同じ ID がある）はこの端末で改名する。両方で
-/// 別の名前に変えていた場合は、**同期先の名前に従う。** タイトルそのものは内容のマージで
-/// 決まり、ファイル名はタイトルに合わせて後からそろうため、ここで優先を決める必要が無い。
+/// 改名も含めて手順を組み立てる（依頼 492）。名前で突き合わせる前に、変わらない ID で改名を見つける。
+/// 端末と同期先で別の名前に変えていた場合は、同期先の名前に合わせる。
 pub fn plan_with_moves(here: &[Here], there: &[There], was: &[Was], moves: &[Move]) -> Vec<Step> {
     use std::collections::BTreeMap;
     let mut here: Vec<Here> = here.to_vec();
@@ -115,7 +92,7 @@ pub fn plan_with_moves(here: &[Here], there: &[There], was: &[Was], moves: &[Mov
     let mut was: Vec<Was> = was.to_vec();
     let mut out = Vec::new();
 
-    // この端末での改名（記録は既に新しいパス・同期先はまだ古いパス）
+    // 端末での改名を、同期先に反映する。記録は新しいパス、同期先は古いパスの状態である。
     for (now, old) in moves {
         let Some(w) = was.iter().find(|w| &w.rel == now) else { continue };
         let id = w.id.clone();
@@ -141,8 +118,8 @@ pub fn plan_with_moves(here: &[Here], there: &[There], was: &[Was], moves: &[Mov
         }
         let to = t.rel.clone();
         out.push(Step::MoveHere { from: w.rel.clone(), to: to.clone(), id: w.id.clone() });
-        // この端末に同じ名前の別のノートがある場合は、改名後の名前に番号が付くため、
-        // 今回は名前を合わせるだけにして、内容はその次の同期で転送する。
+        // 端末に同じ名前の別のノートがある場合は、改名後の名前に番号が付き、パスが決まらない。
+        // 今回は改名だけを行い、内容は次の同期で転送する。
         let taken = here.iter().any(|h| h.rel == to) && !was.iter().any(|x| x.rel == to && x.id == w.id);
         if taken {
             skip.push(w.id.clone());
@@ -179,8 +156,7 @@ fn step_for(rel: &str, here: Option<&Here>, there: Option<&There>, was: Option<&
         // 前回の同期の記録が無い。
         (Some(_), None, None) => Some(Step::Up { rel: rel.into(), id: None }),
         (None, Some(t), None) => Some(Step::Down { rel: rel.into(), id: t.id.clone() }),
-        // 両方に新しく追加された。つまり、同じ名前で別々に作成された。**内容をマージする**
-        // （どちらかを捨てる理由が無いため）。
+        // 前回の記録が無く、同じ名前で別々に作成されたノートである。両方の内容を残すため、マージする。
         (Some(a), Some(t), None) => {
             if a.hash == t.tag {
                 None
@@ -193,21 +169,20 @@ fn step_for(rel: &str, here: Option<&Here>, there: Option<&There>, was: Option<&
 
         (Some(a), None, Some(w)) => {
             if a.hash == w.hash {
-                // この端末では変更していない。同期先で削除されたため、それに従う。
+                // 端末では変更していないため、同期先の削除に合わせる。
                 Some(Step::DropHere { rel: rel.into() })
             } else {
-                // **この端末で書き足し、同期先で削除された。** 書き足したほうを
-                // 残す。削除したかったノートが 1 つ残るほうが、書いた内容が
-                // 通知されずに失われるより、はるかに被害が小さいため。
+                // 同期先で削除され、端末では書き足していた場合は、書き足したほうを残す。
+                // 書いた内容が、利用者に通知されずに失われるのを防ぐためである。
                 Some(Step::Up { rel: rel.into(), id: None })
             }
         }
         (None, Some(t), Some(w)) => {
             if t.tag == w.tag {
-                // 同期先では変更されていない。この端末で削除したため、それに従う。
+                // 同期先では変更されていないため、端末の削除に合わせる。
                 Some(Step::DropThere { rel: rel.into(), id: t.id.clone() })
             } else {
-                // 同期先で書き足され、この端末で削除した。書き足したほうを残す。
+                // 端末で削除し、同期先では書き足されていた場合は、書き足したほうを残す。
                 Some(Step::Down { rel: rel.into(), id: t.id.clone() })
             }
         }
@@ -223,7 +198,7 @@ fn step_for(rel: &str, here: Option<&Here>, there: Option<&There>, was: Option<&
     }
 }
 
-/// 手順を組み立てるあいだだけ、この端末の 1 件と記録を新しいパスで扱う。
+/// 手順を組み立てる間だけ、端末のノートと前回の記録を新しいパスで扱う。
 fn rename_local(here: &mut [Here], was: &mut [Was], from: &str, to: &str) {
     for h in here.iter_mut() {
         if h.rel == from {
@@ -237,11 +212,8 @@ fn rename_local(here: &mut [Here], was: &mut [Was], from: &str, to: &str) {
     }
 }
 
-/// **画像も同期する**（依頼 497）。`attachments/` の中の画像を、ノートと同じ手順の一覧に含める。
-///
-/// パスは `仕事/attachments/段取り-123.png` のように、ノートと同じくルートからの相対パスとする。
-/// 画像はテキストではないためマージできない。両方で変更された場合は、この端末の画像を残し、同期先の
-/// 画像は `名前.2.png` として同じフォルダに置く（失うよりよいため）。この処理は呼び出し側が行う。
+/// `attachments/` の中の画像の一覧を返す（依頼 497）。画像も、ノートと同じ手順の一覧で同期する。
+/// 画像はマージできない。両方で変更された場合に両方を残す処理は、呼び出し側が行う。
 pub fn assets(root: &std::path::Path) -> Vec<Here> {
     let mut out = Vec::new();
     let mut dirs = vec![(root.to_path_buf(), 0usize)];
@@ -284,27 +256,25 @@ pub fn is_asset(rel: &str) -> bool {
 
 /* 前回同期したときの状態を記録する */
 
-/// 同期の記録の保存場所。**ノートと同じ場所ではなく `.amber` の中に置く。** 同期の記録は
-/// amber のためのデータであり、ノートの内容ではないため。
+/// 同期の記録の保存場所。ノートの内容ではなく amber のデータのため、`.amber` の中に置く。
 pub fn ledger(root: &std::path::Path) -> std::path::PathBuf {
     root.join(".amber").join("sync.json")
 }
 
-/// 以前の保存場所。**読み込むときだけ使う**（`notebook::old_file` と同じ理由で、
-/// 隠しフォルダを 1 つにまとめるため）。
+/// 以前のバージョンの保存場所。記録を読み込むときだけ使う。
 fn old_ledger(root: &std::path::Path) -> std::path::PathBuf {
     root.join(".cian").join("sync.json")
 }
 
-/// 現在読み込むべき同期の記録のパスを返す。**`.cian` にある場合は、そちらを正とする。**
-/// 以前のバージョンはそこに書き込んでいたため。次に記録を保存した時点で `.amber` へ移る。
+/// 読み込む記録のパスを返す。以前のバージョンが作成した `.cian` の記録がある場合は、`.cian` を優先する。
+/// 次に記録を保存した時点で、`.amber` へ移る。
 fn ledger_now(root: &std::path::Path) -> std::path::PathBuf {
     let old = old_ledger(root);
     if old.exists() { old } else { ledger(root) }
 }
 
-/// 同期先ごとの記録を読み込む。`who` は `drive` などで、**同期先を 1 つに限定しない。**
-/// 将来 2 つ目の同期先が追加されたときに、片方の記録がもう片方を上書きしないようにするため。
+/// 同期先（`who`。`drive` など）ごとの記録を読み込む。
+/// 同期先ごとに分けるのは、同期先が増えた場合に、記録を上書きし合わないようにするためである。
 pub fn recall(root: &std::path::Path, who: &str) -> Vec<Was> {
     let Ok(text) = std::fs::read_to_string(ledger_now(root)) else { return Vec::new() };
     let Ok(v) = serde_json::from_str::<serde_json::Value>(&text) else { return Vec::new() };
@@ -326,11 +296,8 @@ pub fn recall(root: &std::path::Path, who: &str) -> Vec<Was> {
     out
 }
 
-/// 同期の記録を保存する。**保存するのは転送が終わった分だけである。**
-///
-/// 途中で通信が切れた場合は、転送できた分だけが記録に残り、次の同期で
-/// 残りを再度転送する。**すべて行うか何もしないか、という方式にしない**のは、電波の
-/// 悪い場所で 1 件も進まなくなるため。
+/// 同期の記録のうち、転送が終わった分だけを保存する。
+/// 途中で通信が切れた場合も、次の同期で残りだけを転送できるようにするためである。
 pub fn remember(root: &std::path::Path, who: &str, done: &[Was], gone: &[String])
     -> anyhow::Result<()>
 {
@@ -375,11 +342,8 @@ pub fn remember(root: &std::path::Path, who: &str, done: &[Was], gone: &[String]
     Ok(())
 }
 
-/// この端末で改名したときに、記録のキーを新しいパスに変更する（依頼 492）。`record` が真の場合は
-/// 「まだ同期先に反映していない改名」として残す（同期先の改名をこの端末に反映するときは残さない）。
-///
-/// すべての同期先の記録に反映する。記録に無いノート（まだ一度も同期していないもの）については
-/// 何も書かない。同期先に存在しないため、反映すべき改名も無いため。
+/// 端末で改名したときに、すべての同期先の記録のキーを新しいパスに変更する（依頼 492）。
+/// `record` が真の場合は、同期先に反映していない改名として残す。同期先から受けた改名では偽にする。
 pub fn moved(root: &std::path::Path, from: &str, to: &str, record: bool) {
     let at = ledger(root);
     let Some(mut v) = std::fs::read_to_string(ledger_now(root))
@@ -461,9 +425,8 @@ pub fn forget_moves(root: &std::path::Path, who: &str, done: &[String]) {
     }
 }
 
-/// ファイルのハッシュを返す。**ファイルが変更されていなければ、前回計算した値を返す**（依頼 693）。
-/// 変更の判定に使う値は更新日時（ナノ秒）と長さで、2 秒以内に書き込まれたファイルは常に計算し直す（`month` と同じ）。
-/// 読み込めない場合は空の内容のハッシュを返す（`fs::read(..).unwrap_or_default()` と同じ結果）。
+/// ファイルのハッシュを返す。更新日時と長さが前回と同じ場合は、前回計算した値を返す（依頼 693）。
+/// 2 秒以内に書き込まれたファイルは計算し直す。読み込めない場合は、空の内容のハッシュを返す。
 pub fn print_of(at: &std::path::Path) -> String {
     use std::collections::HashMap;
     use std::sync::{Mutex, OnceLock};
@@ -498,14 +461,8 @@ pub fn print_of(at: &std::path::Path) -> String {
     h
 }
 
-/// 内容のハッシュを計算する。**時刻では比較しない。**
-///
-/// 同期サービスからダウンロードしたファイルの時刻は、書いた時刻とは限らず、時計の
-/// ずれた端末が毎回優先されるか、毎回負けるため。内容そのものを比較すれば、結果は変わらない。
-///
-/// 暗号としての強さは不要（保護ではなく、変更の判定だけに使う）なので、
-/// **依存を増やさずに書ける FNV-1a** で足りる。同じ内容が異なるハッシュになること
-/// は無く、異なる内容が同じハッシュになる確率は約 1800 京分の 1 である。
+/// 内容のハッシュを FNV-1a で計算する。変更の判定にだけ使うため、暗号としての強さは要らない。
+/// 外部のクレートを使わずに書ける方式を選んでいる。
 pub fn fingerprint(bytes: &[u8]) -> String {
     let mut h: u64 = 0xcbf2_9ce4_8422_2325;
     for b in bytes {
@@ -532,8 +489,7 @@ mod tests {
         let d = tempfile::tempdir().unwrap();
         let one = vec![Was { rel: "a.md".into(), hash: "1".into(), id: "i".into(), tag: "x".into() }];
         remember(d.path(), "drive", &one, &[]).unwrap();
-        // **同期先を 1 つに限定しない。** 2 つ目の同期先が追加されても、片方の記録が
-        // もう片方を上書きしないことを確認する。
+        // 2 つ目の同期先の記録を保存しても、1 つ目の同期先の記録を上書きしないことを確認する。
         let two = vec![Was { rel: "b.md".into(), hash: "2".into(), id: "j".into(), tag: "y".into() }];
         remember(d.path(), "webdav", &two, &[]).unwrap();
 
@@ -549,8 +505,7 @@ mod tests {
 
     #[test]
     fn 壊れた憶えでも_落ちずに一から合わせる() {
-        // **記録が読めない場合は、同期し直せば済む。** ここで異常終了すると、
-        // ノートが 1 つも表示されなくなるため。
+        // 記録が読めない場合は、記録が無いものとして扱い、異常終了しない。
         let d = tempfile::tempdir().unwrap();
         std::fs::create_dir_all(d.path().join(".amber")).unwrap();
         std::fs::write(ledger(d.path()), "{ こわれている").unwrap();
@@ -578,7 +533,7 @@ mod tests {
         remember(d.path(), "drive", &two, &[]).unwrap();
         assert!(ledger(d.path()).exists(), ".amber に移っていること");
         assert!(!d.path().join(".cian").exists(), "空になった .cian は残さない");
-        // **以前の記録を引き継ぐことを確認する。** 引き継がないと、次の同期ですべてを転送し直すため。
+        // 以前の記録を引き継ぐことを確認する。引き継がないと、次の同期ですべてのノートを転送し直すためである。
         let mut both = recall(d.path(), "drive");
         both.sort_by(|a, b| a.rel.cmp(&b.rel));
         assert_eq!(both.len(), 2, "前の一本も残っていること");
@@ -600,7 +555,7 @@ mod tests {
 
     #[test]
     fn 片方だけ変わったら_その向きへ運ぶ() {
-        // この端末で書いた場合。
+        // 端末で書いた場合。
         let out = plan(&[h("a.md", "2")], &[t("a.md", "x")], &[w("a.md", "1", "x")]);
         assert_eq!(out, vec![Step::Up { rel: "a.md".into(), id: Some("id:a.md".into()) }]);
 
@@ -623,34 +578,33 @@ mod tests {
         let out = plan(&[h("a.md", "2")], &[t("a.md", "y")], &[w("a.md", "1", "x")]);
         assert_eq!(out, vec![Step::Clash { rel: "a.md".into(), id: "id:a.md".into() }]);
 
-        // 前回の同期の記録が無く、同じ名前で別々に作成された場合も、内容をマージする
-        // （どちらかを捨てる理由が無いため）。
+        // 前回の記録が無く、同じ名前で別々に作成された場合も、内容をマージする。
         let out = plan(&[h("a.md", "2")], &[t("a.md", "y")], &[]);
         assert_eq!(out, vec![Step::Clash { rel: "a.md".into(), id: "id:a.md".into() }]);
     }
 
     #[test]
     fn 消したものは_触っていなければ従う() {
-        // 同期先で削除され、この端末では変更していない場合。
+        // 同期先で削除され、端末では変更していない場合。
         let out = plan(&[h("a.md", "1")], &[], &[w("a.md", "1", "x")]);
         assert_eq!(out, vec![Step::DropHere { rel: "a.md".into() }]);
 
-        // この端末で削除し、同期先では変更されていない場合。
+        // 端末で削除し、同期先では変更されていない場合。
         let out = plan(&[], &[t("a.md", "x")], &[w("a.md", "1", "x")]);
         assert_eq!(out, vec![Step::DropThere { rel: "a.md".into(), id: "id:a.md".into() }]);
     }
 
     #[test]
     fn 消すのと書くのがぶつかったら_書いたほうを残す() {
-        // **このモジュールでいちばん重要な試験である。**
-        // 削除は元に戻せないが、残したものは後から削除できるため。
+        // 片方で削除し、もう片方で書き足した場合は、書き足したほうを残すことを確認する。
+        // 削除は元に戻せないが、残したノートは後から削除できるためである。
 
-        // 同期先で削除され、この端末では書き足していた場合は、残す。
+        // 同期先で削除され、端末では書き足していた場合。
         let out = plan(&[h("a.md", "2")], &[], &[w("a.md", "1", "x")]);
         assert_eq!(out, vec![Step::Up { rel: "a.md".into(), id: None }],
                    "この端末で書いた内容を、同期先の削除で消してはいけない");
 
-        // この端末で削除し、同期先では書き足されていた場合は、残す。
+        // 端末で削除し、同期先では書き足されていた場合。
         let out = plan(&[], &[t("a.md", "y")], &[w("a.md", "1", "x")]);
         assert_eq!(out, vec![Step::Down { rel: "a.md".into(), id: "id:a.md".into() }],
                    "同期先で書かれた内容を、この端末の削除で消してはいけない");
@@ -664,7 +618,7 @@ mod tests {
 
     #[test]
     fn こちらで改名したら_向こうも改名する() {
-        // 記録は既に新しいパス、同期先はまだ古いパスの状態（`moved` がこの状態にする）。
+        // 記録は新しいパス、同期先は古いパスの状態にする。端末で改名すると、`moved` が同じ状態にする。
         let was = vec![Was { rel: "旅.md".into(), hash: "1".into(), id: "i".into(), tag: "x".into() }];
         let there = vec![There { rel: "old.md".into(), id: "i".into(), tag: "x".into() }];
         let mv = vec![("旅.md".to_string(), "old.md".to_string())];
@@ -701,13 +655,13 @@ mod tests {
             Step::Down { rel: "旅.md".into(), id: "i".into() },
         ]);
 
-        // **両方で別の名前に変えていた場合は、同期先に従う**（タイトルは内容のマージで決まる）。
+        // 端末と同期先で別の名前に変えていた場合は、同期先の名前に合わせる。
         let was2 = vec![Was { rel: "こっち.md".into(), hash: "1".into(), id: "i".into(), tag: "x".into() }];
         let mv = vec![("こっち.md".to_string(), "old.md".to_string())];
         let out = plan_with_moves(&[h("こっち.md", "1")], &there, &was2, &mv);
         assert_eq!(out, vec![Step::MoveHere { from: "こっち.md".into(), to: "旅.md".into(), id: "i".into() }]);
 
-        // この端末に同じ名前の別のノートがある場合は、今回は名前だけを合わせ、内容は次の同期で転送する。
+        // 端末に同じ名前の別のノートがある場合は、改名だけを行い、内容は次の同期で転送する。
         let out = plan_with_moves(&[h("old.md", "2"), h("旅.md", "9")], &there2, &was, &[]);
         assert_eq!(out, vec![
             Step::MoveHere { from: "old.md".into(), to: "旅.md".into(), id: "i".into() },
@@ -727,7 +681,7 @@ mod tests {
         // 元の名前に戻した場合は、反映すべき改名は無い。
         moved(r, "c.md", "a.md", true);
         assert!(moves(r, "drive").is_empty());
-        // 同期先の改名をこの端末に反映するときは、反映すべき改名として残さない。
+        // 同期先から受けた改名は、同期先に反映していない改名として残さない。
         moved(r, "a.md", "d.md", false);
         assert!(moves(r, "drive").is_empty());
         assert_eq!(recall(r, "drive")[0].rel, "d.md");

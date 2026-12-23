@@ -1,36 +1,6 @@
 #!/usr/bin/env node
-/* 総当たり：**位置×操作の総当たり**。利用者が操作しうるものを、操作しうる場所のすべてで実行する。
- *
- *     scripts/walk.sh grid         # 試験のフォルダを作成し、デスクトップ版を起動し、このスクリプトを実行して、後片付けをする
- *     node scripts/grid.mjs        # ポート 9333 で起動済みのデスクトップ版に対して実行する
- *
- *     QUICK=1 …                    # 通常のノートの主な行だけを実行する（約10分の1）
- *     ONLY='Backspace|絵文字' …     # 項目の名前で絞り込む（正規表現）
- *     GRID_OUT=…                   # 報告を書き出すフォルダ（初期設定は $TMPDIR/amber-grid-out）
- *     STALL=300                    # 項目が進まない場合に、失敗として終わるまでの秒数（初期設定は 300 秒）
- *
- * **必要な理由。** 「行の端で正しく入力できるなら、行の途中でも正しく入力できる」とは限らない
- * （依頼 461 では、絵文字がノートの先頭に入った）。`walk.sh` は1つの操作を1つの場所で実行する。
- * このスクリプトは、**同じ操作を、行頭・行中・行末 × 文書の先頭・途中・末尾 × ブロックの種類のすべて**で実行する。
- *
- * 確認するのは、決まりが無くても失敗と分かるものと、決まりのあるもの（`PAPER.ja.md` 6章）の2種類である。
- *
- *   一。例外が発生しない・`console.error` が出力されない
- *   二。操作したあとも、表示画面の内容を Markdown に戻せる（`paperToMd` が null でない）
- *   三。**2回目の書き戻しで文字列が変わらない**（一度保存した形は安定している）
- *   四。**フォーカスが表示画面から外れない**（PAPER.ja.md 六章の基本方針 1。フォーカスが外れるのは不具合とする）
- *   五。**入力したものは caret の位置に入る**（文字・絵文字・貼り付けた文字）
- *   六。**行のどこで押下しても同じ結果になる**（行ごとの書式・Tab・チェックボックス）
- *   七。決まりのあるキー（Tab・Backspace・Enter・矢印…）は、決まりのとおりに動く
- *
- * 決まりの**無い**ところは失敗にしない。「見たまま」として報告に集め、本人に見せて確認する
- * （**正しい挙動が分からない場合は、自分で決めない**）。
- *
- * **ウィンドウへ送る文字列の中に、逆引用符と円記号を書かないこと**（`walk.mjs` の先頭の説明と同じ理由）。
- * アプリの中で動く部分は `grid-page.js` に分けてあり、そちらは通常の JS のファイルのため、この決まりは
- * 当てはまらない。このスクリプトから渡す文字列は `JSON.stringify` で囲んで `${}` に埋め込む。
- * 埋め込んだ文字列はそのまま渡るため、エスケープした改行も正しく渡る。
- */
+/* 総当たり：操作しうるものを、位置とブロックの種類のすべてで実行し、失敗と「見たまま」を報告する（依頼 461）。
+ * 実行: scripts/walk.sh grid（環境変数と確認する項目の詳しい説明: docs/source-notes.ja.md） */
 import { readFileSync, writeFileSync, mkdirSync, statfsSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -63,7 +33,7 @@ ws.onmessage = (e) => {
 let gone = false;
 ws.onclose = async (ev) => {
     gone = true;
-    // **どちらが接続を切ったかを記録する。** ウィンドウ（Electron）が終了したのか、接続だけが切れたのかを区別する。
+    // デスクトップ版（Electron）が終了したのか、接続だけが切れたのかを区別して記録する。
     // Electron が動いていれば `/json` が応答する。
     let alive = 'デスクトップ版は終了しています（/json が応答しません）';
     try {
@@ -149,13 +119,8 @@ for (let i = 0; i < 120; i += 1) {
     }
 }
 
-/* キーボード（実際のキー入力として送る）
- *
- * `KeyboardEvent` を作成して送る方法では、**ブラウザの標準の動作**（段落の Enter・
- * 文字を消す Backspace・矢印）が発生しない。そのため、デスクトップ版のハンドラが処理しなかった場合は
- * 何も起きず、「ハンドラが処理しなかった」と「標準の動作が壊した」を区別できない。
- * CDP の `Input` から送れば、Chromium が実際のキー入力として扱うため、この方法で送る。
- */
+/* キーボード。CDP の `Input` から、実際のキー入力として送る。
+ * `KeyboardEvent` を作成して送る方法では、段落の Enter などのブラウザの標準の動作が発生しない。 */
 const KEYS = {
     Enter: { key: 'Enter', code: 'Enter', vk: 13, text: '\r' },
     Backspace: { key: 'Backspace', code: 'Backspace', vk: 8 },
@@ -185,11 +150,8 @@ async function type(text) {
     if (r.error) throw new Error('文字を入力できません: ' + r.error.message);
 }
 
-/* 試験に使うノート
- *
- * ブロックの種類のすべてを、1本のノートに入れる。**対象の文字列は、1つのノードに1回だけ**出るようにする
- * （`seek` は最初に見つかったものを使うため）。`kind` は、`expect` が決まりを選ぶためのキーである。
- */
+/* 試験に使うノート。ブロックの種類のすべてを1本に入れ、`expect` は `kind` で決まりを選ぶ。
+ * `seek` は最初に見つかったものを使うため、対象の文字列は1つのノードに1回だけ書く。 */
 const NORMAL = [
     '# 見出し',
     '',
@@ -311,7 +273,7 @@ const OPS = [
     ['セルを押す', () => run('const r = __g.tick(); if (r && r.bad) throw new Error(r.bad); return true;'),
         { kinds: ['task', 'done'], focus: false }],
 ];
-/// **行のどこで押下しても同じ結果**になるべき操作。
+/// 行のどこで押下しても同じ結果になるべき操作。
 const SAME_ANYWHERE = new Set(['見出し', '箇条書き', 'チェックリスト', '番号リスト', '引用',
     'リンク', '表', '水平線', '注記', 'Tab', '⇧Tab', 'セルを押す', '太字', '斜体', '取り消し線']);
 
@@ -396,7 +358,7 @@ function expectContext(c) {
         const got = mdLine(md, text.replace(/^\u3000+/, ''));
         return got === want ? true : `その行は ${show(want)} になるべきですが、${show(got)} です`;
     };
-    /// リストの行を操作したとき、**ほかの項目の文字列が1つも消えていない**ことを確認する。
+    /// リストの行を操作したとき、ほかの項目の文字列が1つも消えていないことを確認する。
     const keepList = (r) => {
         if (r !== true) return r;
         for (const t of ['ひとつ', 'ふたつ', '入れ子', 'みっつ', '一番', '二番', 'やること', 'やった']) {
@@ -582,9 +544,8 @@ function expectEnter(x) {
             if (LIST.includes(kind)) return listEnter();
             if (kind === 'q1' || kind === 'q2' || kind === 'alert') return quoteEnterRule();
             if (kind === 'pad') {
-                // インデントした段落の途中と末尾では、次の段落にも同じインデントを付ける（依頼 779・786・C-2）。
-                // 末尾では、全角空白だけの段落が1行として保存される（本人が了承した）。
-                // 先頭では、文字を入力するまでファイルは変わらない（B-6）。
+                // インデントした段落の途中と末尾では、次の段落にも同じインデントを付ける（依頼 779・786・C-2）。末尾では
+                // 全角空白だけの段落が1行として保存される（本人の決定）。先頭では、入力するまでファイルは変わらない（B-6）。
                 if (where === 'head') return stay('インデントした段落の先頭で Enter を押下した');
                 if (where === 'tail') return has(bt + '\n\n　\n', '次の段落にも同じインデントが付く');
                 return has(bt.slice(0, pos) + '\n\n　' + bt.slice(pos), '後ろの段落にも同じインデントが付く');
@@ -626,7 +587,7 @@ function expectButtons(x) {
             // 項目は記号を外して見出しになり、一覧はそこで分かれる。チェックの状態は残らない（B-8）。
             if (kind === 'li') return keepList(has('# ふたつ\n\n- 入れ子', '入れ子は下の項目の先頭に並ぶ'));
             if (LIST.includes(kind)) return keepList(line('# ' + text));
-            // 引用・注記の中の行は、その1行だけが引用の中で見出しになる（依頼 776・A-5・A-18）。
+            // 引用・注記の中の行は、caret のある1行だけが引用の中で見出しになる（依頼 776・A-5・A-18）。
             if (kind === 'q1') return has('> # 引用の一行目\n> 引用の二行目', '1行目だけが見出しになる');
             if (kind === 'q2') return has('> 引用の一行目\n> # 引用の二行目', '2行目だけが見出しになる');
             if (kind === 'alert') return line('> # ' + text);
@@ -643,7 +604,7 @@ function expectButtons(x) {
             if (kind === 'ol') return keepList(line('- ' + text));       // 種類を替える（本人が決めた）
             if (CELL.includes(kind)) return stay('表のセルでは何もしない');
             if (kind === 'h1only') return line('- ' + text);
-            // 引用・注記の中の行は、その1行だけが引用の中の項目になる（依頼 776・C-7・B-9）。
+            // 引用・注記の中の行は、caret のある1行だけが引用の中の項目になる（依頼 776・C-7・B-9）。
             // 項目のすぐ下の段落の前には、空の `>` の行を入れる（依頼 778・C-9）。
             if (kind === 'q1') return has('> - 引用の一行目\n>\n> 引用の二行目', '1行目が引用の中の項目になる');
             if (kind === 'q2') return has('> 引用の一行目\n> - 引用の二行目', '2行目が引用の中の項目になる');
@@ -662,14 +623,14 @@ function expectButtons(x) {
             if (kind === 'done') return keepList(line('1. [x] ' + text));
             if (CELL.includes(kind)) return stay('表のセルでは何もしない');
             if (kind === 'h1only') return line('1. ' + text);
-            // 引用・注記の中の行は、その1行だけが番号の項目になる。行の順番は変わらない（依頼 776・A-6・B-10）。
+            // 引用・注記の中の行は、caret のある1行だけが番号の項目になる。行の順番は変わらない（依頼 776・A-6・B-10）。
             if (kind === 'q1') return has('> 1. 引用の一行目\n>\n> 引用の二行目', '1行目が引用の中の番号の項目になる');
             if (kind === 'q2') return has('> 引用の一行目\n> 1. 引用の二行目', '2行目が引用の中の番号の項目になる');
             if (kind === 'alert') return line('> 1. ' + text);
             return undefined;
         }
         case 'チェックリスト': {
-            // **caret のある1行だけを変える**（本人が決めた決まり）。
+            // caret のある1行だけを変える（本人の決定）。
             if (kind === 'empty') return stay('空の画面では、文字を打つまで書かない');
             if (['p', 'before', 'after', 'last', 'one', 'between'].includes(kind)) return line('- [ ] ' + bt);
             if (kind === 'pad') return line('- [ ] ' + bt.slice(1));
@@ -729,7 +690,8 @@ function expectInsert(x) {
                     : `項目には文字だけが入るべきですが: ${diff(before.md, md).text}`;
             }
             if (!md.includes('### 貼った見出し') || !md.includes('- 貼った項目')) return `貼り付けた内容が入っていません: ${diff(before.md, md).text}`;
-            // caret の位置でブロックを分け、貼り付けたブロックをその間に入れる。行頭なら前に、行末なら後ろに入る（B-5）。
+            // caret の位置でブロックを分け、分けた2つの間に貼り付けたブロックを入れる。
+            // 行頭なら前に、行末なら後ろに入る（B-5）。
             const P = '### 貼った見出し\n\n- 貼った項目';
             if (['p', 'before', 'after', 'last', 'one', 'between', 'pad'].includes(kind)) {
                 if (where === 'head') return has(P + '\n\n' + bt, '貼り付けた内容は段落の前に入る');
@@ -763,10 +725,8 @@ function expectInsert(x) {
 }
 
 
-/// 範囲を選択してから操作したときの決まりのとおりかを判断する（`expect` と同じ戻り値）。
-///
-/// 決まりは PAPER.ja.md 六章の丙と庚（B-9〜B-14・C-3〜C-6・依頼 770・771・775・777）である。
-/// 保存された文字の全体ではなく、決まりで決まる部分の文字列を確認する。
+/// 範囲を選択してから操作した結果が、決まりのとおりかを判断する（`expect` と同じ戻り値）。決まりは
+/// PAPER.ja.md 六章の丙と庚（B-9〜B-14・C-3〜C-6・依頼 770・771・775・777）で、該当する部分の文字列だけを見る。
 function expectSel(label, op, before, md) {
     const x = expectSelContext(label, op, before, md);
     for (const judge of [selDress, selBlocks, selTyped]) {
@@ -848,7 +808,7 @@ function selBlocks(x) {
     }
     if (op === '箇条書き') {
         switch (label) {
-            // 段落を選択した場合、下に一覧があれば、その一覧の続きになる（B-9）。
+            // 段落を選択した場合、下に一覧があれば、下の一覧の続きの項目になる（B-9）。
             case '段落の一部': return want(['- ' + LONG + '\n- ひとつ'], '段落が下の一覧の続きの項目になる');
             // 一覧の2項目を選択した場合は、両方の記号が外れる（B-9）。
             case '行をまたぐ': return want(['ひとつ\n\nふたつ\n\n- 入れ子\n- みっつ'], '両方の記号が外れる');
@@ -1044,8 +1004,7 @@ async function setBody(fx) {
     if (r && r.bad) r = await call('await __g.body(' + q(fx.md) + ', ' + note(fx.note) + ')');
     if (was === undefined) delete process.env.PATIENCE; else process.env.PATIENCE = was;
     if (r && r.bad) {
-        // **応答が返らない場合は、await しない問い合わせで状態を確認する。**
-        // 何が開いたままなのかは、Promise を待たない問い合わせであれば取得できるため。
+        // 応答が返らない場合は、Promise を待たない問い合わせで、何が開いたままなのかを取得する。
         const peek = await send('Runtime.evaluate', { returnByValue: true, expression:
             '({ veil: !el("veil").hidden, more: !el("more").hidden, studio: !el("studio").hidden,'
             + ' emoji: !el("emoji").hidden, syncing, loading, composing, view,'
@@ -1056,7 +1015,7 @@ async function setBody(fx) {
     return r;
 }
 
-/// ノートを1本置き、一度書き戻して正規化し、その文字列を記録する。
+/// ノートを1本置き、一度書き戻して正規化した文字列を記録する。
 async function prime(fx) {
     await setBody(fx);
     const first = await call('__g.state()');
@@ -1064,7 +1023,7 @@ async function prime(fx) {
     const st = await call('__g.state()');
     canon[fx.name] = st.md;
     canonBlocks[fx.name] = await call('__g.blocks()');
-    // **ノートを置いただけで文字列が変わる場合は、それ自体を失敗とする**（往復の試験と同じ）。
+    // ノートを置いて一度書き戻しただけで文字列が変わる場合も、失敗とする（往復の試験と同じ）。
     if (!same(first.md, settled)) {
         record({ fx: fx.name, target: '（置いただけ）', where: '-', op: '往復', why:
             ['一度書き戻しただけで文字列が変わります: ' + diff(first.md, settled).text] });
@@ -1100,8 +1059,8 @@ async function oneCase(fx, target, where, op, opt) {
     const why = [];
     if (broke) why.push(broke);
     if (said.length) why.push(...said);
-    // **状態を取得できない場合は、その1件を失敗にして次へ進む。**
-    // ここで止まると、それまでの結果がすべて失われるため。
+    // 状態を取得できない場合は、該当する1件を失敗にして次へ進む。
+    // 例外で止まると、集めた結果がすべて失われるためである。
     if (st.bad || typeof st.md !== 'string') {
         why.push('デスクトップ版の状態を取得できません: ' + (st.bad || JSON.stringify(st).slice(0, 200)));
         record({ fx: fx.name, target: label, where, op, why, name });
@@ -1128,7 +1087,7 @@ const bodyStart = (md) => {
     if (!md.startsWith('---\n')) return 0;
     const end = md.indexOf('\n---\n', 4);
     if (end < 0) return 0;
-    // front matter の後ろの空行は `body` が追加するため、ここでは読み飛ばす。
+    // front matter の後ろの空行は `body` が追加したもののため、読み飛ばす。
     let at = end + 5;
     if (md[at] === '\n') at += 1;
     return at;
@@ -1136,8 +1095,8 @@ const bodyStart = (md) => {
 
 const t0 = Date.now();
 
-// **エンジンが起動するのを待つ**（`walk.mjs` と同じ。1回目はエンジンの子プロセスがまだ起動していない場合がある）。
-// そのあと、ノートを1本開いて、エディタを作成させる。
+// エンジンの子プロセスが起動するのを待つ（`walk.mjs` と同じ）。
+// 起動したあと、ノートを1本開いて、エディタを作成させる。
 {
     const r = await call(`(async () => {
         for (let i = 0; i < 40; i += 1) {
@@ -1182,8 +1141,8 @@ for (const fx of FIXTURES) {
                     const name = `[${fx.name}] ${target[0]} / ${WHERE_JA[where]} / ${op}`;
                     record({ fx: fx.name, target: target[0], where, op, why: ['スクリプトが失敗しました: ' + e.message], name });
                     console.log('  ✗ ' + name + '：スクリプトが失敗しました: ' + e.message);
-                    // **デスクトップ版が応答しなくなった場合は、このノートの残りの項目を実行しない。**
-                    // 同じ失敗を何百件も記録しても、原因の調査に役立たないため。
+                    // デスクトップ版が応答しなくなった場合は、残りの項目を実行しない。
+                    // 同じ失敗を何百件も記録しても、原因の調査に役立たないためである。
                     if (gone) { console.log('  ！ デスクトップ版が応答しないため、ここで中止します'); break walkFixture; }
                     if (/返ってきません/.test(e.message) && ++stuck >= 2) {
                         console.log(`  ！ [${fx.name}] デスクトップ版から応答が返ってこないため、残りの項目を実行しません`);
@@ -1195,7 +1154,7 @@ for (const fx of FIXTURES) {
     }
 }
 
-// **行のどこで押下しても同じ結果か**（六）。3つの位置の結果を比較する。
+// 行のどこで押下しても同じ結果になるかを、3つの位置の結果を比較して確認する（六）。
 {
     const groups = new Map();
     for (const c of cases) {
@@ -1260,12 +1219,13 @@ async function selWalk() {
             if (st.again === null) why.push('表示画面の内容を Markdown に戻せなくなりました（paperToMd が null）');
             else if (!same(st.md, st.again)) why.push('2回目の書き戻しで文字列が変わります: ' + diff(st.md, st.again).text);
             if (!st.caretRead) why.push('フォーカスが表示画面から外れました');
-            // **選択していない文字は、1文字も消えないことを確認する**（すべてを選択した場合を除く）。
+            // 選択していない文字は、1文字も消えないことを確認する（すべてを選択した場合を除く）。
             if (a !== '*') {
                 for (const t of ALL) {
                     // 選択した文字列と重なるもの（選択した文字列を含む行）は、形が変わってよいため除く。
                     if (t.includes(a) || (b && t.includes(b))) continue;
-                    // コードブロックを含む選択では、コードブロックも選択の範囲に含まれる（PAPER.ja.md 六章の基本方針 2）。この点は下の別の確認で見る。
+                    // コードブロックを含む選択では、コードブロックも選択の範囲に含まれる（PAPER.ja.md 六章の基本方針 2）。
+                    // 選択の範囲に含まれるかは、下の別の確認で見る。
                     if (label === '枠を含む' && t === 'fn main') continue;
                     if (!picked.includes(t) && !st.md.includes(t)) why.push(`選択していない「${t}」が消えました`);
                 }

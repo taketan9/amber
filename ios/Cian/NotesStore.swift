@@ -2,34 +2,28 @@ import Foundation
 import UserNotifications
 import SwiftUI
 
-/// ノートの保存場所と、保存場所にあるノートの一覧を管理する。
-///
-/// 利用者はフォルダを OS の選択画面で一度選択し、amber はそれを **security-scoped bookmark** として
-/// 保存する。この方式により、amber は Google Drive・Dropbox・iCloud のコードを
-/// 一切持たずに済む。iOS ではその3つとも「ファイル」のプロバイダのため、
-/// 選択したフォルダ1つでどれにもアクセスできる。しかも、そのフォルダは
-/// *Mac で開いているフォルダと同じもの*にできる。
+/// ノートの保存場所（保存ディレクトリ）と、保存場所にあるノートの一覧を管理する。
+/// 詳しい説明: docs/source-notes.ja.md
 @MainActor
 final class NotesStore: ObservableObject {
     @Published var notes: [Note] = []
     @Published var trouble: String?
 
-    /// **保存ディレクトリ**（依頼 511・デスクトップ版の `state.places` と同じ形）。**数に上限は無い。**
-    /// `sync` は `drive`／`none`、`at` は Drive 上での保存場所（'' は1つ目の保存ディレクトリ）。
-    /// 選択したフォルダは security-scoped bookmark で保存する。
+    /// 保存ディレクトリ（依頼 511）。デスクトップ版の `state.places` と同じ形で、数に上限は無い。
+    /// `sync` は `drive` か `none`、`at` は Drive 上の保存場所（空の文字列は1つ目の保存ディレクトリ）を表す。
     struct Place: Identifiable, Codable, Equatable {
         var id: String
         var name: String
         var sync: String
         var at: String
-        /// アプリ自身のフォルダ（「ファイル」→ この iPhone 内 → ambər）。
+        /// アプリ自身のフォルダか（「ファイル」アプリでは「この iPhone 内 → ambər」に表示される）。
         var own: Bool
         var bookmark: Data?
     }
     @Published var places: [Place] = []
     /// 読めなかった保存ディレクトリ（id → 理由）。読めなかったことを画面に表示するために保持する。
     @Published var placeTrouble: [String: String] = [:]
-    /// いま開いている保存ディレクトリ（一覧のフォルダはこの中のもの）。
+    /// いま開いている保存ディレクトリの識別子。一覧には、開いている保存ディレクトリのフォルダを表示する。
     @Published var placeId: String = ""
     /// アクセスを開始した保存ディレクトリ（id → URL）。アクセスは開始したままにする。
     private var urls: [String: URL] = [:]
@@ -38,22 +32,15 @@ final class NotesStore: ObservableObject {
     private static let placeKey = "amber.place"
     private static let seededKey = "amber.notes.seeded"
 
-    /// アプリ自身のフォルダ。ほかに保存場所が指定されていないときの、ノートの保存場所。
-    ///
-    /// 「ファイル」アプリには **cian** として表示される。アプリが `UIFileSharingEnabled` を
-    /// 宣言しているためで、つまり隠れた領域ではなく、ほかのアプリからもファイルを
-    /// 置ける通常のフォルダである。初回は選択画面ではなく、このフォルダから始める。
-    /// 選択画面はクラウドのプロバイダを並べるが、アプリが入っていないプロバイダは
-    /// *灰色で表示される*。利用者にはそれが「Drive がこの端末に無い」ではなく
-    /// 「amber が自分の Drive を参照できない」と見えるため。
-    ///
+    /// アプリ自身のフォルダを返す。初回は選択画面を表示せず、アプリ自身のフォルダを保存場所にする。
+    /// 選択画面では、端末に入っていないクラウドの項目が灰色で表示され、理由が利用者に伝わらないためである。
     private var ownFolder: URL? {
         FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first
     }
 
     /// いま開いている保存ディレクトリ（無い場合は1つ目）。
     var place: Place? { places.first { $0.id == placeId } ?? places.first }
-    /// その保存ディレクトリのフォルダ。
+    /// いま開いている保存ディレクトリのフォルダを返す。
     private var root: URL? { place.flatMap { urls[$0.id] } }
     func url(of p: Place) -> URL? { urls[p.id] }
     /// 保存ディレクトリが2つ以上あるか。保存ディレクトリの名前を先頭に付けるのは、2つ以上ある場合だけとする。
@@ -63,10 +50,7 @@ final class NotesStore: ObservableObject {
     /// ノートが、選んだフォルダではなくアプリ自身のフォルダにあるか。
     var own: Bool { place?.own ?? true }
     /// 保存場所のパスを、名前を並べた形で返す（「この iPhone › ambər › 仕事」）。
-    ///
-    /// iOS はパスを利用者に表示しない。しかし、同じフォルダ名が3つのクラウドに
-    /// 存在しうるため、ここではパスを表示する。「ambər」だけでは、*どこにあるか*を
-    /// 知りたい利用者に*フォルダの名前*しか伝わらないため。
+    /// 同じ名前のフォルダが複数のクラウドにある場合に、フォルダの名前だけでは区別できないためである。
     var trail: [String] { place.map(trail(of:)) ?? [] }
     func trail(of p: Place) -> [String] {
         if p.own { return ["この iPhone", "ambər"] }
@@ -82,7 +66,7 @@ final class NotesStore: ObservableObject {
     var rootPath: String { root?.path ?? "" }
     var rootURL: URL? { root }
 
-    /// そのパスが入っている保存ディレクトリのフォルダ（複数が一致する場合は、パスが長いほうを採る）。
+    /// 指定したパスが入っている保存ディレクトリのフォルダを返す。複数が一致する場合は、パスが長いほうを返す。
     /// 一致するものが無い場合は、いま開いている保存ディレクトリを返す。
     func rootOf(_ path: String) -> String {
         var hit = ""
@@ -91,16 +75,18 @@ final class NotesStore: ObservableObject {
         }
         return hit.isEmpty ? rootPath : hit
     }
-    /// このノートは、いま開いている保存ディレクトリのものか。
+    /// ノートが、いま開いている保存ディレクトリのものかを返す。
     func here(_ n: Note) -> Bool { n.root == rootPath }
-    /// ノートの場所を表示用の文字列にする（保存ディレクトリが2つ以上ある場合は、その名前を先頭に付ける）。
+    /// ノートの場所を、表示用の文字列で返す。
+    /// 保存ディレクトリが2つ以上ある場合は、保存ディレクトリの名前を先頭に付ける。
     func bookLabel(_ n: Note) -> String {
         let name = places.first { urls[$0.id]?.path == n.root }?.name ?? ""
         if n.book.isEmpty { return many ? name : rootName }
         return (many && !name.isEmpty ? name + " › " : "") + n.book
     }
 
-    /// アプリ自身のフォルダに戻し、**保存ディレクトリを1つだけにする**（総ざらいと「この iPhone の中に戻す」で使う）。
+    /// 保存ディレクトリを、アプリ自身のフォルダ1つだけに戻す。
+    /// 総ざらいと「この iPhone の中に戻す」で使う。
     func useOwn() {
         UserDefaults.standard.removeObject(forKey: Self.bookmarkKey)
         for p in places where !p.own { urls[p.id]?.stopAccessingSecurityScopedResource() }
@@ -115,8 +101,8 @@ final class NotesStore: ObservableObject {
         tidyNames()
     }
 
-    /// 保存ディレクトリを1つ追加する（依頼 511）。**追加した直後は同期しない。** 会社の共有
-    /// フォルダを追加した利用者のノートを、通知せずに Drive へアップロードしないため。
+    /// 保存ディレクトリを1つ追加する（依頼 511）。追加した直後は同期しない。
+    /// 会社の共有フォルダを追加した利用者のノートを、確認せずに Drive へアップロードしないためである。
     func add(_ url: URL, named: String? = nil) {
         let path = url.standardizedFileURL.path
         if urls.values.contains(where: { $0.path == path }) { trouble = "そのフォルダはもう入っています"; return }
@@ -164,7 +150,7 @@ final class NotesStore: ObservableObject {
         tidyNames()
     }
 
-    /// 保存ディレクトリの場所を、この iPhone の中（アプリ自身のフォルダ）にする。
+    /// 保存ディレクトリの場所を、iPhone の中（アプリ自身のフォルダ）に変更する。
     func relocateToOwn(_ id: String) {
         guard let i = places.firstIndex(where: { $0.id == id }) else { return }
         if places.contains(where: { $0.own && $0.id != id }) { trouble = "この iPhone の中は、もう別の保存ディレクトリになっています"; return }
@@ -177,7 +163,7 @@ final class NotesStore: ObservableObject {
         reload()
     }
 
-    /// 保存ディレクトリを一覧から外す。**ファイルは削除しない。** 最後の1つは外せない。
+    /// 保存ディレクトリを一覧から外す。ファイルは削除しない。最後の1つは外せない。
     @discardableResult
     func remove(place id: String) -> Bool {
         guard places.count > 1, let i = places.firstIndex(where: { $0.id == id }) else { return false }
@@ -232,14 +218,13 @@ final class NotesStore: ObservableObject {
             guard let data = p.bookmark else { placeTrouble[p.id] = "そのフォルダの記録がありません"; continue }
             var stale = false
             guard let url = try? URL(resolvingBookmarkData: data, options: [], relativeTo: nil, bookmarkDataIsStale: &stale) else {
-                // クラウドのフォルダは、移動・サインアウト・更新後の古い状態などで読めなくなる。
-                // その場合は理由を表示する。空の一覧を表示すると、利用者には
-                // 「ノートが1つもありません」と見えるため。
+                // 移動やサインアウトでクラウドのフォルダを読めない場合は、理由を表示する。
+                // 空の一覧だけを表示すると、ノートが1つも無い状態と区別できないためである。
                 placeTrouble[p.id] = "そのフォルダが見つかりません"
                 continue
             }
-            // **利用者が選択したフォルダは、アクセスの開始と終了が必要である。**
-            // アクセスを開始できなくても読める場合は、そのまま使う（アプリの中のフォルダ）。
+            // 利用者が選択したフォルダを読むには、アクセスの開始と終了の呼び出しが必要である。
+            // アプリの中のフォルダは、アクセスを開始できなくても読めるため、そのまま使う。
             if !url.startAccessingSecurityScopedResource(), !FileManager.default.isReadableFile(atPath: url.path) {
                 placeTrouble[p.id] = "そのフォルダを開く許可がありません"
                 continue
@@ -254,8 +239,8 @@ final class NotesStore: ObservableObject {
     /// 開いている「ほかの場所のノート」の URL（1つだけ持ち、次を開いたら前のアクセスは終了する）。
     private var outside: URL?
 
-    /// ほかの場所の .md を、一覧に入れずに開く（デスクトップ版の ⌘O と同じ・依頼 517）。
-    /// 返すノートは `root` が空で、それが「一時的に開いている」ことを示す。
+    /// 保存ディレクトリの外にある .md を、一覧に入れずに開く（デスクトップ版の ⌘O と同じ・依頼 517）。
+    /// 一時的に開いているノートであることは、返すノートの `root` を空にして表す。
     func openOutside(_ url: URL) -> Note? {
         outside?.stopAccessingSecurityScopedResource()
         _ = url.startAccessingSecurityScopedResource()
@@ -270,15 +255,8 @@ final class NotesStore: ObservableObject {
     /// いま一時的に開いている、ほかの場所のノートか。
     func isOutside(_ path: String) -> Bool { outside?.path == path }
 
-    /// ほかの場所の Markdown のファイルを、コピーして取り込む。
-    ///
-    /// **移動ではなくコピーする。** 元の場所にもファイルが残るようにするため。初めて試す
-    /// 利用者は、amber をノートの保存場所にすると決める前に、元のファイルを残しておきたいためである。
-    /// **名前の付け直しは core が決める。**
-    ///
-    /// デスクトップ版と iPhone 版で別々に名前の規則を書くと、規則がずれ、**同じ
-    /// ノートが端末によって別の名前で取り込まれる**ため。コピーの処理だけはこちらに置く。
-    /// 選択された URL へのアクセスを開始したまま保てるのは、この関数だけのため。
+    /// 保存ディレクトリの外にある Markdown のファイルを、コピーして取り込む。元のファイルは残す。
+    /// 名前の付け直しは core が決める。端末によって、別の名前で取り込まれないようにするためである。
     func bring(_ urls: [URL]) {
         guard let root else { return }
         var scoped: [URL] = []
@@ -299,10 +277,8 @@ final class NotesStore: ObservableObject {
         }
     }
 
-    /// 前回のフォルダを開く。無い場合はアプリ自身のフォルダを開く。
-    ///
-    /// **従来の `cian.notes.root` から設定を引き継ぐ**（依頼 511）。設定が `places` の形で
-    /// 保存されていない iPhone では、従来の保存場所を1つ目にする（同期は従来どおり Drive）。
+    /// 前回の保存ディレクトリを開く。無い場合はアプリ自身のフォルダを開く。
+    /// `places` の設定が無い場合は、従来の `cian.notes.root` の場所を1つ目にする（依頼 511）。
     func restore() {
         seedWelcome()
         let d = UserDefaults.standard
@@ -322,23 +298,13 @@ final class NotesStore: ObservableObject {
         tidyNames()
     }
 
-    /// **初めてアプリを開いた利用者に、空の一覧を表示しない。**
-    ///
-    /// ノートが1つも無いと、利用者はアプリで何ができるか（Markdown・フォルダ・タグ・図）を
-    /// 知る手段が無いため。読めて、タップできて、書き換えられる3件のサンプルのノートは、
-    /// 説明の画面より早くそれを伝える。また、Mac のデスクトップ版が置くものと同じ
-    /// 3件（`packaging/welcome`）のため、どちらの amber も同じ画面で始まる。
-    ///
-    /// サンプルを置くのは一度だけとする。**利用者が削除したサンプルは削除したままにする。**
-    /// 削除したものが次の起動で再び現れないように、記録するのは*サンプルを置いたこと*であり、
-    /// 今フォルダが空かどうかではない。
+    /// 初めてアプリを開いたときに、サンプルのノート（`packaging/welcome`）を置く。
+    /// サンプルを置いたことを記録し、利用者が削除したサンプルを次の起動で再び置かない。
     private func seedWelcome() {
         let defaults = UserDefaults.standard
         guard !defaults.bool(forKey: Self.seededKey) else { return }
-        // **既にフォルダを選択した利用者は、初めてアプリを開いた利用者ではない。**
-        // その利用者のノートは選択したフォルダにあるため、アプリ自身のフォルダに
-        // サンプルを置くと、利用者が参照していない場所に3つのファイルが作成される。
-        // 利用者は何週間も経ってから、出どころの分からないファイルとして見つけることになる。
+        // 既にフォルダを選択している利用者には、サンプルを置かない。
+        // 利用者が参照していないアプリ自身のフォルダに、出どころの分からないファイルが作成されるためである。
         guard defaults.data(forKey: Self.bookmarkKey) == nil, defaults.data(forKey: Self.placesKey) == nil else {
             defaults.set(true, forKey: Self.seededKey)
             return
@@ -354,16 +320,8 @@ final class NotesStore: ObservableObject {
         defaults.set(true, forKey: Self.seededKey)
     }
 
-    /// サンプルのノートを、いま開いているフォルダへ置く。
-    ///
-    /// **初回にサンプルが置かれなかった利用者のための手段である。** 自動でサンプルを置くのは、
-    /// アプリ自身のフォルダを使っている初回だけとする。既に自分のフォルダを選択している利用者
-    /// （同期先のフォルダを選択している利用者）には置かない。参照していない場所に3つのファイルが
-    /// 作成され、何週間かあとに出どころの分からないファイルとして見つかるため。
-    /// それでも、利用者がサンプルを追加したい場合に使える手段が必要である。
-    ///
-    /// 戻り値は置いたファイルの数。同じ名前のファイルがあるものは飛ばすため、二度タップしても
-    /// 増えない。
+    /// サンプルのノートを、いま開いているフォルダへ置く。戻り値は、置いたファイルの数である。
+    /// 初回にサンプルが置かれなかった利用者が、後から追加するときに使う。同じ名前のファイルは飛ばす。
     @discardableResult
     func addWelcome() -> Int {
         guard let from = Bundle.main.resourceURL?.appendingPathComponent("welcome"),
@@ -400,8 +358,8 @@ final class NotesStore: ObservableObject {
         return false
     }
 
-    /// フォルダを構造ごとコピーして取り込む。**既にあるファイルは上書きしない。**
-    /// サンプルで利用者のノートを上書きしないため。
+    /// フォルダを、中の構造ごとコピーして取り込む。
+    /// 利用者のノートをサンプルで上書きしないように、既にあるファイルは飛ばす。
     private func copyTree(from: URL, to: URL) {
         let fm = FileManager.default
         guard let walker = fm.enumerator(
@@ -421,12 +379,8 @@ final class NotesStore: ObservableObject {
         }
     }
 
-    /// 今の保存場所にあるものすべてを、選択したばかりのフォルダへ移動する。
-    /// **コピー → 確認 → 削除の順に実行する**（core の `migrate`）。2つのプロバイダをまたぐ移動は
-    /// rename ではなく、途中でノートを失うことは最も重大な不具合のため。
-    /// **戻り値は、移動したノートの件数とする**（依頼 314・793）。core の `migrate` が返すのは画像と
-    /// 履歴を含むファイルの数で、表示すると何の件数か分からないため。
-    /// 件数は移動する前に数える。移動したあとは元の場所にノートが無いため。
+    /// 今の保存場所にあるすべてのファイルを、選択したフォルダへ移動し、移動したノートの件数を返す（依頼 314・793）。
+    /// core の `migrate` の戻り値は画像と履歴を含むファイルの数なので、件数は移動する前に数える。
     func migrate(from old: URL, to fresh: URL) throws -> Int {
         let scoped = old.startAccessingSecurityScopedResource()
         defer { if scoped { old.stopAccessingSecurityScopedResource() } }
@@ -448,8 +402,7 @@ final class NotesStore: ObservableObject {
     }
 
     /// 指定したフォルダ（今の保存場所ではないフォルダ）にあるノートの件数を返す。
-    /// 保存場所を切り替えたあと、元のフォルダにノートがある場合だけ移動するかを確認する。
-    /// その判定と、確認の文に表示する件数に使う（`ContentView`）。
+    /// 保存場所を切り替えた後に、`ContentView` が元のノートを移動するかを確認するときに使う。
     func notesAt(_ url: URL) -> Int {
         let scoped = url.startAccessingSecurityScopedResource()
         defer { if scoped { url.stopAccessingSecurityScopedResource() } }
@@ -457,15 +410,11 @@ final class NotesStore: ObservableObject {
         return (out["notes"] as? [[String: Any]])?.count ?? 0
     }
 
-    /// アプリ自身のフォルダの表示名。**「この iPhone の中に戻す」で使う。**
-    ///
-    /// 過去に開いた場所の履歴は並べない。デスクトップ版と iPhone 版で「いまどこに
-    /// 書いているか」の表し方が違うと、利用者に分かりにくいため。
+    /// アプリ自身のフォルダの表示名。「この iPhone の中に戻す」で使う。
     var ownName: String { "この iPhone の中（ambər）" }
 
-    /// フォルダ・色・ロック・取り込み元・共有のマークは、**保存ディレクトリごと**に持つ
-    /// （core がそれぞれの保存ディレクトリから読み取るため）。画面に表示するのは、
-    /// いま開いている保存ディレクトリの分だけである。
+    /// フォルダ・色・ロック・取り込み元・共有のマークは、core から保存ディレクトリごとに読み取って持つ。
+    /// 画面には、いま開いている保存ディレクトリの分だけを表示する。
     private var booksBy: [String: [String]] = [:]
     private var colorsBy: [String: [String: String]] = [:]
     /// ロックされたフォルダ（保存ディレクトリからのパス・依頼 629）。
@@ -473,8 +422,8 @@ final class NotesStore: ObservableObject {
     private var cameBy: [String: [String: String]] = [:]
     private var sharesBy: [String: [Shelf]] = [:]
 
-    /// **保存ディレクトリごとにノートを読み取り、1つの一覧にまとめる**（依頼 511・デスクトップ版の `reload` と同じ）。
-    /// core は一度に1つの保存ディレクトリしか扱わないため、複数を1つの一覧にまとめるのは画面側の処理とする。
+    /// 保存ディレクトリごとにノートを読み取り、1つの一覧にまとめる（依頼 511・デスクトップ版の `reload` と同じ）。
+    /// core は一度に1つの保存ディレクトリしか扱わないため、一覧をまとめる処理は画面側に置く。
     func reload() {
         var all: [Note] = []
         var stars = Set<String>()
@@ -512,24 +461,13 @@ final class NotesStore: ObservableObject {
         self.waiting = waiting
         fetch(fetchRows)
         clashes = notes.filter { $0.clash != nil }
-        // すべての保存ディレクトリが読めなかった場合だけ、エラーを表示する。1つが読めない場合は、その行に表示するため。
+        // エラーは、すべての保存ディレクトリを読めなかった場合だけ画面に表示する。
+        // 一部だけを読めなかった場合は、読めなかった保存ディレクトリの行に理由を表示する。
         trouble = readAny || places.isEmpty ? nil : firstTrouble
     }
 
-    /// 保存したノート1件の行だけを更新する。**保存したあとにフォルダ全体を読み直さない**
-    /// （デスクトップ版の `freshenRow` と同じ処理）。
-    ///
-    /// デスクトップ版で測定した値では、1002 件のフォルダの全体の読み直しに 370ms かかるため
-    /// （全件を読み直し、JSON にして渡す）。**保存したノートの変更内容は、amber 自身が把握している。**
-    /// 文字を書いて変わるのはタイトル・書き出し・タグ・時刻だけで、どのフォルダにあるか
-    /// （`book`・`shared`・`clash`）は変わらない。そのため、今の行の値を残し、
-    /// core が返した値だけで上書きする。
-    ///
-    /// **タイトルの決め方は core の1か所にまとめる。** ここで「一行目がタイトル」と決めると、
-    /// core の決め方（`title:` → 見出し → 書き出し → ファイル名）とずれて、
-    /// 一覧とノートの画面のナビゲーションバーで違う名前が表示されるため。
-    ///
-    /// core を呼び出せなかった場合は、全体を読み直す。一覧が古いまま残るよりよいため。
+    /// 保存したノート1件の行だけを更新する（デスクトップ版の `freshenRow` と同じ処理）。
+    /// 全件の読み直しは遅いため、core がノート1件を読んで返した値で上書きする。失敗した場合は全件を読み直す。
     func freshen(_ path: String) {
         guard let at = notes.firstIndex(where: { $0.path == path }),
               let one = try? Cian.call("note", ["path": path])
@@ -542,9 +480,8 @@ final class NotesStore: ObservableObject {
         ]
         if let s = now.star { o["star"] = s }
         if let c = now.clash { o["clash"] = ["of": c.of, "by": c.by] }
-        // **上書きする項目は名前で指定する。** `note` は「amber の外にあるノート」も読める
-        // 関数のため、`book` は空で返る。すべての項目を上書きすると、保存するたびに
-        // ノートが最上位のフォルダへ移動したように見えるため。
+        // 上書きする項目は、名前で指定する。`note` はフォルダの名前（`book`）を空で返すため、
+        // すべての項目を上書きすると、ノートが最上位のフォルダへ移動したように表示される。
         for k in ["title", "excerpt", "tags", "updated", "created", "search"] {
             if let v = one[k] { o[k] = v }
         }
@@ -552,12 +489,8 @@ final class NotesStore: ObservableObject {
         notes[at] = fresh
     }
 
-    /// グループと共有しているフォルダの一覧。**1つとは限らない。** 共有のマークはフォルダごとに置くため、
-    /// グループ用と仕事用の両方があってもよい。
-    ///
-    /// **利用者が設定しなくても、共有フォルダを判別できる。** 共有のマークは共有フォルダの中の
-    /// 1つのファイル（`notebook::SHARE_MARK`）で、フォルダと一緒に同期されるため。受け取った
-    /// 利用者が、自分の amber に共有フォルダであることを設定し直す必要は無い。
+    /// グループと共有しているフォルダの一覧。複数の場合がある。
+    /// 共有のマークのファイル（`notebook::SHARE_MARK`）も同期されるため、受け取った利用者の設定は不要である。
     var shares: [Shelf] { sharesBy[rootPath] ?? [] }
 
     struct Shelf: Identifiable, Equatable {
@@ -569,12 +502,13 @@ final class NotesStore: ObservableObject {
         var name: String { at.split(separator: "/").last.map(String.init) ?? "すべて" }
     }
 
-    /// このノートが、そのフォルダの中にあるか。
+    /// ノートが、指定した共有フォルダの中にあるかを返す。
     func inShare(_ at: String, _ note: Note) -> Bool {
         at.isEmpty || note.book == at || note.book.hasPrefix(at + "/")
     }
 
-    /// フォルダを共有フォルダにする（`off` の場合は共有を解除する）。**フォルダが無い場合は作成する。**
+    /// フォルダを共有フォルダにする。フォルダが無い場合は作成する。
+    /// `off` を指定した場合は、共有を解除する。
     func setShare(_ folder: String, off: Bool = false, by: String = "") throws {
         guard let root else { return }
         let f = DateFormatter()
@@ -587,24 +521,15 @@ final class NotesStore: ObservableObject {
         reload()
     }
 
-    /// まだダウンロードされていないノートの名前。**ノートが欠けた一覧を、通知せずに表示しない。**
-    ///
-    /// iCloud はファイルの中身を削除して `.買い物リスト.md.icloud` というファイルを置くため、
-    /// 名前が違い、一覧に表示されない。表示しないと利用者には「ノートが消えた」としか
-    /// 見えないが、実際には待てばダウンロードされる。
+    /// まだダウンロードされていないノートの名前。画面に表示し、ノートが削除された状態と区別できるようにする。
+    /// iCloud は中身の代わりに `.買い物リスト.md.icloud` のようなファイルを置くため、一覧には表示されない。
     @Published var waiting: [String] = []
 
     /// クラウドが作成した競合のコピー。ノートとして一覧に表示したまま、ラベルを付ける。
     @Published var clashes: [Note] = []
 
-    /// ダウンロードされていないファイルの、**ダウンロードを iCloud に要求する。**
-    ///
-    /// iCloud は、アプリからの要求があったときにファイルをダウンロードするため。
-    /// 要求するだけで、完了は待たない（ダウンロードが終わると、ファイルの監視が一覧を再描画する）。
-    ///
-    /// 要求に失敗しても何も表示しない。iCloud に置いていないフォルダでは
-    /// そもそもこのファイルが現れず、現れたのに要求できないのは iCloud 側の都合で、
-    /// 利用者にできることが無いため。
+    /// ダウンロードされていないファイルを、iCloud に要求する。完了は待たず、ファイルの監視が一覧を更新する。
+    /// 要求に失敗しても、利用者にできる操作が無いため、エラーは表示しない。
     private func fetch(_ rows: [[String: Any]]) {
         for r in rows {
             guard let at = r["at"] as? String else { continue }
@@ -613,21 +538,14 @@ final class NotesStore: ObservableObject {
         }
     }
 
-    /// ノートの本文で語が見つかった場所（パス → その行）。
-    ///
-    /// `notes` と分けている理由は、用途が違うためである。一覧はノートの
-    /// タイトル・タグ・先頭 100 文字を持ち、入力した時点でそれで絞り込む。
-    /// こちらはファイルを読み取るため遅いが、利用者が覚えている本文の文を
-    /// 見つけられる。
+    /// ノートの本文で検索の語が見つかった場所（ノートのパス → 見つかった行）。
+    /// ファイルを読み取るため遅い。タイトル・タグ・先頭の文字での絞り込みには `notes` を使う。
     @Published var hits: [String: String] = [:]
 
     private var finding: Task<Void, Never>?
 
     /// 入力が止まって少し経ってから、ノートの本文を `needle` で検索する。
-    ///
-    /// 入力のたびには検索せず、途中で中止できるようにする。1回のキー入力ごとに検索すると、
-    /// 5 文字の語でフォルダを 5 回読み取ることになり、使われない 4 回分が端末の電池を
-    /// 消費するため。
+    /// 1回のキー入力ごとにフォルダ全体を読み取ると、使われない検索が端末の電池を消費するためである。
     func find(_ needle: String) {
         finding?.cancel()
         let n = needle.trimmingCharacters(in: .whitespaces)
@@ -651,15 +569,8 @@ final class NotesStore: ObservableObject {
         }
     }
 
-    /// 一覧の並び順。
-    ///
-    /// 既定は新しい順とする。利用者はノートの一覧を上から読むため、最上部には
-    /// 最後に書いていたノートを置く。名前順は、日付ではなく名前を覚えている場合に使う。
-    /// **昇順と降順を持つ**（依頼 643）。デスクトップ版はボタン1つで6つの並び順を順に切り替え、
-    /// iPhone 版はメニューから選択する。並び順の6つの種類と、その順番は同じにする。
-    ///
-    /// 矢印は「上に来るのはどちらか」を表す。`↓` は大きいほうが上（新しい順・
-    /// ん→あ）、`↑` は小さいほうが上（古い順・あ→ん）。
+    /// 一覧の並び順（依頼 643）。種類と順番はデスクトップ版と同じで、既定は新しい順とする。
+    /// 矢印の `↓` は大きいほうが上（新しい順・ん→あ）、`↑` は小さいほうが上（古い順・あ→ん）を表す。
     enum Order: String, CaseIterable, Identifiable {
         case updated, updatedAsc, created, createdAsc, titleAsc, titleDesc
         var id: String { rawValue }
@@ -673,7 +584,7 @@ final class NotesStore: ObservableObject {
             case .titleDesc: return "タイトル順 ↓"
             }
         }
-        /// 並べる基準となる項目。一覧の見出しの区切り（`bands`）もこの値で決まる。
+        /// 並べる基準となる項目。一覧の見出しの区切り（`bands`）も、並べる基準で決まる。
         var by: By { switch self {
             case .updated, .updatedAsc: return .updated
             case .created, .createdAsc: return .created
@@ -689,22 +600,16 @@ final class NotesStore: ObservableObject {
 
     @Published var order: Order = .updated
 
-    /// 絞り込みに使っているタグ。利用者は入力ではなくタップで選択する。
-    ///
-    /// 複数を選択した場合は、**すべてのタグを持つノート**だけを表示する（たとえば仕事と
-    /// 定型の両方を持つノート）。いずれか1つを持つノートを表示する方式では、
-    /// タップするたびに一覧が増え、絞り込みと逆の動作になるため。
+    /// 絞り込みに使っているタグ。利用者がタップして選択する。
+    /// 複数を選択した場合は、選択したすべてのタグを持つノートだけを表示する。
     @Published var only: Set<String> = []
 
-    /// 絞り込んでいるフォルダ。**タグとは条件の組み合わせ方が違う。** ノートは1つの
-    /// フォルダにしか入らないため、「すべてのフォルダに入っている」を条件にすると、2つ選択した時点で
-    /// 必ず 0 件になる。そのため、いずれかのフォルダに入っていれば表示する（デスクトップ版と同じ）。
+    /// 絞り込んでいるフォルダ。複数を選択した場合は、いずれかのフォルダに入っているノートを表示する。
+    /// ノートは1つのフォルダにしか入らないため、「すべて」を条件にすると 0 件になる。
     @Published var onlyBooks: Set<String> = []
 
-    /// 期間の絞り込み。`from` / `to` は `YYYY-MM-DD`（片方だけでもよい）。
-    ///
-    /// **日付で比較する。** 秒で比較すると「9月6日まで」が 9月6日 0時 までになり、
-    /// その日に書いたノートがすべて除外されるため。利用者の言う「まで」はその日を含む。
+    /// 期間の絞り込み。`from` と `to` は `YYYY-MM-DD` で、片方だけでもよい。
+    /// 終わりの日に書いたノートも含めるため、秒ではなく日付で比較する。
     struct Span: Equatable {
         var created = false
         var from: String?
@@ -739,11 +644,8 @@ final class NotesStore: ObservableObject {
         return f
     }()
 
-    /// いま表示しているノートに付いているタグ。よく使われている順に並べる。
-    ///
-    /// フォルダ全体ではなく、表示しているノートから作る。40 個並んだタグの列は
-    /// 利用者が読まず、タップする意味があるのは表示中のノートが実際に持っている
-    /// タグだけであるため。
+    /// いま表示しているノートに付いているタグを、よく使われている順に返す。
+    /// 表示していないノートのタグは、タップしても絞り込む対象が無いため含めない。
     var tagsHere: [String] {
         var count: [String: Int] = [:]
         for n in notes where flat || (here(n) && (n.book == at || at.isEmpty)) {
@@ -754,16 +656,12 @@ final class NotesStore: ObservableObject {
         }
     }
 
-    /// 開いているフォルダ。ルートからの相対パスで、`""` は最上位。
-    /// これは*現在の場所*であって絞り込みではない。階層が1つの間は画面上で
-    /// 同じに見えるが、フォルダの中にフォルダがある場合は動作が異なる。
+    /// 開いているフォルダ。最上位からの相対パスで、`""` は最上位を表す。
+    /// 絞り込みではなく現在の場所を表すため、下の階層のフォルダにあるノートは含めない。
     @Published var at = ""
 
-    /// 上の階層へ戻る前にいたフォルダの履歴。新しいものが末尾。
-    ///
-    /// **戻る操作を取り消せるようにする。** 一方向のスワイプが「上の階層へ」の操作で、
-    /// 取り消せない操作は利用者に使われなくなるため。逆向きの
-    /// スワイプで、元のフォルダへ戻れるようにしてある。
+    /// 上の階層へ戻る前に開いていたフォルダの履歴。新しいものが末尾に入る。
+    /// 逆向きのスワイプで、戻る前のフォルダを開くために使う。
     @Published private(set) var forward: [String] = []
 
     /// 1つ上の階層へ移動する。移動前にいた場所は保存しておく。
@@ -786,15 +684,12 @@ final class NotesStore: ObservableObject {
         return true
     }
 
-    /// フォルダを無視して、すべてのノートを一度に表示する。
-    ///
-    /// 400 件を1か所に入れて検索で見つける利用者も、フォルダで整理したい利用者もいる。
-    /// どちらもアプリが正すべき使い方ではないため、切り替えのスイッチにしてある。
+    /// フォルダの区別をせずに、すべてのノートを一度に表示するか。
+    /// フォルダを使わず検索だけで探す利用者もいるため、切り替えられるようにしている。
     @Published var flat = false
 
-    /// すべてのフォルダ（ルートからの相対パス）。空のフォルダも含む。
-    /// そのため、ノートからではなく、core によるディレクトリの走査から
-    /// 作っている。
+    /// すべてのフォルダ（最上位からの相対パス）を返す。
+    /// 空のフォルダも含めるため、ノートの一覧からではなく、core が走査した結果から作る。
     var allBooks: [String] { booksBy[rootPath] ?? [] }
 
     /// お気に入りのフォルダすべて。空のものも含む。
@@ -802,13 +697,13 @@ final class NotesStore: ObservableObject {
     /// フォルダのパス → 付けられた色。
     var colors: [String: String] { colorsBy[rootPath] ?? [:] }
 
-    /// ロックされたフォルダ（依頼 629）。**上の階層のフォルダのロックは、その下のフォルダにも適用される。**
-    /// ロックの目印のファイルが上のフォルダにあっても、下のフォルダはロックされた状態になる。
+    /// ロックされたフォルダの一覧（依頼 629）。
+    /// 上の階層のフォルダのロックは、下の階層のフォルダにも適用される。
     var locks: [String] { locksBy[rootPath] ?? [] }
     func isLocked(book: String) -> Bool {
         locks.contains { $0.isEmpty || book == $0 || book.hasPrefix($0 + "/") }
     }
-    /// ロックの目印のファイルがあるフォルダ（ロックを解除するときは、このフォルダの目印を削除する）。
+    /// ロックの目印のファイルがあるフォルダを返す。ロックを解除するときは、返したフォルダの目印を削除する。
     func lockRoot(of book: String) -> String? {
         locks.first { $0.isEmpty || book == $0 || book.hasPrefix($0 + "/") }
     }
@@ -830,11 +725,8 @@ final class NotesStore: ObservableObject {
         }
     }
 
-    /// ツリーの中で、どのフォルダとお気に入りを開いているか。
-    ///
-    /// View ではなくストアに置く。一覧は1回のキー入力のたび、再読み込みのたびに
-    /// 作り直されるため、開閉の状態を View に持たせると、ノートを保存する
-    /// たびにフォルダがすべて閉じる。
+    /// ツリーの中で開いているフォルダとお気に入り。
+    /// 一覧の View は再読み込みのたびに作り直され、View に持たせると開閉の状態が消えるため、ストアに置く。
     @Published var unfolded: Set<String> = []
 
     func opened(_ key: String) -> Binding<Bool> {
@@ -844,20 +736,14 @@ final class NotesStore: ObservableObject {
         )
     }
 
-    /// 1 階層ずつではなく、ツリーで表示する。
-    ///
-    /// **初期設定はオフ。** iPhone 版もデスクトップ版の左の列と同じ形にしているためである。
-    /// ツリーを表示するときは、同じフォルダを二度表示しないよう、上のフォルダの行を非表示にする。
-    /// 利用者は「並び順」のメニューの「フォルダごと（ツリー）」でオンにする。
-    /// 選んだ状態は `amber.tree` に保存し、次に起動したときも同じ表示にする（依頼 800）。
+    /// フォルダを1階層ずつではなく、ツリーで表示するか。初期設定はオフで、デスクトップ版の左の列と同じ形にする。
+    /// 「並び順」のメニューの「フォルダごと（ツリー）」で切り替え、`amber.tree` に保存する（依頼 800）。
     @Published var tree = UserDefaults.standard.bool(forKey: "amber.tree") {
         didSet { UserDefaults.standard.set(tree, forKey: "amber.tree") }
     }
 
-    /// 指定したフォルダの直下のフォルダ。一覧がどの階層を表示していても使える。
-    ///
-    /// `books` と同じだが、`at` ではなく渡されたパスを基準にする。ツリーは
-    /// 開いている階層だけでなく、すべての階層について呼び出すため。
+    /// 指定したフォルダの直下にあるフォルダを返す。
+    /// `books` は開いている階層（`at`）だけを扱うため、すべての階層を表示するツリーでは代わりに使う。
     func shelfless(in book: String) -> [(name: String, path: String, count: Int)] {
         let prefix = book.isEmpty ? "" : book + "/"
         var seen: [String] = []
@@ -878,12 +764,8 @@ final class NotesStore: ObservableObject {
         sorted(notes.filter { $0.star == shelf })
     }
 
-    /// ノートをお気に入りフォルダに入れる、またはお気に入りから完全に外す。
-    ///
-    /// 呼び出し側から本文を受け取らず、ファイルを読み取る。これは一覧から
-    /// 行う操作で、一覧ではノートを開いていないため。本文と一緒に返る
-    /// スタンプ（core の `stamp`）が保存時の照合に使われるため、星を付ける操作も入力と
-    /// 同じ確認を通る。
+    /// ノートをお気に入りフォルダに入れる。`shelf` が nil の場合は、お気に入りから外す。
+    /// 一覧ではノートを開いていないため、ファイルを読み取り、本文と一緒に返る `stamp` で競合を確認して保存する。
     func star(_ note: Note, on shelf: String?) throws {
         let (text, stamp) = try open(note)
         var p: [String: Any] = ["text": text]
@@ -927,8 +809,8 @@ final class NotesStore: ObservableObject {
         reload()
     }
 
-    /// フォルダを中身ごと削除する。**iPhone にはゴミ箱が無い**ため、確認は
-    /// この関数を呼び出す前に画面が済ませておく。
+    /// フォルダを中身ごと削除する。iPhone 版では削除を取り消せない。
+    /// 利用者への確認は、`drop` を呼び出す前に画面が行う。
     func drop(_ book: String) throws {
         guard let root else { return }
         _ = try Cian.call("book", ["path": root.path, "book": book, "drop": true])
@@ -975,19 +857,12 @@ final class NotesStore: ObservableObject {
         return parts.joined(separator: "/")
     }
 
-    /// 検索の文字列を語のグループにしたもの。AND のまとまりを OR でつないだ形である。
-    ///
-    /// **検索の文字列の意味を決めるのは core**（`note::terms`）である。文字列が変わった
-    /// ときに一度だけ呼び出し、ノートごとには呼び出さない。3つの画面が
-    /// 「2 語」の意味を別々に決めると、2 語を入力するまでは同じ結果を返し、
-    /// 2 語を入力した時点で結果が異なる検索欄が3つできるため。
+    /// 検索の文字列を語に分けたもの。AND でまとめた語を、OR でつないだ形で持つ。
+    /// 分け方は core（`note::terms`）が決める。検索の文字列が変わったときに一度だけ呼び出す。
     private var groups: [[Term]] = []
 
-    /// 絞り込みの1語。**どれが項目名でどれが検索語かは `note::terms` が決める。**
-    ///
-    /// `tag:定型` `book:仕事` `title:週報`（`タグ:` `フォルダ:` `タイトル:` も同じ）と、
-    /// `-` による否定を扱う。iPhone 版が自分で `:` を解釈すると、デスクトップ版と別のノートが
-    /// 見つかる検索になるため。
+    /// 絞り込みの1語。`tag:定型`・`book:仕事`・`title:週報` のような項目名と、`-` による否定を扱う。
+    /// 項目名と検索語の区別は core の `note::terms` が決める。デスクトップ版と同じ検索結果にするためである。
     private struct Term {
         let field: String
         let word: String
@@ -1007,9 +882,8 @@ final class NotesStore: ObservableObject {
         }
     }
 
-    /// 1語がノートに一致するか。**項目名ごとに検索する対象が違う。**
-    ///
-    /// `search` は `note::haystack`（タイトル＋`#タグ`＋本文の先頭）で、既に小文字になっている。
+    /// 1語がノートに一致するかを返す。検索する対象は、項目名ごとに違う。
+    /// `search` は `note::haystack`（タイトル・`#タグ`・本文の先頭）の値で、既に小文字になっている。
     private func hit(_ note: Note, _ t: Term) -> Bool {
         let hay: String
         switch t.field {
@@ -1025,11 +899,8 @@ final class NotesStore: ObservableObject {
     func matching(_ needle: String) -> [Note] {
         let n = needle.trimmingCharacters(in: .whitespaces).lowercased()
         var out = notes
-        // 検索は、どのフォルダを開いていても全体を対象にする。利用者が探している
-        // ノートは、どこに置いたか忘れたノートであるため。
-        // タグも検索と同じように、開いているフォルダだけでなく全体を絞り込む。
-        // あるフォルダの中で「#仕事」をタップして、そのフォルダの仕事のノートだけが
-        // 表示されても、利用者が求める結果ではないため。
+        // 検索とタグの絞り込みでは、開いているフォルダだけでなく、すべてのフォルダのノートを対象にする。
+        // 利用者が検索で探すのは、置いた場所が分からないノートのためである。
         if !flat && n.isEmpty && !narrowing { out = out.filter { here($0) && $0.book == at } }
         if !n.isEmpty {
             // 一覧が持つ情報に一致するか、本文の検索で見つかった場合に表示する。
@@ -1049,19 +920,14 @@ final class NotesStore: ObservableObject {
             }
         }
         if span != nil { out = out.filter(inSpan) }
-        // お気に入りは一覧の上の独立した区画に表示するため、先頭へ並べ替える
-        // のではなく、ここから除外する。同時に2か所に表示されるノートは、
-        // 利用者が2回削除しようとするノートになるため。
+        // お気に入りは一覧の上の独立した区画に表示するため、一覧からは除外する。
+        // 同じノートが2か所に表示されると、別のノートと誤解した利用者が2回削除しようとする。
         let stuck = Set(pinnedHere(needle).map(\.path))
         return sorted(out.filter { !stuck.contains($0.path) })
     }
 
-    /// 一覧の上に表示するお気に入り。
-    ///
-    /// 最上位では、どのフォルダにあっても**すべての**お気に入りを表示する。何度も開く
-    /// ノートを、探さずにすぐ開ける場所に置くことがお気に入りの目的のため。
-    /// フォルダの中では、そのフォルダのお気に入りだけを表示する。
-    /// 利用者がそのフォルダを意図して開いているため。
+    /// 一覧の上に表示するお気に入りを返す。最上位では、すべてのフォルダのお気に入りを返す。
+    /// フォルダを開いている場合は、開いているフォルダのお気に入りだけを返す。
     func pinnedHere(_ needle: String) -> [Note] {
         guard needle.trimmingCharacters(in: .whitespaces).isEmpty, !flat, !narrowing else { return [] }
         let all = notes.filter { $0.star != nil }
@@ -1075,11 +941,8 @@ final class NotesStore: ObservableObject {
         var id: String { name }
     }
 
-    /// 一覧を、利用者が読む単位のまとまりに分けたもの。
-    ///
-    /// **見出しは並び順に従う。** 名前順に並べながら日付でまとめると、
-    /// 3月のノートの上に「今日」の見出しが表示され、意味の無い区切りになるため。
-    /// 名前順の場合は見出しを頭文字に、日付順の場合は日付にする。
+    /// 一覧を、見出しごとのまとまりに分けて返す。
+    /// 見出しは並び順に合わせ、名前順の場合は頭文字、日付順の場合は日付にする。
     func bands(_ list: [Note]) -> [Band] {
         var names: [String] = []
         var rows: [String: [Note]] = [:]
@@ -1091,7 +954,7 @@ final class NotesStore: ObservableObject {
         return names.map { Band(name: $0, notes: rows[$0] ?? []) }
     }
 
-    /// 日付の見出し（今日 / 昨日 / 今週 / 今月 / それ以前）。
+    /// 日付の見出し（「今日」「昨日」「今週」「今月」「それ以前」など）を返す。
     private func when(_ secs: UInt64) -> String {
         guard secs > 0 else { return "日付なし" }
         let cal = Calendar.current
@@ -1120,31 +983,21 @@ final class NotesStore: ObservableObject {
         // note-2 を note-10 より前に並べるため。そのままの文字列順では、どちらも誤った順になる。
         case .title: out.sort { $0.title.localizedStandardCompare($1.title) == .orderedAscending }
         }
-        // **逆順は、並べ終えてから反転する**（依頼 643）。比較の向きを
-        // 2通り書くと、同じ値のときの並びが向きによって変わるため。`sort` は安定ソート
-        // なので、反転すれば同じ値の中の順序も正しく逆になる。
-        //
-        // タイトル順だけは既定が昇順のため、反転するのは降順のときとする。
+        // 逆順は、並べ終えてから反転して作る（依頼 643）。比較の向きを2通り書かないためである。
+        // タイトル順は既定が昇順なので、降順のときに反転する。
         let flip = order.by == .title ? !order.ascending : order.ascending
         return flip ? out.reversed() : out
     }
 
-    /// ノートの本文と、どの時点の内容かを表すスタンプ（core の `stamp`）。
-    ///
-    /// 2つを一緒に返すのは意図的である。保存にはスタンプを渡す必要があり、別に
-    /// 取得する必要がある作りでは、呼び出し側がいつか取得を忘れるため。
-    /// 取得を忘れても、2台の端末が同じノートを開くまで不具合が表に出ない。
-    ///
+    /// ノートの本文と、どの時点の内容かを表すスタンプ（core の `stamp`）を返す。
+    /// 保存にはスタンプが必要なので、呼び出し側が取得を忘れないように、本文と一緒に返す。
     func open(_ note: Note) throws -> (String, String) {
         let answer = try Cian.call("read", ["path": note.path])
         return (answer["text"] as? String ?? "", answer["stamp"] as? String ?? "")
     }
 
-    /// ノートを、前書きと本文に分けたもの。
-    ///
-    /// 編集画面は本文だけを表示する（core の `split` を参照）。front matter が
-    /// どこで終わるかは core が決めるため、iPhone 版・デスクトップ版・端末版で、
-    /// 本文の開始位置が一致する。
+    /// ノートを、前書き（front matter）と本文に分けて返す。編集画面には本文だけを表示する。
+    /// 分ける位置は core の `split` が決めるため、iPhone 版とデスクトップ版で本文の開始位置が一致する。
     func split(_ text: String) throws -> (String, String) {
         let out = try Cian.call("split", ["text": text])
         return (out["head"] as? String ?? "", out["body"] as? String ?? text)
@@ -1158,10 +1011,8 @@ final class NotesStore: ObservableObject {
         return out["text"] as? String ?? text
     }
 
-    /// タグを入れ替えたノート。
-    ///
-    /// 呼び出し側が保存するためのテキストとして返すため、ほかの編集と
-    /// 同じ競合の確認を通る。
+    /// タグを入れ替えたノートの内容を返す。ファイルには書き込まない。
+    /// 呼び出し側が保存し、ほかの編集と同じ競合の確認を行うためである。
     func tagged(_ text: String, _ tags: [String]) throws -> String {
         let answer = try Cian.call("settags", ["text": text, "tags": tags])
         return answer["text"] as? String ?? text
@@ -1176,7 +1027,7 @@ final class NotesStore: ObservableObject {
             .map(\.key)
     }
 
-    /// そのノートに書かれている通知の設定。
+    /// ノートに書かれている通知の設定を返す。
     func reminder(of text: String) throws -> Reminder {
         Reminder(try Cian.call("remind", ["text": text]))
     }
@@ -1190,16 +1041,13 @@ final class NotesStore: ObservableObject {
     }
 
     /// 繰り返しの予定のうち、期日が来た分のノートのコピーを作成し、作成したことを記録する。
-    ///
-    /// アプリを開いたときに実行する。iOS がこの処理を実行させるのは、アプリを開いたときだけのため
-    /// （`Bell` を参照）。期日が来た分が無い場合は何もしない。
-    ///
+    /// アプリを開いたときに実行する。アプリを閉じている間は、iOS がコピーの処理を実行しないためである。
     func catchUp() {
         guard root != nil else { return }
         var made = 0
         var plans: [(note: Note, plan: Reminder)] = []
-        // **期日が来た繰り返しのコピーは、保存ディレクトリごとに core が作成する**（依頼 747）。
-        // デスクトップ版と同じ処理を使うため。
+        // 期日が来た繰り返しの予定のコピーは、保存ディレクトリごとに core が作成する（依頼 747）。
+        // デスクトップ版と同じ処理を使うためである。
         for p in places {
             guard let url = url(of: p),
                   let got = try? Cian.call("catchup", ["path": url.path]) else { continue }
@@ -1209,14 +1057,8 @@ final class NotesStore: ObservableObject {
             guard let r = try? Cian.call("remind", ["path": note.path]) else { continue }
             plans.append((note, Reminder(r)))
         }
-        // **時刻のある予定の通知を、OS に登録し直す**（依頼 723・RQ-F-CAL-16）。
-        // 「通知設定」の画面で決定したときだけ登録すると、カレンダーから作成した予定・
-        // デスクトップ版で作成した予定・同期で受け取った予定のアラームが鳴らないため。
-        // アプリを開くたびに、ノートに書いてあるとおりに登録し直す（識別子はノートのパスなので、
-        // 重複せずに置き換わる）。予定が削除されたノートの通知は取り消す。残すと、削除した予定の
-        // アラームが鳴るため。
-        // **登録するのは近い順に 64 件までとする**（依頼 745・利用者が決めた）。OS が1つの
-        // アプリに許す件数は 64 件のため。開くたびに登録し直すので、先の予定もいずれ登録される。
+        // カレンダーや同期で追加された予定も通知するため、アプリを開くたびに OS に登録し直す（依頼 723・RQ-F-CAL-16）。
+        // 登録は、OS の上限の 64 件まで近い順に行う（依頼 745）。残りの予定と、削除された予定の通知は取り消す。
         let keep = Bell.pick(plans.map { ($0.note.path, $0.plan) }, now: Date(), cap: Bell.cap)
         for (note, plan) in plans {
             if keep.contains(note.path) { Bell.set(note, plan) } else { Bell.clear(note) }
@@ -1231,14 +1073,8 @@ final class NotesStore: ObservableObject {
         ringSharedPlans()
     }
 
-    /// **全員に通知する予定の通知を、この端末でも登録する**（依頼 701）。
-    ///
-    /// 予定表のアラームは登録した端末にしか入らないため、同期した相手には
-    /// 通知されない。`alarm-who: 全員` と書いてあるノートは、**受け取った端末が
-    /// 自分で通知を登録する。** そのため、同期が実行されたあとに有効になる。
-    ///
-    /// **登録し直しても通知は重複しない。** 識別子はノートのパスのため、同じ
-    /// ノートを五回修正しても五回はアラームが鳴らない（`Bell.set` と同じ決まり）。
+    /// `alarm-who: 全員` と書いてある予定の通知を、同期で受け取った端末でも登録する（依頼 701）。
+    /// 識別子はノートのパスから作るため、登録し直しても通知は重複しない。
     func ringShared(_ root: URL) {
         guard let r = try? Cian.call("alarms", ["path": root.path]),
               let notes = r["notes"] as? [[String: Any]] else { return }
@@ -1248,22 +1084,15 @@ final class NotesStore: ObservableObject {
         for n in notes {
             guard let path = n["path"] as? String,
                   let at = n["at"] as? String, let when = f.date(from: at) else { continue }
-            // **過ぎた時刻の通知は登録しない。** 登録すると、同期した時点で
-            // 過去の予定の通知がまとめて表示されるため（`ringOne` が除外する）。
+            // 過ぎた時刻の通知は、`ringOne` が除外する。
+            // 登録すると、同期した時点で過去の予定の通知がまとめて表示されるためである。
             ringOne(id: "\(path)#shared", title: n["title"] as? String ?? "",
                     at: when, path: path)
         }
     }
 
-    /// **端末の予定表に入っている「全員に通知する」予定**（依頼 701・案甲）。
-    ///
-    /// `alarm-who: 全員` を前書きに書けるのはノートの予定だけである。画面から
-    /// 登録した予定は端末の予定表に入るため、**メモ欄の最後の行**に
-    /// 書いてある（`#全員に通知:10分前`）。予定を読み取るのは `Phone`、
-    /// 何分前かを決めるのは core、通知を登録するのはこの関数である。
-    ///
-    /// **削除された予定の通知は取り消す。** 残すと、削除した予定のアラームが鳴るため。
-    /// 識別子の末尾が `#shared` の通知のうち、今は不要なものを削除する。
+    /// 端末の予定表にある「全員に通知する」予定の通知を登録する（依頼 701）。
+    /// 予定表から削除された予定の通知（識別子の末尾が `#shared`）は取り消す。
     func ringSharedPlans() {
         let want = Phone.sharedAlarms()
         let keep = Set(want.map { "\($0.id)#shared" })
@@ -1276,8 +1105,8 @@ final class NotesStore: ObservableObject {
         for a in want { ringOne(id: "\(a.id)#shared", title: a.title, at: a.at, path: a.id) }
     }
 
-    /// 通知を1件登録する。**同じ識別子の通知は重複しない**（識別子はノートのパス、
-    /// または予定の識別子）。過ぎた時刻の通知は登録しない。
+    /// 通知を1件登録する。同じ識別子（ノートのパスか予定の識別子）の通知は、置き換える。
+    /// 過ぎた時刻の通知は登録しない。
     private func ringOne(id: String, title: String, at: Date, path: String) {
         let c = UNUserNotificationCenter.current()
         c.removePendingNotificationRequests(withIdentifiers: [id])
@@ -1294,20 +1123,8 @@ final class NotesStore: ObservableObject {
             trigger: UNCalendarNotificationTrigger(dateMatching: parts, repeats: false)))
     }
 
-    /// **終日の予定は、その日に amber を開いた時点で通知する**（利用者が決めた）。
-    ///
-    /// 時刻の無い予定（`remind: 2026-09-23`）には通知する時刻が無いため、OS の
-    /// 通知の予約（`Bell`）には登録できない。そのため、その日に amber を開いた時点で
-    /// 通知する。「今日か」は core が判定する（`allday`）。デスクトップ版と同じ結果に
-    /// するため。
-    ///
-    /// **同じ日に何度開いても、通知は一度だけとする。** 通知したことはこの端末に保存する
-    /// （`amber.alldayRang`。新しいキーは `amber.` で始める。`cian.` のキーは
-    /// 変えると設定が消えるため残してある）。ノートには書かない。通知しただけでノートが
-    /// 変わると、同期先で差分になるため。
-    ///
-    /// 通知は即時に表示する。アプリが前面に表示されていても、`Ring`
-    /// （`willPresent`）が画面の上部に表示する。
+    /// 終日の予定を、予定の日に amber を開いた時点で通知する。今日の予定かは core の `allday` が判定する。
+    /// 通知したことは端末の `amber.alldayRang` に保存し、同じ日には一度だけ通知する。
     func ringAllday(_ root: URL) {
         guard let r = try? Cian.call("allday", ["path": root.path]),
               let day = r["day"] as? String,
@@ -1340,11 +1157,8 @@ final class NotesStore: ObservableObject {
         return URL(fileURLWithPath: at)
     }
 
-    /// ノートを、描画単位に分けたもの。
-    ///
-    /// パスではなく本文を渡す。画面に表示している内容を、まだ保存していない編集も含めて
-    /// そのままプレビューに表示するため。ディスク上のファイルからプレビューを作ると、
-    /// 保存前の古い内容が表示される。
+    /// ノートを、描画単位に分けて返す。
+    /// 保存前の編集もプレビューに表示するため、ファイルのパスではなく本文を受け取る。
     func blocks(of text: String) throws -> [Block] {
         let answer = try Cian.call("blocks", ["text": text])
         return (answer["blocks"] as? [[String: Any]] ?? []).map(Block.init)
@@ -1352,8 +1166,7 @@ final class NotesStore: ObservableObject {
 
     enum Saved {
         case ok(stamp: String)
-        /// ほかの端末が先に保存していた。`why` は amber による差分の説明で、
-        /// この場合はファイルに何も書き込まない。
+        /// ほかの端末が先に保存し、ファイルに何も書き込まなかった場合。`why` は core が返す差分の説明である。
         case conflict(why: String)
     }
 
@@ -1393,16 +1206,12 @@ final class NotesStore: ObservableObject {
         }
     }
 
-    /// 同じノートを2人が更新したとき、**どちらかを捨てずに結合する**。
-    ///
-    /// **判断するのは core**（`merge`）で、デスクトップ版と同じ関数を呼び出す。結合の処理を
-    /// 2か所に書くと、同じノートが端末によって別の形に結合されるため。この関数が行うのは、
-    /// 相手の側の今の内容を読み取って渡し、結合した結果を返すことだけである。
+    /// 同じノートを2人が更新したとき、両方の内容を結合して返す。結合の方法は core の `merge` が決める。
+    /// 画面側では、ファイルの今の内容（相手の側）を読み取り、core に渡す処理だけを行う。
     func merge(_ note: Note, was: String, ours: String) throws -> Merged {
         let answer = try Cian.call("read", ["path": note.path])
-        // **空の値が返った場合は結合しない。** 読めなかったのか本当に空なのかを
-        // 区別できないまま結合すると、結合した結果も空になり、それを
-        // そのまま書き戻してノートの内容が消えるため。
+        // ファイルの内容を読み取れなかった場合は、結合しない。
+        // 空の内容と区別せずに結合すると、結合した結果も空になり、書き戻したノートの内容が消えるためである。
         guard let theirs = answer["text"] as? String else {
             throw Cian.Failure.engine("同期先のノートを読み込めません")
         }
@@ -1415,7 +1224,7 @@ final class NotesStore: ObservableObject {
         return Merged.from(got, text: text)
     }
 
-    /// **ファイル名をタイトルに合わせて変更する**（依頼 502・デスクトップ版と同じ core の `settle`）。
+    /// ファイル名をタイトルに合わせて変更する（依頼 502・デスクトップ版と同じ core の `settle` を使う）。
     /// 名前を変更した場合は、新しいパスを返す。
     func settle(_ path: String) -> String? {
         let root = rootOf(path)
@@ -1438,8 +1247,8 @@ final class NotesStore: ObservableObject {
         return n
     }
 
-    /// ノートのロックの状態（依頼 629）。**判定するのは core** である。前書きの `locked: true` と、
-    /// 上の階層のフォルダの目印のファイル（`.amberlock`）の両方を確認した結果を返す。
+    /// ノートのロックの状態を返す（依頼 629）。
+    /// core が、前書きの `locked: true` と、上の階層のフォルダにある目印のファイル（`.amberlock`）を確認する。
     func lock(of path: String) -> (locked: Bool, why: String, dir: String) {
         guard let a = try? Cian.call("locked", ["path": path]) else { return (false, "", "") }
         return (a["locked"] as? Bool ?? false, a["why"] as? String ?? "", a["dir"] as? String ?? "")
@@ -1453,9 +1262,7 @@ final class NotesStore: ObservableObject {
 
     func save(_ note: Note, text: String, stamp: String, force: Bool = false,
               unlock: Bool = false) throws -> Saved {
-        // **書き込む直前の内容を、履歴に渡す。** 一世代として残すかどうかを決める
-        // のは core である（最後の世代から時間が空いた場合だけ残す）。iPhone 版とデスクトップ版で
-        // 決まりが違うと、片方で削除された世代をもう片方が残っていると判断するため。
+        // 書き込む直前の内容を履歴に渡す。世代として残すかは、最後の世代からの時間をもとに core が決める。
         // 履歴を保存できなくても、ノートの保存は続ける。
         _ = try? Cian.call("keep", [
             "root": rootOf(note.path), "path": note.path, "gap": 300,
@@ -1473,11 +1280,8 @@ final class NotesStore: ObservableObject {
         return .ok(stamp: answer["stamp"] as? String ?? "")
     }
 
-    /// **現在の内容を、1つの世代として残す。**
-    ///
-    /// 自動保存では、世代の区切りがキー入力の間隔で決まる。そのため、「ここは残しておきたい」
-    /// と利用者が指定できる手段が必要である（デスクトップ版の ⌘S と同じ `keep` を、時間を空けずに
-    /// 保護のマークを付けて呼び出す）。マークの付いた世代は件数の上限の対象外のため、あとから削除されない。
+    /// 現在の内容を、保護のマークを付けた1つの世代として残す（デスクトップ版の ⌘S と同じ `keep` を使う）。
+    /// マークの付いた世代は件数の上限の対象外なので、後から削除されない。
     func keepNow(path: String, text: String) throws -> String {
         let root = rootOf(path)
         guard !root.isEmpty else { return "保存場所がありません" }
@@ -1491,10 +1295,8 @@ final class NotesStore: ObservableObject {
             : "いまのバージョンを保護しました（古くなっても消えません）。"
     }
 
-    /// 画像をノートの隣に置き、そのための Markdown のリンクを返す。
-    ///
-    /// base64 にするのは、C の文字列で渡せるようにするためである。バイト列は一度だけ渡し、
-    /// ファイルの置き場所はここでは決めない（core が決める）。
+    /// 画像をノートの隣に保存し、画像を表示する Markdown のリンクを返す。
+    /// core へは文字列で渡すため、画像を base64 に変換する。保存する場所は core が決める。
     func attach(_ data: Data, ext: String, to note: Note) throws -> String {
         let answer = try Cian.call("image", [
             "note": note.path,
@@ -1528,9 +1330,8 @@ final class NotesStore: ObservableObject {
     func move(_ note: Note, to book: String?) throws {
         guard let root else { return }
         let dir = book.map { root.appendingPathComponent($0) } ?? root
-        // **同じ保存ディレクトリの中で移動する場合は `root` を渡す**（core が画像も一緒に移動し、
-        // 同期のために「名前が変わった」ことを記録する・依頼 496）。別の保存ディレクトリへ
-        // 移動する場合は渡さない。移動先の保存ディレクトリの記録に、外部のパスを書かせないため。
+        // 同じ保存ディレクトリの中で移動する場合は `root` を渡し、画像の移動と同期用の記録も core に任せる（依頼 496）。
+        // 別の保存ディレクトリへ移動する場合は、移動先の記録に外部のパスが書かれるため、渡さない。
         var p: [String: Any] = ["path": note.path, "dir": dir.path]
         if note.root == root.path { p["root"] = root.path }
         let got = try Cian.call("move", p)
@@ -1541,14 +1342,11 @@ final class NotesStore: ObservableObject {
     }
 
     /// ノートのパスが変わったことを、開いているタブへ伝える処理（依頼 730・`Desk` が設定する）。
-    /// フォルダの場合は、その中のすべてのノートが対象になる。
+    /// フォルダの名前が変わった場合は、フォルダの中のすべてのノートが対象になる。
     var relink: ((_ from: String, _ to: String) -> Void)?
     /// ノートが削除されたことを、開いているタブへ伝える処理（依頼 730）。
     var dropped: ((_ path: String) -> Void)?
 
-    /// 画像の行に、大きさの指定を書き込む／削除する（依頼 420）。**判断するのは core** である。
-    /// デスクトップ版と iPhone 版が別々に文字列を書き換えると、片方で付けた大きさをもう片方が
-    /// 読めない形になるため。
     /// 画像の行の説明文を返す（依頼 806）。画像の行でなければ空を返す。
     func pictureAlt(_ line: String) throws -> String {
         try Cian.call("imgalt", ["line": line])["alt"] as? String ?? ""
@@ -1559,6 +1357,7 @@ final class NotesStore: ObservableObject {
         try Cian.call("imgalt", ["line": line, "alt": alt])["line"] as? String ?? line
     }
 
+    /// 画像の行に大きさの指定を書き込むか、削除した行を返す（依頼 420）。書き方は core の `imgsize` が決める。
     func sized(_ line: String, width: String?) throws -> String {
         var p: [String: Any] = ["line": line]
         if let width { p["width"] = width }
@@ -1566,20 +1365,17 @@ final class NotesStore: ObservableObject {
         return got["line"] as? String ?? line
     }
 
-    /// **テンプレートを置くフォルダの名前**（デスクトップ版と同じ名前・依頼 417）。
-    ///
-    /// 名前は固定にする。設定にすると「どこに置けばテンプレートになるか」が利用者に
-    /// よって違い、サンプルのノートにも説明を書けないため。通常のフォルダのため、中の
-    /// ノートは一覧にも表示され、開いて修正できる。
+    /// テンプレートを置くフォルダの名前（デスクトップ版と同じ名前・依頼 417）。
+    /// サンプルのノートで置き場所を説明できるように、設定では変えられない固定の名前にする。
     static let templates = "テンプレート"
 
-    /// いま置いてあるテンプレート。**無い場合は空**を返す。フォルダが無いのは通常の状態である。
+    /// いま置いてあるテンプレートを返す。フォルダが無い場合は空を返す。
     var stencils: [Note] {
         notes.filter { $0.book == Self.templates || $0.book.hasPrefix(Self.templates + "/") }
     }
 
-    /// サンプルのテンプレート（週報・議事録・買い物リスト）を「テンプレート」フォルダへ置く
-    /// （依頼 506・デスクトップ版と同じ `packaging/templates`）。同じ名前のファイルは飛ばす。戻り値は置いた数。
+    /// サンプルのテンプレート（週報・議事録・買い物リスト）を「テンプレート」フォルダへ置く（依頼 506）。
+    /// 同じ名前のファイルは飛ばす。戻り値は、置いたファイルの数である。
     @discardableResult
     func addStencils() -> Int {
         guard let from = Bundle.main.resourceURL?.appendingPathComponent("templates"),
@@ -1597,7 +1393,7 @@ final class NotesStore: ObservableObject {
         return put
     }
 
-    /// このノートをテンプレートにする。「テンプレート」フォルダへコピーする（元のノートはそのまま残す）。
+    /// ノートを「テンプレート」フォルダへコピーして、テンプレートにする。元のノートは残す。
     @discardableResult
     func toStencil(_ note: Note) throws -> String? {
         let root = rootOf(note.path)
@@ -1607,8 +1403,8 @@ final class NotesStore: ObservableObject {
         return got["path"] as? String
     }
 
-    /// テンプレートから新しいノートを作成する。**コピーの仕組みは「複製」と同じ**（core の
-    /// `duplicate`）で、コピー先だけが違う。コピー先は最上位のフォルダとする。
+    /// テンプレートを最上位のフォルダへコピーして、新しいノートを作成する。
+    /// コピーには、「複製」と同じ core の `duplicate` を使う。
     func fromStencil(_ note: Note) throws -> String? {
         guard let root else { return nil }
         let got = try Cian.call("copy", ["path": note.path, "dir": root.path])
@@ -1616,11 +1412,8 @@ final class NotesStore: ObservableObject {
         return got["path"] as? String
     }
 
-    /// 同じ内容のノートをもう1つ作成する（依頼 412）。作成したノートのパスを返す。
-    ///
-    /// 何をコピーして何をコピーしないかは core が決める（`created` は今日・タイトルは
-    /// そのまま）。デスクトップ版と iPhone 版で別の内容のコピーができると、同じ名前の操作で
-    /// 端末ごとに異なるノートが作成されるため。
+    /// 同じ内容のノートをもう1つ作成し、作成したノートのパスを返す（依頼 412）。
+    /// コピーする項目は core が決める。`created` は今日の日付にし、タイトルは元のノートと同じにする。
     @discardableResult
     func duplicate(_ note: Note) throws -> String? {
         let got = try Cian.call("copy", ["path": note.path])
@@ -1635,24 +1428,22 @@ final class NotesStore: ObservableObject {
         return note.book.isEmpty ? name : note.book + "/" + name
     }
 
-    /// 共有を解除したときの移動先。**記録が無い場合は nil** を返す（最上位へ戻す）。
-    ///
-    /// 記録していたフォルダが、削除や名前の変更で存在しない場合がある。
-    /// **存在しないフォルダへは戻さない。** 移動に失敗して止まるより、最上位へ戻すほうがよいため。
+    /// 共有を解除したときの移動先のフォルダを返す。
+    /// 記録が無い場合と、記録したフォルダが既に無い場合は nil を返し、呼び出し側が最上位へ戻す。
     func home(of note: Note) -> String? {
         guard let was = cameBy[note.root]?[rel(of: note)],
               (booksBy[note.root] ?? []).contains(was) else { return nil }
         return was
     }
 
-    /// ノートを共有フォルダへ移動する。**移動する前にあったフォルダを記録する。** 共有を解除したときに
-    /// そこへ戻せるようにするため（デスクトップ版と同じ・`.amber/settings.json` に記録する）。
+    /// ノートを共有フォルダへ移動する。共有を解除したときに元の場所へ戻せるように、
+    /// 移動する前のフォルダを `.amber/settings.json` に記録する（デスクトップ版と同じ）。
     func share(_ note: Note, to book: String) throws {
         guard let root else { return }
         let from = note.book
         try move(note, to: book)
-        // **記録するのは移動に成功してからとする。** 移動に失敗した回の記録が残ると、次に
-        // 共有を解除した利用者のノートが、意図しないフォルダへ移動されるため。
+        // 移動に成功してから、移動前のフォルダを記録する。
+        // 失敗した移動の記録が残ると、次に共有を解除したノートが、意図しないフォルダへ移動するためである。
         let name = URL(fileURLWithPath: note.path).lastPathComponent
         let now = book.isEmpty ? name : book + "/" + name
         // 記録に失敗しても、共有は続ける。
@@ -1661,9 +1452,8 @@ final class NotesStore: ObservableObject {
         }
     }
 
-    /// 共有を解除する。元のフォルダへ戻し、**記録は削除する。** 戻した
-    /// あとも記録が残っていると、別のフォルダへ移動してからもう一度共有して解除した
-    /// 利用者のノートが、二回前の場所へ移動されるため。
+    /// 共有を解除してノートを元のフォルダへ戻し、移動前のフォルダの記録を削除する。
+    /// 記録が残ると、もう一度共有して解除したときに、古い記録のフォルダへ移動するためである。
     func unshare(_ note: Note) throws {
         guard let root else { return }
         let was = rel(of: note)
@@ -1673,8 +1463,7 @@ final class NotesStore: ObservableObject {
         }
     }
 
-    /// ノートを削除する。iPhone にはゴミ箱が無いため取り消せない。
-    /// 呼び出し側が先に利用者へ確認する。
+    /// ノートを削除する。iPhone 版では削除を取り消せないため、呼び出し側が先に利用者へ確認する。
     func remove(_ note: Note) throws {
         _ = try Cian.call("delete", ["path": note.path])
         reload()
@@ -1690,8 +1479,8 @@ final class NotesStore: ObservableObject {
         let dir = root.appendingPathComponent(at)
         let made = try Cian.call("new", ["dir": dir.path, "title": title])
         guard let path = made["path"] as? String else { return nil }
-        // タグは、作成したばかりのノートを書き直して付ける。`new` にタグを渡さない。
-        // ノートの front matter の形を決めるのは1か所にまとめ、それは既に `note::set_tags` であるため。
+        // タグは、作成したノートを読み取り、書き直して付ける。`new` にはタグを渡さない。
+        // ノートの前書きの形を決める処理を、core の `note::set_tags` の1か所にまとめるためである。
         if !tags.isEmpty {
             let read = try Cian.call("read", ["path": path])
             let text = read["text"] as? String ?? ""

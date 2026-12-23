@@ -1,24 +1,6 @@
 #!/usr/bin/env node
-/*
- * **持ち込み用の一式を作成する**（依頼 550）。社内ネットワークの外に接続できない会社の Windows で
- * amber をビルドするために、ネットワークに接続できる環境で事前に用意するもの。
- *
- *     node scripts/offline-kit.js --out dist [--zip]
- *
- * 作成されるもの:
- *
- *     dist/amber-kit-2.13.0/
- *       組み方.txt                          ← そのまま入力できるビルドのコマンドを書いた手順書
- *       amber/                              ← 今の HEAD の中身（git archive）
- *         gui/vendor/                       ← **git の管理外なので、ここで追加する**
- *       electron-v33.4.11-win32-x64/        ← Electron の一式
- *       amber-server-win-x64.exe            ← エンジン（CRT ごと静的にリンク済み・置くだけで動く）
- *       rcedit-x64.exe                      ← exe のアイコンと名前を埋め込むツール（任意）
- *
- * **このスクリプトはネットワークに接続する。** 接続できない環境で行う作業を、接続できる環境で
- * 済ませるためのスクリプトなので、足りないものは通知せずに飛ばさず、**取得先を表示して止まる。**
- * 不完全な一式を持ち込み、会社で初めて気づくと、対処に最も手間がかかるため。
- */
+/* 会社の Windows で amber をビルドするための一式を、ネットワークに接続できる環境で作成する（依頼 550）。
+ * 使い方: `node scripts/offline-kit.js --out dist [--zip]`。詳しい説明: docs/source-notes.ja.md */
 const fs = require('node:fs');
 const path = require('node:path');
 const { execFileSync } = require('node:child_process');
@@ -60,18 +42,16 @@ const kit = path.join(out, 'amber-kit-' + version);
 fs.rmSync(kit, { recursive: true, force: true });
 fs.mkdirSync(kit, { recursive: true });
 
-// 1. amber のソース
-// **`git archive` で取り出す。** 手元の `target/` や `node_modules/` を
-// 含めないため。git の管理外のファイルは持ち込まないことを初期設定とする。
+// 1. amber のソース。`git archive` で取り出す。
+// `target/` や `node_modules/` など、git が管理していないファイルを入れないためである。
 const src = path.join(kit, 'amber');
 fs.mkdirSync(src, { recursive: true });
 execFileSync('sh', ['-c',
     `git -C '${ROOT}' archive --format=tar HEAD | tar -x -C '${src}'`]);
 const dirty = execFileSync('git', ['-C', ROOT, 'status', '--porcelain'], { encoding: 'utf8' }).trim();
 if (dirty) {
-    // **通知せずに古いソースを入れない。** `git archive` が取り出すのは HEAD なので、
-    // コミットしていない変更は入らない。会社で「直したはずなのに直っていない」状態に
-    // なるため、処理は止めないが、必ず表示する。
+    // コミットしていない変更がある場合は、警告を表示する。
+    // `git archive` が取り出すのは HEAD で、コミットしていない変更は一式に入らないためである。
     console.log('注意: コミットしていない変更があります。一式に入るのは HEAD の中身です:');
     for (const l of dirty.split('\n').slice(0, 8)) console.log('  ' + l);
 }
@@ -98,8 +78,7 @@ if (!electron || !fs.existsSync(path.join(electron, 'electron.exe'))) {
 const electronName = path.basename(electron);
 copy(electron, path.join(kit, electronName));
 
-// 4. エンジン
-// **CRT ごと静的にリンクした実行ファイル**（release.yml のコメントを参照）なので、置くだけで動く。
+// 4. エンジン。CRT も静的にリンクした実行ファイルのため、置くだけで動く。
 let engine = arg('engine') || arg('server');
 if (!engine) {
     const at = path.join(out, 'amber-server-win-x64.exe');
@@ -119,9 +98,8 @@ if (rcedit && rcedit !== true && fs.existsSync(rcedit)) {
     copy(rcedit, path.join(kit, rceditName));
 }
 
-// 6. 組み方.txt（ビルドの手順書）
-// **コマンドは、そのまま入力できる形にする。** 説明をコマンドの行の中に混ぜると、貼り付けたときに
-// コマンドが壊れるため。説明はコマンドの下に書く。
+// 6. 組み方.txt（ビルドの手順書）。コマンドは、貼り付けてそのまま実行できる形で書く。
+// 説明はコマンドと別の行に書く。
 const line = ['node scripts\\pack.js --out dist --platform win32',
     '  --electron ..\\' + electronName,
     '  --engine ..\\amber-server-win-x64.exe',

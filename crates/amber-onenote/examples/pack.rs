@@ -1,5 +1,5 @@
-//! 目次つきのフォルダを `.onepkg`（CAB）にまとめる（デスクトップ版で取り込みを試験するために使う）:
-//! `cargo run -p amber-onenote --example pack -- <フォルダ> <出力.onepkg>`
+//! フォルダの中の OneNote のファイルを `.onepkg`（CAB）にまとめる。取り込みの試験に使う。
+//! 使い方: `cargo run -p amber-onenote --example pack -- <フォルダ> <出力.onepkg>`
 fn main() {
     let mut a = std::env::args().skip(1);
     let (dir, to) = (std::path::PathBuf::from(a.next().unwrap()), a.next().unwrap());

@@ -1,12 +1,5 @@
-//! デスクトップ版と iPhone 版のリクエストに答える、ただ 1 つの関数を置くモジュール。
-//! **入口が 2 つあっても、判断はこのモジュールだけで行う。**
-//!
-//! iPhone 版は C ABI（`amber-ffi`）から、デスクトップ版は標準入出力（`amber-server`）から、
-//! このモジュールを呼ぶ。判断を入口ごとにコピーすると、片方だけを修正した時点で
-//! 「同じ操作なのに Mac と iPhone で結果が違う」不具合が生じるため。
-//!
-//! 決まり: `call` は JSON を受け取って JSON を返す。失敗は `Err` で返し、入口の側が
-//! `{"error": "…"}` の形にする。**入口は形を整えるだけで、判断しない。**
+//! デスクトップ版（`amber-server`）と iPhone 版（`amber-ffi`）のリクエストに答えるモジュール。
+//! 判断を core だけで行い、同じ操作の結果を両方の版で一致させる。詳しい説明: docs/source-notes.ja.md
 
 
 
@@ -22,23 +15,14 @@ fn arg(p: &serde_json::Value, key: &str) -> String {
     p[key].as_str().unwrap_or("").to_string()
 }
 
-/// ノートやフォルダにロックがかかっていないかを確認する（依頼 629）。**確認はファイルに書き込む操作だけで行う。**
-///
-/// 書式を付ける・タグを付ける・分割する、といった操作は文字列を返すだけであり、ファイルに
-/// 書き込むのは必ず `write` である。そのため、**確認する場所は 1 か所でよい。** 確認する場所を
-/// 2 か所にすると、片方だけを修正した場合に、もう片方からロックされたノートに書き込めてしまうため。
-///
-/// `unlock: true` は、利用者が「今だけ編集する」を押下したことを表す。デスクトップ版も
-/// iPhone 版も、利用者が操作した場合だけ `unlock: true` を付ける。
+/// ノートやフォルダがロックされていないかを確認する（依頼 629）。ファイルに書き込む操作だけが呼び出す。
+/// `unlock: true` は、利用者が「今だけ編集する」を押下した場合にだけ、画面の側が付ける。
 fn keep_out(p: &serde_json::Value, path: &std::path::Path) -> anyhow::Result<()> {
     crate::lock::keep_out(path, p["unlock"].as_bool().unwrap_or(false))
 }
 
-/// **受け取った共有フォルダのノートを、そのフォルダの外へ移動させない**（RQ-F-SYN-23）。
-///
-/// 移動した時点で、共有した相手からそのノートが見えなくなるためである。利用者が決めたのは
-/// 「その操作を最初から用意しない」であり、画面はメニューを表示しない。この検査は、画面の
-/// 抜けがあってもノートが相手から消えないようにするためにある。
+/// 受け取った共有フォルダのノートを、共有フォルダの外へ移動する操作をエラーにする（RQ-F-SYN-23）。
+/// 移動すると、共有した相手からノートが見えなくなるためである。
 fn refuse_leaving(note: &std::path::Path, dir: &std::path::Path) -> anyhow::Result<()> {
     let Some(inbox) = note
         .ancestors()
@@ -54,10 +38,8 @@ fn refuse_leaving(note: &std::path::Path, dir: &std::path::Path) -> anyhow::Resu
     anyhow::bail!("ほかの人から受け取った共有フォルダのノートは、自分のフォルダへ移動できません")
 }
 
-/// 操作の名前と引数を受け取り、結果を返す。
-///
-/// `extern "C"` の関数とは別の関数にする。下の試験はポインタの操作ではなくこの関数を
-/// 直接呼ぶため、試験で確認した規則は、iPhone 版にもそのまま当てはまる。
+/// 操作の名前と引数を受け取り、結果を返す。失敗した場合は `Err` を返し、入口の側が JSON のエラーに変える。
+/// `extern "C"` の関数と分けて、ポインタを扱わずに試験から直接呼べるようにする。
 pub fn call(method: &str, p: &serde_json::Value) -> anyhow::Result<serde_json::Value> {
     match method {
         // ノートの読み書き（api/notes.rs）
@@ -181,8 +163,7 @@ fn chrono_today() -> chrono::NaiveDate {
     chrono::Local::now().date_naive()
 }
 
-/// base64 をデコードする。外部のクレートを使わずに、ここに書く。20 行で済むうえ、
-/// フィールドを 1 つデコードするためだけの依存は、iOS 版のバンドルにも含める必要があるため。
+/// base64 をデコードする。画像の受け取りに使うだけのため、外部のクレートを増やさずに自前で書く。
 fn b64(text: &str) -> Option<Vec<u8>> {
     // ブラウザが渡す値は data: URL のため、先頭の `data:…,` を外して読む。
     // iPhone 版が data: URL を送っても同じように読める。
@@ -209,11 +190,8 @@ fn b64(text: &str) -> Option<Vec<u8>> {
     Some(out)
 }
 
-/// スタンプを、呼び出し側が保持して保存の際に返すための 1 つの文字列にする。
-///
-/// 秒に丸めた時刻（`{len, modified: <秒>}`）は使わない。秒に丸めた時刻は元のファイルの時刻と
-/// 一致しないため、**すべての**保存が、相手のいない競合として扱われるため。
-/// `crate::stamp::token` は時刻を正確なまま保ち、iPhone 版は中身を知らなくてよい。
+/// スタンプを 1 つの文字列にする。画面の側は中身を読まずに保持し、保存の際に返す。
+/// 時刻は秒に丸めない。丸めるとファイルの時刻と一致せず、すべての保存が競合として扱われるためである。
 fn stamp_json(s: &crate::stamp::Stamp) -> serde_json::Value {
     serde_json::Value::String(crate::stamp::token(s))
 }
@@ -238,7 +216,7 @@ mod tests {
     }
 
     /// 「Web からインポート」の URL は、`https://` を省略しても受け付ける。
-    /// デスクトップ版は、この操作に問い合わせてからページを取得する。
+    /// デスクトップ版は、`weburl` に問い合わせてからページを取得する。
     #[test]
     fn web_からインポートの_url_は_https_を補う() {
         let got = call("weburl", &serde_json::json!({ "url": " example.com/a " })).unwrap();
@@ -272,7 +250,7 @@ mod tests {
         assert_eq!(all.len(), 3, "{all:?}");
         assert!(all.iter().all(|(w, _)| w == "up"), "{all:?}");
 
-        // **「仕事」と、フォルダに入っていないノートを同期の対象から除く。**
+        // 「仕事」と、フォルダに入っていないノートを、同期の対象から除く。
         call("skipset", &serde_json::json!({
             "path": root.to_string_lossy(), "skip": ["仕事", crate::notebook::LOOSE],
         })).unwrap();
@@ -281,22 +259,21 @@ mod tests {
             { "rel": "仕事/見積.md", "id": "a", "tag": "1" },
             { "rel": "パスワード.md", "id": "b", "tag": "1" },
         ]));
-        // **残るのは「家族」の 1 つだけである。** 除いたノートは、アップロードもダウンロードもしない。
+        // 残るのは「家族」の 1 つだけである。除いたノートは、アップロードもダウンロードもしない。
         assert_eq!(after, vec![("up".to_string(), "家族/買い物.md".to_string())], "{after:?}");
-        // **同期先のファイルを削除する手順が作成されてはならない**（本人が決めた）。
-        // 削除すると、家族の端末からもノートが削除されるため。
+        // 同期の対象から除いても、同期先のファイルを削除する手順は作成しない。
+        // 削除すると、家族の端末からもノートが削除されるためである。
         assert!(!after.iter().any(|(w, _)| w.contains("消")), "{after:?}");
     }
 
-    /// 終日の予定は、その日に amber を開いた時点で通知する（本人が決めた）。
-    /// 「今日かどうか」は core が判断する。今日の終日の予定だけを返し、ほかの日の予定と時刻の
-    /// ある予定は返さない（時刻のある予定は、OS の通知の仕組みが通知するため）。
+    /// 当日の終日の予定だけを返し、ほかの日の予定と、時刻のある予定は返さない。
+    /// 終日の予定は amber を開いた時点で通知し、時刻のある予定は OS の通知の仕組みが通知するためである。
     #[test]
     fn 今日が終日の日のノートだけを返す() {
         let d = tempfile::tempdir().unwrap();
         let today = chrono_today();
-        // ほかの日は**同じ月の別の日**にする。月末に実行した場合に明日を使うと来月になり、
-        // この月の予定に入らないため、「今日だけを返すか」を確認しないまま試験が通ってしまうため。
+        // ほかの日には、同じ月の別の日を使う。月末に翌日を使うと来月になり、今月の一覧に最初から入らない。
+        // 翌日では、当日の予定だけに絞り込む処理を確認できない。
         use chrono::Datelike;
         let other = today.with_day(if today.day() == 1 { 2 } else { 1 }).unwrap();
         let put = |name: &str, body: String| std::fs::write(d.path().join(name), body).unwrap();
@@ -313,8 +290,8 @@ mod tests {
         assert!(r["notes"][0]["path"].as_str().unwrap().ends_with("今日.md"));
     }
 
-    /// ロック（依頼 629）。**ロックの確認は `write` の 1 か所で行う。** 書式を付ける・タグを付ける操作は
-    /// 文字列を返すだけのため、それらを使ってもロックされたノートには書き込めない。
+    /// ロックされたノートへの書き込みは、`write` がエラーにする（依頼 629）。
+    /// 書式やタグを付ける操作は文字列を返すだけのため、ロックを確認しない。
     #[test]
     fn 錠のかかったノートは書けない() {
         let d = note_dir();
@@ -334,12 +311,12 @@ mod tests {
         assert!(call("delete", &serde_json::json!({ "path": path })).is_err(), "錠なのに消せた");
         assert!(std::fs::read_to_string(&a).unwrap().contains("本文です。"), "中身が変わった");
 
-        // **今だけ編集する**（`unlock`）場合も、ロックは外れたままにならない。
+        // `unlock` を付けて書き込んだ場合も、ロックは解除されない。
         assert!(write(serde_json::json!({ "unlock": true })).is_ok());
         assert_eq!(call("locked", &serde_json::json!({ "path": path })).unwrap()["locked"], true,
             "一度書いたら錠が外れてしまった");
 
-        // **ロックを解除する。**
+        // ロックを解除すると、`unlock` を付けなくても書き込める。
         call("lock", &serde_json::json!({ "path": path, "on": false })).unwrap();
         assert_eq!(call("locked", &serde_json::json!({ "path": path })).unwrap()["locked"], false);
         assert!(write(serde_json::json!({})).is_ok());
@@ -389,7 +366,7 @@ mod tests {
         // 選択が無い場合は記号だけを入れる。記号のあいだにカーソルを置いて入力できるようにするため。
         assert_eq!(m("wrap", "`", ""), "``");
 
-        // 行頭の記号。**すべての行に付いている場合は外す。**
+        // 行頭の記号は、すべての行に付いている場合は外す。
         assert_eq!(m("line", "- ", "あ\nい"), "- あ\n- い");
         assert_eq!(m("line", "- ", "- あ\n- い"), "あ\nい");
         // 1 行でも付いていない行がある場合は、すべての行に付けてそろえる。
@@ -425,8 +402,7 @@ mod tests {
         // front matter のあるノートで位置がずれるため。
         assert!(h.contains("data-line="), "チェックに行番号が無い: {h}");
 
-        // エスケープは `markdown::to_html` の中で行う。**`html` の操作でもエスケープされること**を
-        // 確認する。確認しないと、操作を追加した際に、エスケープを通らない経路ができるため。
+        // `html` の操作の結果も、エスケープされることを確認する（エスケープは `markdown::to_html` が行う）。
         let bad = call("html", &serde_json::json!({
             "text": "<script>alert(1)</script>\n\n[押す](javascript:alert(1))\n",
         })).unwrap();
@@ -440,7 +416,7 @@ mod tests {
         let d = tempfile::tempdir().unwrap();
         std::fs::write(
             d.path().join("long.md"),
-            // その語は、抜粋を切る位置より後ろにある。この操作は、そのような語を検索するためにある。
+            // 検索語を、抜粋を切る位置より後ろに置く。`find` が、抜粋ではなく本文全体を検索することを確認するためである。
             format!("---\ntitle: 長いノート\n---\n{}\n合言葉はここ。\n", "埋草。".repeat(80)),
         )
         .unwrap();
@@ -515,8 +491,7 @@ mod tests {
             assert!(std::fs::metadata(&at).unwrap().len() > 0, "{scope} は空でした");
         }
 
-        // どのノートにも付いていないタグはエラーにする。バックアップに見えるのに、
-        // 必要になった日に開くと空の zip は作成しないため。
+        // どのノートにも付いていないタグはエラーにする。中身の無い zip を、バックアップとして作成しないためである。
         assert!(call("backup", &serde_json::json!({
             "path": root, "scope": "tag", "what": "ない",
             "into": out.path().to_str().unwrap(),
@@ -540,8 +515,7 @@ mod tests {
     fn 写真はノートの隣に書かれ_リンクがそれを指す() {
         let d = note_dir();
         let note = d.path().join("a.md").to_str().unwrap().to_string();
-        // "aGk=" は "hi" である。パディングも data: の前置きも、正しく読める必要がある。
-        // 2 つの呼び出し側が、実際にその形で送るため。
+        // "aGk=" は "hi" である。`data:` で始まる形も、base64 だけの形も読めることを確認する。
         let r = call("image", &serde_json::json!({
             "note": note, "b64": "data:image/png;base64,aGk=", "ext": "png",
         })).unwrap();
@@ -670,9 +644,7 @@ mod tests {
 
     #[test]
     fn 予定表の一覧は_出どころを括弧に入れて返す() {
-        // **操作が `callist` に接続されていることを確認する。** 名前を組み立てる判断の
-        // 試験は `callist` にある。ここで確認するのは、デスクトップ版と iPhone 版が
-        // 呼ぶ操作の名前で、同じ結果が返ることだけである。
+        // 操作の名前 `callist` で呼び出せることを確認する。名前を組み立てる判断の試験は、`callist` モジュールにある。
         let got = call(
             "callist",
             &serde_json::json!({
@@ -691,8 +663,8 @@ mod tests {
         assert_eq!(rows[1]["name"], "日本の祝日（その他・参照のみ）");
         assert_eq!(rows[1]["writable"], false);
 
-        // **書き込めるかどうかの指定が無い場合は、書き込めないものとして扱う。**
-        // 予定を追加できない予定表を、グループとして選択させないため。
+        // 書き込めるかどうかの指定が無い場合は、書き込めないものとして扱う。
+        // 予定を追加できない予定表を、追加先の候補に出さないためである。
         let shy = call(
             "callist",
             &serde_json::json!({ "rows": [{ "title": "あ", "source": "iCloud" }] }),
@@ -701,7 +673,7 @@ mod tests {
         assert_eq!(shy["rows"][0]["writable"], false);
     }
 
-    /// 依頼 718。iPhone 版と Mac の道具が呼ぶ操作を確認する。
+    /// 依頼 718。iPhone 版とデスクトップ版が、アラームの指定を分に変える際に呼ぶ操作を確認する。
     #[test]
     fn アラームの言葉を分に直す操作は_知らない言葉に何も返さない() {
         let got = |w: &str| call("alarmmin", &serde_json::json!({ "word": w })).unwrap()["min"].clone();
@@ -736,7 +708,7 @@ mod tests {
         let got: Vec<String> = out["slots"].as_array().unwrap().iter().map(|s| format!("{} {} {}",
             s["i"], s["day"].as_str().unwrap(), s["at"].as_str().unwrap_or("-"))).collect();
         assert_eq!(got, ["0 2026-11-28 09:00", "0 2026-11-29 -", "0 2026-11-30 10:00", "1 2026-11-03 -"]);
-        // 日をまたぐ予定の始まりの日は、その日の終わりまで描く（依頼 807・C-024）。ほかの日は描く長さを持たない。
+        // 日をまたぐ予定は、始まりの日だけ 24:00 まで描く（依頼 807・C-024）。ほかの日は、描く長さを返さない。
         let ends: Vec<String> = out["slots"].as_array().unwrap().iter()
             .map(|s| s["to"].as_str().unwrap_or("-").to_string()).collect();
         assert_eq!(ends, ["24:00", "-", "-", "-"]);
@@ -750,8 +722,7 @@ mod tests {
 
     #[test]
     fn 予定を何で塗るかを_名前と色で返す() {
-        // **操作が `caltint` に接続されていることを確認する。** 色を決める順序の試験は
-        // `caltint` にある。
+        // 操作の名前 `caltint` で呼び出せることを確認する。色を決める順序の試験は、`caltint` モジュールにある。
         let got = call(
             "caltint",
             &serde_json::json!({ "shelf": "#1fa3a3", "here": true }),
@@ -769,7 +740,7 @@ mod tests {
         assert_eq!(mine["from"], "event");
         assert_eq!(mine["hex"], "#c0392b");
 
-        // **色の値を決めないものは、色の値を返さない。** 青と琥珀の濃さは画面の側が決めるため。
+        // 計画の予定などには、色の値を返さず種類だけを返す。色の濃さは画面の側が決めるためである。
         let plan = call("caltint", &serde_json::json!({ "plan": true })).unwrap();
         assert_eq!(plan["from"], "plan");
         assert_eq!(plan["hex"], "");
@@ -778,9 +749,7 @@ mod tests {
 
     #[test]
     fn 予定のタグ行は_書いて読み戻せる() {
-        // **操作が `caltag` に接続されていることを確認する。** 判断の試験は
-        // `caltag` にある。ここで確認するのは、デスクトップ版と iPhone 版が呼ぶ操作の名前で、
-        // 同じ結果が返ることだけである。
+        // 操作の名前 `caltag` で呼び出せることを確認する。タグを読み取る判断の試験は、`caltag` モジュールにある。
         let memo = "保険証を忘れずに。\n\n#太郎 #次郎";
         let got = call("caltag", &serde_json::json!({ "notes": memo })).unwrap();
         assert_eq!(got["tags"][0], "太郎");
@@ -806,7 +775,7 @@ mod tests {
         let empty = call("caltag", &serde_json::json!({})).unwrap();
         assert!(empty["tags"].as_array().unwrap().is_empty());
 
-        // **まとめて問い合わせられる**（依頼 539）。月の表のすべての予定を 1 回で問い合わせる。
+        // 複数の予定のメモを 1 回で問い合わせられる（依頼 539）。月の表が、すべての予定をまとめて問い合わせるためである。
         let many = call(
             "caltag",
             &serde_json::json!({ "notes": [memo, "本文だけ", "", "#花子"] }),
@@ -882,7 +851,7 @@ mod tests {
         assert!(to.join("attachments").join("p.png").is_file());
         assert!(!from.join("a.md").exists());
 
-        // 移動先に同じ名前のファイルがある場合は、**何も移動しない**。
+        // 移動先に同じ名前のファイルがある場合は、何も移動しない。
         let again = d.path().join("もどす");
         std::fs::create_dir_all(&again).unwrap();
         std::fs::write(again.join("a.md"), "べつの中身\n").unwrap();
@@ -914,7 +883,7 @@ mod tests {
         assert_eq!(std::fs::read_to_string(root.join("a.md")).unwrap(), "きょうの\n");
     }
 
-    /// 4 つの範囲（`all`・`book`・`tag`・`note`）が、**それぞれ異なるものを含む**かを確認する。
+    /// 4 つの範囲（`all`・`book`・`tag`・`note`）が、それぞれ異なるノートを含むかを確認する。
     #[test]
     fn 範囲の四つは_それぞれ違うものを包む() {
         let d = tempfile::tempdir().unwrap();
@@ -944,7 +913,7 @@ mod tests {
         assert_eq!(n, 2, "フォルダ: {book}");
         assert!(book.contains("仕事-"), "{book}");
 
-        // タグは**フォルダをまたいで集める。** 「雑」のタグは、最上位のノートと「仕事」のノートの両方にある。
+        // タグの範囲は、フォルダをまたいで集める。「雑」のタグは、最上位のノートと「仕事」のノートに付いている。
         let (tag, n) = take("tag", "雑");
         assert_eq!(n, 2, "タグ: {tag}");
         assert!(tag.contains("tag-雑"), "{tag}");
@@ -965,11 +934,8 @@ mod tests {
         })).is_err());
     }
 
-    /// **別のノートが入っている場所へ戻した場合の動作を確認する。**
-    ///
-    /// 戻す目的は「削除されたものを取り戻す」ことであり、現在書いているものを削除してよいという
-    /// 意味ではない。次の 3 つを確認する。zip に無いノートは残る。同じ名前のファイルは現在のものを残す。
-    /// フォルダの構造が異なっても戻せる。
+    /// ノートがある保存ディレクトリへ戻した場合に、既にあるノートを削除も上書きもしないことを確認する。
+    /// フォルダの構造が異なる場合も戻せることを、あわせて確認する。
     #[test]
     fn 戻すとき_いまあるものを消さない() {
         let d = tempfile::tempdir().unwrap();
@@ -982,7 +948,7 @@ mod tests {
             "into": d.path().display().to_string(),
         })).unwrap()["path"].as_str().unwrap().to_string();
 
-        // 戻す先は**別の保存ディレクトリ**であり、中身もフォルダの構造も異なる。
+        // 戻す先は、中身もフォルダの構造も異なる、別の保存ディレクトリである。
         let to = d.path().join("いま");
         std::fs::create_dir_all(to.join("日記")).unwrap();
         std::fs::write(to.join("a.md"), "いまの a\n").unwrap();          // 同じ名前
@@ -997,7 +963,7 @@ mod tests {
         assert_eq!(back["put"].as_u64().unwrap(), 1, "入ったのは b だけ: {back}");
         assert_eq!(back["kept"].as_u64().unwrap(), 1, "避けたのは a だけ: {back}");
 
-        // 同じ名前のファイルは、**現在のものを残す**。
+        // 同じ名前のファイルは、保存ディレクトリに既にあるものを残す。
         assert_eq!(std::fs::read_to_string(to.join("a.md")).unwrap(), "いまの a\n");
         // zip に無かったファイルは、そのまま残る。
         assert_eq!(std::fs::read_to_string(to.join("知らない.md")).unwrap(), "触るな\n");
@@ -1008,11 +974,8 @@ mod tests {
         assert_eq!(std::fs::read_to_string(to.join("仕事/b.md")).unwrap(), "むかしの b\n");
     }
 
-    /// ファイル 1 つだけの zip も、フォルダだけの zip も、同じ場所へ戻せるかを確認する。
-    ///
-    /// 全体の zip は `ノート/…` という 1 つのフォルダの下にあるため、先頭のフォルダを外して戻す。
-    /// **ファイル 1 つだけの zip には共通の親フォルダが無い。** 同じ方法で先頭を外すと、
-    /// ファイル名そのものが外れて、何も戻らないため。
+    /// ファイル 1 つだけの zip も、フォルダの zip も戻せることを確認する。
+    /// ファイル 1 つの zip には共通の親フォルダが無く、先頭の階層を外すと、ファイル名が失われるためである。
     #[test]
     fn ファイル一つだけの_zip_も戻せる() {
         let d = tempfile::tempdir().unwrap();
@@ -1033,8 +996,7 @@ mod tests {
         assert_eq!(back["put"].as_u64().unwrap(), 1, "{back}");
         assert_eq!(std::fs::read_to_string(to.join("週報.md")).unwrap(), "今週の\n");
 
-        // **フォルダの zip は、そのフォルダごと戻る。** 中身だけが保存ディレクトリの最上位に
-        // 展開されると、戻したのに元の場所に戻っていないことになるため。
+        // フォルダの zip は、フォルダごと戻す。中身だけを最上位に展開すると、元の場所に戻らないためである。
         let book = call("backup", &serde_json::json!({
             "path": root.display().to_string(), "scope": "book", "what": "仕事",
             "into": d.path().display().to_string(),
@@ -1049,10 +1011,8 @@ mod tests {
         assert!(!to2.join(crate::zipbox::LABEL).exists());
     }
 
-    /// 履歴の 1 世代が「書いていた 1 区切り」になるかを確認する。
-    ///
-    /// **保存のたびに履歴を残すと、しばらく書くだけで数十世代になる。** 50 世代が 1 回の
-    /// 執筆で埋まり、「昨日の版」を探したときには既に削除されているため。
+    /// 続けて書いている間の保存は、履歴の 1 世代にまとめることを確認する。
+    /// 保存のたびに世代を増やすと、上限の 50 世代をすぐに超え、前日の版が削除されるためである。
     #[test]
     fn 続けて打っているあいだは_一世代のまま() {
         let d = tempfile::tempdir().unwrap();
@@ -1082,13 +1042,12 @@ mod tests {
         // 時間の間隔が空いたことにすると、世代が 1 つ増える。
         assert!(keep("あとで\n", 0).is_some());
         assert_eq!(count(), 2);
-        // **同じ中身は 2 回保存しない。** 開いて閉じただけで世代が増えると、履歴が
-        // 「ノートを開いた回数」の記録になるため。
+        // 同じ中身は 2 回保存しない。開いて閉じるだけで世代が増えるのを防ぐためである。
         assert!(keep("あとで\n", 0).is_none());
         assert_eq!(count(), 2);
     }
 
-    /// 古いものは削除されるか。**「残す」を付けたものは残るか。**
+    /// 上限を超えた古い世代を削除し、「残す」を付けた世代は残すことを確認する。
     #[test]
     fn 五十を超えたら落ちる_ただしマークのあるものは残る() {
         let d = tempfile::tempdir().unwrap();
@@ -1111,7 +1070,7 @@ mod tests {
         std::fs::rename(shelf.join(format!("{oldest}.md")),
                         shelf.join(format!("{oldest}.keep.md"))).unwrap();
 
-        // ここで 1 つ追加すると、古い世代の削除が実行される。
+        // 世代を 1 つ追加し、古い世代の削除を実行させる。
         call("keep", &serde_json::json!({
             "root": root.display().to_string(), "path": note.display().to_string(),
             "text": "あたらしい", "gap": 0,
@@ -1123,12 +1082,12 @@ mod tests {
         let v = rows["versions"].as_array().unwrap();
         // 「残す」の指定が無いものは、新しい 50 件まで残る（ほかに、今追加した 1 件）。
         assert!(v.len() <= crate::history::KEEP_GENS + 2, "{} 件", v.len());
-        // **「残す」が付いたものは、どれだけ古くても残る。**
+        // 「残す」を付けた世代は、最も古くても残る。
         assert!(v.iter().any(|x| x["stamp"] == oldest && x["kept"] == true),
                 "「残す」を付けたいちばん古いものが消えました");
     }
 
-    /// フォルダを指定すると、その中のノートの版が**まとめて**時系列で返るかを確認する。
+    /// フォルダを指定すると、中のノートの版をまとめて時系列で返すことを確認する。
     #[test]
     fn フォルダに訊くと_中のノートの姿がまとめて出る() {
         let d = tempfile::tempdir().unwrap();
@@ -1154,7 +1113,7 @@ mod tests {
         assert!(notes.contains(&"仕事/b.md"), "{notes:?}");
     }
 
-    /// 以前の版を読み出せるかを確認する。**保存ディレクトリの外のファイルを扱わないか**も確認する。
+    /// 以前の版を読み出せることと、保存ディレクトリの外のファイルを扱わないことを確認する。
     #[test]
     fn 前の姿を読み出せる_外は触れない() {
         let d = tempfile::tempdir().unwrap();
@@ -1215,7 +1174,7 @@ mod tests {
         }))
         .unwrap();
 
-        // 2 回目は、**記録したファイルを再び同期しない。**
+        // 2 回目は、記録したファイルを再び同期しない。
         let remote = serde_json::json!([
             { "rel": "こちらだけ.md", "id": "id1", "tag": "v1" },
             { "rel": "両方.md", "id": "id2", "tag": "v1" },
@@ -1233,7 +1192,7 @@ mod tests {
         // 記録したファイルは手順から消え、まだマージしていないファイルだけが残る。
         assert_eq!(got, vec![("両方.md", "clash")], "{got:?}");
 
-        // 中身を変更すると、再びアップロードする。**時刻ではなく指紋で比べるため。**
+        // 中身を変更すると、再びアップロードする。時刻ではなくハッシュで比べるためである。
         std::fs::write(d.path().join("こちらだけ.md"), "直した\n").unwrap();
         let out = call("syncplan", &serde_json::json!({
             "path": root, "who": "drive", "remote": remote,
@@ -1258,7 +1217,7 @@ mod tests {
         std::fs::write(d.path().join("グループ").join("自分の.md"), "本文\n").unwrap();
         std::fs::write(d.path().join("メモ.md"), "本文\n").unwrap();
 
-        // **自分のフォルダと同じ名前なら、「（共有）」を付けた名前にする。** 自分のノートを相手のフォルダとして扱わないため。
+        // 自分のフォルダと同じ名前の場合は、「（共有）」を付けた名前にする。自分のノートと相手のノートを混ぜないためである。
         let got = call("receive", &serde_json::json!({
             "path": root, "id": "F1", "name": "グループ", "by": "花子", "today": "2026-12-04",
         })).unwrap();
@@ -1282,7 +1241,7 @@ mod tests {
         assert_eq!(share["received"], true);
         assert_eq!(share["by"], "花子");
 
-        // **自分の同期の手順に、受け取ったフォルダのノートを含めない。** 含めると、相手のノートを自分の Drive にも置くため。
+        // 自分の同期の手順に、受け取ったフォルダのノートを含めない。含めると、相手のノートが自分の Drive にも作成される。
         let plan = call("syncplan", &serde_json::json!({ "path": root, "who": "drive", "remote": [
             { "rel": "グループ（共有）/古い.md", "id": "X", "tag": "t" },
         ] })).unwrap();
@@ -1299,7 +1258,7 @@ mod tests {
         assert_eq!(plan["steps"][0]["rel"], "買い物.md");
         assert_eq!(plan["steps"][0]["do"], "up");
 
-        // **受け取ったノートは、自分のフォルダへ移動できない。** 移動すると相手から見えなくなるため。
+        // 受け取ったノートは、自分のフォルダへ移動できない。移動すると、相手から見えなくなるためである。
         let err = call("move", &serde_json::json!({
             "path": inbox.join("買い物.md").to_string_lossy(), "dir": root,
         })).unwrap_err();
@@ -1323,7 +1282,7 @@ mod tests {
         std::fs::write(d.path().join("ひとりごと.md"), "本文\n").unwrap();
         let root = serde_json::json!({ "path": d.path().to_string_lossy() });
 
-        // 共有フォルダを設定するまでは、何も共有していない。**共有フォルダの一覧が空の場合に「すべて」と読まない。**
+        // 共有フォルダを設定するまでは、何も共有しない。共有フォルダの一覧が空の場合に、「すべて」とは扱わない。
         let out = call("notes", &root).unwrap();
         assert!(out["shares"].as_array().unwrap().is_empty());
         assert!(out["notes"].as_array().unwrap().iter().all(|n| n["shared"] == false));
@@ -1334,7 +1293,7 @@ mod tests {
         }))
         .unwrap();
 
-        // **共有の目印はフォルダの中に置く。** 設定ではなく、フォルダ自身が目印を持つ。
+        // 共有の目印のファイルは、共有するフォルダの中に置く。
         assert!(d.path().join("共有").join(crate::notebook::SHARE_MARK).is_file());
         let mark = crate::notebook::share_mark(&d.path().join("共有")).unwrap();
         assert_eq!(mark.by, "Taketan");
@@ -1342,8 +1301,7 @@ mod tests {
         let out = call("notes", &root).unwrap();
         assert_eq!(out["shares"][0]["at"], "共有");
         assert_eq!(out["shares"][0]["by"], "Taketan");
-        // **タイトルではなくパスで確認する。** タイトルは本文の 1 行目から決まるため、
-        // `- [ ] 牛乳` で始まるノートのタイトルは「牛乳」になる（タイトルの決まりは、この試験の対象ではない）。
+        // タイトルではなくパスで確認する。`- [ ] 牛乳` で始まるノートのタイトルは、「牛乳」になるためである。
         let shared: Vec<&str> = out["notes"]
             .as_array()
             .unwrap()
@@ -1351,13 +1309,12 @@ mod tests {
             .filter(|n| n["shared"] == true)
             .map(|n| n["rel"].as_str().unwrap_or(""))
             .collect();
-        // フォルダそのものと、その下のすべてが共有の対象になる。
+        // 共有フォルダと、下の階層のすべてのノートが、共有の対象になる。
         assert_eq!(shared.len(), 2, "共有/ の下は全部: {shared:?}");
         assert!(shared.contains(&"共有/リスト.md"));
         assert!(shared.contains(&"共有/買い物/週末.md"));
 
-        // **フォルダが無い場合は作成する。** 「共有する」を押下した利用者に、その前に
-        // 「フォルダを作る」を押下させないため。
+        // 共有するフォルダが無い場合は作成する。利用者が先に「フォルダを作る」を押下する手間を省くためである。
         call("share", &serde_json::json!({
             "path": d.path().to_string_lossy(), "folder": "あたらしい棚",
             "by": "Taketan", "today": "2026-09-07",
@@ -1384,7 +1341,7 @@ mod tests {
         std::fs::write(d.path().join("買い物リスト.md"), "- [ ] 牛乳\n").unwrap();
         // ダウンロードされていないファイルのプレースホルダ（隠しファイル）。
         std::fs::write(d.path().join(".週報.md.icloud"), "").unwrap();
-        // クラウドの同期が作った競合のコピー。**ノートとして一覧に並ぶ。**
+        // クラウドの同期が作った競合のコピーも、ノートとして一覧に並ぶ。
         std::fs::write(
             d.path().join("買い物リスト (Taketan の競合コピー 2026-09-06).md"),
             "- [ ] 牛乳\n- [ ] パン\n",
@@ -1413,9 +1370,8 @@ mod tests {
 
     #[test]
     fn 置き場所は_二度目でも作れる() {
-        // **この確認が、`mkbook` と別の操作にする理由である。** 1 回目に作成したフォルダが
-        // 2 回目にエラーになるのは不自然なため。クラウドを選択し直した利用者は、
-        // たいてい同じ場所をもう一度選択する。
+        // `mkbook` と異なり、既にあるフォルダを指定してもエラーにしないことを確認する。
+        // クラウドを選択し直した利用者が、同じ場所をもう一度選択する場合があるためである。
         let d = tempfile::tempdir().unwrap();
         let ask = |dir: &std::path::Path| {
             call("place", &serde_json::json!({ "dir": dir.to_string_lossy() }))
@@ -1462,9 +1418,8 @@ mod tests {
             assert!(call("book", &serde_json::json!({ "path": at, "book": "しごと", "name": name })).is_err());
         }
 
-        // **保存ディレクトリそのものは削除できない**（依頼 714）。
-        // 削除の処理は `remove_dir_all` のため、空の `book` で実行するとすべてのノートが削除される。
-        // `inside` の確認では防げない（root は root の下にあると判定されるため）。
+        // 保存ディレクトリ自体は削除できない（依頼 714）。空の `book` で削除すると、すべてのノートが失われる。
+        // `inside` の確認は、保存ディレクトリ自体も内側と判定するため、別の確認が要る。
         for book in ["", "  ", ".", "./", "しごと/.."] {
             assert!(
                 call("book", &serde_json::json!({ "path": at, "book": book, "drop": true })).is_err(),
@@ -1485,7 +1440,7 @@ mod tests {
         let out = call("split", &serde_json::json!({ "text": text })).unwrap();
         assert_eq!(out["head"], "---\ntitle: x\ntags: [a]\n---\n");
         assert_eq!(out["body"], "\n本文。\n");
-        // front matter と本文を連結すると元に戻る。ここがずれると、利用者が書いた内容が失われるため。
+        // front matter と本文を連結すると、元のテキストに戻る。一致しないと、利用者が書いた内容が失われるためである。
         let back = format!("{}{}", out["head"].as_str().unwrap(), out["body"].as_str().unwrap());
         assert_eq!(back, text);
 

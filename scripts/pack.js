@@ -1,41 +1,6 @@
 #!/usr/bin/env node
-/*
- * **配布物をビルドする**（依頼 519）。Mac 向けは `ambər.app`、Windows 向けは `amber.exe` の入った
- * フォルダを作成する。作り方は cian の `packaging/macos/bundle-gui.sh` と crmaine の `gui/pack.js` と
- * 同じで、**Electron の一式をコピーし、名前とアイコンと中身だけを差し替える。**
- *
- *     node scripts/pack.js --mac --out dist [--zip]
- *     node scripts/pack.js --win --out dist --electron ~/workspace/electron-v33.4.11-win32-x64 \
- *                          --server dist/amber-server-win-x64.exe [--zip]
- *
- * **cian と同じオプション名でも実行できる**（依頼 550・利用者が会社の Windows で入力する形）。
- * `--platform win32|darwin` は `--win`／`--mac` と同じ、`--engine` は
- * `--server` と同じ意味になる。利用者が慣れているオプション名で実行できるようにするため。
- *
- *     node scripts\pack.js --out dist --platform win32 --electron C:\electron-v33.4.11-win32-x64 ^
- *                          --engine C:\Downloads\amber-server-win-x64.exe --rcedit C:\tools\rcedit-x64.exe --zip
- *
- * **ビルドのあいだ、ネットワークに接続しない。** electron-builder のようにファイルを
- * ダウンロードするツールは使わない。ダウンロードが途中で失敗すると、不完全な生成物が
- * 残り、それが正常なものと区別できないため。コピーだけで作成し、**最後に必ず中身を確認して**、
- * 欠けているファイルがあれば失敗させる。
- *
- * 作成されるもの（Mac）:
- *   dist/ambər.app/Contents/Resources/app/
- *     package.json          ← main: gui/main.js
- *     gui/                  ← 画面（node_modules は入れない。vendor/ に実行時の一式がある）
- *       amber-server        ← エンジン（engine.js は同じフォルダを最初に探す）
- *       amber-cal           ← この Mac の予定表を読み書きする道具
- *     packaging/            ← マーク・サンプル・テンプレート（main.js は `../packaging` を参照する）
- *
- * 作成されるもの（Windows）:
- *   dist/amber-win-x64/
- *     amber.exe             ← electron.exe を改名したもの
- *     resources/app/        ← 上と同じ形（gui/amber-server.exe）
- *
- * Windows の exe のアイコンと名前は、Windows 上で `rcedit` を実行すると変更できる
- * （`--rcedit <rcedit-x64.exe>`）。Mac 上では変更できないので、Electron のアイコンのままになる。
- */
+/* 配布物をビルドする（依頼 519）。Electron の一式をコピーし、名前・アイコン・中身を差し替える。
+ * 例: node scripts/pack.js --mac --out dist --zip（説明: docs/source-notes.ja.md） */
 const fs = require('node:fs');
 const path = require('node:path');
 const os = require('node:os');
@@ -52,16 +17,11 @@ function arg(name, fallback = null) {
     return !v || v.startsWith('--') ? true : v;
 }
 const has = (name) => process.argv.includes('--' + name);
-/** エンジンのパスを返す。**`--server` でも `--engine` でも同じ意味**（依頼 550）。 */
+/** エンジンのパスを返す。`--server` と `--engine` は同じ意味である（依頼 550）。 */
 const engineArg = () => arg('server') || arg('engine');
 
-/// **どの版をビルドするかを決める**（依頼 602・本人「会社でビルドする際には、同期に関する
-/// 機能や表示はすべてクローズにしたい」）。
-///
-/// `--edition office` を指定すると、配布物の中に `gui/edition.json` を置く。
-/// 画面は edition.json を読み、外部のネットワークに接続する機能（Google Drive の同期・iCal の
-/// 購読・グループ共有）を**表示せず、実行もしない。**
-/// 指定しない場合は edition.json を置かず、通常の版になる。
+/// ビルドする版を返す（依頼 602）。`--edition office` を指定すると、会社向けの版になる。
+/// 会社向けの版は `gui/edition.json` を持ち、外部のネットワークに接続する機能を表示も実行もしない。
 const edition = (() => {
     const want = String(arg('edition', '') || '').trim();
     if (!want || want === 'full') return 'full';
@@ -72,9 +32,8 @@ const edition = (() => {
     return want;
 })();
 
-/// 版の番号を返す。**正本は `Cargo.toml`** だが、持ち込み用の一式には含まれない（依頼 639 の
-/// `amber-src.zip` は画面とスクリプトだけ）ので、無い場合は `gui/package.json` を読む。
-/// 版の番号は複数のファイルで同じ数字なので、どちらを読んでも同じ結果になる。
+/// 版の番号を返す。正本は `Cargo.toml` である。持ち込み用の一式（依頼 639）には `Cargo.toml` が
+/// 含まれないため、無い場合は同じ番号が書いてある `gui/package.json` を読む。
 const version = (() => {
     const cargo = path.join(ROOT, 'Cargo.toml');
     if (fs.existsSync(cargo)) {
@@ -105,14 +64,8 @@ function copy(from, to, skip = () => false) {
     }
 }
 
-/**
- * **足りないものを、ビルドの前に表示する**（依頼 550）。
- *
- * `gui/vendor/`（Monaco と mermaid・16MB）は **git の管理外である。**
- * `npm install` が node_modules に置いたファイルを `gui/vendor.js` がコピーする仕組みなので、
- * **ネットワークに接続できない環境では作成できない。** 最後の `verify` でも検出できるが、
- * それでは Electron の約 200MB をコピーしたあとで失敗する。このため**コピーの前に確認する。**
- */
+/** `gui/vendor/`（Monaco と mermaid）があるかを、ビルドの前に確認する（依頼 550）。
+ * git の管理外で、ネットワークが無いと作成できず、最後の `verify` では Electron のコピーが無駄になる。 */
 function preflight() {
     const vendor = path.join(ROOT, 'gui', 'vendor');
     if (fs.existsSync(path.join(vendor, 'monaco', 'vs', 'loader.js'))
@@ -132,9 +85,8 @@ function fillApp(appDir, serverExe, exeName, calBin) {
     fs.writeFileSync(path.join(appDir, 'package.json'), JSON.stringify({
         name: 'amber', version, private: true, main: 'gui/main.js',
     }, null, 2));
-    // 画面のファイルをコピーする。node_modules は入れない（node_modules には Electron 本体が入っており、
-    // 実行時に必要な一式は vendor/ にあるため）。
-    // 試験が残したノート（`*.md`）も入れない。
+    // 画面のファイルをコピーする。node_modules（Electron 本体）と、試験が残したノート（`*.md`）は入れない。
+    // 実行時に必要な一式は vendor/ にある。
     copy(path.join(ROOT, 'gui'), path.join(appDir, 'gui'), (name) =>
         name === 'node_modules' || name === 'package-lock.json' || name.endsWith('.md')
         || name === 'run.sh' || name === 'run.bat' || name === 'vendor.js');
@@ -145,7 +97,7 @@ function fillApp(appDir, serverExe, exeName, calBin) {
     }
     copy(path.join(ROOT, 'packaging', 'welcome'), path.join(appDir, 'packaging', 'welcome'));
     copy(path.join(ROOT, 'packaging', 'templates'), path.join(appDir, 'packaging', 'templates'));
-    // **会社向けのビルドの場合のみ、版を示すファイル（edition.json）を置く**（依頼 602）。無い場合は通常の版になる。
+    // 会社向けのビルドの場合のみ、版を示すファイル（edition.json）を置く（依頼 602）。無い場合は通常の版になる。
     if (edition !== 'full') {
         fs.writeFileSync(path.join(appDir, 'gui', 'edition.json'),
             JSON.stringify({ edition }, null, 2));
@@ -216,17 +168,13 @@ function mac(out) {
     // 予定表を使う理由の文を設定する（amber-cal が必要とする）。無い場合、macOS は確認の画面も表示せずに断るため。
     set('NSCalendarsFullAccessUsageDescription', 'カレンダーに予定を並べ、登録するため');
     set('NSCalendarsUsageDescription', 'カレンダーに予定を並べ、登録するため');
-    // **`.md` を開けるアプリとして Info.plist に登録する**（依頼 658）。
-    //
-    // `main.js` は `open-file`（Finder の「このアプリケーションで開く」）を受け取り、
-    // `openGuest` が保存ディレクトリの外のファイルを単独で開く。
-    // ただし Info.plist に登録しないと、Finder の一覧に amber が表示されず、
-    // 既定のアプリにも選択できないため、`open-file` が一度も呼ばれない。
+    // `.md` を開けるアプリとして Info.plist に登録する（依頼 658）。登録しないと、Finder の
+    // 「このアプリケーションで開く」に amber が表示されず、`main.js` の `open-file` が呼ばれない。
     docTypes(plist);
     fillApp(path.join(res, 'app'), server, 'amber-server', cal);
     verify(path.join(res, 'app'), 'amber-server');
-    // アドホック署名をする。配布用の署名や公証には Apple の証明書が必要である。
-    // **署名は中身をすべて置いたあとに行う。** 署名してから中身を差し替えると、macOS が破損と判定するため。
+    // アドホック署名をする（配布用の署名や公証には Apple の証明書が必要である）。
+    // 署名したあとで中身を差し替えると macOS が破損と判定するため、中身をすべて置いたあとに行う。
     try { execFileSync('codesign', ['--force', '--deep', '--sign', '-', app], { stdio: 'ignore' }); }
     catch { console.error('注意: 署名できませんでした（初回の起動時に警告が表示されることがあります）'); }
     console.log('できました: ' + app + '  (ambər ' + version + '・' + sizeOf(app) + ')');
@@ -238,17 +186,8 @@ function mac(out) {
     }
 }
 
-/// `.md` / `.markdown` / `.txt` などを開けることを Info.plist に書く。
-///
-/// **`PlistBuddy` では配列を一段ずつ追加する。** `Add :Key array` のあとに
-/// `Add :Key:0 dict`、その中に `Add :Key:0:CFBundleTypeName string ...` を追加する。
-/// 一度にまとめて書く方法は無いため。
-///
-/// **役割（CFBundleTypeRole）は `Editor` にする。** `Viewer` にすると「このアプリケーションで開く」には
-/// 表示されるが既定のアプリには選択できず、`open-file` は利用者が毎回選択したときしか呼ばれないため。
-///
-/// `LSItemContentTypes` には UTI を書く。Markdown は `net.daringfireball.markdown`
-/// （Apple が用意しているもの）、テキストは `public.plain-text` である。
+/// `.md`・`.markdown`・`.txt` などを開けることを Info.plist に書く。`PlistBuddy` では配列を一段ずつ追加する。
+/// 役割は `Editor` とする。`Viewer` にすると、既定のアプリに選択できないためである。
 function docTypes(plist) {
     const run = (...a) => {
         try { execFileSync('/usr/libexec/PlistBuddy', [...a, plist], { stdio: 'ignore' }); }
@@ -256,13 +195,8 @@ function docTypes(plist) {
     };
     run('-c', 'Delete :CFBundleDocumentTypes');
     run('-c', 'Add :CFBundleDocumentTypes array');
-    // **ソースコードと、形式の決まったテキストも開けるようにする**（依頼 668・本人
-    // 「基本はマークダウンエディタだけど、マークダウン以外も編集できる
-    // ようにしたい」）。`public.source-code` と `public.script` は
-    // `.py` `.rb` `.swift` などの親の UTI である。`public.json` `public.xml` は
-    // `public.text` には含まれるが `public.plain-text` には含まれないので、別に書く。
-    //
-    // **どれも `Alternate` にする。** ほかのアプリの既定の設定を変えないため（本人が決めた・案 A）。
+    // ソースコードと、形式の決まったテキストも開けるようにする（依頼 668）。
+    // ほかのアプリの既定の設定を変えないように、どれも `Alternate` にする（本人の決定）。
     const kinds = [
         ['Markdown のノート', ['net.daringfireball.markdown']],
         ['テキスト', ['public.plain-text', 'public.text', 'public.utf8-plain-text']],
@@ -300,8 +234,8 @@ function win(out) {
         console.error('Windows のエンジンがありません。Release の amber-server-win-x64.exe を --engine（--server でも可）で指定してください（gh release download --pattern amber-server-win-x64.exe）');
         process.exit(1);
     }
-    // **会社向けの版を、フォルダと zip の名前で区別できるようにする**（依頼 602）。リリースの
-    // ファイル（GitHub の Release に置くファイル）は同じ場所に並ぶので、同じ名前だと一方が他方を上書きするため。
+    // 会社向けの版は、フォルダと zip の名前に版の名前を付けて区別する（依頼 602）。
+    // リリースのファイルは同じ場所に並ぶため、同じ名前だと一方が他方を上書きする。
     const dir = path.join(out, 'amber-win-x64' + (edition === 'full' ? '' : '-' + edition));
     fs.rmSync(dir, { recursive: true, force: true });
     copy(electron, dir);
@@ -331,19 +265,16 @@ function win(out) {
     if (has('zip')) {
         const zip = path.join(out, path.basename(dir) + '-' + version + '.zip');
         fs.rmSync(zip, { force: true });
-        // **zip は自前の処理で作成する**（`scripts/zip.js`・依頼 550）。
-        // **ビルドする場所には会社の Windows も含まれる**ため。会社の Windows には
-        // python3 が無く、PowerShell の `Compress-Archive` は日本語の
-        // ファイル名に UTF-8 のフラグを設定しない（`はじめにお読みください.txt` が文字化けする）。
+        // zip は `scripts/zip.js` で作成する（依頼 550）。会社の Windows には python3 が無い。
+        // PowerShell の `Compress-Archive` は、日本語のファイル名に UTF-8 のフラグを設定しない。
         zipDir(dir, zip);
         console.log('zip: ' + zip + '  (' + sizeOf(zip) + ')');
     }
 }
 
 const out = path.resolve(arg('out') || path.join(ROOT, 'dist'));
-// **cian と同じオプション名でも実行できるようにする**（依頼 550）。利用者が会社の Windows で入力するのは
-// `--platform win32` のほうである。同じ指定を二通りで書けるのは通常は避けるが、
-// ここは**利用者が慣れているオプション名**を受け付ける（入力し直させないため）。
+// cian と同じオプション名（`--platform win32`）でも実行できるようにする（依頼 550）。
+// 会社の Windows で、利用者が入力し慣れた名前のまま実行できるようにするためである。
 const plat = arg('platform');
 const wantMac = has('mac') || plat === 'darwin' || plat === 'mac' || plat === 'macos';
 const wantWin = has('win') || plat === 'win32' || plat === 'win' || plat === 'windows';

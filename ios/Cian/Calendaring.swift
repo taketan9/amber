@@ -1,24 +1,15 @@
 import SwiftUI
 
-/// **カレンダーの画面**（依頼 454・iPhone 版）。デスクトップ版と同じ構成にする。
-///
-/// 月の表に予定を並べ、利用者が日をタップするとその日の予定を下に表示する。
-/// **予定をタップした場合は、そのノートを開く。** 予定は入口で、内容を書くのはノートであるため。
-/// **何もない場所をタップした場合は、予定を追加できる。** 追加するのは新しいノートで、
-/// 日付は前書きの `remind:` に書く。依頼 73 の書き方をそのまま使い、
-/// カレンダーのためだけの保存場所は作らない。
-///
-/// 予定を数えるのは core（`month`）で、**デスクトップ版と同じ処理**を使う。
-/// そのため、同じフォルダを両方から表示しても、同じ予定が同じ日に並ぶ。
+/// カレンダーの画面（依頼 454）。予定を月・週・日の表に並べ、予定の修正と登録の画面も開く。
+/// ノートの予定を集める処理は core の `month` で、デスクトップ版と同じである。
 struct Calendaring: View {
     @ObservedObject var store: NotesStore
     /// タップされたノートを開く処理（一覧の画面が担当する）。
     let open: (Note) -> Void
     @Environment(\.dismiss) private var dismiss
 
-    /// 予定そのものの始まりと終わり（依頼 754）。表に並べた日（`Slot.day`）は、
-    /// 日をまたぐ予定では二日目・三日目の日になるため、修正の画面にはこちらを渡す。
-    /// `first` は、繰り返しの予定のどの回かを指す日としても使う。
+    /// 予定そのものの始まりと終わり（依頼 754）。`first` は、繰り返しの予定の回を指定する日にも使う。
+    /// 日をまたぐ予定では `Slot.day` が二日目以降の日になるため、修正の画面には `Span` を渡す。
     struct Span: Hashable {
         let first: String
         let firstAt: String
@@ -34,45 +25,37 @@ struct Calendaring: View {
         /// ほかの予定表から読んだ予定には、開くノートが無い。
         let path: String
         let kind: String
-        /// ほかの予定表の予定の場所と、その予定が属する予定表の名前。
+        /// ほかの予定表の予定の場所と、予定が属する予定表の名前。
         var place: String = ""
         var from: String = ""
-        /// 予定のメモ欄（依頼 547）。**だれの用事かは、メモ欄の最後の行に書く。**
+        /// 予定のメモ欄（依頼 547）。だれの用事かは、メモ欄の最後の行に書く。
         var notes: String = ""
         /// メモ欄から読み取った、だれの用事か。読み取るのは core（`caltag`）である。
         var tags: [String] = []
-        /// その予定の色の名前（依頼 702・前書きの `color:`）。空の場合は、予定表の色を使う。
+        /// 予定に付けた色の名前（依頼 702・前書きの `color:`）。空の場合は、予定表の色を使う。
         var color: String = ""
-        /// 予定の表示色（依頼 711）。core（`caltint`）が決めた種類と、
-        /// 色が決まっている場合は `#rrggbb` を持つ。
-        ///
-        /// **表示するときではなく、読み込むときに決める。** 月の表は再描画が多く、
-        /// 予定を1つ表示するごとに core を呼び出すと、予定の数だけ呼び出しが発生するため
-        /// （デスクトップ版では、それが別のプロセスとの通信になる）。
+        /// core（`caltint`）が決めた表示色の種類と、`#rrggbb` の値（依頼 711）。予定を読み込むときに決める。
+        /// 月の表は再描画が多く、表示のたびに core を呼び出すと、予定の数だけ呼び出しが発生するため。
         var paint: String = ""
         var paintHex: String = ""
-        /// 終わりの時刻（`HH:mm`）。その日のうちに終わる予定だけが持つ（依頼 751）。
-        /// 目盛りの表で予定の長さを表示するために使う。無い場合は三十分として表示する（デスクトップ版と同じ）。
+        /// 終わりの時刻（`HH:mm`）。同じ日のうちに終わる予定だけが持つ（依頼 751）。
+        /// 週と日の表で予定の長さを表す。無い場合は、デスクトップ版と同じく三十分として表示する。
         var to: String? = nil
-        /// 予定そのものの始まりと終わり（この iPhone の予定表のものだけ・依頼 754）。
+        /// 予定そのものの始まりと終わり（依頼 754）。iPhone の予定表の予定だけが持つ。
         var span: Span? = nil
         var id: String { day + (at ?? "") + path + kind + title }
         var isPlan: Bool { kind != "note" }
         var isAway: Bool { kind == "away" }
-        /// この iPhone の予定表の予定。**この予定は amber から修正できる**。
+        /// iPhone の予定表の予定か。iPhone の予定表の予定は、amber から修正できる。
         var isPhone: Bool { kind == "here" }
-        /// 開くノートを持たない予定（ほかの予定表・この iPhone の予定表）。
+        /// 開くノートを持たない予定か（ほかの予定表と、iPhone の予定表の予定）。
         var noNote: Bool { kind == "away" || kind == "here" }
     }
 
     /// 表示している予定の範囲（依頼 530）。`me` / `group` / `both` のいずれか。
     @State private var side = CalPrefs.side
-    /// グループカレンダーの名前（依頼 534）。**`@State` で持つ。**
-    ///
-    /// `CalPrefs`（`UserDefaults`）を画面から直接読むと、**SwiftUI に変更が伝わらない**ため。
-    /// その場合、グループを作成した直後に「グループへ招待」が表示されず、
-    /// 別の画面へ移動して戻るまで再描画されない。
-    /// 保存先は `CalPrefs` のままとし、**画面はこの値を参照する**。
+    /// グループカレンダーの名前（依頼 534）。保存先は `CalPrefs` で、画面は `@State` の値を参照する。
+    /// `CalPrefs`（`UserDefaults`）を直接読むと変更が SwiftUI に伝わらず、画面が再描画されないため。
     @State private var groupName = CalPrefs.groupName
     /// グループを作成する前の確認と、作成中の状態（依頼 532）。
     @State private var making = false
@@ -85,8 +68,7 @@ struct Calendaring: View {
     /// 見つかったグループカレンダーを使うかを確認している状態（依頼 538）。
     @State private var found = false
 
-    /// **画面を開くたびに今月へ戻さない。** 先の予定を確認している利用者が、
-    /// 画面を閉じて開くたびに今日の月へ戻されないようにするため。
+    /// 表示中の年と月。カレンダーの画面を開いたときは、今月から始める。
     @State private var year = Calendar.current.component(.year, from: Date())
     @State private var month = Calendar.current.component(.month, from: Date())
     @State private var picked = Calendaring.today
@@ -98,8 +80,8 @@ struct Calendaring: View {
     @State private var newTitle = ""
     @State private var newAt = "09:00"
     @State private var newEnd = ""
-    /// 予定をどの予定表へ追加するか（依頼 545・デスクトップ版の `toGroup` と同じ）。**未選択の
-    /// 状態で画面を開く。** 既定値を持たせると、利用者が確認しないまま既定の予定表に追加されるため。
+    /// 予定をどの予定表へ追加するか（依頼 545・デスクトップ版の `toGroup` と同じ）。初期値は未選択とする。
+    /// 既定値を持たせると、利用者が確認しないまま既定の予定表に追加されるため。
     @State private var newToGroup: Bool?
     /// だれの用事か（グループの予定表に追加する場合のみ使う）。
     @State private var newTags: [String] = []
@@ -109,18 +91,14 @@ struct Calendaring: View {
     @State private var newAlarmFor = ""
     /// 作成する予定だけに付ける色の名前（依頼 713）。空の場合は「自分の色」を使う。
     @State private var newColor = ""
-    /// 修正中の、この iPhone の予定表の予定。
+    /// 修正中の、iPhone の予定表の予定。
     @State private var editing: Slot?
     /// 色を選択させている予定（依頼 712）。
     @State private var coloring: Slot?
     /// 日時とタイトルを修正している予定（依頼 754）。
     @State private var revising: Slot?
-    /// 月／週／日（依頼 515・デスクトップ版と同じ3 つ）。
-    ///
-    /// **開いたときは、いつも月**（依頼 697・利用者の指定）。前回に日の表示を見ていても、
-    /// 次に開くときは月の表示にする。利用者がカレンダーを開く理由はたいてい「今月の予定の確認」で、
-    /// 前回の続きではないため。`CalPrefs.view` は保存し続けるので、
-    /// 画面を開いているあいだの切り替えはそのまま使える。
+    /// 月・週・日のどの表を表示するか（依頼 515）。画面を開いたときは、常に月を表示する（依頼 697）。
+    /// 利用者がカレンダーを開く目的は、多くの場合、今月の予定の確認であるため。
     @State private var mode = "month"
     @State private var settings = false
     /// 表示設定を変えたときに再描画するためのカウンター。
@@ -135,8 +113,8 @@ struct Calendaring: View {
     var body: some View {
         inside
             .task {
-                // **利用者がカレンダーを開いたときに、予定表へのアクセスの許可を求める。** アプリの
-                // 起動時に求めると、利用者は何のための許可か分からないまま拒否するため。
+                // 予定表へのアクセスの許可は、利用者がカレンダーを開いたときに求める。
+                // アプリの起動時に求めると、利用者は何のための許可か分からず、拒否しやすいため。
                 if !Phone.asked { await Phone.ask() }
                 count()
                 // 招待された利用者のために、グループカレンダーを一度だけ探す（依頼 538）。
@@ -148,10 +126,8 @@ struct Calendaring: View {
     private var screen: some View {
         VStack(spacing: 0) {
             stepper
-            // 月／週／日の切り替え（依頼 515）。デスクトップ版の表の上にある3つと同じ。
-            // **表示する予定の範囲の切り替えは、その右に1つ置く**（依頼 531・利用者が案ウを選択）。
-            // 行をもう1つ足すと月の表が 85pt（画面の一割）下がるため。iPhone は
-            // 縦の領域が限られるので、横に並べて行を増やさない。
+            // 月・週・日の切り替え（依頼 515）。右隣に、表示する予定の範囲を切り替えるボタンを置く（依頼 531）。
+            // 別の行に置くと、月の表が 85pt 下がり、表示できる範囲が画面の一割ほど減るため。
             HStack(spacing: 8) {
                 Picker("表示", selection: $mode) {
                     Text("月").tag("month")
@@ -177,17 +153,8 @@ struct Calendaring: View {
         .navigationBarBackButtonHidden(true)
         .toolbar { bar }
         .sheet(isPresented: $settings) {
-            // **設定で変わった値を、この画面にも反映する**（依頼 707・708）。
-            // `side` と `groupName` はこの画面の `@State` のため、`CalPrefs` を
-            // 書き換えただけでは再描画されない。依頼 534 の「作成したのに何も
-            // 変わらないように見える」不具合と同じ原因である。
-            //
-            // **`groupName` を忘れると、グループが丸ごと無いことになる**
-            // （依頼 708）。設定でグループの予定表を選択しても、見出しの
-            // 「自分だけ／グループ／両方」が表示されず、予定を追加する画面に
-            // 「グループと共有」も表示されず、設定には「グループを作る」が残る。
-            // 別の画面へ移動して戻るまでその状態が続くため、利用者には
-            // 「選択したのに何も起きない」としか見えない。
+            // 設定で変わった `side` と `groupName` を `@State` に入れ直し、画面を再描画する（依頼 707・708）。
+            // `groupName` を入れ直さないと、グループを選択しても、範囲の切り替えと追加先の選択が表示されない。
             CalSettings(changed: {
                 side = CalPrefs.side
                 groupName = CalPrefs.groupName
@@ -198,8 +165,8 @@ struct Calendaring: View {
         .id(prefsTick)
     }
 
-    /// **1つの `body` にすべてを書かない。** すべてを書くと Swift の型検査が終わらず、
-    /// 「時間内に型検査できません」というエラーでビルドに失敗するため。
+    /// 月・週・日の表に、グループの作成・招待・削除の確認を付けた画面。
+    /// 1つの `body` にすべて書くと、Swift の型検査が時間内に終わらず、ビルドに失敗するため分けている。
     private var inside: some View {
         screen
         // グループを作成する前の確認と、作成したあとの通知（依頼 532）。
@@ -216,8 +183,7 @@ struct Calendaring: View {
             Button("使う") {
                 CalPrefs.groupAsked = true
                 CalPrefs.groupName = CalPrefs.groupWord
-                // **id は保存しない。** 招待された利用者はカレンダーの所有者ではないため、
-                // Google 側の id を取得できない（招待も削除もできない）。
+                // id は空にする。招待された利用者はカレンダーの所有者ではなく、Google から id を取得できないため。
                 CalPrefs.groupId = ""
                 groupName = CalPrefs.groupWord
                 side = "group"
@@ -238,7 +204,7 @@ struct Calendaring: View {
                  + "招待した人のカレンダーからも消えます。"
                  + "中に入っている予定もすべて削除され、元に戻すことはできません。")
         }
-        // **招待の手順を表示する**（依頼 534）。iPhone 版では amber の中から招待できないため。
+        // 招待の手順を表示する（依頼 534）。iPhone 版では、amber の中から招待できないため。
         .alert("グループへ招待", isPresented: $inviting) {
             Button("Google カレンダーを開く") { openGoogleCalendar() }
             Button("閉じる", role: .cancel) { }
@@ -262,14 +228,8 @@ struct Calendaring: View {
             add: add, revise: revise, drop: drop, recolor: recolor, move: moveTo))
     }
 
-    /// 見出しと、前後の月へ移動する矢印（依頼 670）。**ボタンを右上の角に集めない。**
-    ///
-    /// 歯車・矢印・今日・矢印をすべてバーの右端に置くと、最もよくタップするボタンが、
-    /// 親指から最も遠い位置に4つ並ぶため。見出しの両側に置くと、
-    /// タップできる範囲を 56×44 確保できる。
-    ///
-    /// **`Text` に数値をそのまま渡さない。** SwiftUI は地域の設定に従って桁を
-    /// 区切るため、年が「2,026年」と表示される。
+    /// 見出しと、前後へ移動する矢印（依頼 670）。矢印は見出しの両側に置き、56×44 の範囲でタップできる。
+    /// 年は文字列にして渡す。`Text` に数値を渡すと「2,026年」のように桁が区切られるため。
     private var stepper: some View {
         HStack(spacing: 0) {
             Button { step(-1) } label: {
@@ -295,15 +255,8 @@ struct Calendaring: View {
         .padding(.horizontal, 4)
     }
 
-    /// **予定を追加する丸いボタン**（依頼 672）。
-    ///
-    /// 月の表を画面全体に表示すると、下の日別リストと一緒に「予定を登録する」も
-    /// 表示されなくなり、**月の表示から予定を追加する手段が無くなる。** そのため、
-    /// 月・週・日のどの画面からでもタップできるように、このボタンを1つ置く。
-    ///
-    /// 置く場所は**右下**とする。最もよくタップするボタンを、親指の届く位置に置くため。
-    /// 形は一覧の「新しいノート」と同じ琥珀色の丸に揃える。
-    /// 追加先は、いま選択している日とする（登録の画面がその日付を表示する）。
+    /// 予定を追加する丸いボタン（依頼 672）。月・週・日のどの表でも、親指が触れやすい右下に表示する。
+    /// 追加先は、選択中の日である。
     private var plusButton: some View {
         Button {
             newTitle = ""
@@ -324,17 +277,15 @@ struct Calendaring: View {
     }
 
     @ToolbarContentBuilder private var bar: some ToolbarContent {
-        // **「＜」ではなく「ノートに戻る」**（依頼 697・利用者の指定）。矢印だけでは、
-        // どこへ戻るのか利用者に分からないため。このボタンをタップするまではカレンダーが
-        // 起動時の画面になるので、**このボタンはカレンダーを閉じる場所を示す役割**も持つ。
+        // 戻るボタンは、矢印だけにせず「ノートに戻る」と表示する（依頼 697）。戻る先を示すためである。
+        // タップすると `stay` をオフにし、次の起動時にカレンダーを開かないようにする。
         ToolbarItem(placement: .topBarLeading) {
             Button {
                 CalPrefs.stay = false
                 dismiss()
             } label: {
-                // **`Label` は使わない。** ナビゲーションバーの `Label` は文字を省いて
-                // アイコンだけを表示することがあるため。アイコンと文字を並べて置くと、
-                // 文字は必ず表示される。
+                // `Label` を使わず、アイコンと文字を並べる。
+                // ナビゲーションバーの `Label` は、文字を省いてアイコンだけを表示する場合があるため。
                 HStack(spacing: 3) {
                     Image(systemName: "chevron.backward")
                     Text("ノートに戻る")
@@ -355,16 +306,12 @@ struct Calendaring: View {
 
     // MARK: 月の表
 
-    /// セルの高さと、1日に表示する件数（依頼 670）。
-    ///
-    /// **月の表を画面全体に表示する**ため、セルの高さを 118pt にできる。
-    /// 日付 24pt ＋ 予定のラベル 4 件 ＋「ほか N」で 118pt に収まる。
-    /// 1画面に5週分が入り、6週ある月だけ少しスクロールする（Urecy も同じ）。
+    /// セルの高さと、1日に表示する件数（依頼 670）。日付・予定 4 件・「ほか N」が 118pt に収まる。
+    /// 1画面に5週分が入り、6週ある月だけスクロールする。
     private static let cellHigh: CGFloat = 118
     private static let chips = 4
-    /// セルとセルのすき間。**画面の端から端まで使う**（依頼 670）。
-    /// 外側に 8pt の余白を置き、すき間を 3pt 取ると、横が 34pt 減ってセルの幅が 51pt になる。
-    /// すき間を 1pt にして余白を無くすと 55pt になり、**表示できる文字が1文字増える**ため。
+    /// セルどうしのすき間（依頼 670）。1pt にし、表の外側の余白も置かないと、セルの幅は 55pt になる。
+    /// すき間 3pt・余白 8pt の場合の 51pt より、予定名を1文字多く表示できる。
     private static let gap: CGFloat = 1
 
     private var grid: some View {
@@ -388,11 +335,8 @@ struct Calendaring: View {
                 }
                 .padding(.bottom, 86)
             }
-            // **横に払うと、前の月・次の月**（依頼 697・利用者の指定）へ移動する。
-            //
-            // **縦のスクロールを妨げない。** 横に 40pt 以上動き、かつ縦より
-            // 横の移動量が大きい場合だけ月を切り替える。`simultaneousGesture` に
-            // しないと、スクロールの操作が横の操作として扱われ、表がスクロールしなくなるため。
+            // 横に払うと、前の月または次の月へ移動する（依頼 697）。横の移動量が縦の 1.5 倍を超えた場合に限る。
+            // `simultaneousGesture` にしないと、縦に動かしても表がスクロールしなくなるため。
             .simultaneousGesture(
                 DragGesture(minimumDistance: 40)
                     .onEnded { g in
@@ -407,9 +351,7 @@ struct Calendaring: View {
     }
 
     /// 予定に付いた人のタグの色（依頼 547・デスクトップ版の `tagPaint` と同じ決まり）。
-    /// **タグが1人ならその人の色、2人以上なら色の帯を人数分に分ける。**
-    /// 2人の用事を片方の色で表示すると、誤った情報になるため。タグが無い場合は
-    /// 何も表示せず、従来どおり予定表ごとの色のままにする。
+    /// タグが2人以上の場合は、色の帯を人数分に分ける。タグが無い場合は、帯を表示しない。
     private func tagTints(_ s: Slot) -> [Color] {
         s.tags.compactMap { Color(hex: CalPrefs.tagColor($0)) }
     }
@@ -435,12 +377,8 @@ struct Calendaring: View {
         CalPrefs.side = k
         count()
     }
-    /// 表示している予定の範囲を切り替えるボタン（依頼 531）。**タップするたびに次の範囲へ切り替わる。**
-    ///
-    /// 切り替わる順は **両方 → 自分だけ → グループ → 両方**（利用者の指定）。
-    /// 順に切り替える方式では、ほかに何を選択できるかがタップするまで分からない。
-    /// そのため、**長押しで3つの選択肢を表示する。** 1回のタップで切り替えられる手軽さを残したまま、
-    /// すべての選択肢を確認する手段も用意する。
+    /// 表示する予定の範囲を切り替えるボタン（依頼 531）。タップするたびに、両方・自分だけ・グループの順に替わる。
+    /// 長押しすると、3つの選択肢を一覧で表示する。
     private var sidePill: some View {
         Button {
             let i = Self.sides.firstIndex(of: side) ?? 0
@@ -456,7 +394,7 @@ struct Calendaring: View {
         }
         .buttonStyle(.plain)
         .contextMenu {
-            // **長押しで3つの選択肢を表示する。** 順に切り替える方式だけでは、選択できるものが分からないため。
+            // 長押しで3つの選択肢を表示する。タップで順に切り替えるだけでは、選択できる範囲が分からないため。
             ForEach(Self.sides, id: \.self) { k in
                 Button { setSide(k) } label: {
                     if k == side { Label(sideWord(k), systemImage: "checkmark") }
@@ -466,11 +404,7 @@ struct Calendaring: View {
         }
     }
 
-    /// グループカレンダーを1つ作成する（依頼 532）。**利用者のタップは1回で済む。**
-    ///
-    /// サインインもカレンダーの権限も `Drive` が処理する。作成する前に
-    /// 「今ある予定は共有されない」ことを表示する。「共有」をタップしたときに
-    /// 何が起きるか分からないと、利用者が不安になるため。
+    /// グループカレンダーを1つ作成する（依頼 532）。サインインとカレンダーの権限は `Drive` が処理する。
     private func makeGroup() {
         busy = true
         Task {
@@ -478,14 +412,12 @@ struct Calendaring: View {
                 let got = try await Drive.shared.makeGroupCalendar(named: "ambər グループ")
                 CalPrefs.groupName = got.name
                 CalPrefs.groupId = got.id
-                // **画面の状態も更新する。** 更新しないと、作成したのに何も
-                // 変わらないように見えるため（依頼 534）。
+                // 画面の `@State` も更新する。更新しないと、作成した結果が画面に表示されないため（依頼 534）。
                 groupName = got.name
                 side = "group"
                 CalPrefs.side = "group"
-                // **招待という次の手順があることを、作成した時点で表示する。** amber がカレンダーを
-                // 作成しただけでは、ほかの人には共有されないため。招待は Google の画面で行う
-                // （一般公開のときに amber の中で招待できるようにする）。
+                // 作成した時点で、招待の手順があることを表示する。
+                // カレンダーを作成しただけでは、ほかの人に共有されないため。
                 made = "「\(got.name)」を作成しました。\n\n"
                     + "「グループへ招待」から、一緒に使う人を招待できます。"
                 count()
@@ -496,22 +428,10 @@ struct Calendaring: View {
         }
     }
 
-    /// グループへ招待する。**現在は Google カレンダーのアプリで招待する**（依頼 534）。
-    ///
-    /// パソコン版の設定ページの URL を開く方式は使えない。**iPhone は `calendar.google.com` を
-    /// Google カレンダーのアプリで開く**ため。アプリは設定ページを表示できず、
-    /// 「このカレンダーにアクセスするには…ログインしてください」とだけ表示する。
-    /// つまり、URL が正しくても、開くアプリの問題で設定ページに到達できない。
-    ///
-    /// iPhone でも、**Google カレンダーのアプリの設定から**共有できる。そのため
-    /// **URL を当てにいかず、行き方を言う**。amber の中で招待できるようにする
-    /// には `calendar.acls`（審査が必要な権限）が必要なため、一般公開のときに申請する。
+    /// グループへ招待する手順を表示する。招待は Google カレンダーのアプリで行う（依頼 534）。
     private func invite() { inviting = true }
 
-    /// **グループカレンダーを削除する**（依頼 535）。
-    ///
-    /// **カレンダーそのものが削除される。** 所有者が削除すると、グループの全員の画面からも消える。
-    /// 「amber の設定から外す」操作ではない。元に戻す手段が無いため、タップする前に確認を表示する。
+    /// グループカレンダーそのものを削除する（依頼 535）。グループの全員の画面から消え、元に戻せない。
     private func dropGroup() {
         busy = true
         Task {
@@ -523,8 +443,8 @@ struct Calendaring: View {
                 groupName = ""
                 side = "both"
                 CalPrefs.side = "both"
-                // **すでに削除されていた場合も、そう表示する**（依頼 536）。その場合に
-                // 「削除しました」と表示すると、amber が削除したように誤解されるため。
+                // Google カレンダー側ですでに削除されていた場合は、削除済みだったことを表示する（依頼 536）。
+                // 「削除しました」と表示すると、amber が削除したと誤解されるため。
                 made = killed
                     ? "「\(was)」を削除しました。"
                     : "「\(was)」は Google カレンダー側ですでに削除されていました。\n\n"
@@ -567,22 +487,13 @@ struct Calendaring: View {
                 .stroke(d == Self.today ? Color.accentColor : .clear, lineWidth: 1))
             .clipShape(RoundedRectangle(cornerRadius: 6))
             .contentShape(Rectangle())
-            // **日をタップすると「日」の画面へ移動する**（依頼 670）。月の表の下に日別リストを
-            // 置かないため、その日の予定は日の画面で確認する。
+            // 日をタップすると、日の表へ移動する（依頼 670）。月の表の下には、日別リストを置かないため。
             .onTapGesture { picked = d; mode = "day" }
         }
     }
 
-    /// 予定の色（依頼 702）。
-    ///
-    /// **色を決める優先順位は core が決める**（`caltint`・依頼 711）。予定を読み込むときに決めて
-    /// `paint` に入れてある。この関数は、その種類を色に変換するだけである。
-    ///
-    /// **青と琥珀色は core から受け取らない。** 明るい背景と暗い背景で濃さを変える色のため、
-    /// `#rrggbb` に固定すると暗い背景で読めなくなる。
-    ///
-    /// `paint` が空になるのは、core を呼び出せなかった場合である（通常は起きない）。
-    /// その場合は従来の決まりで色を決める。色が無い状態より、従来の表示のほうが読みやすいため。
+    /// 予定の色を返す（依頼 702）。色の種類は core（`caltint`）が決めて `paint` に入っている（依頼 711）。
+    /// `paint` が空の場合は core を呼び出せなかった場合で、予定の種類だけで色を決める。
     private func tint(of s: Slot) -> Color {
         switch s.paint {
         case "event", "shelf":
@@ -598,36 +509,22 @@ struct Calendaring: View {
         return s.isPlan ? .accentColor : .secondary
     }
 
-    /// 月の表の、予定1件分のラベル（依頼 670）。
-    ///
-    /// **8pt の文字だけで表示する方式をやめ、色の付いたラベルにする。**
-    /// 文字は 11pt で、8pt より 3pt 大きいだけだが、色の付いた背景の上に置くと読みやすい。
-    /// Urecy の月表示も同じ作りで、文字は 10pt 程度である。読みやすさを決めるのは文字の大きさ
-    /// ではなく、**色と、月の表を画面全体に表示すること**である。
-    ///
-    /// **濃く塗った予定は、グループに公開されている予定**を表す（依頼 530）。
-    /// 自分だけの予定は薄い色で塗る。だれの用事かは、左の色の帯で表す（依頼 547）。
+    /// 月の表に表示する、予定1件分のラベル（依頼 670）。だれの用事かは、左の色の帯で表す（依頼 547）。
+    /// グループに公開されている予定は濃い色で、自分だけの予定は薄い色で塗る（依頼 530）。
     @ViewBuilder private func dayChip(_ s: Slot) -> some View {
         let tint = tint(of: s)
         let full = CalPrefs.inGroup(s)
         let tints = tagTints(s)
-        // **文字の長さでセルの幅を変えない。**
-        //
-        // `fixedSize()` をそのまま使うと、長いタイトルの入ったセルだけ横に広がり、
-        // **隣の列を押し出して土曜日が画面の外へ出る**ため。
-        // 幅を決めるのは `Color.clear` で、文字はその上に重ねて、はみ出た部分を切る。
-        // `overlay` で重ねたものは、下の要素の大きさに影響しない。
+        // 幅は `Color.clear` が決め、文字は `overlay` で重ねて、はみ出た部分を切る。
+        // 文字に幅を決めさせると、長いタイトルの列が広がり、土曜日の列が画面の外へ出るため。
         Color.clear
             .frame(height: 15)
             .overlay(alignment: .leading) {
-                // **だれの用事かを示す帯が無い場合は、すき間も取らない。**
-                // 空の帯でも `HStack` の間隔は残り、文字の幅が 2pt 減るため。
+                // だれの用事かを示す帯が無い場合は、間隔を 0 にする。
+                // 間隔を残すと、文字を表示できる幅が 2pt 減るため。
                 HStack(spacing: tints.isEmpty ? 0 : 2) {
                     if !tints.isEmpty { tagBand(s, width: 2, height: 12) }
-                    // **「…」を付けずに切る**（Urecy と同じ）。セルは横 55pt しか無く、
-                    // 「…」だけで1文字分の幅を使うため。「ドライブスル」のように途中で
-                    // 切れていても、**5文字目まで読めるほうが内容が分かる**
-                    // （「ドラ…」では、ドライブスルーかドラッグストアか区別できない）。
+                    // 長いタイトルは「…」を付けずに切る。セルの幅は 55pt しか無く、「…」が1文字分の幅を使うため。
                     Text(s.title)
                         .font(.system(size: 10.5))
                         .lineLimit(1)
@@ -641,9 +538,9 @@ struct Calendaring: View {
             .clipShape(RoundedRectangle(cornerRadius: 3))
     }
 
-    // MARK: その日
+    // MARK: 選んだ日の予定
 
-    /// **日の表示も、時間の目盛りに並べる**（依頼 751）。予定名の文字は大きいままにする（依頼 670）。
+    /// 日の表。時間の目盛りに予定を並べる（依頼 751）。予定名は大きい文字で表示する（依頼 670）。
     private var day: some View {
         VStack(spacing: 0) {
             Timeline(days: [picked], slots: shown(on: picked),
@@ -653,24 +550,20 @@ struct Calendaring: View {
                      pickDay: { _ in }, today: Self.today)
                 .contentMargins(.bottom, 24, for: .scrollContent)
             HStack(spacing: 16) {
-                // **グループを始めるボタンは、設定の中ではなくここに置く**（依頼 532）。
-                // 想定する利用者は IT に詳しくない人で、**PC を持っていない
-                // 可能性が高い**（利用者の判断）ため、iPhone で始められる必要がある。
-                // グループを作成するとこのボタンは消え、代わりに「グループへ招待」を表示する。
+                // グループを作るボタンは、設定の中ではなく日の表の下に置く（依頼 532）。
+                // PC を持たない利用者も、iPhone だけでグループを始められるようにするため。
                 if groupName.isEmpty {
                     Button { making = true } label: {
                         Label("グループを作る", systemImage: "person.2.badge.plus")
                     }
                     .disabled(busy)
                 } else if side == "group" && !CalPrefs.groupId.isEmpty {
-                    // **招待と削除は、作成した利用者だけに表示する。** 招待された利用者は Google 側の
-                    // id を持たないため、共有設定の画面も開けず、削除もできない
-                    // （どちらも作成した利用者の端末から実行してもらう）。
+                    // 招待と削除のボタンは、グループを作成した利用者だけに表示する。
+                    // 招待された利用者は Google 側の id を持たず、招待も削除もできないため。
                     Button { invite() } label: {
                         Label("グループへ招待", systemImage: "person.2")
                     }
-                    // **作成するボタンがある場合は、削除するボタンも置く**（依頼 535）。
-                    // 削除すると元に戻せないため、ボタンを赤くし、タップしたあとに確認を表示する。
+                    // グループを削除するボタンも置く（依頼 535）。元に戻せないため、赤くし、タップ後に確認を表示する。
                     Button(role: .destructive) { dropping = true } label: {
                         Label("グループカレンダーを削除", systemImage: "trash")
                     }
@@ -683,12 +576,11 @@ struct Calendaring: View {
         }
     }
 
-    /// 予定がタップされたときの処理。この iPhone の予定表の予定なら修正の画面を開き、
+    /// 予定がタップされたときの処理（依頼 751）。iPhone の予定表の予定なら、修正の画面を開く。
     /// ほかの予定表の予定なら修正できないことを表示し、ノートの予定ならノートを開く。
-    /// 週の表と日の表で同じ処理を使う（依頼 751）。
     private func openSlot(_ s: Slot) {
-        // **ほかの予定表の予定にはノートが無い。** タップしても何も起きない状態にせず、
-        // 開かない理由を表示する。
+        // iPhone の予定表の予定と、ほかの予定表の予定には、開くノートが無い。
+        // ほかの予定表の予定は修正もできないため、理由を表示する。
         if s.isPhone {
             editing = s
             return
@@ -698,8 +590,7 @@ struct Calendaring: View {
             return
         }
         guard let n = store.notes.first(where: { $0.path == s.path }) else { return }
-        // **カレンダーの画面は自分では閉じない**（依頼 670）。一覧へ戻ってからノートを
-        // 開くのは一覧の画面の役割で、カレンダーはタップされたノートを渡すだけである。
+        // タップされたノートを、一覧の画面に渡す（依頼 670）。一覧へ戻ってノートを開くのは、一覧の画面である。
         open(n)
     }
 
@@ -741,11 +632,8 @@ struct Calendaring: View {
         return "\(m)月\(day)日"
     }
 
-    /// **予定のタイトルと日時とタグを修正する**（依頼 754）。
-    /// タイトルだけを修正できる作りでは、時刻を間違えた予定を削除して登録し直すしかないため。
-    /// **タグは、変わった場合だけ書き込む。** 変更の無い値を書き込むと、同期先からは
-    /// 「相手が修正した」と見えるため。色と「全員に通知」は渡さないので、
-    /// 今の値のまま残る（`caltagset` の仕様）。
+    /// 予定のタイトル・日時・タグを修正する（依頼 754）。タグは、変わった場合だけ書き込む。
+    /// 色と「全員に通知する」は `caltagset` に渡さないため、今の値のまま残る。
     private func revise(_ s: Slot, _ c: EventEdit.Change) {
         do {
             var notes: String? = nil
@@ -770,8 +658,8 @@ struct Calendaring: View {
         }
     }
 
-    /// 予定を削除する。**繰り返しの予定は、その回の日付で指定する**（依頼 754）。識別子だけで
-    /// 指定すると、iOS は最初の回を返すため。
+    /// 予定を削除する。繰り返しの予定は、回の日付も渡す（依頼 754）。
+    /// 識別子だけで指定すると、iOS が最初の回を返すため。
     private func drop(_ e: Slot) {
         do {
             try Phone.drop(e.path, day: e.span?.first ?? e.day)
@@ -787,16 +675,8 @@ struct Calendaring: View {
         trouble = why
     }
 
-    /// **この予定だけの色を書き換える**（依頼 712）。`name` が空の場合は、色の指定を解除する。
-    ///
-    /// メモ欄の最後の行（タグと同じ行）に `#色:カーマイン` を置く。
-    /// **どこを書き換えるかを決めるのは core**（`caltagset`）である。ここで
-    /// 判断すると、同じ予定がデスクトップ版と iPhone 版で違う内容になるため。
-    ///
-    /// **利用者が書いた文章は変更しない。** 書き換えるのはその1行だけである。
-    ///
-    /// 文字列を組み立てるのは `CalPrefs.recolored` である。総ざらいから呼び出せるように、
-    /// 画面の外に置いてある。
+    /// 予定1件だけの色を書き換える（依頼 712）。`name` が空の場合は、色の指定を解除する。
+    /// 書き換えるのはメモ欄の最後の行だけで、文字列は `CalPrefs.recolored` が作成する。
     private func recolor(_ name: String) {
         guard let e = coloring else { return }
         guard let notes = CalPrefs.recolored(notes: e.notes, tags: e.tags, color: name) else {
@@ -848,7 +728,7 @@ struct Calendaring: View {
         return "\(year)年 \(month)月"
     }
 
-    /// 週の表。**週の予定は、時間の目盛りに並べる**（依頼 751）。
+    /// 週の表。時間の目盛りに予定を並べる（依頼 751）。
     private var week: some View {
         Timeline(days: weekDays, slots: weekDays.flatMap(shown(on:)),
                  from: CalPrefs.hourFrom, till: CalPrefs.hourTill, one: false,
@@ -859,7 +739,7 @@ struct Calendaring: View {
         .contentMargins(.bottom, 86, for: .scrollContent)
     }
 
-    /// その日のその時刻で、登録の画面を開く。
+    /// タップされた日と時刻を入力した状態で、登録の画面を開く。
     private func addAt(_ d: String, _ at: String) {
         picked = d
         newTitle = ""
@@ -912,7 +792,7 @@ struct Calendaring: View {
         Task { @MainActor in
             var more: [Slot] = []
             for (y, m) in want { more += await Away.month(y, m) }
-            guard want.map({ "\($0.0)-\($0.1)" }) == months.map({ "\($0.0)-\($0.1)" }) else { return }   // 月を替えたあとの答えは捨てる（週・日の表でも同じ）
+            guard want.map({ "\($0.0)-\($0.1)" }) == months.map({ "\($0.0)-\($0.1)" }) else { return }   // 取得中に表示する月が変わった場合は、結果を使わない
             slots = (slots.filter { !$0.isAway } + more).sorted {
                 ($0.day, $0.at == nil ? 1 : 0, $0.at ?? "", $0.title)
                     < ($1.day, $1.at == nil ? 1 : 0, $1.at ?? "", $1.title)
@@ -920,15 +800,8 @@ struct Calendaring: View {
         }
     }
 
-    /// 保存ディレクトリのノートの予定と、この iPhone の予定表の予定を集める。
-    ///
-    /// 保存ディレクトリごとに core を呼び出して予定を集める（依頼 511）。そのため、
-    /// どの保存ディレクトリに置いたノートの予定も、同じ表に表示される。
-    ///
-    /// **1つが読めなくても、ほかの予定は集める**（依頼 729・デスクトップ版の `drawCal` と同じ）。
-    /// 1つ目で失敗した時点で収集をやめると、削除された保存ディレクトリが1つあるだけで、
-    /// ほかの保存ディレクトリの予定も、この iPhone の予定表の予定も表示されないため。
-    /// 読めなかったことは `trouble` で返す。
+    /// 保存ディレクトリごとの予定と、iPhone の予定表の予定を集めて返す（依頼 511）。
+    /// 読めない保存ディレクトリがあっても残りの収集を続け、読めなかったことを `trouble` で返す（依頼 729）。
     static func gather(_ store: NotesStore, _ want: [(Int, Int)]) -> (slots: [Slot]?, trouble: String?) {
         var all: [Slot] = []
         var bad: String?
@@ -951,21 +824,17 @@ struct Calendaring: View {
                     bad = "「\(p.name)」の予定を読めません: " + error.localizedDescription
                 }
             }
-            // この iPhone の予定表の予定（アクセスが許可されている場合のみ）。
+            // iPhone の予定表の予定（アクセスが許可されている場合のみ）。
             all += Phone.month(y, m)
         }
         return (all, bad)
     }
 
-    /// **だれの用事かを、メモ欄から読む**（依頼 547・デスクトップ版の `readCalTags` と同じ）。
-    ///
-    /// 読み取るのはグループカレンダーの予定だけとする。自分だけの予定には人の名前が
-    /// 入らず、ほかの予定表のメモ欄を読み取る必要も無いため。**一度にまとめて
-    /// core を呼び出す**（`caltag` は文字列の一覧を受け取る）。予定の数だけ呼び出さないため。
+    /// だれの用事かと色を、メモ欄から読み取る（依頼 547・デスクトップ版の `readCalTags` と同じ）。
+    /// 予定の数だけ core を呼び出さないように、`caltag` へメモ欄の一覧をまとめて渡す。
     private func readTags(_ all: [Slot]) -> [Slot] {
-        // **色は、この端末の予定表の予定すべてから読み取る**（依頼 702・案甲）。
-        // だれの用事かはグループの予定にしか入らないが、色は自分だけの
-        // 予定にも入るため。**ほかの予定表のメモ欄は読み取らない**（`isAway` を除外する）。
+        // 色は自分だけの予定にも付くため、iPhone の予定表の予定すべてから読み取る（依頼 702）。
+        // ほかの予定表のメモ欄は読み取らない。
         let want = all.indices.filter {
             !all[$0].notes.isEmpty && (CalPrefs.inGroup(all[$0]) || all[$0].isPhone)
         }
@@ -985,11 +854,8 @@ struct Calendaring: View {
         return paintAll(out)
     }
 
-    /// **予定の表示色を、読み込むときに決めておく**（依頼 711）。
-    ///
-    /// 色を決めるのは core（`caltint`）である。この関数は、**同じ結果になる組み合わせを
-    /// 二度問い合わせない**ようにするだけである。1か月分の予定の組み合わせ（予定表の色・
-    /// 予定に書いてある色・種類）は、たいてい数通りしかないため。
+    /// 予定の表示色を、読み込むときに決めておく（依頼 711）。色を決めるのは core（`caltint`）である。
+    /// 予定表の色・予定の色・種類が同じ予定は、前の結果を使い、core を呼び出さない。
     private func paintAll(_ all: [Slot]) -> [Slot] {
         CalPrefs.refreshShelfColors()
         var out = all
@@ -1015,36 +881,24 @@ struct Calendaring: View {
         return out
     }
 
-    /// この予定に書き込む色の名前（依頼 713）。決めるのは
-    /// `CalPrefs.colorToWrite` である。総ざらいから呼び出せるように、画面の外に置いてある。
+    /// 登録する予定に書き込む色の名前を返す（依頼 713）。
+    /// 総ざらいからも呼び出せるように、判定は `CalPrefs.colorToWrite` に置いてある。
     private func chosenColor() -> String {
         CalPrefs.colorToWrite(chosen: newColor)
     }
 
-    /// 予定を追加する。**この iPhone の予定表が使える場合は、そちらへ追加する**（依頼 460）。
-    /// 利用者が普通のカレンダーとして期待する動作のため。予定表が使えない場合だけ、
-    /// 従来どおりノートを作成する（画面にもそう表示する）。
+    /// 予定を追加する。iPhone の予定表が使える場合は、予定表へ追加する（依頼 460）。
+    /// 予定表が使えない場合だけ、`remind:` を書いたノートを作成する。
     private func add() {
         let title = newTitle.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !title.isEmpty else { return }
         let at = newAt.trimmingCharacters(in: .whitespacesAndNewlines)
         let end = newEnd.trimmingCharacters(in: .whitespacesAndNewlines)
         if Phone.allowed {
-            // **選択された予定表に追加する**（依頼 545）。グループの場合はそのカレンダーへ
-            // 書き込み、だれの用事かをメモ欄の最後の行に置く（文字列を作るのは core の
-            // `caltagset` で、デスクトップ版と同じ関数を呼び出す）。
+            // 選択された予定表に追加する（依頼 545）。グループの予定では、だれの用事かもメモ欄に書く。
             let toGroup = newToGroup == true && !groupName.isEmpty
-            // **色と「全員に通知する」も、メモ欄の最後の行に置く**
-            // （依頼 701・702・利用者が案甲を選択）。
-            //
-            // 端末の予定表に入る予定は**ノートを持たない**ため、前書きに
-            // 書く場所が無い。メモ欄に置くと予定と一緒に同期されるので、
-            // 同期した相手の amber でも同じ色・同じ通知になる。
-            // 文字列を作るのは core の `caltagset` で、デスクトップ版と同じ
-            // 関数を呼び出す。
-            //
-            // **色は常に書き込む。** 書き込んでおくと、あとで設定の色を変えても
-            // 古い予定の色は変わらないため（ノートの予定と同じ決まり）。
+            // 色と「全員に通知する」は、メモ欄の最後の行に書く（依頼 701・702）。予定表の予定には前書きが無いため。
+            // 色は常に書き込む。書き込まないと、設定の色を変えたときに、登録済みの予定の色も変わるため。
             var notes = ""
             var ask: [String: Any] = [
                 "notes": "", "tags": toGroup ? newTags : [], "color": chosenColor(),
@@ -1074,11 +928,8 @@ struct Calendaring: View {
             }
             let (text, stamp) = try store.open(made)
             var body = text
-            // **前書きには、入力された項目だけを書く**（依頼 700・701）。値が空のキーを
-            // 残すと、読み取る側が毎回「終わりがある」「アラームがある」と判定するため。
-            // **自分の色を書き込む**（依頼 702）。書き込むことで、
-            // 同期した先でも同じ色で表示される。設定を変えても古い予定の色は
-            // 変わらない（書き込んだ時点の色が、そのノートの色になる）。
+            // 前書きには、入力された項目だけを書く（依頼 700・701）。
+            // 色は書き込んだ時点の自分の色で固定され、設定を変えても、同期した先でも変わらない（依頼 702）。
             let mine = chosenColor()
             for (key, value) in [("remind", when), ("until", newUntil),
                                  ("alarm", newAlarm), ("alarm-who", newAlarmFor),
@@ -1097,9 +948,7 @@ struct Calendaring: View {
 }
 
 /// カレンダーが表示する確認とダイアログ（エラー・追加・修正）。
-///
-/// 画面の本体から分けた理由は、**1つの `body` にすべて書くと型検査が終わらない**ためである。
-/// 見た目の都合ではなく、ビルドできるかどうかの都合である。
+/// 画面の本体に含めると、1つの `body` が大きくなり、型検査が終わらずビルドできないため分けている。
 private struct Asking: ViewModifier {
     @Binding var trouble: String?
     @Binding var failed: String
@@ -1129,7 +978,7 @@ private struct Asking: ViewModifier {
     let add: () -> Void
     let revise: (Calendaring.Slot, EventEdit.Change) -> Void
     let drop: (Calendaring.Slot) -> Void
-    /// その予定だけの色を書き換える（依頼 712）。空の場合は、色の指定を解除する。
+    /// 予定1件だけの色を書き換える処理（依頼 712）。空の文字列を渡すと、色の指定を解除する。
     let recolor: (String) -> Void
     /// 予定を別の予定表へ移す（依頼 808）。空の名前は「自分だけ」（既定の予定表）を表す。
     let move: (Calendaring.Slot, String) -> Void
@@ -1139,15 +988,15 @@ private struct Asking: ViewModifier {
             .alert(failed, isPresented: Binding(
                 get: { trouble != nil }, set: { if !$0 { trouble = nil } })
             ) { Button("閉じる") {} } message: { Text(trouble ?? "") }
-            // **削除する前に確認する**（依頼 743・利用者がデスクトップ版にそろえると決めた）。
+            // 削除する前に確認する（依頼 743・デスクトップ版と同じ）。
             .alert("この予定を削除しますか", isPresented: Binding(
                 get: { doomed != nil }, set: { if !$0 { doomed = nil } })
             ) {
                 Button("削除する", role: .destructive) { if let d = doomed { drop(d) } }
                 Button("やめる", role: .cancel) {}
             } message: { Text("「\(doomed?.title ?? "")」を削除します。元に戻すことはできません。") }
-            // **時刻は入力させず、選択させる**（依頼 493 の iPhone 版）。手で入力すると誤りが起きやすいため。
-            // デスクトップ版と同じダイアログを1つ使う。項目はタイトル・終日・開始・終了（十五分刻み）。
+            // 予定を登録するダイアログを表示する。時刻は入力させず、選択させる（依頼 493）。
+            // 手で入力すると、書き方の誤りが起きやすいため。
             .sheet(isPresented: $adding) {
                 EventForm(day: day, toPhone: toPhone, groupName: groupName,
                           title: $newTitle, at: $newAt, end: $newEnd,
@@ -1157,20 +1006,16 @@ private struct Asking: ViewModifier {
                           add: add)
                     .presentationDetents([.large])
             }
-            // この iPhone の予定表の予定は、**タップすると修正できる**（ほかの予定表と
-            // 違って、書き込む手段があるため）。
+            // iPhone の予定表の予定は、タップすると修正できる。ほかの予定表と違い、書き込む手段があるため。
             .alert("予定を修正する", isPresented: Binding(
                 get: { editing != nil }, set: { if !$0 { editing = nil } })
             ) {
-                // **タイトル・日時・タグは、登録と同じ形の画面で修正する**（依頼 754）。
+                // タイトル・日時・タグは、登録と同じ形の画面で修正する（依頼 754）。
                 Button("修正する") { revising = editing }
-                // **この予定だけ、別の色にする**（依頼 712）。色を読み取る処理は依頼 702 で
-                // 入ったが、それだけでは**利用者が色を選択する画面が無い**ため。
-                //
-                // 八色の一覧は、このアラートには並べず、別のダイアログ（`confirmationDialog`）に表示する。
+                // タップされた予定1件だけの色を変える（依頼 712）。
+                // 色の一覧は、アラートではなく別のダイアログ（`confirmationDialog`）に表示する。
                 Button("色を変える") { coloring = editing }
-                // **登録先をあとから変える**（依頼 808・PLANS.ja.md の「予定を登録するとき」）。
-                // グループの予定表が無い場合は表示しない。選択させてから断らないため。
+                // 登録先の予定表をあとから変える（依頼 808）。グループの予定表が無い場合は、変更先が無いため表示しない。
                 if let e = editing, !groupName.isEmpty {
                     if e.from == groupName {
                         Button("自分だけにする") { unsharing = e }
@@ -1193,7 +1038,7 @@ private struct Asking: ViewModifier {
                 EventEdit(slot: s, groupName: groupName) { c in revise(s, c) }
                     .presentationDetents([.large])
             }
-            // **色を選択させる**（依頼 712）。閉じるときに `coloring` を空にする。
+            // 色を選択するダイアログ（依頼 712）。閉じるときに `coloring` を空にする。
             .confirmationDialog("この予定の色", isPresented: Binding(
                 get: { coloring != nil }, set: { if !$0 { coloring = nil } }),
                 titleVisibility: .visible
@@ -1201,8 +1046,7 @@ private struct Asking: ViewModifier {
                 ForEach(CalPrefs.colors, id: \.hex) { c in
                     Button(c.name) { recolor(c.name) }
                 }
-                // **元に戻す手段を残す。** 色を選択したあとに元の色へ戻せないと、
-                // 利用者が困るため。空の値を書き込むと、予定表の色に戻る。
+                // 予定の色の指定を解除するボタン。空の値を書き込み、予定表の色に戻す。
                 Button("この予定だけの色をやめる") { recolor("") }
                 Button("やめる", role: .cancel) {}
             } message: {
@@ -1211,8 +1055,8 @@ private struct Asking: ViewModifier {
     }
 }
 
-/// **予定を登録するダイアログ**（デスクトップ版の `askEvent` と同じ4項目）。開始を選択すると終了は一時間後になり、
-/// 終日をオンにすると時刻は選択できず、タイトルが空のままでは登録できない。
+/// 予定を登録するダイアログ（デスクトップ版の `askEvent` と同じ）。
+/// 終日をオンにすると時刻は選択できず、タイトルが空の場合は登録できない。
 struct EventForm: View {
     let day: String
     let toPhone: Bool
@@ -1228,12 +1072,11 @@ struct EventForm: View {
     /// アラームの時刻と、通知する相手（依頼 701）。アラームを付けない場合は空。
     @Binding var alarmAt: String
     @Binding var alarmFor: String
-    /// この予定だけの色の名前（依頼 713）。空の場合は「自分の色」を使う。
+    /// 予定1件だけの色の名前（依頼 713）。空の場合は「自分の色」を使う。
     @Binding var color: String
     let add: () -> Void
-    /// **選択の状態は、このダイアログが持つ**（依頼 547）。`@Binding` を直接書き換えると、
-    /// 1つ選択するたびに外側の画面まで再描画され、選択のチェックマークが消えるため。
-    /// 外側に値を渡すのは「登録する」をタップしたときだけとする。
+    /// 選択の状態はダイアログが持ち、「登録する」をタップしたときだけ外側に渡す（依頼 547）。
+    /// `@Binding` を直接書き換えると、外側の画面まで再描画され、選択のチェックマークが消えるため。
     @State private var toG: Bool?
     @State private var who: [String] = []
     @Environment(\.dismiss) private var dismiss
@@ -1242,11 +1085,8 @@ struct EventForm: View {
     @State private var till = "10:00"
     @State private var said = ""
     @State private var known: [String] = []
-    /// グループカレンダーが、この端末の予定表に同期されているか（依頼 545）。
-    /// **名前を保存しているだけでは不十分である。** 作成した直後や、Google の
-    /// アカウントをまだ iPhone に追加していない間は、予定表そのものが無いため。
-    /// その状態で選択肢を表示すると、選択して「登録する」をタップしたときに「予定表がありません」
-    /// と表示される。選択させておいて断る動作は、利用者にとって最も分かりにくい。
+    /// グループカレンダーが、iPhone の予定表に同期されているか（依頼 545）。
+    /// 名前を保存してあっても、同期される前は予定表が無く、選択しても登録に失敗するため確認する。
     @State private var canGroup = false
     @State private var naming = false
     @State private var typed = ""
@@ -1255,8 +1095,7 @@ struct EventForm: View {
     @State private var until = Date()
     @State private var alarm = "なし"
     @State private var alarmWho = "自分だけ"
-    /// **選択肢は core から取得する**（`alarmwords`・依頼 753）。デスクトップ版にも
-    /// 同じ選択肢があるため、選択肢の一覧を core の1か所にまとめている。
+    /// アラームの選択肢。デスクトップ版と同じ一覧を、core の `alarmwords` から取得する（依頼 753）。
     static let alarms: [String] = ["なし"] + ((try? Cian.call("alarmwords"))?["words"] as? [String] ?? [])
 
     static let times: [String] = (0..<24).flatMap { h in ["00", "15", "30", "45"].map { String(format: "%02d:", h) + $0 } }
@@ -1276,23 +1115,17 @@ struct EventForm: View {
                         ForEach(Self.alarms, id: \.self) { Text($0).tag($0) }
                     }
                     if alarm != "なし" {
-                        // **文言に「鳴らす」を使わない**（依頼 701・利用者の指定）。
-                        // アラームを鳴らすのは端末で、人ではないため。オフの場合は自分の端末だけ、
-                        // オンの場合は同期している全員の端末に通知する。
-                        // 設定は前書きの `alarm-who` に保存されるので、変更すると全員に反映される。
+                        // オフの場合は自分の端末だけ、オンの場合は同期している全員の端末に通知する（依頼 701）。
+                        // 設定は `alarm-who` に保存され、変更は全員に反映される。
                         Toggle("全員に通知する", isOn: Binding(
                             get: { alarmWho == "全員" },
                             set: { alarmWho = $0 ? "全員" : "自分だけ" }))
                     }
                 } footer: {
-                    // **誰に通知されるかだけを表示する**（依頼 701・利用者が文言を決めた）。
-                    // 「次の同期で通知される」という時間差は、利用者が自明と判断したため書かない。
+                    // 全員に通知する場合だけ、通知される相手を表示する（依頼 701・文言は利用者の指定）。
                     if alarmWho == "全員" { Text("同期相手に通知されます") }
                 }
-                // **作成するときに色を選択できる**（依頼 713・利用者が決めた）。
-                //
-                // 既定（自分の色）を先頭に置く。ほとんどの予定は既定の色を使い、
-                // 色を選択しなければ従来と同じ色で登録されるため。
+                // 予定を作成するときに色を選択できる（依頼 713）。先頭は既定の「自分の色」とする。
                 Section {
                     Picker("色", selection: $color) {
                         Text("自分の色").tag("")
@@ -1311,9 +1144,8 @@ struct EventForm: View {
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("やめる") { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {
-                    // 予定表を選択するまで登録できない（依頼 545）。**タップできないボタンは
-                    // タップできない見た目にする。** 見た目が同じだと、利用者には「タップしても
-                    // 何も起きない」状態に見えるため。
+                    // 予定表を選択するまで、「登録する」をタップできない表示にする（依頼 545）。
+                    // 見た目が同じままだと、利用者には、タップしても何も起きないボタンに見えるため。
                     Button("登録する") { go() }
                         .bold()
                         .disabled(canGroup && toG == nil)
@@ -1330,8 +1162,8 @@ struct EventForm: View {
                     if !who.contains(name) { who.append(name) }
                 }
             }
-            // **入力を修正したら、エラーの文言を消す**（依頼 728）。消さないと、タイトルを
-            // 入力したあとも「タイトルを入れてください」が残り、今の入力について誤った内容を表示するため。
+            // 入力が変わったら、エラーの文言を消す（依頼 728）。
+            // 残すと、タイトルを入力したあとも「タイトルを入れてください」と表示され続けるため。
             .onChange(of: [title, start, till, String(allDay), String(manyDays), Self.ymd(until)]) { _, _ in said = "" }
             .onAppear {
                 allDay = at.isEmpty
@@ -1341,9 +1173,8 @@ struct EventForm: View {
                 canGroup = toPhone && !groupName.isEmpty && Phone.calendars.contains(groupName)
                 toG = nil
                 who = []
-                // **ダイアログを開くたびに「自分の色」へ戻す**（依頼 713）。前に一度
-                // 選択した色が通知せずに次の予定にも付くと、利用者が気づかないまま
-                // 色の意味が崩れるため。
+                // ダイアログを開くたびに「自分の色」へ戻す（依頼 713）。
+                // 前回選択した色が残ると、利用者の知らないうちに次の予定にも付くため。
                 color = ""
             }
         }
@@ -1359,16 +1190,8 @@ struct EventForm: View {
                 .onChange(of: start) { _, now in till = Self.plus(now, 60) }
             Picker("終了", selection: $till) { ForEach(Self.times, id: \.self) { Text($0).tag($0) } }
                 .disabled(allDay)
-            // **「日をまたぐ」と「いつまで」**（依頼 699・利用者が文言を決めた）。
-            //
-            // 「何日もつづく」「終わりの日」という文言は使わない。**「終わりの日」は世の終わりに読める**ため。
-            // また、「何日もつづく」は否定的な印象を与えるため。
-            // 「日をまたぐ」なら、終日の数日間の予定も、22:00〜翌 02:00 のような
-            // 夜をまたぐ予定も、同じ文言で表せる。
-            //
-            // **項目を折りたたまない**（利用者が案甲を選択）。アラームは
-            // 予定の登録のついでに付けるもので、1回タップしないと表示されない場所に置くと
-            // 使われないため。すべての項目を表示しても1画面に収まる。
+            // 日をまたぐ予定の終わりの日を選択する項目（依頼 699・文言は利用者の指定）。
+            // 終日の数日間の予定と、22:00〜翌 02:00 のような夜をまたぐ予定の両方に使う。
             Toggle("日をまたぐ", isOn: $manyDays)
             if manyDays {
                 DatePicker("いつまで", selection: $until, displayedComponents: .date)
@@ -1381,8 +1204,8 @@ struct EventForm: View {
     /// どこに入れるか（自分の予定表かグループか）の区画。
     @ViewBuilder
     private var whereSection: some View {
-        // **どこに入れるかを、最初に選択させる**（依頼 545・デスクトップ版と同じ案丙）。
-        // グループカレンダーが無い場合は、選択肢が無いため表示しない。
+        // 追加先の予定表を、最初に選択させる（依頼 545・デスクトップ版と同じ）。
+        // グループカレンダーが無い場合は、選択肢が1つだけのため表示しない。
         if canGroup {
             Section("どこに入れる") {
                 Picker("どこに入れる", selection: $toG) {
@@ -1392,8 +1215,8 @@ struct EventForm: View {
                 .pickerStyle(.segmented)
                 .labelsHidden()
             }
-            // **だれの用事かは、グループの予定表に追加する場合だけ確認する。** ほかの人に
-            // 公開されない予定に、誰の用事かを書く意味が無いため。
+            // だれの用事かは、グループの予定表に追加する場合だけ確認する。
+            // ほかの人に公開されない予定では、だれの用事かを書く必要が無いため。
             if toG == true {
                 WhoSection(who: $who, known: known) { typed = ""; naming = true }
             }
@@ -1410,26 +1233,18 @@ struct EventForm: View {
         end = allDay ? "" : till
         toGroup = toG
         tags = who
-        // **日をまたがない場合は、キーそのものを書かない**（依頼 700）。空の
-        // `until:` が前書きに残ると、読み取る側は「終わりがある」と判定して毎回計算するため。
+        // 日をまたがない場合は、`until` を空にして前書きに書かない（依頼 700）。
+        // 空の `until:` を書くと、読み取る側が「終わりがある」と判定するため。
         untilDay = manyDays ? Self.ymd(until) : ""
         alarmAt = alarm == "なし" ? "" : alarm
-        // **通知先が自分だけの場合は、キーを書かない**（依頼 701）。既定値を前書きに
-        // 書いても、読み取る側の処理が増えるだけのため。
+        // 通知先が自分だけの場合は、既定値と同じため、`alarm-who` を書かない（依頼 701）。
         alarmFor = (alarm == "なし" || alarmWho != "全員") ? "" : "全員"
         add()
         dismiss()
     }
 
-    /// 予定を登録してよいかを確認する。登録できない場合は、画面に表示する文言を返す。
-    ///
-    /// **夜をまたぐ予定（22:00〜翌 02:00）も登録できる**（依頼 728）。終わりの日が
-    /// 始まりの日より後の場合は、時刻の前後を問わない。
-    /// **「いつまで」が始まりの日より前の場合は断る。** 断らないと、iOS の
-    /// 予定表には一日だけの予定として登録され、ノートには前後が逆の `until:` が残るため。
-    ///
-    /// **判定するのは core**（`evcheck`・依頼 753）。デスクトップ版と iPhone 版で決まりが
-    /// 分かれると、同じ予定が片方でだけ登録できるようになるため。
+    /// 予定を登録できるかを core の `evcheck` で確認し、登録できない場合は表示する文言を返す（依頼 753）。
+    /// 夜をまたぐ予定は登録できる。「いつまで」が始まりの日より前の予定は登録できない（依頼 728）。
     static func check(title: String, allDay: Bool, start: String, till: String,
                       day: String, lastDay: String) -> String? {
         do {

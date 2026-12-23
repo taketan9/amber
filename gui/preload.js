@@ -1,8 +1,6 @@
 'use strict';
-// 描画プロセス（renderer）とメインプロセスの間で、呼び出せる関数を限定して公開する。
-//
-// **`contextIsolation` は有効のままにする。** 描画プロセスには Node の機能を渡さない。
-// 描画プロセスが開くのは人が書いたノートであり、その中身から Node の機能を使える経路を作らないため。
+// 描画プロセスに、メインプロセスの関数を限定して公開する。
+// 人が書いたノートの内容から Node の機能を使われないように、`contextIsolation` は有効のままにする。
 
 const { contextBridge, ipcRenderer, webUtils } = require('electron');
 
@@ -32,10 +30,8 @@ contextBridge.exposeInMainWorld('amber', {
     fileBytes: (file) => ipcRenderer.invoke('amber:fileBytes', file),
     /// 外から渡された `.md`（コマンドラインまたは「このアプリケーションで開く」）を受け取る。
     onGuest: (fn) => ipcRenderer.on('amber:openGuest', (_e, at) => fn(at)),
-    /// デスクトップ版にドロップされたファイルのパスを返す。
-    ///
-    /// **Electron 32 以降は `File.path` が無い。** 描画プロセスに任意のファイルのパスを
-    /// 調べる入口は作らず、**ドロップされた `File` を渡してパスを問い合わせる**だけにする。
+    /// デスクトップ版にドロップされたファイルのパスを返す。取得できない場合は null を返す。
+    /// Electron 32 以降は `File.path` が無いため、`webUtils` に問い合わせる。
     pathOf: (file) => {
         try {
             return webUtils.getPathForFile(file) || null;
@@ -43,7 +39,7 @@ contextBridge.exposeInMainWorld('amber', {
             return null;
         }
     },
-    /// ゴミ箱へ移す（完全には削除しない）。
+    /// ファイルをゴミ箱へ移す（完全には削除しない）。
     trash: (at) => ipcRenderer.invoke('amber:trash', at),
     cal: (args) => ipcRenderer.invoke('amber:cal', args),
     /// ファイルに書き出す。保存先は利用者が選択する。
@@ -80,12 +76,8 @@ contextBridge.exposeInMainWorld('amber', {
     driveTrash: (id) => ipcRenderer.invoke('amber:driveTrash', id),
     driveRename: (args) => ipcRenderer.invoke('amber:driveRename', args),
 
-    /// デスクトップ版の画面の版番号を返す。**エンジンの版番号とは別に必要である。**
-    /// 同梱する際は実行ファイルだけを差し替えられるため、この2つは一致しないことがある。
-    ///
-    /// 版番号はメインプロセスに問い合わせる。**ここで `require('./package.json')` は使えない。**
-    /// サンドボックスの preload が読み込めるのは Electron の一部の機能だけで、
-    /// ファイルを読もうとすると preload 全体が失敗し、`window.amber` がすべて使えなくなるため。
+    /// デスクトップ版の画面の版番号を、メインプロセスに問い合わせて返す。同梱先ではエンジンの版番号と異なる場合がある。
+    /// サンドボックスの preload では、`package.json` を `require` で読み込めないためである。
     appVersion: () => ipcRenderer.invoke('amber:appVersion'),
 
     /// どの版か（`'full'` / `'office'`）を返す。会社向けのビルドでは、外のネットワークに

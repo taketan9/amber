@@ -1,15 +1,7 @@
 import SwiftUI
 
-/// フォルダとノートのすべてを、フォルダの構造のままツリーで表示する。
-/// フォルダを開くと、配下のフォルダとノートが表示される。
-///
-/// 一覧の「並び順」のメニューで「フォルダごと（ツリー）」をオンにした場合に、この表示を使う
-/// （`NotesStore.tree`・初期設定はオフ）。1 階層ずつ表示する形はフォルダを*操作する*のに
-/// 向いており、ツリーの表示はフォルダの構成を*把握する*のに向いている。
-///
-/// **お気に入りは先頭に表示し、フォルダとしては表示しない。** お気に入りは
-/// ノートの 2 つ目の置き場所であり、ディレクトリではない。このため、フォルダと
-/// 同じ見た目にせず、星印を付けていちばん上に表示する。
+/// すべてのフォルダとノートを、フォルダの構造のままツリーで表示する。お気に入りは先頭に、星印を付けて表示する。
+/// 「並び順」のメニューの「フォルダごと（ツリー）」をオンにした場合に使う（`NotesStore.tree`）。
 struct Nest: View {
     @ObservedObject var store: NotesStore
     let open: (Note) -> Void
@@ -22,9 +14,7 @@ struct Nest: View {
                 Section {
                     branch(star: "", depth: 0)
                 } header: {
-                    // `textCase(nil)` を付ける。付けないと、リストの見出しは名前を
-                    // 大文字で表示する。たとえば「cian」が「CIAN」になり、
-                    // 利用者が付けたフォルダ名と異なる表示になるため。
+                    // リストの見出しは英字を大文字にするため、`textCase(nil)` で利用者が付けた名前のまま表示する。
                     Label("ブックマーク", systemImage: "star.fill")
                         .foregroundStyle(.orange)
                         .textCase(nil)
@@ -42,15 +32,8 @@ struct Nest: View {
 
     // MARK: folders
 
-    /// フォルダ 1 つの中身を表示する。配下のフォルダを先に、そのあとにフォルダ直下のノートを並べる。
-    ///
-    /// インデントを付けた 1 段の一覧ではなく、再帰で作成する。開閉の三角は
-    /// 自分の配下を隠す必要があり、1 段の一覧では、どの行が配下に当たるかを
-    /// 自分で計算する必要があるためである。
-    ///
-    /// **`AnyView` はここだけで使う。** 自分自身を含む View は自分自身を含む型に
-    /// なり、Swift はその型を推論できない（エラーは "defines the opaque type in
-    /// terms of itself"）。このため、再帰が起きるこの 1 か所だけで型を消す。
+    /// フォルダ1つの中身を、配下のフォルダ、直下のノートの順に表示する。
+    /// 自分自身を含む View の型を Swift が推論できないため、再帰する `branch` だけで `AnyView` を使う。
     private func branch(book: String, depth: Int) -> AnyView {
         AnyView(branchBody(book: book, depth: depth))
     }
@@ -90,9 +73,8 @@ struct Nest: View {
                 branch(star: s.path, depth: depth + 1)
             } label: {
                 HStack(spacing: 8) {
-                    // フォルダのアイコンではなく星印にする。お気に入りはディレクトリではなく、
-                    // フォルダとして表示すると、利用者が「移動すればノートも移動する」と
-                    // 誤解するためである。
+                    // ディレクトリと区別できるように、フォルダのアイコンではなく星印を使う。
+                    // お気に入りのフォルダへ入れても、ノートのファイルは移動しない。
                     Image(systemName: "star.square.fill").foregroundStyle(.orange)
                     Text(s.name).lineLimit(1)
                     Spacer(minLength: 6)

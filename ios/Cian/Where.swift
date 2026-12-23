@@ -1,29 +1,19 @@
 import SwiftUI
 import UniformTypeIdentifiers
 
-/// 設定の画面である。ノートの保存場所と、インポート・エクスポートなどの操作をまとめる。
-///
-/// フォルダのボタンをタップした際に、OS のファイルの選択画面をすぐには開かない。
-/// 利用者が知りたいのは「ファイルを探す」ことではなく「ノートがどこにあるか、
-/// 移動するかもしれない」ことであるためである。このため、まず保存場所を表示し、
-/// ファイルの選択画面は、その場所に対してできる操作の 1 つとして表示する。
+/// 設定の画面。ノートの保存場所と、インポートやエクスポートなどの操作をまとめる。
+/// 保存場所を先に表示し、OS のファイルの選択画面は、保存場所に対する操作の1つとして開く。
 struct Where: View {
     @ObservedObject var store: NotesStore
-    /// 保存ディレクトリの場所を選択する画面を、このシートが閉じたあとで開く。
-    /// 引数が `nil` の場合は保存ディレクトリの追加、それ以外はその id の保存ディレクトリの場所の変更である。
-    ///
-    /// **シートの中からはファイルの選択画面を開けない。** シートの上にシートを
-    /// 重ねることになり、通知なく何も起きないためである。
-    /// このため、このシートを先に閉じ、その下の画面がファイルの選択画面を開く。
+    /// 保存ディレクトリの場所を選択する画面を、設定のシートを閉じた後に、親の画面で開く処理。
+    /// 引数が `nil` の場合は保存ディレクトリを追加し、id の場合は指定した保存ディレクトリの場所を変更する。
     let choose: (String?) -> Void
     let bringIn: () -> Void
     /// ほかの場所の .md を一時的に開く（依頼 517・デスクトップ版の ⌘O）。
     let openOutside: () -> Void
     let restore: () -> Void
-    /// Web のページを取得し、1 件のノートにする（依頼 421 の乙）。
-    ///
-    /// **タイトルはページのタイトル、本文はページの本文だけ、取り込み元の URL は本文の最後に文字で書く。**
-    /// 判断はすべて `Clipping` と core が行い、ここは画面と処理をつなぐだけである。
+    /// Web のページを取得し、1件のノートにする（依頼 421）。
+    /// 取得と変換は、`Clipping` と core が行う。
     private func clip() {
         guard let url = Clipping.reach(clipUrl) else {
             trouble = "URL の形になっていません"
@@ -53,16 +43,8 @@ struct Where: View {
         }
     }
 
-    /// **URL を入力するシート**（依頼 442 の丙）。
-    ///
-    /// ダイアログ（`alert`）ではなくシートにする。**ペーストのボタンを置けるのは
-    /// シートだけ**であるためである。amber がクリップボードを読み取ると、iOS が毎回
-    /// 「ペーストしてよいか」を利用者に確認する。しかし、**利用者がペーストのボタンをタップした
-    /// こと自体が許可として扱われる**ため、確認は表示されない（iOS がそのために
-    /// 用意したボタンである）。
-    ///
-    /// ボタンに表示される文字（「ペースト」）は iOS が決めるもので、amber からは
-    /// 変更できない。このため、何をするボタンかは下の 1 行で説明する。
+    /// Web から取り込む URL を入力するシート（依頼 442）。`alert` には置けないペーストのボタンを使うため、シートにする。
+    /// ペーストのボタンをタップした場合は、iOS がクリップボードの許可を確認しない。
     @ViewBuilder private var clipSheet: some View {
         NavigationStack {
             Form {
@@ -97,8 +79,7 @@ struct Where: View {
                 }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("インポート") { clipping = false; clip() }
-                        // **URL の形式になっていない間は、ボタンを無効にする。** タップしたあとに
-                        // 「URL の形になっていません」と表示するよりも、利用者がすぐに気づけるためである。
+                        // URL の形式になっていない間は、ボタンを無効にする。
                         .disabled(Clipping.reach(clipUrl) == nil)
                 }
             }
@@ -112,8 +93,8 @@ struct Where: View {
         var id: String { name }
     }
 
-    /// 追加したサンプルの件数。**件数を表示しないと、タップしても何も起きなかったように
-    /// 見えるためである**（既にあるサンプルは追加しないため、実際に何も追加されない場合がある）。
+    /// 追加したサンプルの件数。
+    /// 既にあるサンプルは追加しないため、何も追加しなかった場合も、結果が分かるように件数を表示する。
     @State private var added: Int?
     @Environment(\.dismiss) private var dismiss
     @State private var zip: URL?
@@ -186,8 +167,7 @@ struct Where: View {
             } message: {
                 Text(trouble ?? "")
             }
-            // **Web から取り込む**（依頼 421 の乙）。URL を 1 つ入力させ、
-            // ページを取得して、1 件のノートにする。
+            // Web から取り込む URL を入力するシートを表示する（依頼 421）。
             .sheet(isPresented: $clipping) { clipSheet }
             .sheet(isPresented: $sparing) { Sparing(store: store) }
             .sheet(isPresented: $feeding) { Feeds() }
@@ -200,8 +180,7 @@ struct Where: View {
             }
             .overlay {
                 if clipBusy {
-                    // **取り込み中であることを表示する。** ページの取得には数秒かかるため、
-                    // 何も表示しないと、タップが受け付けられていないように見えるためである。
+                    // ページの取得には数秒かかるため、取り込み中であることを表示する。
                     ZStack {
                         Color.black.opacity(0.25).ignoresSafeArea()
                         VStack(spacing: 10) {
@@ -224,9 +203,8 @@ struct Where: View {
     /// 保存ディレクトリの区画（追加・変更・削除）。
     @ViewBuilder
     private var dirsSection: some View {
-        // **保存ディレクトリ**（依頼 511・デスクトップ版の ⚙「保存ディレクトリの追加・変更・削除」と
-        // 同じ 3 段の画面）。一覧 → 1 つの保存ディレクトリ → 同期先／名前／場所／削除の順に開く。
-        // 同期の有効と無効の切り替えも、ここで行う。
+        // 保存ディレクトリの一覧（依頼 511）。デスクトップ版の「保存ディレクトリの追加・変更・削除」と同じ3段で開く。
+        // 一覧から保存ディレクトリを選択し、同期先・名前・場所の変更と削除を行う。
         Section {
             ForEach(store.places) { p in
                 NavigationLink {
@@ -255,9 +233,8 @@ struct Where: View {
         } header: {
             Text("保存ディレクトリの追加・変更・削除")
         } footer: {
-            // **フォルダの選択画面での探し方を、ここに具体的に書く。** 利用者は、どこに
-            // 保存ディレクトリがあるかを探せずに困ることが多い（本人の指摘）。クラウドのサービスの
-            // フォルダは、どれも選択画面の何段か下にあり、利用者が見当を付けにくい場所にあるためである。
+            // フォルダの選択画面での探し方を、具体的に表示する。
+            // クラウドのフォルダは選択画面の何段か下にあり、利用者が見つけにくいためである。
             Text("ノートを保存するフォルダです。複数のフォルダを追加できます。同期先はフォルダごとに選択できます（iCloud と OneDrive には今後対応します）。\n\n選択画面が開いたら、左上の「ブラウズ」から探します。iCloud Drive は一覧にそのまま表示され、Google Drive / Dropbox は「場所」の下に表示されます。表示されない場合は、「…」→「サイドバーを編集」でオンにしてください（「ファイル」アプリ側の設定です）。パソコン版の ambər に同じフォルダを指定すると、両方から同じノートを編集できます。")
         }
     }
@@ -315,12 +292,8 @@ struct Where: View {
     @ViewBuilder
     private var backupSection: some View {
         Section {
-            // **Web から取り込む**（依頼 421 の乙・デスクトップ版と同じ）。
-            //
-            // **ボタンをタップしただけでは、クリップボードを読み取らない**（依頼 442）。
-            // 読み取ると、iOS が毎回「ペーストしてよいか」を確認し、amber の文言ではない
-            // ダイアログが先に 1 つ表示されるためである。ペーストするかどうかは、
-            // 利用者がシートの中で決める。
+            // Web から取り込むボタン（依頼 421・デスクトップ版と同じ）。タップした時点では、クリップボードを読み取らない。
+            // 読み取ると、入力のシートより先に、iOS がペーストの許可を確認するためである（依頼 442）。
             Button {
                 clipUrl = ""
                 clipping = true
@@ -347,9 +320,8 @@ struct Where: View {
             } label: {
                 Label("バックアップから戻す", systemImage: "clock.arrow.circlepath")
             }
-            // **使われていない画像の削除**（依頼 449）。画像を貼ったノートを削除しても、
-            // 画像は `attachments/` に残る。ほかに削除する手段が無いと、
-            // フォルダの容量だけが増えるためである。
+            // 使われていない画像を削除するボタン（依頼 449）。
+            // ノートを削除しても画像は `attachments/` に残り、フォルダの容量が増えるためである。
             Button {
                 feeding = true
             } label: {
@@ -360,9 +332,8 @@ struct Where: View {
             } label: {
                 Label("使われていない画像", systemImage: "photo.badge.checkmark")
             }
-            // バックアップの範囲を利用者に選択させる。バックアップは、アプリの入れ直しの前・
-            // フォルダを誰かに渡す前・整理の前など、何かの*前*に行うもので、
-            // それぞれ必要な範囲が異なるためである。
+            // バックアップの範囲を利用者に選択させる。
+            // アプリの入れ直しやフォルダの受け渡しなど、目的によって必要な範囲が違うためである。
             Menu {
                 Button("すべて") { make("all", "") }
                 if !store.allBooks.isEmpty {
@@ -392,9 +363,7 @@ struct Where: View {
     /// はじめの案内・自動保存・困ったときの区画。
     @ViewBuilder
     private var helpSections: some View {
-        // **はじめの案内を、もう一度表示する手段**（依頼 656）。はじめの案内は一度しか表示されず、
-        // 「次へ」をタップして進める作りのため、読まずに進めた利用者が
-        // もう一度見る手段が必要である。デスクトップ版では ⌘⇧P の「はじめの案内」で表示する。
+        // はじめの案内をもう一度表示するボタン（依頼 656）。デスクトップ版では、⌘⇧P の「はじめの案内」で表示する。
         Section {
             Button {
                 dismiss()
@@ -427,9 +396,7 @@ struct Where: View {
             Text("オフにすると、編集画面に「保存」が表示されます。オフの場合も、画面を離れるときに一度だけ確認します。")
         }
 
-        // **デスクトップ版の ⚙ の設定にある 2 つの項目を、iPhone 版にも置く。**
-        // Markdown の記号の書き方を知らない利用者が、最初に困るのが書き方であり、
-        // 書式のボタンの列のほかに調べる手段が必要なためである。
+        // Markdown の書き方などを調べる項目。デスクトップ版の ⚙ の設定にある2つの項目と同じである。
         Section {
             NavigationLink {
                 Syntax()
@@ -450,17 +417,15 @@ struct Where: View {
     @ViewBuilder
     private var themeSection: some View {
         Section {
-            // **デスクトップ版の「テーマ」と同じ 1 つの一覧にする**（文言もデスクトップ版に合わせる・本人の指示）。
-            // 一覧は、琥珀の 3 つ（OS に合わせる・明るい・暗い）と、cian と同じ 21 種類の配色である。
-            // 琥珀を選択すると `look` に、配色を選択すると `palette` に保存する（明暗はその配色に従う）。
+            // テーマの一覧。琥珀の3つと、cian と同じ21種類の配色を、デスクトップ版と同じ文言で並べる。
+            // 琥珀は `look` に、配色は `palette` に保存する。配色を選択した場合の明暗は、配色に従う。
             Picker("テーマ", selection: themeKey) {
                 Text("琥珀（OS に合わせる）").tag("")
                 Text("琥珀（明るい）").tag("amber-light")
                 Text("琥珀（暗い）").tag("amber-dark")
                 ForEach(Palettes.all, id: \.name) { Text($0.label).tag($0.name) }
             }
-            // **文字の大きさの設定は、デスクトップ版にもある**（⌘+ / ⌘−）。iPhone 版にだけ
-            // 無いと、同じノートの読みやすさが端末によって異なるためである。
+            // 文字の大きさの設定。デスクトップ版の ⌘+ / ⌘− と同じ機能である。
             Picker("文字の大きさ", selection: $font) {
                 ForEach(Size.allCases) { Text($0.label).tag($0) }
             }
@@ -483,10 +448,8 @@ extension URL: @retroactive Identifiable {
     public var id: String { absoluteString }
 }
 
-/// OS の共有シート。既に存在するファイルを渡すために使う。
-///
-/// `ShareLink` は View を作成する時点で共有する対象を必要とするが、バックアップの
-/// ファイルが作成されるのはボタンをタップした時点であり、時点が異なるためである。
+/// 既に存在するファイルを渡すための、OS の共有シート。
+/// バックアップのファイルはタップした後に作成するため、View の作成時に対象が必要な `ShareLink` は使えない。
 struct ActivityView: UIViewControllerRepresentable {
     let item: URL
     func makeUIViewController(context: Context) -> UIActivityViewController {
@@ -495,7 +458,7 @@ struct ActivityView: UIViewControllerRepresentable {
     func updateUIViewController(_ vc: UIActivityViewController, context: Context) {}
 }
 
-/// **1 つの保存ディレクトリの画面**（2 段目・依頼 511）。同期先／名前／場所／削除を設定する。
+/// 保存ディレクトリ1つの設定画面（2段目・依頼 511）。同期先・名前・場所の変更と削除を行う。
 struct PlaceSheet: View {
     @ObservedObject var store: NotesStore
     let id: String

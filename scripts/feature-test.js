@@ -1,19 +1,6 @@
 #!/usr/bin/env node
-/* 機能の所在の一覧（`docs/feature-map.ja.md`）に書いたファイルと関数が実在するかを確認する。
- *
- *     node scripts/feature-test.js
- *
- * 一覧は人が書く文書のため、関数の名前を変更・削除すると、通知なく誤った内容になる。
- * 表の「デスクトップ版」「iPhone 版」「core」の列に逆引用符で書いた名前を1つずつ探す。
- *
- * 1つのセルの中の名前は、次の決まりで確認する。
- *   - ファイル（`gui/main.js` など、拡張子の付いたパス）: `git ls-files` にあること。
- *     それより後の名前は、そのファイルの中で定義されていることを確認する
- *   - 関数の名前: 直前に書いたファイルの中に定義があること。ファイルを書いていない場合は、
- *     デスクトップ版は `gui/screen/` のいずれかのファイル、core は `crates/amber-core/src/api.rs` で確認する。
- *     iPhone 版はファイルを必ず書く（iPhone 版の画面はファイルが多く、既定のファイルを決められないため）
- *   - 名前の無いセルには「（なし）」か「（置かない）」と書く
- */
+/* 機能の所在の一覧（`docs/feature-map.ja.md`）に書いたファイルと関数が、実在するかを確認する。
+ * 実行: node scripts/feature-test.js（表の書き方の決まり: docs/source-notes.ja.md） */
 'use strict';
 const fs = require('node:fs');
 const path = require('node:path');
@@ -23,7 +10,7 @@ const { screenSource } = require('./gui-source');
 const ROOT = path.join(__dirname, '..');
 const DOC = 'docs/feature-map.ja.md';
 
-/// 表の列の並び。見出しの行がこのとおりでない表は、読み方が分からないため失敗にする。
+/// 表の列の並び。見出しの行が異なる表は、どの列を読むかが分からないため失敗にする。
 const HEAD = ['機能', 'デスクトップ版', 'iPhone 版', 'core'];
 
 /// 列ごとの既定のファイル。null の列は、ファイルを書かずに関数を書くと失敗にする。
@@ -31,11 +18,10 @@ const HEAD = ['機能', 'デスクトップ版', 'iPhone 版', 'core'];
 const SCREEN = 'gui/screen/';
 const DEFAULT_FILE = [null, SCREEN, null, 'crates/amber-core/src/api.rs'];
 
-/// 表の行の数がこれより少ない場合は、表を読めていないとみなす。
-/// 表の形が変わって1行も読めなくなった状態を、合格と区別するため。
+/// 表の行の数の下限。下回る場合は、表の形が変わって読めていないとみなし、失敗にする。
 const MIN_ROWS = 60;
 
-/// 名前の数がこれより少ない場合も、同じ理由で失敗にする。
+/// 名前の数の下限。下回る場合は、行の数と同じ理由で失敗にする。
 const MIN_NAMES = 250;
 
 const tracked = new Set(execFileSync('git', ['-C', ROOT, 'ls-files', '-z'], { encoding: 'utf8' })
@@ -51,7 +37,7 @@ const esc = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 /// ファイルの名前として扱う書き方か。拡張子の付いたパスをファイルとする。
 const isFile = (name) => /^[\w.-]+(\/[\w.-]+)+\.(js|mjs|swift|rs|json|plist|html|py|sh)$/.test(name);
 
-/// その言語で、名前が定義されている書き方の一覧。
+/// ファイルの言語で、名前を定義する書き方（正規表現）の一覧を返す。
 function definitions(file, name) {
     const n = esc(name);
     const ext = path.extname(file);
@@ -84,7 +70,7 @@ function definitions(file, name) {
     return [];
 }
 
-/// 1つの名前が、そのファイルに定義されているか。見つからない理由を返す（見つかれば null）。
+/// 1つの名前がファイルに定義されているかを確認し、見つからない理由を返す（見つかれば null）。
 function missing(file, name) {
     if (file !== SCREEN && !tracked.has(file)) return `ファイル「${file}」がありません`;
     if (!/^[A-Za-z_$][\w$]*$/.test(name)) return '関数の名前として読めません';

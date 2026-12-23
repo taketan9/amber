@@ -1,43 +1,22 @@
-//! 誤って書き換えないためのロック（依頼 629）。
-//!
-//! **書き込みの拒否は core で行う。** デスクトップ版も iPhone 版も `api::call` を呼び出すため、
-//! ロックの判断を画面の側に置くと、片方の画面からは書き込めてしまう。
-//! ロックは「画面で編集できない」ことではなく、「書き込もうとしても書き込めない」ことで守る。
-//!
-//! ロックの記録方法は本人が決めた:
-//!
-//! * **ノートは front matter に `locked: true` と書く。** ファイルと一緒に移動するため、同期
-//!   しても、iPhone でも会社の PC でも同じようにロックされる。メモ帳で開いた
-//!   人にも見える（隠しDBを持たない、という amber の決まりのとおり）
-//! * **フォルダは目印のファイル（`.amberlock`）を置く。** そのフォルダの下は
-//!   すべてロックされる。あとから追加されたノートもロックされる
-//!
-//! ロックの解除方法も本人が決めた。**解除方法は 2 つある**:
-//!
-//! 1. **「今だけ編集する」**: 画面が `unlock: true` を添えて書き込む。ノートの
-//!    中身は変わらないため、閉じれば再びロックされる
-//! 2. **ロックの解除**: front matter の `locked` を削除する（フォルダの場合は目印のファイルを削除する）
+//! 誤って書き換えないためのロック（依頼 629）。書き込みの拒否は core で行い、どの画面からも同じように止める。
+//! ノートは front matter の `locked: true`、フォルダは目印のファイルで表す。詳しい説明: docs/source-notes.ja.md
 
 use std::path::{Path, PathBuf};
 
-/// フォルダの目印のファイル名。**名前を `.` で始める。** 一覧にもノートの数にも含めないため
-/// （`.` で始まるファイルは、amber のどの処理も数えない）。
+/// フォルダの目印のファイル名。`.` で始まるファイルは、ノートの一覧にも件数にも入らない。
 pub const MARK: &str = ".amberlock";
 
 /// ロックされている理由。
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Why {
-    /// そのノート自身の front matter（`locked: true`）。
+    /// ノート自身の front matter（`locked: true`）。
     Note,
-    /// このフォルダに目印のファイルがある（値はそのフォルダのパス）。
+    /// 目印のファイルがある、上位のフォルダ（値はフォルダのパス）。
     Folder(PathBuf),
 }
 
-/// ロックされているかを判定する。**ノート自身と、その上のフォルダすべてを確認する。**
-///
-/// 上のフォルダはルートまで順に確認する。目印のファイルは置いたフォルダにしか無いため、深いノートでも
-/// 確認するのは数階層である。まだ存在しないファイル（これから作成するノート）も、作成先の
-/// フォルダがロックされていればロックされているとする。
+/// ロックされているかを判定する。ノート自身と、上の階層のフォルダをルートまで確認する。
+/// まだ存在しないファイルも、作成先のフォルダがロックされている場合は、ロックされているとする。
 pub fn of(path: &Path) -> Option<Why> {
     if note_locked(path) {
         return Some(Why::Note);
@@ -52,7 +31,7 @@ pub fn of(path: &Path) -> Option<Why> {
     None
 }
 
-/// ロックされていればエラーを返す。**`unlock` が真なら書き込みを許可する。** 「今だけ編集する」を押下した場合である。
+/// ロックされている場合はエラーを返す。`unlock` が真の場合（「今だけ編集する」を押下した場合）は許可する。
 pub fn keep_out(path: &Path, unlock: bool) -> anyhow::Result<()> {
     if unlock {
         return Ok(());
@@ -67,8 +46,7 @@ pub fn keep_out(path: &Path, unlock: bool) -> anyhow::Result<()> {
     }
 }
 
-/// ノート自身の front matter でロックされているかを判定する。**`true` と書いてあるときだけ**ロックとする。
-/// `locked: false` と書いた人は、ロックを解除したつもりであるため。
+/// ノート自身の front matter でロックされているかを判定する。値が `true` の場合だけ、ロックされているとする。
 pub fn note_locked(path: &Path) -> bool {
     // front matter はファイルの先頭にしか無いため、先頭だけを読み込む（何万行のノートを全部読み込まない）。
     let Some(lines) = crate::note::head(path, 32) else { return false };
@@ -100,7 +78,7 @@ pub fn set_dir(dir: &Path, on: bool) -> anyhow::Result<()> {
     }
     let at = dir.join(MARK);
     if on {
-        // 中身は人が読むための 1 行である。**判定では中身を読まない**（ファイルがあればロックとする）。
+        // 中身は、ファイルを開いた人への説明である。判定には使わず、ファイルの有無だけを確認する。
         std::fs::write(&at, "このフォルダは ambər でロックされています。\n")?;
     } else if at.exists() {
         std::fs::remove_file(&at)?;
@@ -164,7 +142,7 @@ mod tests {
         put(&outside, "x\n");
         assert_eq!(of(&deep), None);
         set_dir(&dir, true).unwrap();
-        // **サブフォルダの中までロックされることを確認する。** あとから追加されるノートもロックされる。
+        // サブフォルダの中のノートと、まだ作成していないノートもロックされることを確認する。
         assert_eq!(of(&deep), Some(Why::Folder(dir.clone())));
         let made = dir.join("2026").join("これから.md");
         assert_eq!(of(&made), Some(Why::Folder(dir.clone())), "まだ無いノートも錠");
@@ -181,7 +159,7 @@ mod tests {
         set_note(&a, true).unwrap();
         let text = std::fs::read_to_string(&a).unwrap();
         assert!(text.contains("locked: true"), "{text}");
-        // **本文は変更しないことを確認する。**
+        // 本文は変更しないことを確認する。
         assert!(text.ends_with("本文\n"), "{text}");
         assert!(text.contains("title: a"), "タイトルを落とした: {text}");
         assert_eq!(of(&a), Some(Why::Note));

@@ -1,19 +1,8 @@
 import SwiftUI
 import WebKit
 
-/// mermaid の図を描画する。
-///
-/// **iPhone 版でも、デスクトップ版と同じように図として表示する。** 図のソース（`flowchart LR` と
-/// インデントされた行）をそのまま表示すると、同じノートが、どちらの amber で開いたかによって
-/// 別の内容に見えるためである。
-///
-/// 描画は `WKWebView` の中の mermaid が行い、iPhone 用に Swift で描画の処理を書かない。
-/// 8 種類の図の描画を別に実装すると、結果が 2 通りになり、特に複雑な箇所
-/// （マインドマップの配置、ガントの目盛り）で 2 つの実装の結果が異なるためである。
-///
-/// **ライブラリは、図のあるノートを開くまで読み込まない。** mermaid は 3.4MB
-/// あり、ほとんどのノートには図が無いためである。デスクトップ版があとから読み込むのと
-/// 同じ理由である。
+/// mermaid の図を描画する。デスクトップ版と同じ mermaid を `WKWebView` の中で実行する。
+/// mermaid は 3.4MB あるため、図のあるノートを開くまで読み込まない。
 struct Drawing: View {
     let source: String
     @Environment(\.colorScheme) private var scheme
@@ -23,9 +12,8 @@ struct Drawing: View {
     var body: some View {
         Group {
             if missing || Diagrams.tool == nil {
-                // **描画できない場合は、図のソースを表示する。** 描画できなかった図も
-                // 利用者が書いた内容であり、隠すと、この端末でだけ
-                // ノートの内容が失われたように見えるためである。
+                // mermaid を使えない場合は、図のソースを表示する。
+                // 何も表示しないと、利用者にはノートの内容が失われたように見えるため。
                 ScrollView(.horizontal, showsIndicators: false) {
                     Text(source).font(.callout.monospaced())
                 }
@@ -42,18 +30,14 @@ struct Drawing: View {
     }
 }
 
-/// 描画に使うファイルを展開する場所。
-///
-/// ライブラリとそれを使うページは、バンドルから Caches へ一度だけコピーする。
-/// `WKWebView` は `file:` のページを読み込み、その**同じフォルダ**にあるスクリプトを
-/// 読み込めるが、文字列から作成したページのためにアプリのバンドルを読むことはしない
-/// ためである。表示する図ごとに 3.4MB を HTML へ埋め込むより、コピーするほうが負荷が小さい。
+/// 描画に使う mermaid とページを、バンドルから Caches へコピーする。
+/// `WKWebView` のページは、同じフォルダにあるファイルだけを読み込めるため。
 enum Diagrams {
     static let tool: URL? = unpack()
 
     private static func unpack() -> URL? {
         guard let lib = Bundle.main.url(forResource: "mermaid.min", withExtension: "js") else {
-            return nil        // built without `node gui/vendor.js`
+            return nil        // `node gui/vendor.js` を実行せずにビルドした場合
         }
         let fm = FileManager.default
         guard let caches = fm.urls(for: .cachesDirectory, in: .userDomainMask).first else { return nil }
@@ -85,9 +69,7 @@ enum Diagrams {
         return at > bt
     }
 
-    /// 図に使う 11 色。**デスクトップ版と同じ 11 色にする**（`gui/screen/mermaid.js` の `FAMILY` を参照）。
-    /// 2 つの表の色が異なると、同じ円グラフが iPhone 版では違う色で表示されるためである。
-    ///
+    /// 図に使う 11 色。デスクトップ版の `FAMILY`（`gui/screen/mermaid.js`）と一致させる。
     static let family = [
         "#F7BD5C", "#8FC8E8", "#A8D9A8", "#C9AEE0", "#F7A99C", "#8ED9CE",
         "#EFDA8A", "#AEBBEE", "#F4B4CE", "#C6DE8E", "#D3D3D9",
@@ -111,17 +93,15 @@ enum Diagrams {
       window.webkit.messageHandlers.trouble.postMessage(m + ' @' + src + ':' + line);
     };
     function tell() {
-      // 2 フレーム待つ。1 つ目のフレームで SVG が挿入され、2 つ目のフレームで
-      // ブラウザが配置を終えるためである。早すぎると高さが 0 で返り、
-      // 図が細い帯の高さで表示される。
+      // 図の高さを測る前に、2フレーム待つ。
+      // SVG を挿入した直後は配置が終わっておらず、高さが 0 で返るため。
       requestAnimationFrame(() => requestAnimationFrame(() => {
         const h = document.getElementById('box').getBoundingClientRect().height;
         window.webkit.messageHandlers.tall.postMessage(Math.ceil(h) + 2);
       }));
     }
-    // mermaid が大きさを測るために作成した仮の要素を削除する。**対象は `document.body` の
-    // 直下の要素だけとする。** 返される SVG にも同じ id が付くため、id だけで
-    // 削除すると、画面に挿入した図そのものが削除されるためである。
+    // mermaid が大きさを測るために作成した仮の要素を、`document.body` の直下からだけ削除する。
+    // 画面に挿入した SVG にも同じ id が付き、id だけで探すと図そのものが消えるため。
     window.sweep = (id) => {
       for (const at of [id, 'd' + id]) {
         const n = document.getElementById(at);
@@ -137,8 +117,7 @@ enum Diagrams {
         const { svg } = await mermaid.render(id, src);
         box.innerHTML = svg;
       } catch (e) {
-        // **図を描画できなかった場合は、書かれていた文字列と、描画できなかった理由を表示する。** 何も表示しないと、
-        // 利用者には「ノートの内容が失われた」ように見えるためである。
+        // 図を描画できない場合は、描画できない理由と、図のソースを表示する。
         const p = document.createElement('pre');
         p.id = 'bad';
         p.style.background = bad.bg;
@@ -169,8 +148,8 @@ struct Canvas: UIViewRepresentable {
         config.userContentController.add(context.coordinator, name: "trouble")
         let web = WKWebView(frame: .zero, configuration: config)
         web.navigationDelegate = context.coordinator
-        // 背景を透明にして、ノートの背景を表示する。図の後ろに白い背景があると、
-        // ダークの外観のノートの中で、その部分だけが明るい四角になるためである。
+        // 背景を透明にして、ノートの背景を表示する。
+        // 白い背景のままだと、ダークの外観で、図の部分だけが明るい四角になるため。
         web.isOpaque = false
         web.backgroundColor = .clear
         web.scrollView.backgroundColor = .clear
@@ -178,9 +157,8 @@ struct Canvas: UIViewRepresentable {
         // スクロールする領域の中に別のスクロールがあると、指の操作が内側に取られるためである。
         web.scrollView.isScrollEnabled = false
         web.scrollView.bounces = false
-        // **タップの操作は WKWebView で受け取らず、外側の View へ通す。** 図はタップしても
-        // 何も起きないため、WKWebView が受け取る必要が無い。受け取ると、長押しで図の編集画面を
-        // 開く操作が、図の上でだけ動作しなくなるためである。
+        // タップの操作は、WKWebView で受け取らず、外側の View に渡す。
+        // WKWebView が受け取ると、図の上で長押ししても、図の編集画面が開かないため。
         web.isUserInteractionEnabled = false
         if let page = Diagrams.tool {
             web.loadFileURL(page, allowingReadAccessTo: page.deletingLastPathComponent())
@@ -221,9 +199,8 @@ struct Canvas: UIViewRepresentable {
             guard key != drawn else { return }
             drawn = key
             let opts = Self.options(dark: dark)
-            // **最後の式を `true` にして、Promise を返さない。** `draw` は async のため、最後の式の値は
-            // Promise になり、WKWebView は「対応していないタイプ」のエラーを返す。
-            // 図は正しく描画されているのに、毎回エラーが 1 件記録されるためである。
+            // 最後の式を `true` にして、Promise を返さない。`draw` は async 関数で、Promise を返す。
+            // WKWebView は Promise を受け取れず、描画に成功しても、毎回エラーを返すため。
             let call = "window.draw(\(json(src)), \(opts), \(Self.bad(dark))); true"
             web.evaluateJavaScript(call) { _, err in
                 if let err { print("[図] 描画の処理を呼び出せません: \(err)") }
@@ -250,18 +227,14 @@ struct Canvas: UIViewRepresentable {
             return String(s.dropFirst().dropLast())
         }
 
-        /// 描けなかった図に使う色。
-        ///
-        /// **raw 文字列の `#` は 2 つにする。** 1 つだと `"#3b2f16"` の中の `"#` で
-        /// リテラルが終わり、行の残りがコードとして読まれるためである。
+        /// 描画できない図の、背景と文字の色（JSON）。
+        /// 値に `"#` を含むため、raw 文字列の `#` を2つにする。1つだと、文字列が途中で終わる。
         static func bad(_ dark: Bool) -> String {
             dark ? ##"{"bg":"#3b2f16","fg":"#bcac91"}"## : ##"{"bg":"#f7e2b6","fg":"#6b5a41"}"##
         }
 
-        /// mermaid の設定。**デスクトップ版と同じ設定**（`gui/screen/mermaid.js` の `mermaidOpts`）に、
-        /// CSS 変数の代わりに iPhone 版の色を入れたものである。デスクトップ版はテーマの色を
-        /// ページから読み取るが、ここではライトとダークの 2 つのテーマの色を直接書いてある。
-        /// iPhone 版の図の外観は、ライトとダークの 2 つだけであるためである。
+        /// mermaid の設定。デスクトップ版の `mermaidOpts`（`gui/screen/mermaid.js`）と一致させる。
+        /// 色は、ライトとダークの2つの外観の値を直接書く。
         static func options(dark: Bool) -> String {
             let paper = dark ? "#14110c" : "#fffdf8"
             let rail = dark ? "#1d1913" : "#f3ecdf"
@@ -284,8 +257,8 @@ struct Canvas: UIViewRepresentable {
                 vars["pie\(n + 1)"] = c
                 vars["cScale\(n)"] = c
                 vars["cScaleInv\(n)"] = c
-                // 11 色はどれも淡い色のため、その上の文字は常に濃い色にする。
-                // デスクトップ版は色の明るさから文字の色を計算しており、結果は同じになる。
+                // 11 色はどれも淡い色のため、上に重ねる文字は常に濃い色にする。
+                // デスクトップ版は色の明るさから文字の色を計算し、結果は同じ色になる。
                 vars["cScaleLabel\(n)"] = Diagrams.ink
             }
             let mind = Diagrams.family.enumerated().map { n, c in
@@ -307,19 +280,13 @@ struct Canvas: UIViewRepresentable {
                 + mind
             let opts: [String: Any] = [
                 "startOnLoad": false,
-                // **書き方に誤りのある図のエラー表示を、mermaid に描画させない。**
-                //
-                // 初期設定では、図のソースを解釈できない場合、mermaid が自分で赤いエラーの図を描画して
-                // `document.body` に追加する。この図には amber の `catch` が働かない。
-                // 入力のたびに描き直すため、1 文字ごとにエラーの図が 1 つ追加され、
-                // 追加された図の幅で画面の表示が崩れるためである（依頼 347）。
+                // ソースを解釈できない図のエラー表示を、mermaid に描画させない（依頼 347）。
+                // 初期設定では、描き直すたびに mermaid がエラーの図を `document.body` に追加するため。
                 "suppressErrorRendering": true,
                 "theme": "base",
                 "themeVariables": vars.merging(["darkMode": dark ? "true" : "false"]) { a, _ in a },
                 "themeCSS": css,
-                // **iPhone の画面の幅は 402 ポイントである。** デスクトップ版は図を 52em まで
-                // 広げてスクロールさせるが、iPhone 版では図全体を画面の幅に収める必要があるため、
-                // 間隔を詰め、図の中の四角形を狭くしてある。
+                // 図全体を iPhone の画面の幅（402pt）に収めるため、デスクトップ版より間隔を詰める。
                 "flowchart": ["curve": "basis", "padding": 10, "nodeSpacing": 28,
                               "rankSpacing": 32, "htmlLabels": true, "useMaxWidth": true],
                 "pie": ["textPosition": 0.62, "useMaxWidth": true],

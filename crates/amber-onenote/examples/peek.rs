@@ -1,5 +1,5 @@
-//! サンプルを読み込んで Markdown を出力する（目視確認用）:
-//! `cargo run -p amber-onenote --example peek -- <パス>`
+//! サンプルを読み込んで Markdown を出力する（目視確認用）。
+//! `cargo run -p amber-onenote --example peek -- <パス>` で実行する。
 fn main() -> anyhow::Result<()> {
     let p = std::env::args().nth(1).expect("パスを渡してください");
     let got = amber_onenote::open(std::path::Path::new(&p))?;

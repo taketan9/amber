@@ -1,17 +1,7 @@
 import SwiftUI
 
-/// **週と日の表で、予定を時間の目盛りに沿って並べる**（依頼 751）。
-///
-/// 表示する時間帯は、初期設定では 8 時から 19 時で、設定で広げられる。
-/// 並べ方の規則はデスクトップ版と同じで、次のとおりである。
-///
-///   * 終わりの時刻の無い予定は、三十分として描く
-///   * 重なる予定は、横に分けて並べる
-///   * 時間帯の外の予定は、上か下の端に寄せる（表示しないと、その時間が空いていると誤解されるため）
-///   * 時刻の無い予定（終日）は、目盛りの上の段にまとめる
-///
-/// **日の表では、予定名を大きい文字で表示する**（依頼 670）。週の表は七列を並べるため
-/// 小さい文字で表示し、日の名前をタップするとその日の表へ移動する。
+/// 週と日の表で、予定を時間の目盛りに沿って並べる（依頼 751）。並べ方の規則はデスクトップ版と同じである。
+/// 詳しい説明: docs/source-notes.ja.md
 struct Timeline: View {
     let days: [String]
     let slots: [Calendaring.Slot]
@@ -21,7 +11,7 @@ struct Timeline: View {
     let one: Bool
     let tint: (Calendaring.Slot) -> Color
     let tap: (Calendaring.Slot) -> Void
-    /// 予定の無いところをタップしたときに呼び出す。その日のその時刻で予定を登録する。
+    /// 予定の無いところをタップしたときに呼び出す。タップされた日と時刻で、予定の登録を始める。
     let add: (String, String) -> Void
     /// 週の表で日の名前をタップしたときに呼び出す。
     let pickDay: (String) -> Void
@@ -125,8 +115,7 @@ struct Timeline: View {
                     let w = g.size.width / CGFloat(p.wide)
                     let top = min(max(CGFloat(p.from - from * 60) / 60 * hourH, 0),
                                   CGFloat(hours.count) * hourH - height(p))
-                    // **予定のブロック全体をタップできるようにする**（依頼 697）。
-                    // 文字以外の箇所をタップしても、その予定を修正できるようにするため。
+                    // 予定のブロック全体をタップできるようにする（依頼 697）。
                     Button { tap(p.slot) } label: { block(p).contentShape(Rectangle()) }
                         .buttonStyle(.plain)
                         .frame(width: max(w - 2, 4), height: height(p))
@@ -150,7 +139,7 @@ struct Timeline: View {
             if height(p) >= 34 {
                 Text(s.at ?? "").font(one ? .subheadline : .caption2).monospacedDigit().foregroundStyle(.secondary)
             }
-            // **日の表の予定名は大きい文字で表示する**（依頼 671）。
+            // 日の表の予定名は、大きい文字で表示する（依頼 671）。
             Text(s.title).font(one ? .title2 : .caption2).lineLimit(one ? 2 : 3)
         }
         .padding(.horizontal, 3).padding(.vertical, 1)
@@ -161,7 +150,7 @@ struct Timeline: View {
         .opacity(out ? 0.6 : 1)
     }
 
-    // MARK: 並べ方（この画面が決めるのは表示位置だけ。どの日の何時かは core が決める）
+    // MARK: 並べ方（画面は表示位置だけを決め、予定の日時は core が決める）
 
     struct Placed {
         let slot: Calendaring.Slot

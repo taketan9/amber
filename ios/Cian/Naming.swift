@@ -1,14 +1,7 @@
 import SwiftUI
 
-/// iPhone 版で、利用者の名前を入力するシートである。
-///
-/// **この入力欄は設定画面に置かない。** 名前は一度しか入力しないため、
-/// 毎日開く画面に置く必要が無い。iPhone 版は、初めてフォルダを共有する
-/// 際に一度だけ名前を尋ね、保存する。
-///
-/// 名前は**変更の履歴に記録する**（ノートの本文には書かない）。相手の amber は、
-/// この名前で、だれが変更したかを表示する。**名前は空でもよい。** 空の場合も、
-/// 共有は動作する。
+/// 利用者の名前を入力するシート。フォルダを共有フォルダにするときに表示する。
+/// 名前は、変更した人を表示するために変更の履歴に記録し、ノートの本文には書かない。空でも共有できる。
 struct Naming: View {
     let folder: String
     @Binding var me: String
@@ -50,7 +43,7 @@ struct Naming: View {
                 ToolbarItem(placement: .topBarTrailing) { Button("共有する") { go() }.bold() }
             }
             .task {
-                // **端末の名前を初期値にする。** 端末が既に持っている名前を、利用者に入力させないため。
+                // 名前が未入力の場合は、保存してある名前か、端末の名前を初期値にする。
                 if name.isEmpty { name = me.isEmpty ? UIDevice.current.name : me }
                 typing = true
             }

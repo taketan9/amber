@@ -1,23 +1,11 @@
 #!/usr/bin/env node
-/* 「表示」画面で入力・編集しても、文字が失われないかを確認する試験。
- *
- * **「表示」画面は、デスクトップ版と iPhone 版の両方で動く。** デスクトップ版は
- * `<div contenteditable>` を、iPhone 版は `WKWebView` の中の同じ `<div contenteditable>` を使う。
- * 両方とも、HTML の組み立てと Markdown への書き戻しに同じ関数（`richBlock` … `inlineToMd`）を使う。
- * 書き戻しを Swift で別に書くと、**同じノートが端末によって別の文字で保存される**ため。
- * 失われやすいのは表・チェックボックス・図で、利用者が気づくのは何回か保存したあとになる。
- *
- * この試験は HTML → Markdown の方向だけを確認する。Markdown → HTML の方向は
- * core の `markdown::to_html` が行い、`cargo test` が確認する。
- *
- *     node scripts/paper-test.js
- */
+/* 「表示」画面の内容を Markdown に書き戻したとき、文字が失われないかを確認する試験。
+ * 実行方法は `node scripts/paper-test.js` である。詳しい説明: docs/source-notes.ja.md */
 'use strict';
 const fs = require('fs');
 const path = require('path');
 
-// 画面の代わりに、軽い DOM（jsdom）を使う。**jsdom が無い場合は試験を飛ばす。**
-// 図の試験も依頼の記録ファイルの検査も jsdom を使わないため、この試験のためだけに依存を増やさない。
+// 画面の代わりに、軽い DOM（jsdom）を使う。jsdom が無い場合は試験を飛ばす。
 let JSDOM;
 try {
     ({ JSDOM } = require(path.join(__dirname, '..', 'gui', 'node_modules', 'jsdom')));
@@ -47,7 +35,7 @@ global.DOMParser = dom.window.DOMParser;
 global.getSelection = () => dom.window.getSelection();
 // eslint-disable-next-line no-eval
 (0, eval)(screenFile('paper') + src.slice(clipFrom, clipTo));
-// **貼り付けた内容が画像だけか**を判定する関数は、切り出しの範囲の外（貼り付けを処理する関数の隣）にあるため、別に読み込む。
+// 貼り付けた内容が画像だけかを判定する関数は、上で切り出した範囲の外にあるため、別に読み込む。
 // eslint-disable-next-line no-eval
 (0, eval)(src.slice(src.indexOf('function justAPicture(data)'),
                     src.indexOf("document.addEventListener('paste'",
@@ -74,7 +62,7 @@ ok(round('<blockquote><p>引いた言葉</p></blockquote>') === '> 引いた言�
 
 console.log('セルは、押せる形のまま戻るか');
 {
-    // **チェックした項目が消えないか**を確認する。`blockToMd` が画面の要素を壊すと、チェックボックスが消えるため。
+    // チェックした項目を書き戻しても、チェックボックスと文字が残ることを確認する。
     const html = '<ul><li><button type="button" class="box" data-line="3"'
         + ' aria-pressed="true"></button>すんだこと</li>'
         + '<li><button type="button" class="box" data-line="4"'
@@ -90,8 +78,8 @@ console.log('戻せないものは、元の文字をそのまま返すか');
     const md = round('<div class="mermaid" data-md="```mermaid\nflowchart LR\n  A --> B\n```">'
         + '<svg></svg></div>');
     ok(md === '```mermaid\nflowchart LR\n  A --> B\n```\n', '図は元の文字', md);
-    // **元の文字を持っていない場合は書き戻さない。** 空を返すと、そのブロックが
-    // 利用者に通知されずに消えるため。
+    // 元の文字を持っていない図には null を返し、書き戻さない。
+    // 空の文字を返すと、利用者に通知せずに図がファイルから消えるためである。
     ok(round('<div class="mermaid"><svg></svg></div>') === null, '元の文字が無ければ諦める');
 }
 
@@ -114,9 +102,8 @@ console.log('前書きのあるノート');
 
 console.log('セルの行で改行すると');
 {
-    // **箇条書き・番号付きの一覧と同じ動作にする**（次の行も同じ種類にし、空の行なら一覧から抜ける）。
-    // ブラウザの既定の動作に任せると、チェックボックスの無い `<li>` が作られ、
-    // 利用者はチェックボックスを追加したつもりで箇条書きの点が表示されるため。
+    // チェックボックスの行の改行は、箇条書きと同じ動作にする（次の行も同じ種類にし、空の行なら一覧から抜ける）。
+    // ブラウザの既定の動作では、チェックボックスの無い `<li>` が作られるためである。
     const task = (t, on) => '<li class="task"><button type="button" class="box"'
         + ' aria-pressed="' + (on ? 'true' : 'false') + '"></button>' + t + '</li>';
     const caret = (node, at) => {
@@ -133,7 +120,7 @@ console.log('セルの行で改行すると');
     caret(li.lastChild, li.lastChild.length);
     ok(checkEnter(li) === true, '文字のあるチェックボックスの行で Enter を押すと、amber が処理する');
     ok(box.querySelectorAll('li > .box').length === 2, '次の行にもチェックボックスが付く');
-    // **空のチェックボックスの行は、文字を入力するまでファイルに書かない**（本人が決めた・総当たりの決めごと 11）。
+    // 空のチェックボックスの行は、文字を入力するまでファイルに書かない（総当たりの決めごと 11）。
     // 画面には2行表示されるが、ファイルには1行だけ書かれる。
     ok(paperToMd(box, '') === '- [ ] ひとつめ\n', 'Markdown にすると、空のチェックボックスの行はまだ書かれない',
        paperToMd(box, ''));
@@ -236,7 +223,7 @@ console.log('書式の終わりから、外へ出る');
         sel.removeAllRanges();
         sel.addRange(r);
     };
-    // **書式を付けたのは選択した文字で、これから入力する文字ではない。** そのため、書式の終わりで caret を書式の外へ出す。
+    // 書式の終わりにある caret は、書式の外へ出す。後から入力する文字に、選択した文字の書式を付けないためである。
     box.innerHTML = '<p><b>ふとい</b>ふつう</p>';
     let b = box.querySelector('b');
     caretIn(b.firstChild, 3);
@@ -244,7 +231,7 @@ console.log('書式の終わりから、外へ出る');
     ok(window.getSelection().anchorNode === box.querySelector('p'), '移動先は段落の中',
        window.getSelection().anchorNode.nodeName);
 
-    // 書式の途中なら caret を出さない。そこは書式の中の文字のため。
+    // 書式の途中にある caret は動かさない。
     caretIn(b.firstChild, 1);
     ok(outOfDress() === false, '書式の途中では、caret を出さない');
 
@@ -262,12 +249,8 @@ console.log('書式の終わりから、外へ出る');
 
 console.log('図の「元の文字」は、行番号がずれても作り直さない');
 {
-    // **図の「元の文字」は、最初に持たせた文字を変えない。**
-    //
-    // `syncRead` は caret の位置を保つため、画面を組み直さずに保存する。そのため、上に一行
-    // 追加すると、画面の行番号は組み直すまで古いままになる。古い行番号で本文を切り直すと、
-    // 「元の文字」が別の場所の文字になり、次の保存でその文字が図の場所へ書き戻される。
-    // 利用者は図を消していないのに図が消え、原因が画面に表示されないため、この試験で確認する。
+    // 図の「元の文字」は、最初に割り当てた文字から変えない。画面の行番号は、行を追加しても組み直すまで古いままである。
+    // 古い行番号で本文を切り直すと、別の行の文字が図の位置へ書き戻され、図が消える。
     const was = '一行目。\n\n```mermaid\nflowchart LR\n  A --> B\n```\n';
     box.innerHTML = '<pre class="mermaid" data-line="2" data-span="4">A --&gt; B</pre>';
     armPaper(box, was, true);
@@ -282,12 +265,8 @@ console.log('図の「元の文字」は、行番号がずれても作り直さ�
        '行番号がずれても、元の文字は変わらない', box.firstElementChild.dataset.md);
 }
 
-/* **ほかのアプリから貼り付けた書式は、取り込まない**（依頼 616・本人「やや白いハイライト
- * というかマーカーがついた文字で入力される」）。
- *
- * Excel はセルに `style="background:white;color:black"` を付けてコピーする。
- * amber の琥珀色の背景の上では、その白い背景がマーカーを引いたように見えるため。
- */
+/* ほかのアプリから貼り付けた書式は取り込まない（依頼 616）。
+ * Excel がセルに付ける白い背景は、amber の画面ではマーカーを引いたように見えるためである。 */
 {
     const one = '<html xmlns:x="urn:schemas-microsoft-com:office:excel"><body><table>'
         + '<tr><td style="background:white;color:black" x:str>売上</td></tr></table></body></html>';
@@ -300,31 +279,31 @@ console.log('図の「元の文字」は、行番号がずれても作り直さ�
     ok(!/style=/.test(cleanMany.innerHTML), 'Excel の書式を落とす', cleanMany.innerHTML.slice(0, 120));
     ok(!/background/i.test(cleanMany.innerHTML), '白い背景を取り込まない');
     ok(/<td>名前<\/td>/.test(cleanMany.innerHTML), 'セルの文字は残る', cleanMany.innerHTML.slice(0, 120));
-    // **文字の色だけは残す。** 色は ambər の記法（`note::first_color` が読む形）のため。
+    // 文字の色だけは残す。文字の色は amber の記法（`note::first_color` が読む形）で書けるためである。
     const colored = webClean('<p><span style="color:#D9822B;background:white">橙</span></p>', '');
     ok(/style="color:#D9822B"/i.test(colored.innerHTML), '色は残す', colored.innerHTML);
     ok(!/background/i.test(colored.innerHTML), '色以外は落とす', colored.innerHTML);
-    // **黒は色として扱わない。** 既定の文字の色として付いてくるため、残すとノート全体が span になる。
+    // 黒は色として扱わない。既定の文字の色として付いてくるため、残すとノート全体が span になる。
     const black = webClean('<p><span style="color:black">ふつう</span></p>', '');
     ok(!/style=/.test(black.innerHTML), '黒は色として残さない', black.innerHTML);
     const black6 = webClean('<p><span style="color:#000000">ふつう</span></p>', '');
     ok(!/style=/.test(black6.innerHTML), '#000000 も残さない', black6.innerHTML);
-    // **リンク先と画像は残す。** 落とすと、リンクがただの文字になるため。
+    // リンク先と画像は残す。
     const link = webClean('<p><a href="https://x/a" target="_blank" class="u">文字</a></p>', '');
     ok(/href="https:\/\/x\/a"/.test(link.innerHTML), 'リンク先は残す', link.innerHTML);
     ok(!/target=|class=/.test(link.innerHTML), 'それ以外は落とす', link.innerHTML);
-    // **コードブロックの言語は書式として扱わない。** 落とすと、貼り付けたコードブロックから言語の指定が消えるため。
+    // コードブロックの言語の指定は残し、ほかの class は落とす。
     const code = webClean('<pre><code class="hljs language-rust">fn main() {}</code></pre>', '');
     ok(/class="language-rust"/.test(code.innerHTML), 'コードブロックの言語は残す', code.innerHTML);
     ok(!/hljs/.test(code.innerHTML), 'ほかの class は落とす', code.innerHTML);
 
-    // **Excel のセルを1つだけ貼り付けた場合は、表として扱わない**（本人「不思議なところで改行する」）。
+    // Excel のセルを1つだけ貼り付けた場合は、表ではなく文字として扱う。
     ok(oneCell(cleanOne) === '売上', 'セルひとつは文字だけにする', oneCell(cleanOne));
     ok(oneCell(cleanMany) === null, 'セルが二つ以上なら、表のまま', oneCell(cleanMany));
     ok(oneCell(webClean('<p>ただの段</p>', '')) === null, '表でなければ、触らない');
 
-    // **Excel はクリップボードに画像も一緒に入れる**（本人「絵の扱いになっている」）。
-    // 画像として扱うかは、文字の有無で判定する。画面のスクリーンショットだけが、文字を1つも含まないため。
+    // クリップボードの内容を画像として扱うかは、文字の有無で判定する。
+    // Excel は文字と一緒に画像も入れるが、画面のスクリーンショットは文字を含まないためである。
     const clip = (html, plain) => ({ getData: (t) => (t === 'text/html' ? html : (t === 'text/plain' ? plain : '')) });
     ok(justAPicture(clip('', '')) === true, 'スクリーンショットは画像として扱う');
     ok(justAPicture(clip('<img src="https://x/a.png">', '')) === true,
@@ -334,12 +313,11 @@ console.log('図の「元の文字」は、行番号がずれても作り直さ�
     ok(justAPicture(clip(one, '売上\n')) === false, 'セル1つも画像として扱わない');
     ok(justAPicture(clip('<p>文字のある HTML</p>', '')) === false,
        '文字のある HTML は画像として扱わない（テキスト形式を別に入れないアプリもある）');
-    // **テキスト形式だけを入れるアプリもある**（HTML を作らない表計算・ターミナルからコピーした文字）。
-    // テキスト形式を確認しないと、画像と一緒にコピーした文字がすべてスクリーンショットとして扱われるため。
+    // HTML を入れず、テキスト形式だけを入れるアプリの場合も、画像として扱わないことを確認する。
     ok(justAPicture(clip('', 'ただの文字')) === false, '文字だけでも画像として扱わない');
 
-    // **コードブロックの中の文字は、元の文字から取得する**（依頼 614）。画面のコードブロックは
-    // 色を付けたあとの HTML で、改行が `<br>`、空白が `&nbsp;` になっているため。
+    // コードブロックの中の文字は、元の文字（`data-md`）から取得する（依頼 614）。
+    // 画面のコードブロックは、色を付けた後の HTML で、改行が `<br>`、空白が `&nbsp;` になっている。
     const pre = document.createElement('pre');
     pre.dataset.md = '```python\ndef 短い():\n    return 1\n```';
     pre.innerHTML = '<code>def&nbsp;短い():<br>&nbsp;&nbsp;&nbsp;&nbsp;return 1</code>';
@@ -351,9 +329,8 @@ console.log('図の「元の文字」は、行番号がずれても作り直さ�
 
 console.log('表示画面で直したコードブロックが、ファイルの形で戻るか');
 {
-    // **色を付けたあとのコードブロックは、改行が `<br>`、空白が `&nbsp;` になる**（`codeOf` と同じ理由）。
-    // `textContent` でそのまま取得すると、編集したコードブロックが一行になり、
-    // 空白がすべて U+00A0 で保存されるため（依頼 644）。
+    // 編集したコードブロックの `<br>` と `&nbsp;` を、改行と空白に戻して保存する（依頼 644）。
+    // `textContent` をそのまま使うと、改行が消え、空白がすべて U+00A0 で保存される。
     const pre = document.createElement('pre');
     pre.innerHTML = '<code class="language-rust">fn&nbsp;main()&nbsp;{<br>'
         + '&nbsp;&nbsp;&nbsp;&nbsp;let&nbsp;x&nbsp;=&nbsp;1;<br>}</code>';
@@ -367,8 +344,8 @@ console.log('表示画面で直したコードブロックが、ファイルの�
     ok(round(pre.outerHTML) === '```rust\nfn main() {\n    let xy = 1;\n}\n```\n',
        '入力したところだけ変わり、行も空白もそのまま', round(pre.outerHTML));
 
-    // **編集していないコードブロックは、読み込んだときの文字のまま返す。**
-    // `~~~` で書いたコードブロックが ``` で書き戻されると、編集していないノートが同期先で変更として扱われるため。
+    // 編集していないコードブロックは、読み込んだときの文字のまま返す。
+    // `~~~` の囲みを ``` に書き換えると、編集していないノートが同期先で変更として扱われるためである。
     const same = document.createElement('pre');
     same.dataset.md = '~~~rust\nfn main() {}\n~~~';
     same.innerHTML = '<code class="language-rust">fn&nbsp;main()&nbsp;{}</code>';
@@ -378,8 +355,8 @@ console.log('表示画面で直したコードブロックが、ファイルの�
 
 console.log('コードブロックの中の Enter は、コードブロックを分割せずに改行するか');
 {
-    // **ブラウザの既定の動作では、Enter でコードブロックが2つに分割される。**
-    // 利用者は2行目を入力したつもりで、コードブロックが2つになるため、amber が処理する（依頼 644）。
+    // コードブロックの中の Enter は amber が処理し、改行を入れる（依頼 644）。
+    // ブラウザの既定の動作では、コードブロックが2つに分割されるためである。
     box.innerHTML = '<pre><code class="language-js">const a = 1;</code></pre>';
     const code = box.querySelector('code');
     const r = document.createRange();
@@ -392,8 +369,7 @@ console.log('コードブロックの中の Enter は、コードブロックを
     ok(box.querySelectorAll('pre').length === 1, 'コードブロックは1つのまま',
        box.querySelectorAll('pre').length);
     ok(fenceText(code) === 'const a = 1;', '末尾に足した改行はファイルに書かない', fenceText(code));
-    // **行末で Enter を押したときは、改行を2つ入れる。** `<pre>` の末尾の改行は表示されないため、
-    // 1つだけでは caret の移動先が無く、利用者には何も起きていないように見えるため。
+    // 行末の Enter では改行を2つ入れる。`<pre>` の末尾の改行は表示されず、1つでは caret が次の行へ移らないためである。
     ok(code.textContent.endsWith('\n\n'), '行末で Enter を押したら、caret を置く行を1つ用意する',
        JSON.stringify(code.textContent));
 
@@ -410,9 +386,8 @@ console.log('コードブロックの中の Enter は、コードブロックを
 
 console.log('ブロックの外にある、何にも囲まれていない文字を落とさないか');
 {
-    // **新しいノートに入力した1文字目は `<p>` で囲まれない。** WebKit は、その文字を
-    // 編集領域の直下のテキストノードとして入れる。`children` だけを見ると、
-    // **入力した文字が保存されない**。画面には表示されるため、利用者は保存されていないことに気づけない。
+    // 新しいノートに入力した1文字目も保存されることを確認する。WebKit は1文字目を `<p>` で囲まず、
+    // 編集領域の直下のテキストノードにするため、`children` だけを読むと保存されない。
     box.innerHTML = '';
     box.appendChild(document.createTextNode('打った文字'));
     ok(paperToMd(box, '') === '打った文字\n', '何にも囲まれていない文字も保存する', paperToMd(box, ''));
@@ -422,8 +397,7 @@ console.log('ブロックの外にある、何にも囲まれていない文字�
     ok(paperToMd(box, '') === '打った文字\n\n```\n1\n```\n',
        'ブロックと並んでいても落とさない', paperToMd(box, ''));
 
-    // **ブロックとブロックのあいだの改行や空白は、本文として扱わずに落とす。**
-    // 取得すると、開いただけのノートに空行が増えるため。
+    // ブロックとブロックのあいだの改行や空白は落とす。残すと、開いただけのノートに空行が増えるためである。
     box.innerHTML = '<p>あ</p>\n  \n<p>い</p>';
     ok(paperToMd(box, '') === 'あ\n\nい\n', 'あいだの空白は落とす', paperToMd(box, ''));
 }
@@ -456,7 +430,7 @@ console.log('iPhone の「コードブロック」が、選択したところを
     ok(paperToMd(box, '') === '```\n前の段落\n```\n\n後ろの段落\n',
        'コードブロックになるのはその段落だけ', paperToMd(box, ''));
 
-    // **2つ以上の段落にまたがって選択した場合は、まとめて1つのコードブロックにする。**
+    // 2つ以上の段落を選択した場合は、まとめて1つのコードブロックにする。
     box.innerHTML = '<p>ひとつ</p><p>ふたつ</p><p>みっつ</p>';
     const ps = box.querySelectorAll('p');
     pick(ps[0], ps[1]);
@@ -464,7 +438,7 @@ console.log('iPhone の「コードブロック」が、選択したところを
     ok(paperToMd(box, '') === '```\nひとつ\n\nふたつ\n```\n\nみっつ\n',
        'またがって選択すると、まとめて1つ', paperToMd(box, ''));
 
-    // **何も選択していない場合は、下に空のコードブロックを追加する**（依頼 618。中身は空にする）。
+    // 何も選択していない場合は、下に空のコードブロックを追加する（依頼 618）。
     box.innerHTML = '<p>ここに打つ</p>';
     caret(box.querySelector('p'));
     fenceAs(box);
@@ -472,7 +446,7 @@ console.log('iPhone の「コードブロック」が、選択したところを
        '選択していなければ、下に空のコードブロック', paperToMd(box, ''));
     ok(box.querySelector('pre') === box.children[1], 'コードブロックは、その段落の次に入る');
 
-    // **元の文字に戻せない図が選択範囲に含まれる場合は、何もしない。** コードブロックにした際に図が消えるため。
+    // 元の文字に戻せない図が選択範囲に含まれる場合は、何もしない。コードブロックに変えると、図が消えるためである。
     box.innerHTML = '<p>文字</p><div class="mermaid">図</div>';
     pick(box.querySelector('p'), null);
     {

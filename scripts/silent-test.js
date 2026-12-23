@@ -1,11 +1,6 @@
 #!/usr/bin/env node
-/* 失敗を何も残さずに捨てる箇所が、記録ファイル（scripts/silent-ledger.json）より増えていないかを確認する。
- *     node scripts/silent-test.js                            記録ファイルと比べる
- *     node scripts/silent-test.js --update                   減った箇所を記録ファイルから消す
- *     node scripts/silent-test.js --update --allow-new 理由  増えた箇所も記録ファイルに入れる
- *
- * 失敗を捨てると、機能が欠けても利用者には「表示されない」としか見えず、原因を調べられないため。
- */
+/* 失敗を何も残さずに無視する箇所が、記録ファイル（scripts/silent-ledger.json）より増えていないかを確認する。
+ * 実行方法は `node scripts/silent-test.js` である。引数の説明: docs/source-notes.ja.md */
 'use strict';
 const fs = require('node:fs');
 const path = require('node:path');
@@ -18,7 +13,7 @@ const LEDGER = path.join(__dirname, 'silent-ledger.json');
 const DIRS = ['gui/', 'ios/Cian/', 'crates/', 'scripts/', 'mac/'];
 const LANG = { '.js': 'js', '.mjs': 'js', '.rs': 'rs', '.swift': 'swift', '.py': 'py', '.sh': 'sh' };
 
-/// 同じ行か直前の行にこの書き方がある箇所は、理由を書いた上で捨てているとみなして許す。
+/// 無視する理由の書き方。同じ行か直前の行に「記録しない: 理由」がある箇所は、検出しない。
 const ALLOW = /記録しない[:：]\s*\S/;
 
 /// 日本語の文字（ひらがな・カタカナ・漢字・全角の文字）。
@@ -212,7 +207,6 @@ class Scanner {
 }
 
 /// ソースの各文字を、コード（0）・文字列（1）・コメント（2）に分ける。lang は js・rs・swift。
-/// 文字列とコメントの中にある `catch` や日本語を、コードとして数えないためである。
 /// 文字列の中の式（JavaScript の `${…}`・Swift の `\(…)`）はコードとして扱う。
 function scan(text, lang) {
     const sc = new Scanner(text, lang);
@@ -309,7 +303,7 @@ function enclosing(text, masked, pairs, at, lang) {
 const QUIET = /^(return(\s+(null|nil|undefined|true|false|-?\d+(\.\d+)?|"+|\[\s*\]|\{\s*\}|\(\s*\{\s*\}\s*\)))?|continue|break)$/;
 const quietBody = (body) => body.split(/[;\n]/).every((s) => s.trim() === '' || QUIET.test(s.trim()));
 
-/// JavaScript と Swift の、失敗を捨てる箇所の位置を返す。各要素は [位置, 理由を書いてよい範囲の終わり]。
+/// JavaScript と Swift の、失敗を無視する箇所の位置を返す。各要素は [位置, 理由を書いてよい範囲の終わり]。
 function catches(masked, close, lang) {
     const hits = [];
     const kw = lang === 'js'
@@ -347,15 +341,15 @@ function catches(masked, close, lang) {
     return hits;
 }
 
-/// 1行で書いた閉包（`{ try? f() } ?? x` など）の値を、閉包の外で使っているかどうか。
-/// `Task { try? … }` は値を捨てるが、`.map { try? … } ?? x` は値を使うため、閉じる `}` の後ろで区別する。
+/// 1行で書いた閉包（`{ try? f() } ?? x` など）の値を、閉包の外で使っているかを返す。
+/// `Task { try? … }` は値を使わず、`.map { try? … } ?? x` は使うため、閉じる `}` の後ろの文字で区別する。
 function valueClosure(masked, close, o) {
     const c = close.get(o);
     if (c === undefined || /[\n;]/.test(masked.slice(o + 1, c))) return false;
     return /^[ \t]*[^\s};]/.test(masked.slice(c + 1, c + 40));
 }
 
-/// Rust の、`Result` などを捨てる箇所の位置を返す（`let _ = …;` と、文の終わりの `.ok();`）。
+/// Rust の、`Result` などを無視する箇所の位置を返す（`let _ = …;` と、文の終わりの `.ok();`）。
 function rustDrops(masked) {
     const hits = [];
     for (const m of masked.matchAll(/\blet\s+_\s*(?::[^=;]*)?=(?!=)/g)) hits.push([m.index, m.index]);
@@ -437,8 +431,8 @@ function python(script, files) {
 
 const tidy = (line) => line.trim().replace(/\s+/g, ' ').slice(0, 200);
 
-/// 失敗を捨てる箇所を、記録ファイルのキーの一覧として返す。キーはファイル・関数名・行の中身・同じ中身の何番目か。
-/// 行の番号を使わない理由は、無関係な行を足しただけで別の箇所として扱われるためである。
+/// 失敗を無視する箇所を、記録ファイルのキー（ファイル・関数名・行の中身・同じ中身の何番目か）の一覧で返す。
+/// 行の番号は、無関係な行を足しただけで変わるため、キーに使わない。
 function collect() {
     const found = [];
     const files = listFiles(['js', 'rs', 'swift', 'py']);
@@ -476,13 +470,8 @@ function numbered(found) {
     });
 }
 
-/// 記録ファイルの読み書きと比較を行う。3つの検査で共通の処理である。
-/// 記録ファイルは減る方向にだけ更新する。増やすには `--allow-new 理由` を求め、理由を記録ファイルに残す。
-///   opts.file       記録ファイルのパス
-///   opts.what       検出するものの名前（「失敗を捨てる箇所」など）
-///   opts.now        今の箇所。各要素は { key, show }
-///   opts.keys・opts.write  記録ファイルの中身からキーの一覧を返す関数と、書く中身を返す関数
-///   opts.hint       増えた場合に表示する対処の文
+/// 記録ファイルの読み書きと比較を行う。3つの検査で共用する（opts の説明: docs/source-notes.ja.md）。
+/// 記録ファイルに箇所を増やすには `--allow-new 理由` が必要で、理由は記録ファイルに残る。
 function ledgerMain(opts) {
     const argv = process.argv.slice(2);
     const update = argv.includes('--update');

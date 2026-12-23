@@ -1,29 +1,6 @@
 #!/usr/bin/env node
 /* ウェブページの HTML が、ノートの Markdown に変換されるかを確認する試験（依頼 421）。
- *
- *     ブラウザのクリップボードの text/html → webToMd（js）→ .md の文字
- *
- * **Markdown への変換処理を2つ書かない**ことがこの機能の基本方針のため、この試験もその点を
- * 確認する。`webToMd` は HTML を整えるだけで、Markdown に変換するのは画面の書き戻しと同じ
- * `blockToMd`。整え方が足りないと、見出しも一覧も一行の文字になって出力されるため。
- *
- * 確認するのは次の7つ:
- *   1. 不要な要素（script・nav・隠してある要素）が落ちること
- *   2. コンテナ（div・section）が外れて、中の構造が残ること
- *   3. 相対のリンク先が、絶対の URL になること
- *   4. 画像が `![](…)` として残り、アクセス解析用の 1px の画像は落ちること
- *   5. コードブロック（`<pre>`）が ``` で囲まれること
- *   6. ページのタイトルから、末尾のサイト名が落ちること（`clipTitle`）
- *   7. 本文と思われる部分だけを取得できること（`bestPart`）
- *
- * **6と7も、切り出した範囲の中で確認する。** この試験は切り出した範囲（`richBlock` から
- * 「薄い包み」の行まで）だけを読み込んで実行するため、`clipTitle` と
- * `bestPart` が範囲の外へ移ると、この試験が失敗する。iPhone 版は
- * この2つを、デスクトップ版と同じ切り出した範囲から呼び出す。範囲の外へ移ると、iPhone 版だけ
- * ウェブページを取り込めなくなるため。
- *
- *     node scripts/web-test.js
- */
+ * 実行方法は `node scripts/web-test.js` である。詳しい説明: docs/source-notes.ja.md */
 'use strict';
 const fs = require('fs');
 const path = require('path');
@@ -150,12 +127,8 @@ const PARTS = [
         '## 本題\n\n' + 'は'.repeat(200) + '\n\n' + 'に'.repeat(200)],
 ];
 
-// **切り出した範囲に、caret の位置を記録する関数があること**を確認する（依頼 461）。
-//
-// iPhone の「表示」画面は、絵文字を入力する前に、記録した位置へ caret を戻す。デスクトップ版は
-// 総ざらいで実際に操作して確認しているが、iPhone 版は操作できないため、**2つの関数が
-// 切り出した範囲の中にあること**だけを確認する。`clipTitle` が範囲の外へ移って
-// iPhone 版だけ取り込めなくなる、という不具合と同じ形を防ぐため。
+// caret の位置を記録する関数と戻す関数が、iPhone 版と共用する paper.js にあることを確認する（依頼 461）。
+// paper.js から外すと、iPhone 版だけ、絵文字の入力の後に caret を戻せない。
 let bad = 0;
 for (const name of ['markCaret', 'caretBack']) {
     if (typeof globalThis[name] !== 'function') {
@@ -188,11 +161,8 @@ for (const [name, html, want] of PARTS) {
     console.log('  結果: ' + JSON.stringify(got));
 }
 
-// **「Web からインポート」は、入力した URL を core に渡し、core が返した URL を取得する。**
-// `https://` を省略した URL に `https://` を補う決まりは core（`weburl`）にあり、Rust の試験
-// （`ページの_url_も_https_を補う`）が確認する。ここでは、デスクトップ版の `cmdClip` が core に
-// 問い合わせ、その答えをそのまま取得に使うことを確認する。入力した文字をそのまま渡すと、
-// 「example.com/a」は「URL の形になっていません」で失敗するため。
+// 「Web からインポート」の `cmdClip` が、入力した URL を core に渡し、core が返した URL を取得することを確認する。
+// `https://` を補う処理は core（`weburl`）にあり、Rust の試験（`ページの_url_も_https_を補う`）が確認する。
 async function clipTest() {
     const at = src.indexOf('async function cmdClip() {');
     if (at < 0) { console.log('✗ gui/screen/ から cmdClip を切り出せません'); return 1; }

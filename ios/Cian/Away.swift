@@ -1,14 +1,7 @@
 import SwiftUI
 
-/// **購読する予定表**（依頼 456・iPhone 版）。
-///
-/// Google カレンダーの非公開 URL も、iCloud の公開リンクも、内容は同じ形式（iCal）である。
-/// 内容を読み取るのは core（`ics`）で、**デスクトップ版と同じ処理**を使う。このため、
-/// 同じ URL を貼り付けると、デスクトップ版と iPhone 版に同じ予定が同じ日に表示される。
-///
-/// **URL は、この iPhone の中だけに保存する。** URL を知っている人は予定をすべて
-/// 参照できるため、キーと同じように扱う。ノートにも `.amber/` にも書かない。
-/// `.amber/` はフォルダと一緒に同期されるため。
+/// 購読する予定表（依頼 456）。iCal 形式の URL から予定を取得し、デスクトップ版と同じ core の `ics` で読み取る。
+/// URL を知っている人は予定を参照できるため、URL は iPhone の中だけに保存し、同期しない。
 @MainActor
 enum Away {
     struct Feed: Identifiable, Hashable {
@@ -44,7 +37,7 @@ enum Away {
         }
     }
 
-    /// 予定表を取得する。**`http`/`https` だけを受け付ける**（`Clipping` と同じ理由）。
+    /// 予定表を取得する。15 秒で中止し、8MB を超える場合はエラーにする。
     static func fetch(_ url: URL) async throws -> String {
         var ask = URLRequest(url: url, timeoutInterval: 15)
         ask.setValue("amber (+calendar)", forHTTPHeaderField: "User-Agent")
@@ -70,9 +63,7 @@ enum Away {
     }
 
     /// 購読しているすべての予定表から、指定した月の予定を返す。
-    ///
-    /// **1 つの予定表を取得できなくても、ほかの予定表の予定は表示する。**
-    /// 1 つのサーバーの障害ですべての予定が表示されなくなると、カレンダーとして使えないため。
+    /// 取得できない予定表は除き、ほかの予定表の予定を表示する。
     static func month(_ year: Int, _ month: Int) async -> [Calendaring.Slot] {
         var out: [Calendaring.Slot] = []
         for f in feeds {
@@ -179,8 +170,7 @@ struct Feeds: View {
     }
 
     private func add() {
-        // **`webcal://` の URL も受け付ける**（依頼 725）。iCloud の公開カレンダーの共有リンクが
-        // この形式のため。読み替えは core の 1 か所で行う（デスクトップ版も同じ処理を呼び出す）。
+        // `webcal://`（iCloud の共有リンクの形式）を `https://` に読み替える（依頼 725）。
         let typed = (try? Cian.call("icsurl", ["url": url]))?["url"] as? String ?? url
         guard let u = Clipping.reach(typed) else {
             trouble = "URL の形になっていません"

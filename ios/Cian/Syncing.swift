@@ -1,16 +1,8 @@
 import Foundation
 import SwiftUI
 
-/// **iPhone 版の同期を実行する**（依頼 500）。デスクトップ版の `syncNow`（`gui/screen/sync.js`）と同じ処理である。
-///
-/// **何をするかの判断は core（`syncplan`）が行い、ファイルの送受信はこのクラスが行う。**
-/// このクラスは、Google Drive のファイルの一覧を取得し、core から手順の一覧を受け取り、
-/// 1 件ずつ実行し、完了した分だけを core に記録させる（`synced`）。
-/// 途中で接続が切れても、完了した分は記録に残るため、次回は続きから実行する。
-///
-/// 同期を実行する時機は、保存の 3 秒後・30 秒ごと・アプリが前面に出たとき・サインインしたときである。
-/// **入力の途中のノートは変更しない。** ダウンロードしたノートは、未保存の変更が無いタブだけを
-/// 読み込み直す。未保存の変更があるタブは、保存の際のマージ（`Desk.save`）に任せる。
+/// Google Drive との同期を実行する（依頼 500・デスクトップ版の `syncNow` と同じ）。
+/// 手順は core（`syncplan`）が決める。詳しい説明: docs/source-notes.ja.md
 @MainActor
 final class Syncing: ObservableObject {
     static let shared = Syncing()
@@ -26,8 +18,8 @@ final class Syncing: ObservableObject {
     /// 同期の直後の件数（数秒だけ表示する）。
     @Published var fresh: Report?
 
-    /// 自動で同期するかどうか。**総ざらいは自動の同期を止めてから、1 つずつ操作する。**
-    /// 手動で呼び出す `now("手")` は、自動の同期を止めていても実行される。
+    /// 自動で同期するかどうか。総ざらいは、操作の途中で同期が始まらないように false にする。
+    /// 手動の `now("手")` は、false の場合も実行する。
     var auto = true
     weak var store: NotesStore?
     weak var desk: Desk?
@@ -41,7 +33,7 @@ final class Syncing: ObservableObject {
         var up = 0, down = 0, gone = 0, clash = 0, moved = 0, eyes = 0
         var trouble: [String] = []
         var touched: Set<String> = []
-        /// 保存ディレクトリごとの件数（保存ディレクトリの名前 → その件数・依頼 511）。
+        /// 保存ディレクトリの名前ごとの件数（依頼 511）。
         var places: [String: Report] = [:]
     }
 
@@ -50,8 +42,8 @@ final class Syncing: ObservableObject {
         store.places.filter { $0.sync == "drive" && store.url(of: $0) != nil }
     }
 
-    /// Drive のファイルの一覧のうち、この保存ディレクトリの分を返す（パスは保存ディレクトリからの相対パスにする）。
-    /// **1 つ目の保存ディレクトリは `ambər` の直下、2 つ目以降は `ambər/<at>/` に保存する**（デスクトップ版の `remoteOf` と同じ）。
+    /// Drive のファイルの一覧から、指定した保存ディレクトリの分を、相対パスにして返す。
+    /// 保存先は、1つ目が `ambər` の直下、2つ目以降が `ambər/<at>/` である（デスクトップ版の `remoteOf` と同じ）。
     private static func remoteOf(_ all: [Drive.Remote], _ place: NotesStore.Place, _ places: [NotesStore.Place]) -> [Drive.Remote] {
         let others = places.map(\.at).filter { !$0.isEmpty && $0 != place.at }
         let pre = place.at.isEmpty ? "" : place.at + "/"
@@ -68,9 +60,8 @@ final class Syncing: ObservableObject {
         return out
     }
 
-    /// Drive のサインインの状態を読み込む。アプリを開いた直後に 1 回呼び出す。
-    /// サインインしている場合は、30 秒ごとの同期を開始し、6 秒後に 1 回同期する。
-    /// サインインしていない場合は、30 秒ごとの同期を止める。
+    /// Drive のサインインの状態を読み込む。アプリを開いた直後と、サインイン・サインアウトの後に呼び出す。
+    /// サインインしている場合は 30 秒ごとの同期を始め、していない場合は止める。
     func load() {
         signedIn = Drive.shared.signedIn
         who = Drive.shared.who
@@ -123,8 +114,8 @@ final class Syncing: ObservableObject {
                 let one = await carry(place, Self.remoteOf(all, place, store.places), store)
                 add(one, place.name, store.many ? place.name + " › " : "")
             }
-            // **ほかの人から受け取った共有フォルダを同期する**（RQ-F-SYN-23・デスクトップ版の `syncInbox` と同じ）。
-            // 受け取るフォルダは、1 つ目の保存ディレクトリの直下に置く。名前は core（`receive`）が決める。
+            // ほかの人から受け取った共有フォルダを同期する（RQ-F-SYN-23・デスクトップ版の `syncInbox` と同じ）。
+            // 1つ目の保存ディレクトリの直下に置き、フォルダの名前は core（`receive`）が決める。
             if let inbox = snap.inbox,
                let place = targets.first(where: { $0.at.isEmpty }) ?? targets.first,
                let root = store.url(of: place)?.path {
@@ -163,11 +154,8 @@ final class Syncing: ObservableObject {
         return report
     }
 
-    /// 1 つの保存ディレクトリを同期する。`remote` はその保存ディレクトリの分の一覧（相対パス）である。
-    ///
-    /// core（`syncplan`・`synced`）は、1 つの保存ディレクトリだけを対象に判断する。
-    /// 同期の記録（`.amber/sync.json`）も、その保存ディレクトリの中にある。
-    /// このため、Drive 上のパスにだけ、先頭に `pre` を付ける。
+    /// 1つの保存ディレクトリを同期する。`remote` は、保存ディレクトリからの相対パスの一覧である。
+    /// core は1つの保存ディレクトリだけを扱うため、先頭に付ける `pre` は Drive 上のパスにだけ使う。
     private func carry(_ place: NotesStore.Place, _ remote: [Drive.Remote], _ store: NotesStore) async -> Report {
         guard let root = store.url(of: place)?.path else { return Report(reason: place.name) }
         return await carryAt(root, pre: place.at.isEmpty ? "" : place.at + "/", into: nil, remote, store, name: place.name)
@@ -186,8 +174,8 @@ final class Syncing: ObservableObject {
         var moved: [String] = []
     }
 
-    /// 1 つのフォルダを同期する。`into` は、受け取った共有フォルダの Drive 上の ID である（RQ-F-SYN-23）。
-    /// `into` がある場合は、アップロードと改名をそのフォルダの中で行う。
+    /// 1つのフォルダを同期する。`into` は、受け取った共有フォルダの Drive 上の ID である（RQ-F-SYN-23）。
+    /// `into` がある場合は、アップロードと改名を共有フォルダの中で行う。
     private func carryAt(_ root: String, pre: String, into: String?, _ remote: [Drive.Remote], _ store: NotesStore,
                          name: String) async -> Report {
         var c = Carrying(root: root, pre: pre, into: into, remote: remote, store: store, report: Report(reason: name))
@@ -231,9 +219,8 @@ final class Syncing: ObservableObject {
                 let text = Self.asFiled(try Cian.call("read", ["path": at]))
                 newId = try await Drive.shared.upload(rel: c.pre + rel, text: text, print: print, id: id.isEmpty ? nil : id, into: c.into)
             }
-            // アップロードした内容のハッシュを渡す（依頼 675・デスクトップ版と同じ）。渡さないと、
-            // 同期の途中で入力した文字までアップロード済みとして記録され、
-            // あとで Drive 側の変更で上書きされるため。
+            // アップロードした内容のハッシュを渡す（依頼 675・デスクトップ版と同じ）。
+            // 渡さないと、同期の途中で入力した文字も送信済みと記録され、Drive 側の変更で上書きされるため。
             c.done.append(["rel": rel, "id": newId, "tag": print, "hash": print])
             c.report.up += 1
         case "down":
@@ -248,7 +235,8 @@ final class Syncing: ObservableObject {
             c.report.down += 1
             c.report.touched.insert(at)
         case "drophere":
-            // Drive 側で削除され、iPhone 側では変更していないファイルは、ゴミ箱へ移す（完全には削除しない）。
+            // Drive 側で削除され、iPhone 側では変更していないファイルを、iOS の `trashItem` で移動する。
+            // 移動できない場合は、ファイルを完全に削除する。
             let url = URL(fileURLWithPath: at)
             do { try FileManager.default.trashItem(at: url, resultingItemURL: nil) }
             catch { try FileManager.default.removeItem(at: url) }
@@ -405,7 +393,7 @@ final class Syncing: ObservableObject {
     }
 
     /// ファイルに保存されている内容と同じ本文を返す（依頼 676・デスクトップ版の `asFiled` と同じ）。
-    /// `read` の `text` は末尾の改行を含まないため、そのままマージすると最後の行が次の行とつながるため。
+    /// `read` の `text` は末尾の改行を含まず、マージすると最後の行が次の行とつながるため、改行を補う。
     private static func asFiled(_ r: [String: Any]) -> String {
         let text = r["text"] as? String ?? ""
         return (r["trailing_eol"] as? Bool ?? false) ? text + "\n" : text
@@ -418,7 +406,7 @@ final class Syncing: ObservableObject {
 }
 
 extension Desk {
-    /// ダウンロードしたノートを、**未保存の変更が無いタブだけ**読み込み直す（依頼 500）。
+    /// ダウンロードしたノートを、未保存の変更が無いタブだけ読み込み直す（依頼 500）。
     func pull(_ paths: Set<String>, _ store: NotesStore) {
         for at in tabs.indices where paths.contains(tabs[at].note.path) && !tabs[at].dirty {
             let id = tabs[at].id
@@ -427,7 +415,7 @@ extension Desk {
         }
     }
 
-    /// Drive 側で名前が変更されたノートを開いているタブがあれば、そのタブを新しいパスのノートに差し替える。
+    /// Drive 側で名前が変更されたノートのタブを、新しいパスのノートに差し替える。
     func moved(from: String, to: String, _ store: NotesStore) {
         guard let at = tabs.firstIndex(where: { $0.note.path == from }) else { return }
         guard let got = try? Cian.call("note", ["path": to]), let note = Note(got) else { return }

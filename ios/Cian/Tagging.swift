@@ -1,11 +1,7 @@
 import SwiftUI
 
-/// ノート 1 件のタグを編集するシートである。
-///
-/// フォルダに既にあるタグを候補として表示し、利用者が選択できるようにする。
-/// 利用者に同じタグを入力し直させないためである。入力し直すと、たとえば
-/// 「仕事」と「 仕事」（先頭に空白がある）のように、見た目がほぼ同じ別のタグが
-/// 作成され、画面には何も警告が表示されない。
+/// ノート1件のタグを編集するシート。フォルダに既にあるタグを、候補として表示する。
+/// 入力し直すと、表記が少し異なる別のタグができるため、候補から選択できるようにする。
 struct Tagging: View {
     @Binding var tags: [String]
     let known: [String]
@@ -40,8 +36,7 @@ struct Tagging: View {
                         Button("作る") { add(typed) }
                             .disabled(clean(typed).isEmpty)
                     }
-                    // フォルダに既にあるタグのうち、このノートに
-                    // まだ付いていないタグを候補として表示する。
+                    // フォルダに既にあるタグのうち、編集中のノートに付いていないタグを候補として表示する。
                     ForEach(known.filter { !tags.contains($0) }, id: \.self) { t in
                         Button("#\(t)") { add(t) }
                     }
@@ -56,8 +51,7 @@ struct Tagging: View {
     }
 
     /// 入力された文字から、前後の空白と `#` を取り除いてタグにする。
-    /// 利用者が `#` を入力するのは、タグがどの画面でも `#仕事` の形で表示されるためである。
-    /// `#` を付けたまま保存すると、表示が `##仕事` になる。
+    /// `#` を付けたまま保存すると、画面に `##仕事` と表示されるため。
     private func clean(_ s: String) -> String {
         s.trimmingCharacters(in: .whitespacesAndNewlines)
             .trimmingCharacters(in: CharacterSet(charactersIn: "#"))

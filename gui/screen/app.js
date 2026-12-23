@@ -1,11 +1,7 @@
 'use strict';
 // 過去バージョン・シートと確認の画面・起動の処理（boot）。
 
-/// 履歴を表示する。対象はノートでもフォルダでもよい。
-///
-/// **過去のバージョンに戻しても、いまのバージョンは失わない。** 戻す前にいまの内容を一世代
-/// 残すため、戻したあとでも元に戻せる。これが無いと「戻す」は取り返しの
-/// つかない操作になり、利用者が押下をためらうため。
+/// ノートまたはフォルダの履歴を表示し、選んだ過去のバージョンの表示・復元・保護を行う。
 async function cmdHistory(at, isBook) {
     const path = at || (state.open && state.open.path);
     if (!path) { say('ノートかフォルダを選んでください'); return; }
@@ -58,7 +54,7 @@ async function cmdHistory(at, isBook) {
         await openGuestText(pick.when + ' のバージョン', old);
         return;
     }
-    // **戻す前に、いまの内容を一世代残す。** 戻したあとでも元に戻せるようにするため。
+    // 戻す前に、いまの内容を1世代残す。戻したあとでも、戻す前の内容に復元できるようにするためである。
     await ask('keep', { root, path: note, gap: 0, force: true });
     await ask('write', { path: note, text: old, force: true });
     await reload({});
@@ -66,10 +62,8 @@ async function cmdHistory(at, isBook) {
     say(pick.when + ' のバージョンに戻しました（いまのバージョンも残してあります）');
 }
 
-/// 過去のバージョンを、参照のみのノートとして開く。
-///
-/// **いまのノートは書き換えない。** 利用者が内容を確認してから戻すかを決められないと、
-/// 名前と日付だけで決めることになるため。
+/// 過去のバージョンを、いまのノートを書き換えずに、参照のみのノートとして開く。
+/// 利用者が内容を確認してから、戻すかどうかを決められるようにするためである。
 async function openGuestText(title, text) {
     const at = await window.amber.scratch(title + '.md', text);
     if (!at) return;
@@ -78,36 +72,21 @@ async function openGuestText(title, text) {
 
 // ダイアログ
 
-/// コマンドを選ぶ・文字を入力する・一つ選ぶ、の三つを 1 つのダイアログで行う。
-///
-/// **ダイアログを3 つに分けない。** 別々に書くと、少しずつ異なる「Esc で閉じる」処理が3 つでき、
-/// そのうち一つだけ閉じなくなる不具合が起きやすいため。ダイアログを閉じる処理はここだけにする。
-///
-/// `items` があれば選ぶダイアログ、無ければ文字を入力するダイアログになる。返すのは選んだ値
-/// （または入力した文字）で、利用者が取り消したときは `null`。
+/// 開いているダイアログの結果を受け取る関数。コマンドの選択・文字の入力・項目の選択は、`sheet` の
+/// 1つのダイアログで行う。別々に作ると、Esc で閉じる処理などの動作に違いが生じるためである。
 let sheetDone = null;
 
-/// アプリの名前を、ロゴの表記で表示するための HTML。
-///
-/// **ここだけ HTML を通す。** タイトル（`.hd`）と補足（`.foot`）は
-/// `textContent` のままにする。タイトルと補足にはノートの名前が入る（「ゴミ箱へ
-/// 入れる」など）ため、HTML として扱うと、利用者が書いた文字がタグとして解釈されるため。
-/// アプリの名前は amber が書いた固定の文字列なので、ここだけ HTML を通してよい。
+/// アプリの名前を、ロゴの表記で表示するための HTML（依頼 331）。ダイアログで HTML を使うのは名前の欄だけである。
+/// タイトル（`.hd`）と補足（`.foot`）は、利用者が書いた文字が入るため `textContent` で表示する。
 const BRAND = 'amb<span class="s">ə</span>r';
 
-/// 一度に描画する行の上限。**絞り込みの対象の数ではなく、描画する数である。**
+/// 一度に描画する行数の上限。絞り込みの対象の件数には、上限が無い。
 const SHEET_ROWS = 200;
 
 /// 一覧のダイアログの見出し・説明・入力欄を、渡された内容で表示する。
 function sheetFrame(veil, input, { title, value, placeholder, items, foot, bare, brand }) {
-    // **選択肢が4つ以下の場合は、入力欄を表示しない。**
-    //
-    // 選択肢が少なく、絞り込む必要が無いため。また、「はい／やめる」の二択に
-    // 入力欄が表示されていると「何か入力するものがある」ように見え、
-    // 利用者の操作が止まるため（ゴミ箱へ入れるときも同じ）。
-    //
-    // 入力欄の要素は削除しない。上下キーと Enter キーを受けているのはこの欄なので、
-    // 削除するとキーボードで選べなくなるため。表示しないだけにする。
+    // 選択肢が4つ以下の場合は、入力欄を表示しない。絞り込む必要が無いためである。
+    // 要素は残す。上下キーと Enter キーを入力欄が受け取っており、削除するとキーボードで選べないためである。
     const few = items ? items.length <= 4 : false;
     veil.querySelector('#sheet').classList.toggle('bare', bare ?? few);
     const plate = veil.querySelector('.brand');
@@ -141,7 +120,7 @@ function sheetHtml(shown, total, at) {
             + (i.key ? '<span class="k">' + escapeHtml(keyText(i.key)) + '</span>' : '')
             + '</div>';
     }).join('')
-        // **表示しなかった件数を表示する。** 通知せずに省略すると、利用者には項目が「無い」ように見えるため。
+        // 描画しなかった件数を表示する。件数が無いと、利用者には項目が存在しないように見えるためである。
         + (total > shown.length
             ? '<div class="more">ほか ' + (total - shown.length)
               + ' 件。入力すると絞り込めます</div>'
@@ -159,38 +138,26 @@ function sheet({ title, value, placeholder, items, foot, bare, brand }) {
     const draw = () => {
         if (!items) { list.innerHTML = ''; return; }
         const q = input.value.trim().toLowerCase();
-        // 入力した文字を、名前のどこかに含むものを残す。**部分一致で判定する。** 利用者が
-        // 覚えているのはたいてい名前の途中の一語で、先頭ではないため。
+        // 入力した文字を、名前か補足のどこかに含む項目を残す。
+        // 利用者が入力する語は、名前の先頭ではなく途中の語である場合が多いためである。
         const hit = items.filter((i) => {
-            // **合言葉のある項目は、利用者が合言葉を入力するまで表示しない**（依頼 473）。
-            // 合言葉は、項目の `word` に入っている。初めて amber を使う
-            // 利用者の一覧に、会社向けの項目が混ざらないようにするため。
+            // 合言葉のある項目は、利用者が合言葉を入力するまで表示しない（依頼 473）。合言葉は `word` にある。
+            // 会社向けの項目を、初めて amber を使う利用者の一覧に表示しないためである。
             if (i.word) return q.includes(i.word);
             return !q || (i.name + ' ' + (i.sub || '')).toLowerCase().includes(q);
         });
-        // **絞り込みは全件から行い、描画は先頭の行だけにする。**
-        //
-        // 「何をしますか」はノートも行き先も一覧に含む（依頼 414）ため、
-        // 項目の数は利用者のノートの数になる。千件のノートがある場合、
-        // 1回のキー入力ごとに千行を組み立て直すことになるため。
-        // **検索の範囲は狭めない**（入力すれば、下にあった項目も上に表示される）。
+        // 全件から絞り込み、描画は先頭の `SHEET_ROWS` 行だけにする。「何をしますか」の一覧にはノートも含まれ
+        // （依頼 414）、全件を描画すると、1回のキー入力ごとに千行以上を組み立てる場合があるためである。
         const shown = hit.slice(0, SHEET_ROWS);
-        // **見出しの行は選択の対象にしない。** 押しても何も起きない行が
-        // 選択されていると、開いた直後に押した Enter キーが何も実行しないため
-        // （「何をしますか」の一行目が見出しである）。
+        // 見出しの行は選択の対象にしない。
+        // 見出しを選択していると、利用者が Enter キーを押しても何も実行されないためである。
         const pickable = shown.filter((i) => !i.head);
         at = Math.min(at, Math.max(pickable.length - 1, 0));
         list.innerHTML = sheetHtml(shown, hit.length, at);
         for (const row of list.querySelectorAll('.it')) {
             row.onclick = () => closeSheet(pickable[Number(row.dataset.n)].value);
-            // **マウスを乗せた行を選択する**（依頼 613）。
-            //
-            // キーボードだけが `.on` を動かすと、「はい」にマウスを乗せて押下しているのに、
-            // 強調表示は「いいえ」のままになる。押下する直前の画面の表示と、押下して起きることが
-            // 一致しないため。特にゴミ箱の「はい／いいえ」で問題になる。
-            //
-            // **一覧を描き直さずに、強調表示だけを移す。** 一行ごとに組み立て直すと、
-            // 千行の一覧でマウスを動かすたびに全体を描画することになるため。
+            // マウスを乗せた行を選択する（依頼 613）。押下する行と、強調して表示する行を一致させるためである。
+            // 一覧は描き直さず、強調の `.on` だけを移す。マウスを動かすたびに全部の行を描画しないためである。
             row.onmouseenter = () => {
                 const k = Number(row.dataset.n);
                 if (k === at) return;
@@ -207,21 +174,16 @@ function sheet({ title, value, placeholder, items, foot, bare, brand }) {
     input.oninput = () => { at = 0; draw(); };
     input.onkeydown = (e) => {
         e.stopPropagation();
-        // **変換中の Enter キーは、変換の確定として扱い、ダイアログの決定にはしない。**
-        //
-        // 決定として扱うと、「さかな」→「魚」を Enter キーで確定した瞬間にダイアログが閉じ、
-        // 「魚の目」と入力するつもりが「魚」というフォルダが作成されるため。
-        // `isComposing` は変換中に真になる。`isComposing` に対応しない環境では、
-        // `keyCode 229` で同じ状態を判定する（古い実装が残っているため）。
+        // 変換中の Enter キーは変換の確定として扱い、ダイアログを決定しない。変換中は `isComposing` が真になる。
+        // `isComposing` を使えない環境では、`keyCode` が 229 かどうかで変換中かを判定する。
         if (e.isComposing || e.keyCode === 229) return;
         if (e.code === 'Escape') { e.preventDefault(); closeSheet(null); return; }
         if (!items) {
             if (isEnter(e)) { e.preventDefault(); closeSheet(input.value); }
             return;
         }
-        // **矢印キーと Enter キーで移動するのは、描画してある行だけにする。** 描画していない行へ
-        // 移動すると、選択が画面の外へ消えたように見えるため（描画する数には
-        // 上限 `SHEET_ROWS` がある）。
+        // 矢印キーと Enter キーの対象は、描画した行だけにする（上限は `SHEET_ROWS`）。
+        // 描画していない行へ移動すると、選択中の行が画面に表示されないためである。
         const hit = items.filter((i) => {
             const q = input.value.trim().toLowerCase();
             return !q || (i.name + ' ' + (i.sub || '')).toLowerCase().includes(q);
@@ -233,7 +195,7 @@ function sheet({ title, value, placeholder, items, foot, bare, brand }) {
             if (hit[at]) closeSheet(hit[at].value);
         }
     };
-    // ダイアログの外側の幕を押下したら取り消す。**ダイアログの中を押下しても閉じない。**
+    // ダイアログの外側の幕を押下したら取り消す。ダイアログの中を押下しても閉じない。
     veil.onmousedown = (e) => { if (e.target === veil) closeSheet(null); };
     return new Promise((resolve) => { sheetDone = resolve; });
 }
@@ -254,7 +216,7 @@ const askText = (title, value, foot) => sheet({ title, value, foot });
 const askPick = (title, items, foot, bare, brand) =>
     sheet({ title, items, placeholder: '絞り込む', foot, bare, brand });
 
-/// はい／いいえを確認するダイアログ。**取り返しのつかない操作の確認だけに使う。**
+/// はい／いいえを確認するダイアログを表示し、「はい」なら真を返す。元に戻せない操作の確認だけに使う。
 function askYes(title) {
     return sheet({ title, bare: true, items: [
         { name: 'はい', value: true },
@@ -272,9 +234,8 @@ const escapeAttr = escapeHtml;
 
 /// 設定から保存ディレクトリの一覧を読み、state.places と state.root に入れる。
 function bootPlaces(saved) {
-    // 保存ディレクトリ（依頼 511）。**以前の設定 `root` から引き継ぐ。** 設定に
-    // `places` が無い場合は、いままでの `root` を一つ目の保存ディレクトリにする（同期は
-    // いままで通り Drive）。ここでは設定を書き戻さない（起動しただけで設定を書き換えないため）。
+    // 保存ディレクトリ（依頼 511）。設定に `places` が無い場合は、`root` を1つ目の保存ディレクトリにする。
+    // 起動しただけで設定が変わらないように、読み取った結果は設定に書き戻さない。
     const places = (Array.isArray(saved.places) ? saved.places : [])
         .filter((p) => p && typeof p.dir === 'string' && p.dir)
         .map((p) => ({
@@ -305,8 +266,8 @@ function bootCalendar(saved) {
     if (Array.isArray(saved.calOrder)) calOrder = saved.calOrder.filter((k) => typeof k === 'string');
     if (typeof saved.calMe === 'string') calMe = saved.calMe;
     if (saved.calNames && typeof saved.calNames === 'object') calNames = { ...saved.calNames };
-    // 表示する時間帯（依頼 562）。**矛盾する組み合わせは読み込まない。**
-    // 終わりが始まりより前だと、時間が一つも無い表になるため。
+    // 表示する時間帯（依頼 562）。終わりが始まりより前の組み合わせは読み込まない。
+    // 表示する時間が1つも無い表になるためである。
     if (Number.isInteger(saved.calFrom) && Number.isInteger(saved.calTill)
         && saved.calFrom >= 0 && saved.calTill <= 24 && saved.calTill > saved.calFrom) {
         calFrom = saved.calFrom;
@@ -314,8 +275,8 @@ function bootCalendar(saved) {
     }
     if (typeof saved.calHereColor === 'string' && /^#[0-9a-f]{6}$/i.test(saved.calHereColor)) calHereColor = saved.calHereColor;
     if (saved.calColors && typeof saved.calColors === 'object') calColors = saved.calColors;
-    // 予定表ごとに選んだ色（依頼 711）。**`#rrggbb` の形の値だけを読み込む。**
-    // 利用者が設定ファイルを手で書き換えた文字が、そのまま style に入らないようにするため。
+    // 予定表ごとに選んだ色（依頼 711）。`#rrggbb` の形の値だけを読み込む。
+    // 利用者が設定ファイルに手で書いた文字が、そのまま style に入らないようにするためである。
     if (saved.calShelfColors && typeof saved.calShelfColors === 'object') {
         calShelfColors = {};
         for (const [k, v] of Object.entries(saved.calShelfColors)) {
@@ -332,18 +293,17 @@ function bootScreen(saved) {
     }
     moreMarks = !!saved.moreMarks;
     drawMarks();
-    // **上部のバーのアイコンを先に表示する。** ノートを一つも開かないまま終わる起動もある
-    // （初めて起動したときなど）。そのとき設定の ⚙ が表示されていないと、
-    // 保存場所を設定する手段がどこにも無いため。
+    // 上部のバーのアイコンを、ノートを開く前に表示する。初めて起動したときはノートを開かず、
+    // ⚙ が表示されていないと、利用者が保存場所を設定できないためである。
     drawIcons();
     applyView();
-    // ドラッグして列の幅を変える縦棒（依頼 596）。**保存した幅を先に戻してから**有効にする。
+    // 列の幅をドラッグで変える縦棒（依頼 596）を有効にし、保存した幅を反映する。
     grabsUp();
     if (typeof saved.railWidth === 'number') setPaneWidth('rail', saved.railWidth);
     if (typeof saved.listWidth === 'number') setPaneWidth('list', saved.listWidth);
     if (saved.railOff) { railOff = true; document.body.classList.add('norail'); }
     if (saved.listOff) { listOff = true; document.body.classList.add('nolist'); }
-    // この時点ではエディタはまだ無い。vim モードはエディタを作成したときに反映する（`makeEditor` の末尾）。
+    // vim モードの設定だけを読み込む。エディタは後で作成するため、`makeEditor` の末尾が反映する。
     if (saved.vim) vimOn = true;
     if (saved.autoSave === false) autoSave = false;
     if (Array.isArray(saved.faces)) usedFaces = saved.faces.slice(0, 24);
@@ -352,7 +312,7 @@ function bootScreen(saved) {
     setFont(fontStep, true);
     setCalFont(typeof saved.calFontStep === 'number' ? saved.calFontStep : 0, true);
     if (saved.order) order = saved.order;
-    // **並び順の向きを保存していない古い設定でも読み込む。** 向きが無い場合は、その並び順の初期設定を使う。
+    // 設定に並び順の向きが無い場合は、並び順ごとの初期設定の向きを使う。
     if (typeof saved.orderAsc === 'boolean') asc = saved.orderAsc;
     else asc = order === 'title';
     if (saved.tocOn) tocOn = true;
@@ -363,12 +323,8 @@ function bootScreen(saved) {
 
 /// 前回開いていたタブと、表示していたノートを開き直す。
 async function restoreTabs(saved) {
-    // **前回開いていたタブを復元する。** iPhone 版が前回の状態を保存しているのと同じ考え方である。
-    // 閉じて開くたびにタブが一つに戻ると、作業画面として使えないため。
-    //
-    // 保存したパスのうち**いまフォルダにあるものだけ**を並べる（削除・移動したノートを
-    // 並べると、押下できないタブが残るため）。内容はまだ読まない。押下されたタブ
-    // だけ読めば足りるため（`restoreTab` が空を返せば、そこで読む）。
+    // 前回開いていたタブのうち、ノートがフォルダに残っているものを復元する。
+    // ノートの内容は、利用者がタブを押下したときに読み込む。
     const back = (saved.tabs || []).filter((at) => state.notes.some((n) => n.path === at));
     if (back.length) tabs = back.map((at) => ({ path: at, keep: null }));
     const first = (saved.open && back.includes(saved.open)) ? saved.open : back[0];
@@ -380,11 +336,8 @@ async function restoreTabs(saved) {
 
 (async function boot() {
     if (MAC) document.body.classList.add('mac');
-    // **ボタンのツールチップに書いてあるキーも、実行中の OS の表記にする。**
-    //
-    // `index.html` には `title="言葉で探す（⌘F）"` のように直接書いてあるものが
-    // ある。Windows には `⌘` というキーが無いため、そのままでは**押せないキーの案内**が
-    // 表示される。起動時に一度だけすべての要素を走査して言い換える（`keyText` と同じ処理を使う）。
+    // ツールチップに書いてあるキーを、Windows の表記に書き換える。`index.html` には
+    // `title="言葉で探す（⌘F）"` のように書いてあり、Windows のキーボードには `⌘` が無いためである。
     if (!MAC) {
         for (const n of document.querySelectorAll('[title]')) {
             const t = n.getAttribute('title');
@@ -393,8 +346,8 @@ async function restoreTabs(saved) {
         }
     }
     el('blankmark').innerHTML = mark(54);
-    // **どのビルドかを、画面を描画する前に確定する**（依頼 602）。あとで確定すると、
-    // 会社向けのビルドでも最初の一瞬だけ Drive のラベルが表示されるため。
+    // 会社向けのビルドかどうかを、画面を描画する前に確定する（依頼 602）。
+    // 後で確定すると、会社向けのビルドでも、起動の直後に Drive のラベルが表示されるためである。
     await officeReady;
     const saved = await window.amber.recall();
     bootPlaces(saved);
@@ -422,7 +375,7 @@ async function restoreTabs(saved) {
         clearTimeout(t);
         t = setTimeout(async () => {
             const q = state.filter.trim();
-            // 検索語の解釈は core が行う。**キー入力のたびではなく、入力が止まってから一度だけ問い合わせる。**
+            // 検索語の解釈は core が行う。問い合わせは、キー入力のたびではなく、入力が止まってから1回だけ行う。
             state.groups = q ? ((await ask('terms', { q })).groups || []) : [];
             drawDrawers();
             drawList();
@@ -432,37 +385,30 @@ async function restoreTabs(saved) {
     await reload();
     await restoreTabs(saved);
 
-    // **初めて使う利用者には、ようこそ画面を表示する**（依頼 654）。表示は**一覧を読み終えてから**行う。
-    // 一覧も左の列もできていない画面に重ねると、閉じた瞬間に空の画面が表示されるため。
-    //
-    // また、会社向けの「保存場所はこれでよいか」の確認、案内（サンプルを開く）、
-    // 同期の確認（件数を数える）は、いずれも `state.notes` を参照する。
-    // `await reload()` の前に実行すると、ノートがあるのに `state.notes` が空のまま判定してしまうため。
-    //
-    // 会社向けのビルドかどうかは、`officeReady` が確定してから判定する。
+    // 初めて使う利用者には、一覧を読み終えてから、ようこそ画面を表示する（依頼 654）。
+    // 続けて表示する案内と同期の確認が、`reload` で読み込んだ `state.notes` を参照するためである。
     officeReady.then(async () => {
-        // **案内を表示するのは、この起動でようこそ画面を表示した利用者だけにする。**
-        // 以前から使っている利用者（`greeted` が保存されている利用者）の画面に、
-        // 突然案内を重ねないため。もう一度見たい利用者は ⌘⇧P の「はじめの案内」から表示できる。
+        // 案内は、今回の起動でようこそ画面を表示した利用者にだけ表示する。
+        // 以前から使っている利用者は、⌘⇧P の「はじめの案内」から表示できる。
         const road = await helloIfFirst(saved);
         if (!road) return;
-        // サインインまで完了した利用者には、**何を同期するかを先に表示する**（依頼 655）。
-        // アップロード先が決まる前には同期の確認を表示できないため、この位置に置く。
+        // サインインまで完了した利用者には、案内の前に、何を同期するかを表示する（依頼 655）。
+        // 同期の確認は、アップロード先が決まった後でないと表示できないためである。
         if (road === 'in') await firstSyncSheet();
         await tourIfFirst(saved);
     });
 
-    // **終日の予定は、その日に amber を開いた時点で通知する**（`ringAllday`）。
+    // 終日の予定は、予定の日に amber を開いた時点で通知する（`ringAllday`）。
     rangAllday = saved.rangAllday || {};
     await ringAllday();
     await catchUp();
-    // amber を開いたまま日付が変わると、「開いた時点」が来ないまま当日が過ぎるため、
-    // ウィンドウに戻った際、前回通知したときから**日付が変わっていれば**もう一度確認する。
+    // ウィンドウに戻ったときに、前回通知した日から日付が変わっていれば、終日の予定をもう一度確認する。
+    // amber を開いたまま日付が変わると、起動時の通知が行われないためである。
     window.addEventListener('focus', () => {
         if (dayOf(Date.now() / 1000) !== alldayOn) { ringAllday(); catchUp(); }
     });
 
-    // **未保存の変更がある場合は、閉じる前に保存する。**
+    // 未保存の変更がある場合は、閉じる前に保存する。
     window.addEventListener('beforeunload', (e) => {
         if (state.dirty) save();
         // 表示画面の文字を保存できない場合は、閉じる前に main.js が確認する（PAPER.ja.md 六章の戊）。

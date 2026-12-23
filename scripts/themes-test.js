@@ -1,15 +1,6 @@
 #!/usr/bin/env node
-/* **amber のテーマが cian と同じかを確認する試験**（依頼 495）。
- *
- *     node scripts/themes-test.js          # 隣のフォルダの cian と比較する（無ければ飛ばす）
- *     node scripts/themes-test.js --write  # cian から `gui/palettes.js` を作り直す
- *
- * 本人が決めたこと: 「全テーマを全く同一に合わせたい」。cian は
- * 18 の配色（`cian-core/src/theme.rs` の `PRESETS`）と、デスクトップ版の3つの装い（白磁・
- * 陰翳・端末譲り・`gui/index.html`）を持つ。amber は cian に依存しない（依存の向きは
- * cian → amber の一方向）ため、**配色の表のコピーを amber に持ち、この試験でコピーが古くなっていないか
- * を確認する**。cian 側で色が1つでも変わると、この試験が失敗する。
- */
+/* amber のテーマの色が、cian のテーマと同じかを確認する試験（依頼 495）。隣のフォルダに cian が無い場合は飛ばす。
+ * `node scripts/themes-test.js --write` で cian から作り直す。詳しい説明: docs/source-notes.ja.md */
 'use strict';
 const { screenSource } = require('./gui-source');
 const fs = require('node:fs');
@@ -18,8 +9,7 @@ const path = require('node:path');
 const here = path.dirname(__dirname);
 const cian = path.join(path.dirname(here), 'cian');
 const OUT = path.join(here, 'gui', 'palettes.js');
-/// iPhone 版の配色のコピー（Swift）。デスクトップ版の変数に変換した**あと**の色を持つ。変換の
-/// 計算は `palettes.js` の `amberVarsOf` だけで行い、デスクトップ版と iPhone 版で結果がずれないようにするため。
+/// iPhone 版の配色のコピー（Swift）。`palettes.js` の `amberVarsOf` で、デスクトップ版の変数に変換した後の色を持つ。
 const OUT_SWIFT = path.join(here, 'ios', 'Cian', 'Palettes.swift');
 const LABELS = { hakuji: '白磁', inei: '陰翳', terminal: '端末譲り' };
 
@@ -75,15 +65,8 @@ function render(palettes, looks) {
     const row = (p) => '    { name: ' + JSON.stringify(p.name) + ', '
         + FIELDS.map((k) => k + ': ' + JSON.stringify(p[k])).join(', ') + ' },';
     const look = (k) => '    ' + k + ': { ' + LOOK_VARS.map((v) => JSON.stringify(v) + ': ' + JSON.stringify(looks[k][v])).join(', ') + ' },';
-    return `/* **cian の配色のコピー**（依頼 495）。このファイルは手で編集しない。
- *
- *     node scripts/themes-test.js --write
- *
- * を実行すると、同じ階層の cian（\`crates/cian-core/src/theme.rs\` と \`gui/index.html\`）から作り直す。
- * 本人が決めた: 「全テーマを全く同一に合わせたい」。amber は cian のコードを参照しない
- * （依存は cian → amber の一方向）ので、配色の表をコピーして持つ。コピーが古くなった場合は
- * \`themes-test\` が失敗する。
- */
+    return `// cian の配色のコピー（依頼 495）。配色の表は手で編集せず、\`node scripts/themes-test.js --write\` で作り直す。
+// amber は cian のコードを参照しないため、表をコピーして持つ。詳しい説明: docs/source-notes.ja.md
 'use strict';
 
 /// 18 の配色。並び順は cian の \`:theme\` と同じ。
@@ -107,13 +90,8 @@ function renderSwift(js) {
         const vars = Object.entries(got.vars).map(([k, v]) => '"' + k + '": "' + v + '"').join(', ');
         return '        Palette(name: "' + n + '", label: "' + (LABELS[n] || n) + '", light: ' + got.light + ', vars: [' + vars + ']),';
     });
-    return `// **cian の配色のコピー**（依頼 499）。このファイルは手で編集しない。
-// 次のコマンドで、隣のフォルダの cian から生成し直す。
-//
-//     node scripts/themes-test.js --write
-//
-// デスクトップ版の \`gui/palettes.js\` と同じ元のデータから、同じ計算で生成するため。
-// 色は、デスクトップ版の 15 の変数に変換したあとの値を持つ。並び順は cian と同じ。
+    return `// cian の配色のコピー（依頼 499）。手で編集せず、\`node scripts/themes-test.js --write\` で作り直す。
+// 色は、デスクトップ版の 15 の変数に変換した後の値で、並び順は cian と同じである。
 
 /// 1つの配色。\`vars\` は画面（WKWebView）の CSS 変数にそのまま設定する。
 struct Palette {

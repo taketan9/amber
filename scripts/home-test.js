@@ -1,19 +1,6 @@
 #!/usr/bin/env node
-/* 試験用のホームフォルダ（`AMBER_TEST_HOME`）を指定したとき、利用者の実際のフォルダを
- * 1つも返さないかを確認する（依頼 717）。
- *
- *     node scripts/home-test.js
- *
- * macOS の Electron は、`$HOME` を変更しても `appData` と `documents` の場所を
- * 変更しない。そのため、この指定が無いと、試験と画面の撮影が**利用者の実際の
- * `amber.json` を読み書きする**。たとえば crmaine の撮影では、撮影した画面に
- * 利用者のノート一覧が表示され、カレンダーの表示の設定が書き換わる。
- *
- * この試験は Electron を起動せずに確認する。実際のアプリで同じことを確認するのは、
- * 総ざらいの最初の項目（`walk.mjs` で、試験用のホームフォルダが実際のフォルダを
- * 返さないことを確認する項目）と、`walk.sh` の最後に実際の設定が変わっていないことを
- * 確認する処理である。
- */
+/* 試験用のホームフォルダ（`AMBER_TEST_HOME`）を指定したとき、利用者のフォルダを1つも返さないかを確認する（依頼 717）。
+ * 実行方法は `node scripts/home-test.js` である。詳しい説明: docs/source-notes.ja.md */
 'use strict';
 const fs = require('fs');
 const path = require('path');
@@ -28,17 +15,13 @@ const ok = (yes, what, got) => {
     if (!yes) { bad++; if (got !== undefined) console.log('      ' + JSON.stringify(got)); }
 };
 
-// 試験用のホームフォルダを決める処理を切り出す
-//
-// `TEST_HOME` を決める処理と `testDirs` を、`main.js` からそのまま取得する。
-// コピーを試験すると、コピーと `main.js` の内容がずれても検出できないため。`process` は
-// 試験用の値に差し替えて渡す。実際の環境変数を読ませないためと、
-// `process.exit` の呼び出しを受け止めるため。
+// `TEST_HOME` を決める処理と `testDirs` を、`main.js` から切り出す。
+// `process` は試験用の値に差し替え、実際の環境変数の参照と、試験の終了（`process.exit`）を防ぐ。
 const from = main.indexOf('const TEST_HOME = (() => {');
-const to = main.indexOf('// **名前を先に決める。**');
+const to = main.indexOf("app.setPath('userData'");
 if (from < 0 || to < 0 || to < from) {
     console.error('gui/main.js から、試験用のホームフォルダを決める処理を切り出せません。'
-        + '`const TEST_HOME` から「名前を先に決める」までの並びが変わった可能性があります。');
+        + '`const TEST_HOME` から `app.setPath` までの並びが変わった可能性があります。');
     process.exit(2);
 }
 const body = main.slice(from, to);
@@ -63,15 +46,14 @@ console.log('試験用のホームフォルダを渡したとき、実際のフ�
         '設定の保存先・ドキュメント・ダウンロード・デスクトップの4つを返す', Object.keys(dirs));
     const outside = Object.values(dirs).filter((d) => !d.startsWith(home + path.sep));
     ok(outside.length === 0, 'すべて試験用のホームフォルダの下にある', outside);
-    // **実際のフォルダを1つも返さないことを確認する。** 対象は利用者のホームフォルダの下の決まったフォルダ。
+    // 利用者のホームフォルダの下にある、決まったフォルダを1つも返さないことを確認する。
     const real = require('os').homedir();
     const places = ['Library/Application Support', 'Documents', 'Downloads', 'Desktop']
         .map((d) => path.join(real, d));
     const leaked = Object.values(dirs).filter((d) => places.some((p) => d === p || d.startsWith(p + path.sep)));
     ok(leaked.length === 0, '実際のフォルダを1つも返さない', leaked);
-    // **フォルダの構成は crmaine（`CRMAINE_RECORD_HOME`）と同じにする。** 同じ
-    // ホームフォルダを渡すと、crmaine の中の amber と単体の amber が同じ試験用の
-    // amber.json を参照するため。
+    // フォルダの構成が、crmaine（`CRMAINE_RECORD_HOME`）と同じことを確認する。
+    // 同じホームフォルダを渡したとき、crmaine の中の amber と単体の amber が、同じ amber.json を参照するためである。
     ok(dirs.appData === path.join(home, 'appData') && dirs.documents === path.join(home, 'Documents')
         && dirs.downloads === path.join(home, 'Downloads') && dirs.desktop === path.join(home, 'Desktop'),
         '構成は crmaine と同じ（appData・Documents・Downloads・Desktop）', dirs);
@@ -90,8 +72,8 @@ console.log('渡さないときは、これまでと同じ動作になるか');
 
 console.log('指定を誤ったとき、実際のホームフォルダで実行しないか');
 {
-    // **相対パスが指定された場合は起動しない。** 通知せずに実際のホームフォルダで
-    // 実行すると、利用者の設定を書き換えるため。
+    // 相対パスが指定された場合は起動しない。
+    // 利用者のホームフォルダで起動すると、利用者の設定を書き換えるためである。
     let stopped = '';
     try { load({ AMBER_TEST_HOME: 'tmp/試験の家' }); } catch (e) { stopped = e.message; }
     ok(stopped.startsWith('起動しない'), '相対パスなら起動しない', stopped);
@@ -120,15 +102,11 @@ console.log('4か所とも、試験用のホームフォルダを参照してい
 console.log('試験のスクリプトが、実際の amber.json をコピーしたり削除したりしないか');
 for (const f of ['scripts/walk.sh', 'scripts/first-run.sh']) {
     const src = read(f);
-    // **Electron を起動する行の上で確認する。** コメントにも同じ名前が書いてあるため、
-    // ファイル全体で探すと、起動する行から外してもコメントに一致して成功してしまう。
+    // Electron を起動する行に、試験用のホームフォルダの指定があることを確認する。
+    // 名前だけを探すと、コメントに一致して、起動する行に指定が無くても成功する。
     ok(/HOME="\$home" AMBER_TEST_HOME="\$home"/.test(src), f + ' は試験用のホームフォルダを渡す');
-    // **試験用のホームフォルダで起動する Electron には、起動オプション
-    // `--use-mock-keychain` を付ける。** 空のホームフォルダで起動した Electron は
-    // キーチェーンへ問い合わせ、利用者の画面に「キーチェーンが見つかりません」と
-    // 表示して止まるため。
-    // 起動する Electron は選択できる（`walk.sh` の `${=AMBER_ELECTRON:-npx electron}`・依頼 760）。
-    // どちらで起動する場合も、同じ行にこの起動オプションが付いていることを確認する。
+    // Electron を起動する行に、`--use-mock-keychain` があることを確認する（依頼 760）。
+    // 指定が無いと、空のホームフォルダでキーチェーンを探し、利用者の画面に確認を表示して止まるためである。
     ok(/(npx electron|\$\{=AMBER_ELECTRON:-npx electron\}) [^\n]*--use-mock-keychain/.test(src), f + ' はキーチェーンの代わりを使う（--use-mock-keychain）');
     // 実際の amber.json をコピーし、終了後に書き戻す方法は使わない（first-run.sh は削除もしていた）。
     ok(!/amber\.json\.mine/.test(src), f + ' は実際の amber.json をコピーしない');

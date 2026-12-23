@@ -1,11 +1,7 @@
 import SwiftUI
 
-/// お気に入り（ブックマーク）と、その中のフォルダ（ブックマークグループ）の画面である。
-///
-/// **お気に入りはノートの 2 つ目の置き場所であり、ノートの移動ではない。** ノートは
-/// 作成したフォルダに残り、お気に入りは同じファイルを開く別の入口である。
-/// このため、お気に入りのフォルダはディレクトリではなく、1 件のノートを入れられるのは
-/// 1 つのフォルダだけとする。「このノートはどこにあるか」の答えが 2 つにならないようにするため。
+/// お気に入り（ブックマーク）と、お気に入りのフォルダ（ブックマークグループ）の画面。
+/// ノートのファイルは元のフォルダに残る。1件のノートを入れられるお気に入りのフォルダは、1つだけである。
 struct Stars: View {
     @ObservedObject var store: NotesStore
     let open: (Note) -> Void
@@ -31,9 +27,8 @@ struct Stars: View {
                         Label {
                             Text(s.name)
                         } icon: {
-                            // フォルダのアイコンではなく星印にする。お気に入りのフォルダはディレクトリではなく、
-                            // ディレクトリとして表示すると、利用者が「移動すればファイルも移動する」と
-                            // 誤解するためである。
+                            // ディレクトリと区別できるように、フォルダのアイコンではなく星印を使う。
+                            // お気に入りのフォルダへ入れても、ノートのファイルは移動しない。
                             Image(systemName: "star.square.fill").foregroundStyle(.orange)
                         }
                         Spacer()
@@ -129,9 +124,7 @@ struct Shelving: View {
                     row("（トップページ）", "")
                     ForEach(store.stars, id: \.self) { s in row(s, s) }
                 }
-                // **フォルダを選択するこのシートで、新しいフォルダを作成できるようにする。**
-                // お気に入りに追加する時点で入れたいフォルダが無い場合に、このシートを離れずに
-                // 作成できるようにするためである。
+                // 入れたいフォルダが無い場合に、シートを閉じずに新しいフォルダを作成できるようにする。
                 Section {
                     Button {
                         name = ""
@@ -182,19 +175,14 @@ struct Shelving: View {
     }
 }
 
-/// フォルダの色を選択するシートである。
-///
-/// **シアン系の色だけでなく、色相の異なる色から選択できるようにする。** フォルダに
-/// 色を付けるのは一目で見分けるためであり、同じ色相の色だけでは見分けられないためである。
+/// フォルダの色を選択するシート。フォルダを見分けやすいように、色相の異なる色を並べる。
 struct Colouring: View {
     @ObservedObject var store: NotesStore
     let folder: String
     @Environment(\.dismiss) private var dismiss
 
-    /// フォルダに付けられる色の一覧。**一覧は core から取得する。**
-    ///
-    /// core から取得する理由は、iPhone 版とデスクトップ版の両方に同じ表を書くと、片方だけが
-    /// 変更されて色がずれ、iPhone で付けた色が Mac では違う色で表示されるためである。
+    /// フォルダに付けられる色の一覧。
+    /// デスクトップ版と同じ色で表示するため、core から取得する。
     static let palette: [(String, String)] = {
         guard let out = try? Cian.call("palette", [:]),
               let rows = out["colors"] as? [[String: Any]]
@@ -248,11 +236,8 @@ struct Colouring: View {
 }
 
 extension Colouring {
-    /// メニューに表示する、色の丸 1 つの画像を作成する。
-    ///
-    /// **`.alwaysOriginal` を付ける。** 付けないと、メニューはほかのアイコンと同じように
-    /// 画像をアクセント色で塗るため、`systemImage:` で作成した色の丸が
-    /// すべて同じシアンで表示されるためである。
+    /// メニューに表示する、色の丸の画像を返す。
+    /// メニューがアクセント色で塗り替えないように、`.alwaysOriginal` を付ける。
     static func dot(_ hex: String) -> UIImage {
         let side = 16.0
         let r = UIGraphicsImageRenderer(size: CGSize(width: side, height: side))

@@ -1,16 +1,6 @@
 #!/usr/bin/env node
-/* 同梱する側との約束を、今も守れているかを確認する。
- *
- * amber の画面は crmaine の中でも動いている。crmaine が前提にしているのは次の
- * **4 つ**である。これが通知なしに変わると、crmaine では「ラベルは表示されるのに
- * 何も起きない」という不具合になる。原因を特定しにくく、しかも amber 側では何も起きないため、
- * この試験で検出する。
- *
- * 名前を変えてはいけないという意味ではない。**変える場合にこの試験が失敗する**
- * ようにしておき、失敗したら crmaine の担当者に連絡してから直す。
- *
- *     node scripts/contract.js
- */
+/* amber を同梱する crmaine が前提にしているもの（関数の名前・ファイルの場所・組み立て手順）が変わっていないかを確認する。
+ * 実行方法は `node scripts/contract.js` である。詳しい説明: docs/source-notes.ja.md */
 'use strict';
 const { screenSource } = require('./gui-source');
 const fs = require('fs');
@@ -25,12 +15,8 @@ const ok = (yes, what, why) => {
     if (!yes) { bad++; if (why) console.log('      ' + why); }
 };
 
-/* 1. 画面の側（renderer）に公開している関数の名前
- *
- * crmaine はこのうちの一部を呼び出す。どれを呼び出しているかは crmaine 側で決まるので、
- * **公開している関数をすべて約束にする。** 使われていないと思って削除した関数を、
- * crmaine が呼び出している可能性があるため。
- */
+/* 1. 画面の側（renderer）に公開している関数の名前。公開している関数をすべて確認する。
+ * crmaine が呼び出す関数は crmaine 側で決まり、amber のソースからは分からないためである。 */
 console.log('画面の側に公開している関数（window.amber）');
 {
     const src = read('gui/preload.js');
@@ -38,8 +24,7 @@ console.log('画面の側に公開している関数（window.amber）');
         'call', 'recall', 'remember', 'pickFolder', 'pickFile', 'pickFiles', 'saveAs',
         'openLink', 'fileBytes', 'onGuest', 'pathOf', 'trash', 'saveText',
         'savePDF', 'ring', 'clipboardImage', 'appVersion', 'watch', 'onChanged', 'scratch', 'welcome',
-        // クラウド（依頼 313・320）。この端末にあるクラウドのフォルダの一覧を返す関数、
-        // フォルダを Finder やエクスプローラーで開く関数、この端末の利用者名を返す関数。
+        // クラウド（依頼 313・320）。端末にあるクラウドのフォルダの一覧・フォルダを開く処理・利用者名を返す関数。
         'clouds', 'reveal', 'userName',
     ];
     // `exposeInMainWorld('amber', { … })` の中の、行頭にある名前だけを取得する。
@@ -50,8 +35,7 @@ console.log('画面の側に公開している関数（window.amber）');
             'preload.js から削除されたか、名前が変わっています');
     }
     const extra = found.filter((n) => !WANT.includes(n));
-    // 関数が増えても crmaine は壊れない。ただし**増えたことは表示する。**
-    // 約束の一覧に追加するかを決めるのは人であり、通知なしに公開する範囲が広がるのは別の問題になるため。
+    // 一覧に無い関数は、失敗にせず表示だけする。一覧に追加するかは、担当者が決める。
     if (extra.length) console.log('  ・ 一覧に無い関数が増えています（一覧に追加するかを決めてください）: ' + extra.join(', '));
 }
 
@@ -77,12 +61,8 @@ console.log('マークの画像の場所');
         'python3 packaging/amber_icon.py で生成できます');
 }
 
-/* サンプルのノート
- * 「サンプルのノートを入れる」は `<画面のフォルダ>/../packaging/welcome` をコピーする。
- * **同梱する側はサンプルのコピーを持たない**（持つと、amber を入れ替えたときに古い
- * サンプルが残るため）。このため、ここに無いサンプルは crmaine にも渡らず、
- * 押下した利用者には「サンプルが入っていません」とだけ表示される。
- */
+/* サンプルのノート。「サンプルのノートを入れる」は `<画面のフォルダ>/../packaging/welcome` をコピーする。
+ * 同梱する側はコピーを持たないため、welcome に無いサンプルは crmaine でも入れられない。 */
 console.log('サンプルのノートの場所');
 {
     const at = path.join(root, 'packaging/welcome');
@@ -94,9 +74,8 @@ console.log('サンプルのノートの場所');
     ok(read('.github/workflows/release.yml').includes('packaging/gui_zip.py'),
         '配布物は gui_zip.py が作る（サンプルを入れて、開いて数える）',
         'zip コマンドは UTF-8 のフラグを設定しないため、日本語のファイル名が Windows で文字化けします');
-    // **配布物は、タグから同じものをビルドし直せるようにする。** `npm install` は lock を
-    // 書き直すことがあり、書き直されたファイルがそのまま zip に入る。
-    // その結果、どのコミットにも無いファイルが配布物に混ざるため。
+    // 配布物は `npm ci` でビルドし、同じタグから同じものを作れるようにする。
+    // `npm install` は lock を書き直す場合があり、どのコミットにも無いファイルが配布物に入る。
     ok(/npm ci /.test(read('.github/workflows/release.yml')),
         '配布物は npm ci でビルドする（lock を書き換えない）',
         'npm install では lock が変わり、同じタグから同じ配布物をビルドできなくなります');

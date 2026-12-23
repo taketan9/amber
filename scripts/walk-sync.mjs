@@ -1,20 +1,12 @@
 #!/usr/bin/env node
-/* 総ざらいのうち、**同期の項目だけ**をまとめたもの。偽の Drive（`fake-drive.js`）を同期先にして、
- * アップロード・ダウンロード・競合の統合・競合の選択ボタン・削除を順に操作する。
- *
- *     scripts/walk.sh walk-sync   # 試験のフォルダを作成し、偽の Drive とデスクトップ版を起動して、このスクリプトだけを実行する
- *
- * `walk.mjs` からも同じ関数を呼び出す（総ざらいの二十の三）。
- */
+/* 総ざらいのうち、同期の項目をまとめたもの。偽の Drive（`fake-drive.js`）を同期先にして操作する。
+ * 実行: scripts/walk.sh walk-sync（`walk.mjs` からも、二十の三として呼び出す） */
 import { readFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 import { step, bad, tally, ready, report, NOTES } from './walk-harness.mjs';
 
-/* 二十の三。**同期：偽の Drive とのアップロード・ダウンロード**（依頼 489〜）
- *
- * デスクトップ版は `AMBER_DRIVE_URL` で偽の Drive に接続し、サインイン済みの状態で動く。
- * 相手の端末（太郎の iPhone）の操作は、このスクリプトが偽の Drive に直接送る（`/_put` `/_trash`）。
- */
+/* 二十の三。偽の Drive とのアップロード・ダウンロードを確認する（依頼 489〜）。
+ * 相手の端末（太郎の iPhone）の操作は、`/_put` や `/_trash` を偽の Drive に直接送って再現する。 */
 const DRIVE = process.env.DRIVE || '';
 const drive = async (p, body) => {
     const r = await fetch(DRIVE + p, body === undefined ? {} : { method: 'POST', body: JSON.stringify(body) });
@@ -78,7 +70,7 @@ async function syncUpDown() {
         const r = await syncNow('手');
         return r && r.up === 0 && r.down === 0 && r.clash === 0 ? true : JSON.stringify(r);`, true);
 
-    // 相手の端末が画像を1つ置いた場合に、こちらへ bytes のままダウンロードされることを確認する（依頼 497）。
+    // 相手の端末が置いた画像が、バイト列のままダウンロードされることを確認する（依頼 497）。
     const PNG1 = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
     await drive('/_put', { rel: 'attachments/太郎の絵.png', b64: PNG1, by: '太郎の iPhone' });
     await step('同期：向こうが置いた画像が、こちらに bytes のままダウンロードされる', `
@@ -111,7 +103,7 @@ async function syncUpDown() {
 
 /// 両方の端末での修正・競合の統合と選択ボタン。
 async function syncEdits() {
-    // 相手の端末がノートを修正した場合（こちらは修正していない）。
+    // 相手の端末だけがノートを修正した場合。
     await drive('/_put', { rel: '太郎から.md', text: '---\ncreated: 2026-09-11\n---\n\n# 太郎から\n\niPhone で書いた。\n\n直した。\n', by: '太郎の iPhone' });
     await step('同期：向こうが直したぶんが、確認なしでダウンロードされる', `
         const r = await syncNow('手');
@@ -119,12 +111,12 @@ async function syncEdits() {
         const got = await ask('read', { path: state.root + '/太郎から.md' });
         return got.text.includes('直した。') ? true : '古い内容のままです';`, true);
 
-    // こちらで修正した場合に、Drive へアップロードされることを確認する。
+    // デスクトップ版で修正したノートが、Drive へアップロードされることを確認する。
     await step('同期：こちらで直すと、向こうに上がる', `
         await openNote(state.root + '/買い物.md');
         await new Promise((g) => setTimeout(g, 300));
         // 総ざらいの途中では、ノートを開く際に、前のノートの入力途中の内容が保存される場合がある。
-        // そのため、先にその分を同期しておき、この項目でアップロードされるノートを1本だけにする。
+        // アップロードされるノートを1本だけにするため、前のノートの変更を先に同期しておく。
         clearTimeout(syncTimer);
         await syncNow('手');
         setView('write');
@@ -224,7 +216,8 @@ async function syncStatus() {
         const t = el('syncmark').textContent;
         return t.includes('同期しています') ? true : JSON.stringify(t);`, true);
 
-    // サインインする前の表示を確認する。このデスクトップ版はサインイン済みのため、状態の変数だけを書き換えて表示する。
+    // サインインする前の表示を確認する。
+    // 試験のデスクトップ版はサインイン済みのため、状態の変数だけを書き換えて表示する。
     await step('同期の様子：始める前は「まだ同期していません」の列と二つのボタン', `
         const was = syncAccount;
         syncAccount = { signedIn: false };
@@ -246,7 +239,7 @@ async function syncStatus() {
         drawSyncState();
         return out;`, true);
 
-    // こちらで改名すると、Drive 側のファイルも改名される（ID は変わらない・依頼 492）。
+    // デスクトップ版で改名すると、Drive 側のファイルも改名される（ID は変わらない・依頼 492）。
     await step('同期：こちらでタイトルを直すと、向こうのファイル名も変わる', `
         nameAuto = true;
         try {
@@ -278,8 +271,8 @@ async function syncStatus() {
 
     // フォルダへ移すと、Drive 側も同じ ID のままパスが変わる（依頼 496）。
     await step('同期：フォルダへ移すと、同期先でも同じ ID のままパスが変わる', `
-        // 総ざらいの途中では、このノートが別のフォルダにある場合や、買い物.3.md という名前の場合がある
-        // （同じタイトルのノートが増えると番号が加算されるため）。そのため、開いているノート（タイトルが 買い物）を使う。
+        // 開いているノート（タイトルが 買い物）を使う。総ざらいの途中では、別のフォルダにある場合や、
+        // 同じタイトルのノートが増えて 買い物.3.md のように番号が付いている場合がある。
         const note = state.open;
         if (!note || note.title !== '買い物') return '買い物のノートが開いていません: ' + (note && note.title);
         const rel0 = note.path.slice(state.root.length + 1);
@@ -302,7 +295,7 @@ async function syncStatus() {
 
 /// 相手の端末での改名と削除・手元での削除・受け取った共有フォルダ。
 async function syncRenames() {
-    // 相手の端末で改名すると、こちらのファイルも改名される。
+    // 相手の端末で改名すると、デスクトップ版のファイルも改名される。
     await drive('/_move', { rel: '太郎から.md', to: '太郎のメモ.md' });
     await drive('/_put', { rel: '太郎のメモ.md', text: '---\ncreated: 2026-09-11\n---\n\n# 太郎のメモ\n\niPhone で書いた。\n\n直した。\n', by: '太郎の iPhone' });
     await step('同期：向こうで名前が変わると、こちらのファイルも変わる', `
@@ -320,7 +313,7 @@ async function syncRenames() {
         } catch (e) { bad.push({ name: '同期：改名したファイルに新しい文字', why: [e.message] }); }
     }
 
-    // 相手の端末で削除すると、こちらのノートはゴミ箱へ移る。
+    // 相手の端末で削除したノートは、デスクトップ版のノートの一覧からも消える。
     await drive('/_trash', { rel: '太郎のメモ.md' });
     await step('同期：向こうで消したノートは、こちらでもゴミ箱へ', `
         const r = await syncNow('手');
@@ -328,7 +321,7 @@ async function syncRenames() {
         await new Promise((g) => setTimeout(g, 600));
         return state.notes.some((x) => x.title === '太郎のメモ') ? 'ノートの一覧に残っています' : true;`, true);
 
-    // こちらで削除すると、Drive 側もゴミ箱へ移る。
+    // デスクトップ版で削除したノートは、Drive 側でも削除の扱い（trashed）になる。
     await step('同期：こちらで消したノートは、向こうでもゴミ箱へ', `
         const n = state.notes.find((x) => x.title === 'からっぽ');
         if (!n) return '「からっぽ」がありません';
@@ -342,7 +335,7 @@ async function syncRenames() {
         if (there.some((f) => f.appProperties.rel === 'からっぽ.md')) bad.push({ name: '同期：向こうからも消える', why: ['Drive 側に残っています'] });
     }
 
-    // 受け取る側の共有フォルダ（RQ-F-SYN-23）。花子が共有フォルダを作り、こちらを招待した。
+    // 受け取る側の共有フォルダ（RQ-F-SYN-23）。花子が共有フォルダを作り、デスクトップ版の利用者を招待した。
     const share = await drive('/_share', { rel: '花子の共有' });
     await drive('/_put', { rel: '花子の共有/おつかい.md', text: '# おつかい\n\n- 卵\n', others: true, parent: share.id, by: '花子の iPhone' });
     await step('共有の受け取り：花子の共有フォルダが、左の列の共有に表示される', `

@@ -1,11 +1,6 @@
 #!/usr/bin/env node
-/* 識別子（変数・関数・型・引数の名前）に日本語が入っていないかを確認する。今ある名前は記録ファイル（scripts/idents-ledger.json）に入れ、増えた場合だけ失敗する。
- *     node scripts/idents-test.js                            記録ファイルと比べる
- *     node scripts/idents-test.js --update                   減った名前を記録ファイルから消す
- *     node scripts/idents-test.js --update --allow-new 理由  増えた名前も記録ファイルに入れる
- *
- * 文字列とコメントは確認しない。Rust の試験関数の名前（`#[test]` の直後の `fn`）だけは、日本語の名前を許す（CLAUDE.md の決まり）。
- */
+/* 識別子に日本語が入っていないかを確認する。記録ファイル（scripts/idents-ledger.json）より増えた場合に失敗する。
+ * 実行方法は `node scripts/idents-test.js` である。引数の説明: docs/source-notes.ja.md */
 'use strict';
 const fs = require('node:fs');
 const path = require('node:path');

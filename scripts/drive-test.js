@@ -1,18 +1,6 @@
 #!/usr/bin/env node
-/* Google Drive のサインイン（`gui/drive.js`）を、**Google に接続せずに**最後まで実行する試験。
- *
- *     node scripts/drive-test.js
- *
- * 試験用の Google のサーバー（トークンを交換する URL・アカウントを返す URL）を手元で起動し、
- * 「ブラウザで開く」の代わりに、試験がリダイレクト先へ直接アクセスする。確認するのは次の5つ:
- *
- *   1. リダイレクトに `state` が付いていて、違う `state` は受け付けないこと
- *   2. トークンの交換に **PKCE の検証用の値（code_verifier）** が付いていること
- *   3. トークンが保存され、期限が切れたら refresh で利用者に知らせずに更新されること
- *   4. サインアウトするとトークンが削除され、取り消しの URL が呼ばれること
- *   5. トークンの復号・更新、クライアント シークレットの読み込みに失敗した場合は、理由が残ること
- *      （「サインインしていない」場合と区別できること）
- */
+/* Google Drive のサインイン（`gui/drive.js`）を、Google に接続せずに最後まで実行する試験。
+ * 実行: node scripts/drive-test.js（確認する項目の説明: docs/source-notes.ja.md） */
 'use strict';
 const http = require('node:http');
 const fs = require('node:fs');
@@ -82,9 +70,8 @@ const ok = (yes, what, got) => {
     const vault = { dir, encrypt: (t) => Buffer.from('v1:' + t), decrypt: (b) => String(b).slice(3) };
     let lastAuth = null;
     let page = null;
-    /// ブラウザの代わり。許可の画面の URL を受け取り、リダイレクト先へ直接アクセスする。
-    /// **応答を待たない**（実際のブラウザも amber とは別のプロセスのため）。リダイレクト先の応答は、
-    /// トークンの交換が済んでから返る。
+    /// ブラウザの代わり。許可の画面の URL を受け取り、リダイレクト先へ直接アクセスする。応答は待たない。
+    /// 実際のブラウザも amber とは別のプロセスで、リダイレクト先の応答はトークンの交換のあとに返るためである。
     const open = async (url) => {
         lastAuth = new URL(url);
         const back = new URL(lastAuth.searchParams.get('redirect_uri'));
@@ -150,13 +137,12 @@ const ok = (yes, what, got) => {
 
     console.log('グループカレンダー（依頼 525）');
     {
-        // **トークンは Drive と同じものを使う。** 利用者に2回サインインさせないため。
+        // カレンダーでも Drive と同じトークンを使う。利用者に2回サインインさせないためである。
         const cal = createCal({ token: () => Promise.resolve('acc-1'), apiUrl: at + '/cal' });
         const made = await cal.make('ambər グループ');
         ok(!!made.id && made.name === 'ambər グループ', '1つ作成できる', made);
-        // **時間帯を言って作る**（依頼 706）。時間帯を指定しないと、Google は UTC で
-        // カレンダーを作成する。UTC のカレンダーに Google の画面から予定を追加すると、
-        // 日本では9時間ずれた時刻が初期値になるため。
+        // カレンダーは、端末の時間帯を指定して作成する（依頼 706）。指定しないと UTC のカレンダーになり、
+        // Google の画面から予定を追加するときに、日本では9時間ずれた時刻が初期値になるためである。
         const zone = seen.cals.get(made.id).timeZone;
         ok(zone === Intl.DateTimeFormat().resolvedOptions().timeZone,
            'この端末の時間帯を指定して作成する（UTC で作らせない）', zone);
@@ -165,27 +151,26 @@ const ok = (yes, what, got) => {
         await cal.rename(made.id, '家の予定');
         ok((await cal.get(made.id)).name === '家の予定', '名前を変えられる');
         await cal.drop(made.id);
-        // **例外を出さないことを確認する。** ここで例外が出ると、この試験は失敗ではなく異常終了になり、
-        // 後ろの確認が1つも実行されず、✗ も1つも表示されないため。
+        // 削除したカレンダーを取得しても、例外を出さないことを確認する。
+        // 例外が出ると試験が異常終了し、後ろの確認が1つも実行されないため、例外を文字列に変えて受け取る。
         const gone = await cal.get(made.id).catch((e) => '例外: ' + e.message);
         ok(gone === null, '削除したら null を返す（何も知らせずに空の月を表示しない）', gone);
 
-        // **既に無いカレンダーの削除は、削除済みとして扱う**（依頼 536）。
-        // 利用者が Google の画面で先に削除していることがある。そこでエラーにすると、
-        // amber が記録しているカレンダーを、いつまでも外せなくなるため。
+        // 既に無いカレンダーの削除は、削除済みとして扱う（依頼 536）。利用者が Google の画面で先に削除した場合に
+        // エラーにすると、amber が記録しているカレンダーを外せないためである。
         const twice = await cal.make('二度消す');
         await cal.drop(twice.id);
         const again2 = await cal.drop(twice.id).catch((e) => ({ error: e.message }));
         ok(again2 && again2.ok === true && again2.gone === true,
            '既に無いものを削除しても、エラーにせず「既に無かった」と返す', again2);
 
-        // **名前でカレンダーを探し直さない。** `calendar.app.created` の権限では一覧を読めないため、
-        // 2回作成すると2つできる。作成したカレンダーを記録するのは、呼び出す側の役割になる。
+        // 名前でカレンダーを探し直さないため、同じ名前で2回作成すると2つできる。`calendar.app.created` の権限では
+        // 一覧を読めず、作成したカレンダーは呼び出す側が記録する。
         const a = await cal.make('同じ名前');
         const b = await cal.make('同じ名前');
         ok(a.id !== b.id, '同じ名前でも別のカレンダーになる（記録するのは呼び出す側）', [a.id, b.id]);
 
-        // トークンが無い場合は、**利用者が読んで分かる文で**エラーを返す。
+        // トークンが無い場合は、利用者が読んで分かる文でエラーを返す。
         const none = createCal({ token: () => Promise.resolve(null), apiUrl: at + '/cal' });
         const why = await none.make('x').then(() => '', (e) => e.message);
         ok(why.includes('サインイン'), 'トークンが無いときは、利用者が読んで分かる文でエラーを返す', why);
@@ -326,7 +311,7 @@ const ok = (yes, what, got) => {
         const got = await fetch(fd.url + '/_get?rel=' + encodeURIComponent('家族/買いもの.md')).then((r) => r.json());
         ok(got.text === '# 買い物\n\n- 牛乳 2本\n', '別の端末の代わりをする URL からも、同じ文字を取得できる');
 
-        // 受け取る側の共有フォルダ（RQ-F-SYN-23）。花子が共有フォルダを作り、こちらを招待した。
+        // 受け取る側の共有フォルダ（RQ-F-SYN-23）。花子が共有フォルダを作り、試験の利用者を招待した。
         const post = (p, body) => fetch(fd.url + p, { method: 'POST', body: JSON.stringify(body) }).then((r) => r.json());
         const share = await post('/_share', { rel: '花子の共有' });
         await post('/_put', { rel: '花子の共有/おつかい.md', text: '- 卵\n', others: true, parent: share.id });
@@ -337,7 +322,7 @@ const ok = (yes, what, got) => {
         ok(snap.inbox && snap.inbox.files.length === 1 && snap.inbox.files[0].rel === 'おつかい.md',
             '共有フォルダのノートは、共有フォルダからの相対パスで返す', snap.inbox && snap.inbox.files);
         ok(!snap.mine.some((x) => x.rel.startsWith('花子')), '相手のノートは、自分の保存ディレクトリの一覧に入れない', snap.mine.map((x) => x.rel));
-        // こちらが共有フォルダに書いたノートは、相手のフォルダへアップロードし、共有フォルダの側に入る。
+        // 試験の利用者が共有フォルダに書いたノートは、相手のフォルダへアップロードし、共有フォルダの側に入る。
         const reply = await d3.upload({ rel: '花子の共有/返事.md', text: '了解\n', print: 'p10', parent: share.id });
         ok(fd.files().get(reply.id).parents[0] === share.id, '共有フォルダに書いたノートは、相手のフォルダへアップロードする');
         snap = await d3.snapshot();
@@ -347,7 +332,7 @@ const ok = (yes, what, got) => {
         await post('/_put', { rel: '家族/花子から.md', text: 'こんにちは\n', others: true, parent: famDir.id });
         snap = await d3.snapshot();
         ok(snap.mine.some((x) => x.rel === '家族/花子から.md'), '自分のフォルダに相手が書いたノートは、自分の一覧に入る', snap.mine.map((x) => x.rel));
-        // 自分のフォルダを作る処理が、相手のフォルダを使わない（同じ名前でも）。**新しい接続で確認する。**
+        // 自分のフォルダを作る処理が、同じ名前の相手のフォルダを使わないことを、新しい接続で確認する。
         // フォルダの一覧は最初の1回だけ読み込むため、共有フォルダができる前の接続では確認にならない。
         const d4 = createDrive({ open: async () => {}, vault: { ...vault, dir: fs.mkdtempSync(path.join(os.tmpdir(), 'amber-drive4-')) },
             apiUrl: fd.url, fakeToken: 'fake', by: '試しの Mac' });

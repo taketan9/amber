@@ -2,9 +2,8 @@
  * walk.mjs が順番の位置で読み込む。ウィンドウへ送る文字列の決まりは walk.mjs の先頭と同じ。 */
 import { step, bad, tally, path, answering } from './walk-harness.mjs';
 
-// 二十の四。**保存ディレクトリを2つにする**（依頼 511・乙）。追加・表示・作成・移動・同期・削除を確認する。
-// 2つ目は `NOTES2`（walk.sh が作成する）。設定ファイルには書き込まない
-// （`savePlaces` を何もしない関数に差し替えて、状態だけを変える。試験の設定を変更しないため）。
+// 二十の四。保存ディレクトリを2つにして、追加・表示・作成・移動・同期・削除を確認する（依頼 511・乙）。
+// 2つ目は walk.sh が作成した `NOTES2` を使う。`savePlaces` を差し替え、設定ファイルには書き込まない。
 const NOTES2 = process.env.NOTES2 || '';
 const DRIVE2 = process.env.DRIVE || '';
 const drive2 = async (p, body) => {
@@ -93,10 +92,8 @@ if (NOTES2) {
                 bad.push({ name: '同期：一つ目のフォルダが二つ目に紛れない', why: ['二つ目/仕事/ が Drive 側にあります'] });
             }
         }
-        // **Drive 同期での競合**（依頼 682）。外部からファイルが書き換わる場合の項目（「同じ行」）は
-        // Drive を通らないため、`syncPlace` の `clash` の処理を一度も実行しない。そのため、Drive を通した
-        // 競合をここで確認する。この項目が無いと、依頼 675・676 で直した不具合が再発しても、
-        // デスクトップ版では検出できないため。
+        // Drive の同期で競合した場合の処理（`syncPlace` の `clash`）を確認する（依頼 675・676・682）。
+        // 外部からファイルが書き換わる項目（「同じ行」）は Drive を通らず、`clash` の処理を実行しない。
         await step('同期：Drive で同じ行を両方の端末が直すと、両方の行が残り、選択画面が表示される', `
             const LF = String.fromCharCode(10);
             const at = state.root + '/ぶつかり.md';
@@ -109,7 +106,7 @@ if (NOTES2) {
             return true;`, true);
         tally.ran += 1;
         {
-            // **相手の端末がその行を修正する。** ここから先が「分かれたあと」の状態である。
+            // 相手の端末が、Drive にあるノートの同じ行を修正する。
             const got = await drive2('/_get?rel=' + encodeURIComponent('ぶつかり.md'));
             const far = String(got.text || '').replace('合わせる行。', '向こうが直した行。');
             await drive2('/_put', { rel: 'ぶつかり.md', text: far, by: '太郎の Mac' });
@@ -117,7 +114,7 @@ if (NOTES2) {
         await step('同期：Drive の競合では、両方の行を残して選択画面を表示する', `
             const LF = String.fromCharCode(10);
             const at = state.root + '/ぶつかり.md';
-            // **こちらも同じ行を修正する**（分かれたあとに、両方が変更する）。
+            // 自分の端末でも、同じ行を修正する。
             const was = (await ask('read', { path: at })).text;
             await ask('write', { path: at,
                 text: was.replace('合わせる行。', 'こちらが直した行。') + LF + 'こちらで足した行。' + LF,
@@ -131,9 +128,7 @@ if (NOTES2) {
             if (!out.includes('こちらが直した行。')) return 'こちらの行が消えました';
             if (!out.includes('向こうが直した行。')) return '向こうの行が消えました（両方残るべきです）';
             if (!out.includes('こちらで足した行。')) return 'こちらが足した行が消えました';
-            // **競合の情報は incomings に入る。** incoming は「現在開いているノートの分」だけのため、
-            // 開いていないノートでは空のままになる（noteIncoming の最後）。
-            // ここには逆引用符を書けない（step のテンプレートが途中で切れるため）。
+            // 競合の情報は incomings から読む。incoming に入るのは、現在開いているノートの分だけである。
             const got = incomings[at];
             if (!got || !got.spots || got.spots.length !== 1) {
                 return '競合した箇所が ' + (got && got.spots ? got.spots.length : 'なし') + ' か所です（期待する値は 1）';
@@ -174,8 +169,7 @@ if (NOTES2) {
         return true;`), true);
 }
 
-// 十九の三。外から開く（依頼 658）。amber のフォルダの外にあるファイルを1本だけ開く。
-// **ノートの一覧にもタブにも追加しない。**
+// 十九の三。amber のフォルダの外にあるファイルを1本だけ開く（依頼 658）。ノートの一覧とタブには追加しない。
 await step('外から開く：お知らせ欄に「元のファイルを直しています」とパスが表示される', `
     const out = state.root.split('/').slice(0, -1).join('/') + '/外の試し.md';
     await ask('write', { path: out, text: ['# 外の試し', '', 'これは amber のフォルダの外にあります。'].join(String.fromCharCode(10)), force: true });
@@ -224,7 +218,7 @@ await step('外から開く：取り込むと、元のファイルは削除さ�
     await closeGuest();
     await reload({ quiet: true });
     if (!got.path.endsWith('取り込む試し.md')) return '取り込み先: ' + got.path;
-    // **元のファイルは実際に削除される**（本人が決めた決まり）。
+    // 元のファイルが削除されていることを確認する。
     let gone = false;
     try { await ask('read', { path: out }); } catch { gone = true; }
     if (!gone) return '元のファイルが残っています';
@@ -234,10 +228,8 @@ await step('外から開く：取り込むと、元のファイルは削除さ�
     await reload({ quiet: true });
     return true;`, true);
 
-// 十九の四。**Markdown 以外のテキストも修正できる**（依頼 668）。amber は Markdown のエディタだが、
-// `.py` も `.log` も開いて修正できる。
-// **表示画面で開けるのは Markdown だけとする。** `.py` を表示画面で開いて保存すると、
-// 書式が amber の書き方に変換され、動かないコードになるため（依頼 666 と同じ種類の不具合）。
+// 十九の四。Markdown 以外のテキスト（`.py`・`.log` など）も開いて修正できることを確認する（依頼 668）。
+// 表示画面では開かない。保存すると書式が変換され、動かないコードになるためである（依頼 666）。
 await step('ほかの形：.py はコード画面で開き、Python として色が付く', `
     const out = state.root.split('/').slice(0, -1).join('/') + '/つくえ.py';
     const src = ['#!/usr/bin/env python3', '', 'def main():', '    # これは見出しではない',
@@ -293,13 +285,8 @@ await step('ほかの形：フォルダは開かない', `
     if (now === dir) return 'フォルダを開いてしまいました';
     return true;`, true);
 
-// 十九の五。**コピーと貼り付けの往復**（依頼 669・本人「大量の文書を amber から
-// 他環境、他環境から amber にコピペしたときの挙動がすごく怪しい。一部
-// ロストしていたり、変な文字に化けていないか」）。
-//
-// 表示画面のコードブロックは Monaco が色を付けたあとの形で、**空白が U+00A0、タブが
-// 空白4つ**になっている。選択してコピーするとその形のままクリップボードに入るため、貼り付けた先で
-// **コピー元のとおりに動かないコード**になるおそれがある。
+// 十九の五。コピーと貼り付けの往復で、文字が変わらないことを確認する（依頼 669）。
+// Monaco が色を付けたコードブロックは、空白が U+00A0、タブが空白4つになり、そのままコピーすると動かないコードになる。
 await step('コピー：コードブロックを選択してコピーすると、空白もタブも元のまま', `
     const LF = String.fromCharCode(10);
     const TAB = String.fromCharCode(9);
@@ -331,9 +318,8 @@ await step('コピー：コードブロックを選択してコピーすると�
     if (got.includes('コピー')) return 'コードブロックのラベルが混ざっています';
     return true;`, true);
 
-// 貼り付ける側。**ほかのアプリ（Word や色付きのエディタなど）は、インデントと空の段落を `&nbsp;` で作る。**
-// そのまま取り込むとファイルに U+00A0 が残り、画面では空白と区別できないのに、
-// コピーしたコードが動かないため。
+// 貼り付けた `&nbsp;` が、通常の空白で入ることを確認する。Word などは、インデントと空の段落を `&nbsp;` で作る。
+// 残すと、画面では空白と区別できず、コピーしたコードが動かない。
 await step('貼る：よそから来た切れない空白は、ふつうの空白で入る', `
     const LF = String.fromCharCode(10);
     const NB = String.fromCharCode(160);
@@ -363,10 +349,8 @@ await step('貼る：よそから来た切れない空白は、ふつうの空�
     if (!back.includes('def f(x):')) return '貼り付けた内容が消えました';
     return true;`, true);
 
-// 行頭の空白とタブ（依頼 673・本人「行頭にタブや空白があっても消していいよ」）。
-// **削除しないと、Chromium が行頭の空白を U+00A0 に置き換える。** 画面では空白と区別できないのに、
-// ファイルには改行されない空白が残るため。
-// **コードブロックの中へ貼り付ける場合は削除しない。** コードブロックの中では行頭の空白が意味を持つため。
+// 貼り付けた行の先頭の空白とタブを削除することを確認する（依頼 673）。残すと、Chromium が U+00A0 に置き換える。
+// コードブロックの中へ貼り付ける場合は、行頭の空白が意味を持つため、削除しない。
 await step('貼る：行頭のタブや空白は落ちる。ただし枠の中は残る', `
     const LF = String.fromCharCode(10);
     const TAB = String.fromCharCode(9);

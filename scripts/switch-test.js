@@ -1,26 +1,12 @@
 #!/usr/bin/env node
 /* ノートを切り替えても、本文が混ざらないかを確認する試験。
- *
- * 「表示」画面の書き戻し（`syncRead`）が、画面に表示されている文字を、常に
- * 「いま開いているノートの文字」として扱うと、次の不具合が起きる。「コード」の
- * 画面ではノートを切り替えても「表示」画面を組み直さないため、「表示」画面は前のノートの文字のまま残る。
- * その状態で別のノートへ切り替えると、前のノートの文字が今のノートへ書き込まれ、
- * front matter だけがそのノートのまま、本文が別のノートの本文になる。同じ理由で、
- * 「コード」で入力した行が、ノートを切り替えたときに**組み立てた時点の文字へ戻される。**
- *
- * この試験は `gui/screen/` から `syncRead` と `drawRead`、「表示」画面がどのノートを表示しているかを記録・判定する関数
- * （`readDrawn` / `readStale` / `readCurrent`）を切り出し、周りの関数を試験用の代わりの関数で
- * 置き換えて実行する。**組み直さずにノートを切り替える**（「コード」の画面の動作）ことが
- * 確認の要点で、その場合でも前の文字が書き戻されなければ合格とする。
- *
- *     node scripts/switch-test.js
- */
+ * 実行: node scripts/switch-test.js（防ぐ不具合と試験の仕組みの説明: docs/source-notes.ja.md） */
 'use strict';
 const { screenSource } = require('./gui-source');
 const fs = require('fs');
 const path = require('path');
 
-// 画面の代わりに、軽い DOM（jsdom）を使う。**jsdom が無い場合は試験を飛ばす**（paper-test と同じ）。
+// 画面の代わりに、軽い DOM（jsdom）を使う。jsdom が無い場合は試験を飛ばす（paper-test と同じ）。
 let JSDOM;
 try {
     ({ JSDOM } = require(path.join(__dirname, '..', 'gui', 'node_modules', 'jsdom')));
@@ -69,7 +55,7 @@ global.loading = false;
 global.syncing = false;
 global.tocOn = false;
 global.readSeq = 0;
-// IME で変換中は組み直さない（依頼 404）。この試験では変換していないため false のまま。
+// IME で変換中は組み直さない（依頼 404）。試験では変換しないため、false のままにする。
 global.composing = false;
 global.drawAfter = false;
 global.readBase = null;
@@ -89,8 +75,8 @@ global.tailStop = () => {};
 global.findPictures = () => {};
 global.paintCode = () => Promise.resolve();
 global.drawDiagrams = () => {};
-// HTML を組み立てる処理。**少し遅れて結果を返す。** 実際の処理も core との通信で時間がかかり、
-// その間にノートが切り替わることがあるため。
+// HTML を組み立てる処理の代わり。`htmlDelay` を設定すると、遅れて結果を返す。
+// 実際の処理も core との通信に時間がかかり、待つあいだにノートが切り替わる場合があるためである。
 global.htmlDelay = 0;
 global.ask = async (method, params) => {
     if (method !== 'html') throw new Error('試験が想定していない呼び出しです: ' + method);
@@ -102,8 +88,8 @@ global.ask = async (method, params) => {
 // eslint-disable-next-line no-eval
 (0, eval)(line('function readDrawn(') + line('function readStale(') + line('function readCurrent(')
     + cut('function sameNote(')
-    // `drawRead` は組み立てたあと、先頭が編集できないブロック（`richBlock`）なら、caret を置ける行を1行追加する
-    // （`headStop`・依頼 402）。この関数は実際の関数を渡す。試験の側にコピーすると、直したときにコピーだけが古くなるため。
+    // `drawRead` は、先頭が編集できないブロックなら、`headStop` で caret を置ける行を追加する（依頼 402）。
+    // 試験の側にコピーを作ると古くなるため、`richBlock` と `headStop` は実際の関数を使う。
     + cut('function richBlock(') + cut('function headStop(') + cut('function fillAlerts(')
     + cut('async function syncRead(') + cut('async function drawRead(') + cut('async function caretToNew('));
 global.getSelection = () => dom.window.getSelection();
@@ -118,9 +104,8 @@ const A = { path: '/notes/障害/A.md', head: '---\ntitle: A\n---\n', body: '\n#
 const B = { path: '/notes/設計/B.md', head: '---\ntitle: B\n---\n', body: '\n# B\n\nこれは B の本文です。\n' };
 const C = { path: '/notes/カーマイン/C.md', head: '---\ntitle: C\n---\n', body: '\n# C\n\nこれは C の本文です。\n' };
 
-/// `openNote` のうち、画面に関わる部分だけを再現する。**「表示」画面は変更しない。** 「コード」の
-/// 画面では組み直さないため、前のノートの文字が残ったまま次のノートが開く。
-/// （実際の `openNote` は切り替えるときに画面を空にもするが、この試験はその処理に頼らない。）
+/// `openNote` のうち、画面に関わる部分だけを再現する。「表示」画面は変更しないため、
+/// 前のノートの文字が残ったまま次のノートが開く（実際の `openNote` は画面を空にもするが、試験では頼らない）。
 function open(n) {
     state.open = { path: n.path };
     state.head = n.head;
@@ -161,8 +146,8 @@ function fresh() {
         open(A);
         await drawRead();
         view = 'write';
-        // 入力すると、Monaco の変更で `readStale()` が呼ばれる（gui/screen/ の
-        // `onDidChangeModelContent`。依頼の記録ファイルの 360 がそこを確認している）。
+        // 入力すると、Monaco の変更で `readStale()` が呼ばれる
+        // （gui/screen/ の `onDidChangeModelContent`。呼ぶことは依頼 360 の検査が確認する）。
         editor.setValue(A.body + '足した一行\n');
         readStale();
         await syncRead();

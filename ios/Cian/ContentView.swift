@@ -2,19 +2,15 @@ import SwiftUI
 import UniformTypeIdentifiers
 import PhotosUI
 
-/// ノートの一覧と、開いているノートの画面。
-///
-/// 一覧の1件は、タイトルとその下の1行で表示する。デスクトップ版と同じ2行の形で、
-/// 理由も同じである。利用者はタイトルを縦に目で追い、気になったノートでだけ
-/// 2行目を読むため。
+/// ノートの一覧の画面。フォルダの移動・検索・絞り込みと、ノートやカレンダーの画面への移動を行う。
+/// ノートの1件は、デスクトップ版と同じく、タイトルと本文の抜粋の2行で表示する。
 struct ContentView: View {
     @StateObject private var store = NotesStore()
     @StateObject private var desk = Desk()
     @ObservedObject private var ring = Ring.shared
     @State private var picking = false
     /// 初めてアプリを開いた利用者に、ようこそ画面を表示しているか（依頼 654）。
-    /// **「ノートが空か」では判定しない。** ノートを削除して閉じた利用者に毎回表示されると、
-    /// 利用者の迷惑になるため（`seedWelcome` と同じ考え方）。
+    /// ノートの有無では判定しない。ノートをすべて削除した利用者にも、起動のたびに表示されるため。
     @State private var greeting = !Hello.seen
     /// はじめの案内（依頼 656）。案内の最後の手順で、ノートを開くよう一覧の画面に求める。
     @ObservedObject private var tour = Tour.shared
@@ -22,13 +18,8 @@ struct ContentView: View {
     @State private var booking = false
     /// 1つだけあるファイルの選択画面を、今回は何のために開いているか。
     @State private var fetching: Fetching?
-    /// **同じ値を、選択の結果を受け取るために保持しておく。**
-    ///
-    /// 選択画面を閉じると `isPresented` が false になり、その setter が
-    /// `fetching` を消す。*そのあとで*完了処理が実行されて `fetching` を読むため、
-    /// その時点では `nil` になっている。つまり、画面が開き、フォルダが選択されても、
-    /// 処理が `nil` の分岐に入って何も起きない。そのため、完了処理はこちらの値を読む。
-    ///
+    /// ファイルの選択画面を開いた目的。完了処理は `fetching` ではなく `asked` を参照する。
+    /// 選択画面が閉じると、完了処理が実行される前に `fetching` が `nil` に戻るため。
     @State private var asked: Fetching?
     enum Fetching { case folder, addFolder, notes, zip, outside }
     /// 場所を変えようとしている保存ディレクトリ（`nil` の場合は追加する）。
@@ -36,20 +27,16 @@ struct ContentView: View {
     /// 変更前のフォルダ。中のノートを移動するかを確認している間だけ保持する。
     @State private var moving: URL?
     @State private var moved: String?
-    /// この一覧から移動する先の画面（依頼 697）。**`NavigationStack` の path で持つ。**
-    ///
-    /// 2つの真偽値で移動先を選ぶ作りでは、**ノートから戻ると一覧まで戻ってしまう**ため。
-    /// 予定をタップして開いたノートで「戻る」をタップした場合は、カレンダーへ戻る必要がある
-    /// （利用者の指定）。path で持つと、`[.cal, .desk]` から `.desk` が外れるだけで、
-    /// 追加の処理なしにカレンダーへ戻る。
+    /// 一覧から移動した先の画面を、`NavigationStack` の path で持つ（依頼 697）。
+    /// カレンダーから開いたノートで「戻る」をタップすると `.desk` だけが外れ、カレンダーへ戻る。
     enum Going: Hashable { case cal, desk }
     @State private var path: [Going] = []
     /// ノートを開いているか（path の末尾が `.desk` か）。
     private var showing: Bool { path.last == .desk }
     /// ノートの画面へ移動する。二度タップしても画面は重ならない。
     private func openDesk() { if path.last != .desk { path.append(.desk) } }
-    /// カレンダーの画面へ移動する。**これ以降は、カレンダーが起動時の画面になる**
-    /// （依頼 697・利用者が「ノートに戻る」をタップするまで）。
+    /// カレンダーの画面へ移動し、次の起動時もカレンダーから始める（依頼 697）。
+    /// 利用者が「ノートに戻る」をタップすると、起動時の画面は一覧に戻る。
     private func openCal() {
         CalPrefs.stay = true
         if path.first != .cal { path = [.cal] }
@@ -58,7 +45,7 @@ struct ContentView: View {
     @State private var into: String?
     @State private var outside = false
     @State private var needle = ""
-    /// 検索欄を表示しているか。**通常は非表示にしておく**（デスクトップ版と同じ）。
+    /// 検索欄を入力中の状態にしているか。検索欄そのものは常に表示する（`Seeking`）。
     @State private var seeking = false
     /// いま開いている絞り込みの画面。
     @State private var sifting: Sifting.Which?
@@ -66,8 +53,7 @@ struct ContentView: View {
     @State private var sharing: String?
     /// 招待する共有フォルダの、Drive 上のパス（RQ-F-SYN-23）。値があるあいだ、メールアドレスを入力するダイアログを表示する。
     @State private var inviting: String?
-    /// 利用者の名前（共有で使う）。**設定画面には置かない。** 一度しか使わない項目を、
-    /// 毎日使う画面に置く必要は無いため。必要になった時点で一度だけ確認して保存する。
+    /// 利用者の名前（共有で使う）。共有を始めるときに一度だけ確認するため、設定画面には置かない。
     @AppStorage("cian.me") private var me = ""
     @State private var shelving: Note?
     @State private var colouring: String?
@@ -75,13 +61,13 @@ struct ContentView: View {
     @State private var dropping: String?
     @State private var fresh = ""
     @State private var treeing = false
-    /// この中にフォルダを作成する（親フォルダのパス）。
+    /// 新しいフォルダを作成する親フォルダのパス。
     @State private var making: String?
     /// 一覧がどのフォルダのものか、および最後にどちらの向きへ移動したか。
     @State private var walked = ""
     /// 履歴を表示している対象（ノートかフォルダ）。
     @State private var past: Past.Which?
-    /// 削除してよいかを確認している対象。**削除すると元に戻せないため、必ず確認する。**
+    /// 削除してよいかを確認しているノート。削除すると元に戻せないため、確認の画面を表示する。
     @State private var dropping2: Note?
     @State private var deeper = true
     @State private var wide: CGFloat = 393
@@ -96,9 +82,7 @@ struct ContentView: View {
                     list
                 }
             }
-            // ナビゲーションバーにはタイトルを表示しない。現在の場所のパスは一覧の中に表示するため。
-            // 大きな見出しでフォルダ名を表示し、*さらに*パンくずリストで同じ名前を表示すると、
-            // 名前が2回表示されることになる。
+            // ナビゲーションバーにはフォルダ名を表示しない。一覧の先頭のパンくずリストに表示しているため。
             .navigationTitle("")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -109,25 +93,12 @@ struct ContentView: View {
                         }
                     }
                 }
-                // **ナビゲーションバーに置くボタンは、歯車のボタンだけにする**（最上位の一覧の場合。
-                // フォルダの中では「上へ」のボタンも置く）。
-                // ノートやフォルダを作成するボタンは一覧の先頭に置き、
-                // 並べ替えとフィルタはその下に置く。デスクトップ版と同じ配置にすることで、
-                // 利用者が2つの amber で同じ場所を探せるようにするため。
+                // 最上位の一覧では、ナビゲーションバーに置くボタンを歯車だけにする。
+                // 作成のボタンと並べ替えは、デスクトップ版と同じく一覧の先頭に置く。
                 if store.up == nil {
                     ToolbarItem(placement: .topBarLeading) {
-                        // **マークではなく、名前。**
-                        //
-                        // iPhone には Dock も ⌘Tab も無く、「いま何のアプリか」を
-                        // 表示するものが無いため、ここにアプリの名前を表示する。
-                        // 名前の綴りそのものを表示する（デスクトップ版の上部のバーと同じ）。
-                        //
-                        // **アイコンと文字を並べない**（利用者の指定）。
-                        // 同じことを2つの形で表示することになるため。
-                        //
-                        // 大きなタイトル（34pt）にはしない。大きなタイトルはスクロールすると縮むが、
-                        // 開くたびに一覧を 52pt 押し下げるため。ナビゲーションバーに置けば
-                        // 高さは変わらない。この画面は一覧を見るための画面である。
+                        // アプリの名前を、デスクトップ版の上部のバーと同じ文字の綴りで表示する。アイコンは並べない。
+                        // 大きなタイトル（34pt）にすると一覧が 52pt 下がるため、通常の見出しの大きさにする。
                         (Text("amb")
                             + Text("ə").foregroundColor(Color("BrandSchwa"))
                             + Text("r"))
@@ -146,9 +117,8 @@ struct ContentView: View {
     /// 削除の確認・共有・招待・ようこそ画面・案内の処理を付ける。
     private var withHooks: some View {
         navStack
-        // **確認のタイトルは「削除しますか」とし、元に戻せないことを表示する。** iPhone 版には
-        // ゴミ箱が無く、core の `delete` はファイルを削除するため。文の形はデスクトップ版の
-        // ゴミ箱が無い場合の確認（「〜を消しますか（…戻せません）」）とフォルダの削除の確認にそろえる。
+        // 削除する前に、元に戻せないことを表示して確認する。core の `delete` がファイルを削除するため。
+        // 文の形は、デスクトップ版の確認とフォルダの削除の確認にそろえる。
         .alert(dropping2.map { Self.dropTitle($0) } ?? "", isPresented: Binding(
             get: { dropping2 != nil }, set: { if !$0 { dropping2 = nil } }
         )) {
@@ -169,22 +139,21 @@ struct ContentView: View {
         .sheet(item: $past) { w in
             Past(store: store, at: w.at, isBook: w.book)
         }
-        // 共有フォルダへの招待（RQ-F-SYN-23）。**アラートではなくシートにする。** 同じ画面に `.alert` を
-        // 2 つ置くと片方が動作しないため（下の「できません」のコメント）。
+        // 共有フォルダへの招待の画面（RQ-F-SYN-23）。アラートではなくシートで表示する。
+        // 同じ画面に `.alert` を2つ置くと、片方が動作しないため。
         .modifier(InviteSheet(inviting: $inviting))
-        // **ようこそ画面は、最も手前に表示する**（依頼 654）。閉じるまでほかの操作をさせない
-        // ため `fullScreenCover` を使う。下の一覧が見えていると、利用者が読まずに一覧をタップするため。
+        // ようこそ画面は `fullScreenCover` で画面全体に表示する（依頼 654）。
+        // 閉じるまで一覧を操作させず、利用者に内容を読んでもらうため。
         .fullScreenCover(isPresented: $greeting) {
             Hello(sync: Syncing.shared) { _ in
                 greeting = false
-                // **案内を表示するのは、この起動でようこそ画面を表示した利用者だけとする**
-                // （依頼 656）。以前から使っている利用者の画面に、ある日突然
-                // 案内を重ねないため。もう一度見たい利用者は、設定の「はじめの案内」から表示する。
+                // ようこそ画面を閉じた利用者にだけ、はじめの案内を表示する（依頼 656）。
+                // 以前から使っている利用者は、設定の「はじめの案内」から表示する。
                 if !Tour.seen { Tour.shared.start(office: false, forced: false) }
             }
         }
-        // ほかのアプリから渡されたノートを、ノートの画面で開く（依頼 659）。**一覧には追加しない。**
-        // amber のフォルダの外にあるファイルのため、一覧には表示しない。
+        // ほかのアプリから渡されたノートを、ノートの画面で開く（依頼 659）。
+        // amber のフォルダの外にあるファイルのため、一覧には追加しない。
         .modifier(GuestHooks(open: { note in
             desk.open(note, store)
             openDesk()
@@ -196,9 +165,8 @@ struct ContentView: View {
                 openDesk()
             }
         }))
-        // 案内の最後の手順は、ノートの画面の下の書式のボタンの列を指す。一覧の画面には無いため、
-        // 案内から求められたらサンプルのノートを1つ開く。**ノートを開くのは一覧の画面の役割とする**
-        // （どのノートがあるかを把握しているのは一覧の画面のため）。
+        // 案内の最後の手順はノートの画面にある書式のボタンの列を指すため、サンプルのノートを1つ開く。
+        // ノートの一覧を持つのは一覧の画面のため、ノートを開く処理も一覧の画面に置く。
         .modifier(TourHooks(openSample: openSample,
                             // 案内が終わった時点で初めて、通知の許可を求める（依頼 654）。
                             afterTour: { Task { _ = await Bell.ask(); store.catchUp() } }))
@@ -272,9 +240,8 @@ struct ContentView: View {
         } message: {
             Text("中のノートはそのままです。")
         }
-        // **削除する前に、削除するノートの件数を表示する。** iPhone にはゴミ箱が無く、
-        // 削除すると取り消せないため。「中のノートごと」は、文字どおり中のノートも削除される。
-        // 確認文はデスクトップ版と同じ形にする（利用者の指定）。iPhone にはゴミ箱が無いため「削除」とする。
+        // フォルダを削除する前に、一緒に削除されるノートの件数を表示する。
+        // 中のノートも削除され、元に戻せないため。文の形はデスクトップ版と同じにする。
         .alert("「\(dropping.map { $0.split(separator: "/").last.map(String.init) ?? $0 } ?? "")」を、中の \(dropping.map(store.under) ?? 0) 件ごと削除しますか", isPresented: Binding(
             get: { dropping != nil }, set: { if !$0 { dropping = nil } }
         )) {
@@ -303,15 +270,12 @@ struct ContentView: View {
     /// 通知への応答と、ファイルの取り込みを付ける。
     private var withFiles: some View {
         withSheets
-        // タップされた通知は、その通知のノートを開く。通知はノートの一覧が
-        // 読み込まれる前に届くことがある（ロック画面からタップして、アプリが起動していない状態から
-        // 起動した場合）。そのため、通知だけでなくノートの一覧も監視し、後に変わったほうで
-        // ノートを開く。
+        // タップされた通知のノートを開く。通知の値と、ノートの一覧の両方の変化を監視する。
+        // アプリが起動していない状態で通知をタップすると、一覧の読み込みより先に通知が渡るため。
         .onChange(of: ring.wanted) { _, _ in answer() }
         .onChange(of: store.notes) { _, _ in answer() }
         .task {
-            // **前回カレンダーの画面で終了していた場合は、カレンダーの画面から始める**
-            // （依頼 697）。利用者が「ノートに戻る」をタップしない限り、カレンダーを起動時の画面にする。
+            // 前回カレンダーの画面から移動していない場合は、カレンダーの画面から始める（依頼 697）。
             if CalPrefs.stay && path.isEmpty { path = [.cal] }
             store.restore()
             // 同期（依頼 500）。ノートの一覧と作業画面を渡し、サインインしている場合は定期的な同期を始める。
@@ -319,21 +283,13 @@ struct ContentView: View {
             Syncing.shared.desk = desk
             Syncing.shared.load()
             desk.store = store
-            // アプリが動いていない間に期日が来た繰り返しの予定を処理する。
-            // アプリを開いたときに一度だけ実行する。予定の時刻ではなくこの時点で実行する理由は
-            // `Bell` を参照。
-            //
-            // **初めての利用者には、ここで通知の許可を求めない**（依頼 654）。ここで求めると、通知の確認が
-            // ようこそ画面の上に表示されるため。**初めてアプリを開いた利用者が最初に見る画面が、
-            // OS の許可を求める画面**になり、さらに利用者は通知が必要な理由を読まないまま
-            // 答えることになる。許可は案内が終わってから求める（`TourHooks` の `afterTour`）。
+            // アプリが動いていない間に期日が来た、繰り返しの予定を処理する。
+            // ようこそ画面を表示する場合は、通知の許可を案内の後（`afterTour`）に求める（依頼 654）。
             if !greeting { _ = await Bell.ask() }
             store.catchUp()
         }
-        // **`.fileImporter` は1つだけにする。** 同じ View に2つ置くと、SwiftUI は
-        // 最後のものだけを残し、もう一方のボタンはタップしても何もしないため
-        // （たとえば「保存場所を選ぶ」が「インポート」に置き換わる）。そのため
-        // 1つにまとめ、何を選択しているかで受け付けるファイルの種類を決める。
+        // `.fileImporter` は1つだけにし、`asked` の値で選択できるファイルの種類を変える。
+        // 同じ View に2つ置くと、SwiftUI が最後の1つだけを残し、もう一方のボタンが動作しないため。
         .fileImporter(
             isPresented: Binding(get: { fetching != nil },
                                  set: { if !$0 { fetching = nil } }),
@@ -348,9 +304,8 @@ struct ContentView: View {
         ) { r in
             switch (asked, r) {
             case (.folder, .success(let urls)):
-                // **保存場所を切り替えたあとに、ノートを移動するかを確認する。** 今の保存場所にある
-                // ノートは自動では移動しない。新しいフォルダは空のため、それを予想していなかった
-                // 利用者は、書いたノートをすべて見失ったように見えるため。
+                // 保存場所を切り替えたあとに、元の場所のノートを移動するかを確認する。
+                // 確認しないと、ノートが元の場所に残ったままになり、利用者にはすべて消えたように見えるため。
                 if let url = urls.first, let id = relocating,
                    let p = store.places.first(where: { $0.id == id }) {
                     let old = store.url(of: p)
@@ -358,7 +313,7 @@ struct ContentView: View {
                     if let old, store.trouble == nil, store.notesAt(old) > 0 { moving = old }
                 }
             case (.addFolder, .success(let urls)):
-                // **保存ディレクトリを追加する**（依頼 511）。追加した直後は同期しない（`NotesStore.add`）。
+                // 保存ディレクトリを追加する（依頼 511）。追加した直後は同期しない（`NotesStore.add`）。
                 if let url = urls.first { store.add(url) }
             case (.notes, .success(let urls)):
                 store.bring(urls)
@@ -387,10 +342,8 @@ struct ContentView: View {
 
     var body: some View {
         withFiles
-        // **1つの View に `.alert` を2つ置くと、1つしか動作しない。** SwiftUI は
-        // 最後のものを残し、もう一方はボタンが何もしないまま表示されるため。
-        // 表示されるのに、どちらのボタンをタップしても何も起きず、理由もどこにも表示されない。
-        // このアラートは、一覧ではなく1つ上の階層のスタックに置いてある。
+        // エラーのアラートは、一覧より1つ上の階層の View に置く。
+        // 同じ View に `.alert` を2つ置くと、SwiftUI では最後の1つしか動作しないため。
         .alert(
             "できません",
             isPresented: Binding(get: { store.trouble != nil }, set: { if !$0 { store.trouble = nil } })
@@ -402,11 +355,8 @@ struct ContentView: View {
         .sheet(isPresented: $naming) {
             Making(make: { title, tags in
                 if let note = make(title, tags) {
-                    // 作成したノートは、そのままノートの画面で開く。書くために作成したため。
-                    //
-                    // **作ったノートも「表示」で開く。** デスクトップ版と同じ動作にするため。
-                    // 入力したくなった場合は、画面のどこをタップしても
-                    // その場で編集画面に切り替わる（`NoteView`）。
+                    // 作成したノートを、デスクトップ版と同じく「表示」の状態で開く。
+                    // 利用者が本文をタップすると、編集の状態に切り替わる（`NoteView`）。
                     desk.open(note, store)
                     openDesk()
                 }
@@ -426,13 +376,11 @@ struct ContentView: View {
 
     /// ノートを削除する前の確認のタイトル。一覧の長押しとノートの「その他」のメニューで同じ文を使う。
     static func dropTitle(_ note: Note) -> String { "「\(note.shown)」を削除しますか" }
-    /// ノートを削除する前の確認の本文。**元に戻せないことを表示する。** iPhone 版には
-    /// ゴミ箱が無いため。
+    /// ノートを削除する前の確認の本文。元に戻せないことを表示する。
     static let dropWords = "iPhone 版にはゴミ箱が無いため、削除したノートは元に戻せません。"
 
-    /// ノートを削除し、失敗した場合はエラーを表示する。ここで `try?` を使わない。
-    /// 通知せずに失敗した削除は、利用者からは削除を実行しなかった場合と区別できず、
-    /// 一覧の行が残ったままになるため。
+    /// ノートを削除し、失敗した場合はエラーを表示する。
+    /// 表示しないと、一覧に行が残る理由が利用者に分からないため。
     private func remove(_ note: Note) {
         do { try store.remove(note) } catch { store.trouble = error.localizedDescription }
     }
@@ -451,15 +399,8 @@ struct ContentView: View {
                 // 行を長押ししてノートをドラッグできるようにする。ドラッグで渡すのはパスで、
                 // ドロップ先のどの処理もパスを受け取るため。
                 .draggable(note.path)
-                // スワイプしてから「削除」をタップする。この2つの操作が確認の役割を果たし、
-                // Apple の「メモ」も同じ方式である。`allowsFullSwipe: false` に
-                // してあるため、長いスワイプだけでは削除されない。iPhone には
-                // ゴミ箱が無く、この一覧で唯一取り消せない操作であるため。
-                //
-                // スワイプのあとに確認のアラートは表示しない。自動の検査のタップでは、
-                // アラートの削除ボタンが反応せず、取り消しのボタンだけが反応し、
-                // その原因が分からなかったため。動作を確認できていない確認画面を表示するより、
-                // 動作を確認したこのスワイプの操作のほうが安全である。
+                // スワイプしたあとに「削除」をタップすると、確認を表示せずに削除する。
+                // `allowsFullSwipe: false` を指定し、長いスワイプだけでは削除されないようにしている。
                 .swipeActions(allowsFullSwipe: false) {
                     Button("削除", role: .destructive) { remove(note) }
                 }
@@ -508,16 +449,14 @@ struct ContentView: View {
             } else if !note.excerpt.isEmpty {
                 Text(note.excerpt).font(.caption).foregroundStyle(.secondary).lineLimit(1)
             }
-            // 保存ディレクトリが2つ以上ある場合は、ほかの保存ディレクトリの
-            // ノートにその名前を表示する（依頼 511）。検索の結果に混ざるため。
+            // 保存ディレクトリが2つ以上ある場合は、ほかの保存ディレクトリのノートに、ディレクトリの名前を表示する。
+            // 検索の結果に、複数の保存ディレクトリのノートが混ざるため（依頼 511）。
             let away = store.many && !store.here(note)
             if !note.tags.isEmpty || !note.book.isEmpty || away {
                 HStack(spacing: 6) {
                     if !note.book.isEmpty || away {
-                        // フォルダを先に表示する。フォルダは*ノートの場所*を表し、
-                        // 同じ名前の2件を区別する手がかりになるため。
-                        // タグより控えめな色にする。タグは場所ではなく、
-                        // 利用者が自分で付けたものであるため。
+                        // フォルダの名前を、タグより先に、タグより薄い色で表示する。
+                        // 同じタイトルのノートが2件あるときに、フォルダの名前で区別できるため。
                         Label(store.bookLabel(note), systemImage: "folder")
                             .font(.caption2).foregroundStyle(.tint.opacity(0.8))
                     }
@@ -528,10 +467,8 @@ struct ContentView: View {
                 }
             }
         }
-        // 行の全体をタップできる範囲にする。ラベルの幅は最も長い行に
-        // 合わせられるため、短いタイトルでは行の大半がタップに反応しない。
-        // ある場所では反応し、その隣では反応しない行は、
-        // 利用者には不具合に見えるため。
+        // 行の全体をタップできる範囲にする。
+        // 指定しないと、文字のある部分だけが反応し、短いタイトルの行では余白が反応しないため。
         .frame(maxWidth: .infinity, alignment: .leading)
         .contentShape(Rectangle())
     }
@@ -539,30 +476,22 @@ struct ContentView: View {
     /// ノートの行を長押ししたときのメニュー。
     @ViewBuilder
     private func rowMenu(_ note: Note) -> some View {
-        // **新しいタブで開く。** タップしただけでは今のタブを
-        // 差し替えるため（デスクトップ版と同じ）、タブを増やす操作をここに置く。
-        // iPhone には右クリックが無いため、長押しのメニューを使う。デスクトップ版の
-        // 「⌥ を押しながらの押下」と同じ動作をする。
+        // 新しいタブで開く。デスクトップ版の「⌥ を押しながらの押下」と同じ動作である。
         Button {
             desk.open(note, store)
             openDesk()
         } label: {
             Label("新しいタブで開く", systemImage: "rectangle.stack.badge.plus")
         }
-        // **同じ内容のノートをもう1つ作成する**（依頼 412）。下書きのひな形を
-        // 持っている利用者が、毎回それを開いて全文をコピーせずに済むようにするため。
-        //
-        // 置くのは**この区画**（区切り線の上）とする。下の3つは
-        // 「ブックマーク → フォルダへ移動 → エクスポート」という
-        // よく使う順で並んでおり（依頼 90）、間に入れるとその順が崩れるため。
-        // 複製は「もう1つ増やす」操作のため、「新しいタブで開く」と同じ区画に置く。
+        // 同じ内容のノートをもう1つ作成する（依頼 412）。ひな形のノートから書き始める利用者のため。
+        // 下の3つの項目はよく使う順に並べてあるため、間に入れず、区切り線の上に置く（依頼 90）。
         Button {
             do { _ = try store.duplicate(note) }
             catch { store.trouble = error.localizedDescription }
         } label: {
             Label("複製", systemImage: "plus.square.on.square")
         }
-        // **このノートをテンプレートにする**（依頼 506・デスクトップ版と同じ言葉）。
+        // ノートの内容からテンプレートを作成する（依頼 506・デスクトップ版と同じ文言）。
         Button {
             do { _ = try store.toStencil(note) }
             catch { store.trouble = error.localizedDescription }
@@ -574,8 +503,8 @@ struct ContentView: View {
         Button { shelving = note } label: {
             Label(note.star == nil ? "ブックマークに登録する" : "ブックマークグループを変える", systemImage: "star")
         }
-        // このノートと同じ階層だけでなく、すべてのフォルダを表示する。
-        // **受け取った共有フォルダのノートには表示しない**（RQ-F-SYN-23）。移動すると相手から見えなくなるため。
+        // 移動先として、すべてのフォルダを表示する。受け取った共有フォルダのノートには表示しない（RQ-F-SYN-23）。
+        // 移動すると、共有している相手から見えなくなるため。
         if !note.received {
             Menu("フォルダへ移動") {
                 Button("（トップページ）") { moveTo(note, nil) }
@@ -588,14 +517,12 @@ struct ContentView: View {
         ShareLink(item: URL(fileURLWithPath: note.path)) {
             Label("エクスポート", systemImage: "square.and.arrow.up")
         }
-        // ノートを共有フォルダへ移動する、または共有フォルダから戻す。**移動以外のことは
-        // しない。** 前書きに書き込むと、共有を解除した日にすべての
-        // ノートを書き換えることになり、同期先ですべてのノートが差分になるため。
+        // ノートを共有フォルダへ移動する、または共有フォルダから戻す。前書きは書き換えない。
+        // 書き換えると、共有を解除したときにすべてのノートが変わり、同期先で差分になるため。
         if !note.received {
             Button {
-                // 共有を解除するときは、**元のフォルダへ戻す**（デスクトップ版と
-                // 同じ）。最上位へ戻すと、フォルダで整理している利用者ほど
-                // ノートの場所が分からなくなるため。
+                // 共有を解除するときは、デスクトップ版と同じく、共有する前のフォルダへ戻す。
+                // 最上位へ戻すと、利用者がノートを見つけにくくなるため。
                 if note.shared { unshare(note) }
                 else if let sh = store.shares.first { share(note, sh.at) }
                 else { sharing = "グループ" }   // 共有フォルダが無い場合は、作成から始める
@@ -604,25 +531,21 @@ struct ContentView: View {
                       systemImage: "person.2")
             }
         }
-        // **長押しのメニューから履歴を開く。** デスクトップ版は右クリックで開く。iPhone には
-        // 右クリックが無いため、同じ役割の長押しに割り当てる。
+        // 履歴を開く。デスクトップ版の右クリックの項目を、iPhone 版では長押しのメニューに置く。
         Button { past = .init(at: note.path, book: false) } label: {
             Label("過去バージョン", systemImage: "clock.arrow.circlepath")
         }
-        // **長押しからも消せる。** 削除の方法がスワイプだけだと、利用者は
-        // 「長押しのメニューに無い＝削除できない」と判断するため。
-        // デスクトップ版のメニューにもある項目である。
+        // 削除は、スワイプのほかに長押しのメニューにも置く。
+        // スワイプの操作を知らない利用者も、削除できるようにするため。
         Divider()
-        // 項目の名前は「削除」とする。iPhone 版にはゴミ箱が無く、元に戻せないため。
+        // 項目の名前は「削除」とする。iPhone 版では、削除したノートを元に戻せないため。
         Button(role: .destructive) { dropping2 = note } label: {
             Label("削除", systemImage: "trash")
         }
     }
 
-    /// フォルダにドロップされたノートを移動する。`nil` は最上位。
-    ///
-    /// 移動したノートがあるかを返す。iOS はその値で、ドロップのアニメーションを
-    /// 続けるか、行を元に戻すかを決める。
+    /// フォルダにドロップされたノートを移動し、移動したノートがあるかを返す。`nil` は最上位を表す。
+    /// iOS は返した値で、ドロップのアニメーションを続けるか、行を元の位置に戻すかを決める。
     private func drop(_ paths: [String], into book: String?) -> Bool {
         var moved = false
         for path in paths {
@@ -652,7 +575,7 @@ struct ContentView: View {
         do { try store.share(note, to: book) } catch { store.trouble = error.localizedDescription }
     }
 
-    /// フォルダの錠（依頼 629）。**目印を置いたフォルダごと**かける／やめる。
+    /// フォルダをロックする、またはロックを解除する（依頼 629）。
     private func setBookLock(_ book: String, on: Bool) {
         let at = URL(fileURLWithPath: store.rootPath).appendingPathComponent(book).path
         do {
@@ -679,8 +602,8 @@ struct ContentView: View {
         do { try store.unshare(note) } catch { store.trouble = error.localizedDescription }
     }
 
-    /// **タップする前に、どこへ戻るかを表示する。** 「やめる」とだけ表示して別の
-    /// フォルダへ移動すると、通知せずにノートを移動するのと同じになるため。
+    /// 共有を解除するボタンの文言を返す。移動先が決まっている場合は、フォルダの名前を含める。
+    /// タップする前に、ノートの移動先を利用者に示すため。
     private func unshareWords(_ note: Note) -> String {
         guard let home = store.home(of: note) else { return "グループとの共有をやめる" }
         return "共有をやめて「\(home.split(separator: "/").last.map(String.init) ?? home)」へ戻す"
@@ -692,8 +615,6 @@ struct ContentView: View {
     }
 
     /// 案内の最後の手順のために、サンプルのノートを1つ開く（依頼 656）。
-    ///
-    /// **ノートを開くのは一覧の画面の役割とする。** どのノートがあるかを把握しているのは一覧の画面のため。
     private func openSample() {
         guard !showing else { return }
         let note = store.notes.first { ($0.title ?? "").contains("ようこそ") } ?? store.notes.first
@@ -731,10 +652,7 @@ struct ContentView: View {
         .listRowSeparator(.hidden)
     }
 
-    /// フォルダを移動し、移動したことがアニメーションで分かるようにする。
-    ///
-    /// **一瞬で切り替わる一覧は、利用者には変わらなかったように見える**ため。
-    /// その場合、利用者は操作が反映されたかを確認するために、もう一度タップすることになる。
+    /// フォルダを移動し、一覧をスライドさせて表示する。
     /// スライドの向きで、下の階層と上の階層のどちらへ移動したかを表す。
     private func go(_ act: () -> Void) {
         let was = store.at
@@ -744,11 +662,8 @@ struct ContentView: View {
         withAnimation(.easeOut(duration: 0.24)) { walked = store.at }
     }
 
-    /// 共有のフォルダを除いた、自分だけのフォルダ。
-    ///
-    /// **同じフォルダを2か所に表示しない。** 共有フォルダは上の「共有」の区画に
-    /// 並ぶため（ブックマークを別の区画にしたのと同じ理由）。1か所で判定しないと、
-    /// 区画が空なのに見出しだけが残るため。
+    /// 共有フォルダを除いた、自分だけのフォルダの一覧。
+    /// 共有フォルダは「共有」の区画に表示するため、「フォルダ」の区画には表示しない。
     private var ownBooks: [(name: String, path: String, count: Int)] {
         store.books.filter { b in
             !store.shares.contains { !$0.at.isEmpty
@@ -756,11 +671,7 @@ struct ContentView: View {
         }
     }
 
-    /// いまツリー表示を描いているかどうか。
-    ///
-    /// この判定は4か所（フォルダの行・お気に入り・ツリー本体・見出し）で使う。
-    /// すべてが一致している必要があり、同じ条件を4か所に書くと、
-    /// いずれ一部だけが変更されて食い違うため、1か所にまとめる。
+    /// 一覧をツリーで表示しているか。フォルダの行・ブックマーク・ツリー本体の表示で、同じ判定を使う。
     private var treeing2: Bool {
         store.tree && needle.isEmpty && !store.narrowing && !store.flat
     }
@@ -769,10 +680,8 @@ struct ContentView: View {
     @ViewBuilder
     private var listRows: some View {
         if needle.isEmpty {
-            // **並び順は利用者が決めた**（依頼 505）。検索（タイトルの下の行）→
-            // タグ／フォルダ／期間 → 同期の状態 → カレンダー → 新しいノート →
-            // すべてのノート → ブックマーク → フォルダ。**デスクトップ版の左の列と同じ順**
-            // （依頼 247）とし、デスクトップ版もカレンダーを最上部に置いている。
+            // 並び順は利用者が決めた（依頼 505）。検索・絞り込み・同期の状態・カレンダー・新しいノートと続く。
+            // 後半は、すべてのノート・ブックマーク・共有・フォルダの順で、デスクトップ版の左の列と同じ（依頼 247）。
             topSection
         }
         pinnedSection
@@ -802,8 +711,8 @@ struct ContentView: View {
                     Text("並び順").font(.subheadline)
                 }
                 }
-                // **右の余白は、何でもない場所**（依頼 270）とする。行のどこをタップしても
-                // 最初のボタンが反応しないように、行そのものにタップの範囲を設定する。
+                // 行の余白をタップしても何も起きないようにする（依頼 270）。
+                // 指定しないと、余白をタップしたときに、行の最初のボタンが反応するため。
                 .contentShape(Rectangle())
                 .onTapGesture {}
                 .listRowInsets(EdgeInsets(top: 4, leading: 16, bottom: 4, trailing: 16))
@@ -814,15 +723,13 @@ struct ContentView: View {
                         .listRowInsets(EdgeInsets(top: 0, leading: 16, bottom: 8, trailing: 16))
                         .listRowSeparator(.hidden)
                 }
-                // **同期の状態は一覧の先頭に表示する**（依頼 500・デスクトップ版と同じ場所）。
+                // 同期の状態は、デスクトップ版と同じく一覧の先頭に表示する（依頼 500）。
                 SyncLine()
                     .listRowBackground(Color.clear)
                     .listRowSeparator(.hidden)
                     .listRowInsets(EdgeInsets(top: 0, leading: 16, bottom: 4, trailing: 16))
-                // **クラウドが残したファイルを知らせる。** ノートが欠けた一覧を、通知せずに表示しない。
-                // ダウンロードされていないノートも、同時に更新されたコピーも、
-                // amber の側では直せないが、知らせないと利用者には「ノートが消えた」
-                // としか見えないため（デスクトップ版と同じ文言）。
+                // 未ダウンロードのノートと、同時に更新されて作られたコピーがあることを、一覧に表示する。
+                // クラウド側の状態で、amber では直せないため、ノートが消えたと誤解されないように知らせる。
             if !store.waiting.isEmpty {
                 band(.blue, "\(store.waiting.count) 件、まだダウンロードされていません",
                      store.waiting.prefix(3).joined(separator: "・")
@@ -840,9 +747,8 @@ struct ContentView: View {
             }
                 mainButtons
             } else {
-                // フォルダの名前だけでは、そのフォルダがどこにあるかを表せない。
-                // 「2026」という名前のフォルダが2つある場合も区別できるように、
-                // 一覧の先頭にパンくずリストを表示する。
+                // フォルダの中では、一覧の先頭にパンくずリストを表示する。
+                // 同じ名前のフォルダが2つあっても、開いているフォルダの場所が分かるようにするため。
                 Crumbs(at: store.at, root: store.rootName) { to in
                     go { store.leave(for: to) }
                 }
@@ -856,9 +762,8 @@ struct ContentView: View {
     /// 「カレンダー」「新しいノート」「すべてのノート」の3つの行。
     @ViewBuilder
     private var mainButtons: some View {
-        // **カレンダー**（依頼 454）。デスクトップ版の左の列でも最上部に置いている。
-        // **3つの行（「カレンダー」「新しいノート」「すべてのノート」）は、同じ大きさ・同じ色**（利用者の指定）にする。アイコンは 26pt の
-        // 枠にアクセント色、文字は 16pt の太字。「新しいノート」と揃える。
+        // カレンダーを開くボタン（依頼 454）。デスクトップ版の左の列と同じく、最上部に置く。
+        // 「新しいノート」「すべてのノート」と、アイコンの枠（26pt）と文字の大きさ（16pt）をそろえる。
         Button { openCal() } label: {
             HStack(spacing: 10) {
                 Image(systemName: "calendar")
@@ -872,8 +777,7 @@ struct ContentView: View {
         .buttonStyle(.plain)
         .listRowInsets(EdgeInsets(top: 2, leading: 16, bottom: 0, trailing: 16))
         .tourAnchor("cal")
-        // **最も利用者にタップしてほしいボタン。** デスクトップ版と同じ形にし、
-        // 行全体を塗らずに、琥珀色は丸の部分だけに使う。
+        // 新しいノートを作成するボタン。デスクトップ版と同じく、丸の部分だけを琥珀色で塗る。
         Button { naming = true } label: {
             HStack(spacing: 10) {
                 ZStack {
@@ -911,21 +815,15 @@ struct ContentView: View {
     /// ブックマークの区画。
     @ViewBuilder
     private var pinnedSection: some View {
-        // ブックマーク。**デスクトップ版と同じ名前**にする（依頼 212 で「お気に入り」から
-        // 名前を変えた）。iPhone 版だけ古い名前のままだと、同じものが
-        // 2つの amber で違う名前で呼ばれるため。
-        // ブックマークしたノートは、「ブックマーク」の見出しの下に表示する。
-        // 見出しなしで先頭へ移動すると、利用者には理由の分からない移動に見えるため。
+        // ブックマークしたノートの一覧。名前はデスクトップ版と同じ「ブックマーク」にする（依頼 212）。
+        // ツリー表示のときは、ノートが2回表示されないように空にする。
         let stuck = treeing2 ? [] : store.pinnedHere(needle)
-        // **ブックマークが1つも無くても、ブックマークの区画は表示する**（デスクトップ版と同じ）。1つも無いときに区画ごと消えると、
-        // 最初の1つを登録する方法が画面のどこにも表示されないため。
-        // 「機能が無いのか、まだ登録していないだけなのか」を、利用者は区別できない。
+        // 最上位の一覧では、ブックマークが1つも無くても、区画を表示する（デスクトップ版と同じ）。
+        // 区画を消すと、ブックマークの機能があることと登録の方法が、画面から分からなくなるため。
         if !stuck.isEmpty || (needle.isEmpty && store.at.isEmpty && !store.flat) {
             Section {
                 if stuck.isEmpty {
-                    // **登録の方法を表示する。** 「まだありません」だけでは、
-                    // 登録の方法が画面のどこにも書かれていないため（利用者の指摘）。
-                    // スワイプは長押しより操作が少ないため、スワイプの方法を表示する。
+                    // ブックマークの登録の方法を表示する。長押しより操作の少ない、スワイプの方法を書く。
                     Text("ブックマークには何も登録されていません。ノートを右へ払って ★ を押すと登録できます。")
                         .font(.footnote).foregroundStyle(.secondary)
                 }
@@ -954,12 +852,8 @@ struct ContentView: View {
     /// 共有フォルダの区画。
     @ViewBuilder
     private var sharesSection: some View {
-        // **共有フォルダは、移動先のフォルダの1つとして表示する。** 共有の設定はクラウドが行い、
-        // amber が持つのは「どのフォルダが共有フォルダか」だけである。新しい仕組みではなく、
-        // フォルダの1つを別の区画に表示しているだけである。
-        //
-        // **共有フォルダが無い場合は表示しない。** 空の「共有」の区画を表示すると、共有が
-        // 壊れているのか、まだ何も共有していないのかを区別できないため。
+        // 共有フォルダの一覧。共有フォルダもフォルダの1つで、共有の設定はクラウド側が持つ。
+        // 1つも無い場合は区画を表示しない。空の区画は、共有の失敗と区別できないため。
         if needle.isEmpty, store.at.isEmpty, !store.flat, !store.shares.isEmpty {
             Section("共有") {
                 ForEach(store.shares) { sh in
@@ -982,10 +876,8 @@ struct ContentView: View {
     /// 上の階層へ戻る行と、フォルダの区画。
     @ViewBuilder
     private var foldersSection: some View {
-        // 先にフォルダ、次にこのフォルダのノートを表示する。フォルダをファイルより上に
-        // 置くのは、一般的なファイル管理のアプリと同じ操作（フォルダに入って、戻る）にするため。
-        // 1階層ずつの一覧。**ツリー表示の間は表示しない。**
-        // 表示すると、フォルダもお気に入りも2回ずつ表示され、一覧が壊れたように見えるため。
+        // 開いているフォルダの中のフォルダを、ノートより上に表示する。
+        // ツリー表示のときは、同じフォルダが2回表示されるため、表示しない。
         if !store.flat && needle.isEmpty && !treeing2 {
             // `..` の行は、上の階層へ移動するボタンであり、ノートを上の階層へ
             // ドロップする場所でもある。
@@ -1001,9 +893,8 @@ struct ContentView: View {
                 .listRowBackground(outside ? Color.accentColor.opacity(0.15) : nil)
             }
             Section {
-              // **保存ディレクトリが2つ以上ある場合は、切り替えの行を表示する**（依頼 511）。デスクトップ版は
-              // 左の列に親として並べるが、iPhone 版は1階層ずつ表示するため、フォルダの先頭に1行置く。
-              // タップすると一覧が表示され、選択した保存ディレクトリのフォルダに切り替わる。
+              // 保存ディレクトリが2つ以上ある場合は、切り替えるメニューを1行表示する（依頼 511）。
+              // 選択すると、一覧が選択した保存ディレクトリのフォルダに替わる。
               if store.many, store.at.isEmpty {
                   Menu {
                       ForEach(store.places) { p in
@@ -1033,10 +924,8 @@ struct ContentView: View {
               }
               ForEach(ownBooks, id: \.path) { b in folderRow(b) }
             } header: {
-                // フォルダの中にいるときは、上のパンくずリストが現在の場所を表示しているため、見出しを表示しない。
-                // **フォルダのことは、この印一つに**まとめる（依頼 269）。タップするとフォルダの
-                // 構成が表示され、そこで選択または作成する（名前をいきなり入力させない）。
-                // 置く場所は「フォルダ」の見出しの右とする（依頼 504・利用者の指定）。
+                // 最上位の一覧では見出しを表示し、右のアイコンからフォルダの選択と作成を行う（依頼 269・504）。
+                // フォルダの中では、パンくずリストが場所を表示しているため、見出しを表示しない。
                 if store.at.isEmpty {
                     HStack {
                         Text("フォルダ")
@@ -1060,16 +949,8 @@ struct ContentView: View {
     /// ノートの区画（ツリー、または並び順の見出しごとの一覧）。
     @ViewBuilder
     private var notesSection: some View {
-        // **タグの一覧は、一覧の中ではなく、絞り込みの行の「タグ ▾」に置く。**
-        //
-        // 同じ操作の入口が2つあると、片方を直したときにもう片方が
-        // 古いまま残るため。また、一覧の中のタグの行は、**タップすると一覧全体が
-        // 動く**ため（絞り込んだ時点でタグの行が消え、次にタップした指が
-        // 別の行に当たる）。
-        // **検索していないときだけツリーを表示する。** 検索結果のツリーは
-        // 読みにくいため。絞り込んでいるときに必要なのは
-        // 結果の短い一覧で、そうでないときに必要なのは
-        // 何がどこにあるかの確認である。
+        // 検索も絞り込みもしていないときは、設定に従ってツリーで表示し、それ以外は1列の一覧で表示する。
+        // タグの一覧は、絞り込みの行の「タグ ▾」にだけ置き、ノートの一覧の中には表示しない。
         if treeing2 {
             Nest(store: store, open: { note in
                 desk.open(note, store)
@@ -1126,15 +1007,15 @@ struct ContentView: View {
     /// フォルダの行を長押ししたときのメニュー。
     @ViewBuilder
     private func folderMenu(_ b: (name: String, path: String, count: Int)) -> some View {
-        // **下の階層のフォルダは、ここから作成する**（デスクトップ版と同じ）。名前に「/」を
-        // 入力させる方式は、書き方を知っている利用者にしか使えないため。
+        // 長押ししたフォルダの中に、新しいフォルダを作成する（デスクトップ版と同じ）。
+        // 名前に「/」を入力する書き方を知らない利用者も、下の階層に作成できるようにするため。
         Button { making = b.path } label: {
             Label("この中にフォルダを作る", systemImage: "folder.badge.plus")
         }
         Button { colouring = b.path } label: {
             Label("フォルダに色をつける", systemImage: "paintpalette")
         }
-        // フォルダのロック（依頼 629）。**中のノートとサブフォルダのすべてが対象になる。**
+        // フォルダのロック（依頼 629）。中のノートとサブフォルダのすべてが対象になる。
         if let at = store.lockRoot(of: b.path) {
             Button { setBookLock(at, on: false) } label: {
                 Label(at == b.path ? "このフォルダのロックをやめる"
@@ -1146,19 +1027,18 @@ struct ContentView: View {
                 Label("このフォルダをロックする", systemImage: "lock")
             }
         }
-        // **受け取った共有フォルダには、招待と「共有するフォルダにする」を表示しない**（RQ-F-SYN-23）。
-        // 招待できるのはフォルダを作った人だけのためである。
+        // 受け取った共有フォルダには、招待と共有の項目を表示しない（RQ-F-SYN-23）。
+        // 招待できるのは、共有フォルダを作成した利用者だけのため。
         let gotIt = store.shares.contains(where: { $0.at == b.path && $0.received })
         if !gotIt, store.shares.contains(where: { $0.at == b.path }) {
-            // Drive と同期している場合は amber の中で招待する（利用者の決定）。そうでない場合は、
-            // 共有の設定をクラウドが行うため、「ファイル」アプリでそのフォルダを開く。
+            // Drive と同期している場合は、amber の中で招待する。
+            // 同期していない場合は「ファイル」アプリでフォルダを開き、クラウド側で共有を設定してもらう。
             Button { invite(b.path) } label: {
                 Label("グループへ招待", systemImage: "person.badge.plus")
             }
         }
-        // **共有の設定はクラウドが行う。** amber が保存するのは
-        // 「どのフォルダが共有フォルダか」だけである。そのうえで、
-        // 利用者がクラウド側でこのフォルダをグループの人と共有する。
+        // フォルダを共有フォルダとして記録する。amber が記録するのは、共有フォルダの場所だけである。
+        // グループの人を招待する操作は、利用者が別に行う。
         if !gotIt {
             Button {
                 sharing = b.path
@@ -1166,8 +1046,8 @@ struct ContentView: View {
                 Label("グループと共有するフォルダにする", systemImage: "person.2")
             }
         }
-        // フォルダの履歴は、**中のノートの過去の内容をまとめて**表示する。
-        // 利用者は、どのノートを壊したかを覚えていないことが多いため。
+        // フォルダの中の、すべてのノートの過去の内容をまとめて表示する。
+        // どのノートを変更したかが分からない場合も、フォルダから探せるようにするため。
         Button {
             past = .init(at: store.rootPath + "/" + b.path, book: true)
         } label: {
@@ -1191,8 +1071,8 @@ struct ContentView: View {
         // 区画の間隔を詰める。既定のままだと、ボタンと絞り込みと見出しだけで
         // 画面の三分の一を使い、ノートが下に押し出されるため。
         .listSectionSpacing(.compact)
-        // 検索欄のすぐ下から一覧を始める。一覧が既定で取る上の余白は、
-        // 大きなタイトルを置くためのもので、この画面では何も置いていないため。
+        // 一覧の上の余白を 2pt にし、検索欄のすぐ下から一覧を始める。
+        // 既定の余白は大きなタイトルのためのもので、一覧の画面ではタイトルを表示しないため。
         .contentMargins(.top, 2, for: .scrollContent)
         // フォルダが変わると一覧ごと差し替える。移動した方向から
         // スライドさせて表示するため。
@@ -1201,26 +1081,19 @@ struct ContentView: View {
             insertion: .move(edge: deeper ? .trailing : .leading).combined(with: .opacity),
             removal: .move(edge: deeper ? .leading : .trailing).combined(with: .opacity)
         ))
-        // **画面の端から始めたスワイプだけを扱う。** 画面の中央の横スワイプは、行の操作
-        // （ノートのブックマークや削除）に使うため、上の階層へ戻る操作は
-        // iOS の標準と同じ画面の端に置く。排他ではなく同時に認識させるのは、
-        // スクロールを優先するため。この処理が動作を決めるのは、指が離れたあとだけである。
+        // 画面の端から始めたスワイプで、上の階層へ戻るか、先へ進む。中央の横スワイプは、行の操作に使う。
+        // `simultaneousGesture` で認識させ、一覧のスクロールを妨げないようにする。
         .simultaneousGesture(
             DragGesture(minimumDistance: 12).onEnded { g in
-                // 素早い動きは、実際の距離より長く数える。画面から離れる
-                // 瞬間も動いていた指は、さらに先まで動かすつもりだったと見なすため。
-                // この処理が無いと、画面の 3 分の 1 をゆっくりドラッグする必要があり、
-                // スワイプの操作にならない。
+                // 指が離れたあとも進むと予測される距離の 0.6 倍と、実際の距離の、長いほうで判定する。
+                // 短く素早いスワイプでも、画面を移動できるようにするため。
                 let went = max(abs(g.translation.width), abs(g.predictedEndTranslation.width) * 0.6)
                 guard went > abs(g.translation.height) * 1.4, went > 22 else { return }
                 if g.startLocation.x < 36, g.translation.width > 0, let up = store.up {
                     go { store.leave(for: up) }
                 } else if g.startLocation.x > wide - 36, g.translation.width < 0 {
-                    // **右から左は「開いていたノートへ戻る」。**
-                    //
-                    // 一覧で左へスワイプする操作は、ノートを開くときと同じ向きのため、
-                    // 開いていたノートがある場合は、そのノートへ戻る。
-                    // フォルダの「進む」より、開いていたノートを優先する。
+                    // 右端から左へスワイプすると、開いていたノートの画面へ戻る。
+                    // 開いていたノートが無い場合は、直前に開いていたフォルダへ進む。
                     if !desk.showing.isEmpty && desk.current != nil {
                         openDesk()
                     } else {
@@ -1245,20 +1118,13 @@ struct ContentView: View {
         }
         .refreshable { store.reload() }
         .modifier(Waking(store: store, desk: desk))
-        // ノートの画面は、開いているノートごとに1画面で、その上にタブを置く。
-        //
-        // **カレンダーも、浮かぶカードではなく画面**（依頼 670）として表示する。シートでは
-        // 上に一覧が見えており、下へスワイプすると閉じてしまうため。画面を切り替える方式に
-        // すると、左上は「‹ 戻る」になり、月の表を画面全体に表示できる。
-        //
-        // **移動先は `NavigationStack` の path で選ぶ。** `navigationDestination(isPresented:)` を
-        // 同じ画面に二つ置くと**あとに書いたほうだけが効く**ため（依頼 670）、
-        // 真偽値を2つ並べる方式は使わない。path なら値で移動先が分かれる。
+        // 移動先の画面は、path の値で選ぶ。`navigationDestination(isPresented:)` は使わない（依頼 670）。
+        // 同じ画面に2つ置くと、SwiftUI では後に書いた1つしか動作しないため。
         .navigationDestination(for: Going.self) { go in
             switch go {
             case .cal:
-                // 予定をタップしたら、カレンダーの**上に**ノートの画面を重ねる。
-                // 「戻る」をタップするとカレンダーへ戻る（依頼 697）。
+                // 予定をタップしたら、カレンダーの上にノートの画面を重ねる。
+                // 「戻る」をタップすると、カレンダーへ戻る（依頼 697）。
                 Calendaring(store: store, open: { note in
                     desk.open(note, store)
                     openDesk()
@@ -1276,32 +1142,21 @@ extension String: @retroactive Identifiable {
     public var id: String { self }
 }
 
-/// **戻ってきたら、読み直す**（依頼 479）。
-///
-/// 同じフォルダをデスクトップ版と iPhone 版が更新するため、iPhone を使っていない間に
-/// デスクトップ版でノートが書かれる。読み直さないと、アプリを開いた時点の一覧が古いまま表示される。
-/// **「引き下げれば更新される」方式では、利用者が気づけない。** 新しいノートがあると
-/// 知らない利用者は、引き下げようと思わないため。
-///
-/// 保存していない編集がある場合は読み直さない。入力中の文字を書き換えないため。
-///
-/// **一覧の本体には書かない。** 一覧の `body` は型検査が終わる限界に近く、
-/// 1行足すだけでビルドできなくなるため（`Seeking` と同じ理由で、ここに分ける）。
+/// アプリが前面に戻ったときに、ノートの一覧を読み直して同期する（依頼 479）。
+/// デスクトップ版が書いたノートを、利用者が操作しなくても一覧に表示するため。
 struct Waking: ViewModifier {
     let store: NotesStore
     @ObservedObject var desk: Desk
 
-    /// **`scenePhase` ではなく、通知を受け取る。** `onChange(of:)` は
-    /// 新旧どちらの形として解釈されるかが呼び出す場所で変わり、引数の数によってビルドできたり
-    /// できなかったりするため。必要なのはアプリが前面に戻ったことだけのため、
-    /// それだけを知らせる通知を直接受け取る。
+    /// 前面に戻ったことは、`scenePhase` ではなく通知で受け取る。
+    /// `onChange(of:)` は引数の数で解釈が変わり、書く場所によってはビルドできないため。
     func body(content: Content) -> some View {
         content.onReceive(
             NotificationCenter.default
                 .publisher(for: UIApplication.willEnterForegroundNotification)
         ) { _ in
-            // **保存していない編集がある場合は読み直さない。** 一覧を読み直すと
-            // 開いているタブまで作り直され、入力した文字が消えることがあるため。
+            // 保存していない編集がある場合は、読み直さない。
+            // 読み直すと開いているタブが作り直され、入力した文字が消える場合があるため。
             if desk.tabs.contains(where: { $0.dirty }) { return }
             store.reload()
             Task { await Syncing.shared.now("戻った") }
@@ -1309,23 +1164,19 @@ struct Waking: ViewModifier {
     }
 }
 
-/// ノートの検索欄。
-///
-/// **「ノートを探す」の入力欄は、一覧の上に常に表示する**（依頼 504）。
-/// タップしたときだけ表示する方式では、入力欄が小さく、利用者が見つけにくいため。
+/// ノートの検索欄。利用者が見つけやすいように、一覧の上に常に表示する（依頼 504）。
 struct Seeking: ViewModifier {
     @Binding var needle: String
     @Binding var on: Bool
     let tags: [String]
 
     func body(content: Content) -> some View {
-        // **検索欄は常に表示する**（利用者の指定）。
+        // 検索欄は、スクロールしても隠れない `.always` で表示する。
         content
                 .searchable(text: $needle, isPresented: $on,
                             placement: .navigationBarDrawer(displayMode: .always),
                             prompt: "ノートを探す")
-                // **タグは、検索欄に入力するときに候補として表示する。** 一覧に行として置くと
-                // 常に1行分の場所を使うが、タップされるのはときどきだけであるため。
+                // 検索欄が空のときに、タグを候補として表示する。
                 .searchSuggestions {
                     if needle.trimmingCharacters(in: .whitespaces).isEmpty {
                         ForEach(tags.prefix(20), id: \.self) { t in
@@ -1336,21 +1187,20 @@ struct Seeking: ViewModifier {
     }
 }
 
-/// 一覧の先頭の1行。「● 同期しています ・ 最終 hh:mm ・ メールアドレス」の形で表示する。
-/// 同期に失敗している場合は赤色で、エラーの内容と「接続確認する」を表示する。同期を始める前は灰色で
-/// 「同期していません」と表示する（同期は設定から始める）。
+/// 一覧の先頭に表示する、同期の状態の行。同期中・失敗・未設定で、色と文言を変える。
+/// 失敗している場合は、エラーの内容と「接続確認する」を表示する。
 struct SyncLine: View {
     @ObservedObject private var sync = Syncing.shared
 
     var body: some View {
         if sync.store?.places.contains(where: { $0.sync == "drive" }) == false {
-            // **どの保存ディレクトリも「同期しない」の場合は、灰色の1行を表示する**（依頼 511・デスクトップ版と同じ）。
+            // どの保存ディレクトリも「同期しない」の場合は、灰色の1行を表示する（依頼 511・デスクトップ版と同じ）。
             HStack(spacing: 6) {
                 Circle().fill(Color.secondary).frame(width: 7, height: 7)
                 Text("同期していません ・ どの保存ディレクトリも「同期しない」").font(.footnote).foregroundStyle(.secondary)
             }
         } else if !sync.signedIn, !sync.later {
-            // **同期を始める前は、色付きの区画を表示する**（デスクトップ版の `before` と同じ・利用者が案甲を選択）。
+            // 同期を始める前は、色付きの区画を表示する（デスクトップ版の `before` と同じ）。
             VStack(alignment: .leading, spacing: 4) {
                 Text("まだ同期していません").font(.footnote.weight(.semibold)).foregroundStyle(Color("AccentColor"))
                 Text("ノートはこの iPhone だけにあります。ほかの端末やグループの人と同じノートを使うには、Google でサインインします。")

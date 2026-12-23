@@ -1,27 +1,6 @@
 #!/usr/bin/env python3
-"""amber のアイコンの案 S4（「生成りの葉・尻尾つき」）を生成する。
-
-    python3 packaging/amber.py          # amber.ico / amber.png / iOS の 1024
-
-cian の `icon.py` と同じ理由で、外部ライブラリを使わない。**この環境に無いものを
-要求しないため**（rsvg も ImageMagick も PIL も入っていない）。
-
-ただし cian のアイコンと違い、案 S4 は角丸長方形だけでは描けない（葉は
-3次ベジェ曲線4本、尻尾と文字は端の丸い線）。そこで**走査線で塗る**:
-
-  * 葉は多角形に近似し、走査線と交わる x を偶奇で組にする
-  * 尻尾と2行の線は**円を並べたもの**として扱う。端の丸い線は
-    「経路に沿って置いた円の和集合」なので、走査線と円の交わりは式で求められるため
-  * 横方向は区間のまま画素に割り当てるので、**計算で階調が求まる。** 縦だけ 4 倍に
-    分割すればよく、16 倍の超標本化より速く、仕上がりもきれいである
-
-**iOS の 1024 はアルファ無し・角丸無しで書く。** iOS は自分で角丸を付けるので
-角を丸めた画像を渡すと二重になり、App Store はアルファのあるアイコンを受け付けないため。
-`icon.py` の PNG は RGBA 固定なので、ここでは色型 2（RGB）で書く。
-そのため `ios-icon.sh` の「1.18 倍して中央を切る」処理は不要である。
-
-数値は `packaging/amber.svg` と同じ。**片方だけ直すと必ず一致しなくなる。**
-"""
+"""アイコンの案 S4（「生成りの葉・尻尾つき」）を生成する。普段は、葉の形が `amber.svg` と同じかの確認に使う。
+実行方法は `python3 packaging/amber.py` である。詳しい説明: docs/source-notes.ja.md"""
 
 import math
 import re
@@ -57,11 +36,7 @@ CUT_W = 8.0
 
 
 def ico(pngs):
-    """PNG を並べた .ico（全部 PNG、32bpp）。`amber_icon.py` も使う。
-
-    cian の `packaging/icon.py` からコピーした。cian 側を削除しても、
-    amber だけで生成できるようにするため。`.ico` のヘッダの仕様（8行）だけで、判断は含まない。
-    """
+    """PNG を並べた .ico を返す（全部 PNG、32bpp）。`amber_icon.py` も使う。"""
     n = len(pngs)
     head = struct.pack('<HHH', 0, 1, n)
     off = 6 + 16 * n
@@ -285,16 +260,8 @@ def leaf_d():
 
 
 def agree():
-    """葉の形が、このファイルと `packaging/amber.svg` で同じかを確認する。
-
-    **確認する対象は二か所である**（このファイルと `amber.svg`）。
-    デスクトップ版と iPhone 版は `packaging/amber-mark.png`（アイコンを縮小したもの）を
-    表示するため、アプリの中に葉の形のコピーは無い。
-    コピーが揃っているかを確認しても、コピーがすべて古いことは検出できない。
-    そのため、アプリの中にはコピーを置かず、画像を1つだけ使う。
-
-    残っている二か所は、**案 S4 の葉の記録**である。案 S4 は破棄していない。
-    """
+    """葉の形が、amber.py と `packaging/amber.svg` で同じかを確認する。
+    デスクトップ版と iPhone 版は画像（`packaging/amber-mark.png`）を表示し、葉の形を持たないため、対象にしない。"""
     d = leaf_d()
     path = 'packaging/amber.svg'
     if d not in (ROOT / path).read_text(encoding='utf-8'):
@@ -306,16 +273,8 @@ def agree():
 
 
 if __name__ == '__main__':
-    # **アイコンの生成は `amber_icon.py` が行う。**
-    #
-    # 現在のアイコンは案2「琥珀の中の Markdown」で、画素そのものを原本として持つため、
-    # このファイルでは生成できない。案 S4 の葉は、アプリのマークとしては使っていない。
-    # デスクトップ版と iPhone 版の中のマークは `packaging/amber-mark.png`（アイコンを
-    # 縮小したもの）を表示する。**このファイルと `amber.svg` は案 S4 の記録**で、
-    # `agree()` はその2つが食い違わないことだけを確認する。
-    #
-    # 誤って実行すると、`amber.ico` と `amber.png` を葉のアイコンで上書きしてしまうため、
-    # 上書きする場合だけ `--overwrite` を付ける。
+    # 初期設定では、葉の形の確認だけを行い、画像を書き出さない。現在のアイコンは `amber_icon.py` が生成する。
+    # `--overwrite` を付けると、`amber.ico`・`amber.png`・iOS のアイコンを葉のアイコンで上書きする。
     import sys
     print('葉の形は二か所で一致:', agree())
     if '--overwrite' not in sys.argv:

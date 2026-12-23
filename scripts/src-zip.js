@@ -1,24 +1,6 @@
 #!/usr/bin/env node
-/*
- * **会社へ持ち込む一式（`amber-src.zip`）を作成する**（依頼 639）。
- *
- *     node scripts/src-zip.js --engine dist/amber-server-win-x64.exe --out out/amber-src.zip
- *
- * 会社の端末は社内ネットワークの外に接続できず（依頼 586）、Rust も npm も無い。このため**ビルドに
- * 必要なものを、すべて 1 つの zip に入れて持ち込む**:
- *
- *   * `gui/`        画面。`vendor/`（Monaco・mermaid）も入れるので、`npm` は不要
- *   * `packaging/`  マーク・サンプルのノート・テンプレート
- *   * `scripts/`    ビルドのスクリプト（`build-win.js` / `pack.js` / `zip.js`）
- *   * `amber-server-win-x64.exe` エンジン。これがあるので Rust は不要
- *   * `はじめに読んでください.txt` 実行するコマンドを書いた手順書
- *
- * **Electron は入れない。** 約 100MB あり、会社には cian 用の Electron が既にあるため
- * （ビルドするときに `--electron` で指定する）。
- *
- * zip の名前は `cian-src` / `crmaine-src` とそろえ、中のフォルダは `amber-src` にする。
- * 利用者が慣れている名前にそろえるため（依頼 550 と同じ）。
- */
+/* 会社の端末でビルドするための `amber-src.zip` を作成する（依頼 639）。
+ * 使い方: `node scripts/src-zip.js --engine 実行ファイル --out 出力先`。詳しい説明: docs/source-notes.ja.md */
 'use strict';
 const fs = require('node:fs');
 const path = require('node:path');
@@ -27,8 +9,8 @@ const { arg, die } = require('./kit-args');
 
 const ROOT = path.join(__dirname, '..');
 
-/// zip に入れるスクリプト。**ビルドに必要なものだけを入れる。** 試験や取り込みのスクリプトまで入れると、
-/// 会社の利用者がどのスクリプトを実行するのかを探すことになるため。
+/// zip に入れるスクリプト。ビルドに必要なものだけを入れる。
+/// 試験のスクリプトも入れると、会社の利用者が、実行するスクリプトを見分けられないためである。
 const TOOLS = ['build-win.js', 'pack.js', 'zip.js', 'gui-source.js'];
 
 function rows(engine, version) {
@@ -42,23 +24,20 @@ function rows(engine, version) {
             else out.push({ at, rel });
         }
     };
-    // **`node_modules` は入れない。** 約 500MB あり、ビルドには不要なため
-    // （実行時に必要なものは `gui/vendor/` に入っている）。
+    // `node_modules`（約 500MB）は入れない。実行時に必要なものは `gui/vendor/` に入っている。
     walk(path.join(ROOT, 'gui'), 'amber-src/gui', (n) => n === 'node_modules');
     walk(path.join(ROOT, 'packaging'), 'amber-src/packaging');
     for (const t of TOOLS) {
         out.push({ at: path.join(ROOT, 'scripts', t), rel: 'amber-src/scripts/' + t });
     }
     out.push({ at: engine, rel: 'amber-src/amber-server-win-x64.exe' });
-    // **ライセンスのファイルも入れる**（`amber-gui.zip` の中にも入る）。入れないと、同梱する側の
-    // 配布物に amber のライセンスが含まれなくなるため。
+    // ライセンスのファイルも入れる。入れないと、同梱する側の配布物に、amber のライセンスが含まれない。
     const lic = path.join(ROOT, 'LICENSE');
     if (fs.existsSync(lic)) out.push({ at: lic, rel: 'amber-src/LICENSE' });
     return out;
 }
 
-/// 実行するコマンドを書いた手順書を作成する。**利用者はこの手順書しか読まない**ので、
-/// この手順書だけでビルドできるように書く。
+/// 実行するコマンドを書いた手順書の本文を返す。ほかの文書を読まなくてもビルドできる内容にする。
 function readme(version) {
     return [
         `ambər ${version}：会社でビルドするための一式`,
@@ -100,8 +79,8 @@ function main() {
     fs.mkdirSync(path.dirname(out), { recursive: true });
 
     const list = rows(engine, version);
-    // **必要なファイルがそろっているかを確認する。** 入れ忘れは、配布してから気づくことになるため。
-    // 画面のライブラリ（Monaco・mermaid）は `npm ci && node vendor.js` を実行した環境でしかそろわない。
+    // 必要なファイルがそろっているかを確認する。
+    // 画面のライブラリ（Monaco・mermaid）は、`npm ci && node vendor.js` を実行した環境にしか無い。
     const must = [
         'amber-src/gui/vendor/monaco/vs/loader.js',
         'amber-src/gui/vendor/mermaid/mermaid.min.js',
@@ -124,7 +103,7 @@ function main() {
         && r.rel.endsWith('.md')).length;
     if (notes < 1) die('サンプルのノートが 1 つもありません（packaging/welcome）');
 
-    // 手順書はこの場で作成して zip に入れる（リポジトリにはファイルを置かない）。
+    // 手順書は、リポジトリに置かず、zip を作成するときに書き出す。
     const tmp = path.join(path.dirname(out), 'はじめに読んでください.txt');
     fs.writeFileSync(tmp, readme(version));
     list.push({ at: tmp, rel: 'amber-src/はじめに読んでください.txt' });
