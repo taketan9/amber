@@ -20,15 +20,14 @@ description: amber の全部の動作チェックです。いつもの検査（R
 ```bash
 cd ~/workspace/amber
 cargo test --workspace
-cargo clippy --workspace --all-targets
-for t in diagram-test paper-test win-test switch-test contract round-test key-test web-test agree-test words-test paint-test drive-test themes-test plain-test; do
-  printf '%-14s ' "$t"; node scripts/$t.js 2>&1 | tail -1
+cargo clippy --workspace --all-targets -- -D warnings
+cargo build --release -p amber-server   # key-test・round-test・agree-test が使う。ソースより古いと失敗する
+for t in scripts/*test*.js scripts/contract.js; do
+  node "$t" >/tmp/amber-test.log 2>&1 || { echo "失敗: $t"; tail -5 /tmp/amber-test.log; }
 done
 python3 scripts/requests.py     # 依頼の記録ファイル（依頼が守られているか）
 python3 scripts/comment-ceiling.py  # コメントの指摘の件数が上限より増えていないか（依頼 821）
-for t in size-test long-test dup-test; do node scripts/$t.js 2>&1 | tail -1; done  # 行数・関数の長さ・重複（docs/code-standards.ja.md）
 python3 scripts/shipped.py      # 未リリースの数
-./scripts/mac-build.sh            # mac の予定表に話しかける道具（依頼 462）
 ./scripts/ios-build.sh && xcodebuild -project ios/Cian.xcodeproj -scheme Cian \
   -sdk iphonesimulator -destination 'platform=iOS Simulator,name=iPhone 16 Pro' build \
   2>&1 | grep -E 'error:|\*\* BUILD'
@@ -54,18 +53,24 @@ python3 scripts/shipped.py      # 未リリースの数
 | `themes-test` | **amber のテーマが cian と同じか**。18 の配色と 3 つの装いのコピーである `gui/palettes.js` が古くなっていないかを確認します。cian が隣のフォルダに無い場合は、amber の中の確認だけを行います。`--write` で作り直します |
 | `comment-ceiling.py` | ソースのコメントの指摘（長さ・太字・指示語・AI 的な言い回しなど）の件数が、ファイルごと・項目ごとの上限（`comment-ceiling.json`）より増えていないか。直して減らしたら `--update` で上限を下げる |
 | `size-test`・`long-test`・`dup-test` | 本体が3,000行を超えるファイル・100行を超える関数・10行以上同じ処理が続く組が、記録ファイルより増えていないか（`docs/code-standards.ja.md`） |
+| `screen-test` | デスクトップ版の画面の関数（同じ名前の関数が無いこと・コマンドの一覧のキー操作・カレンダーの招待・未保存の確認） |
 | `requests.py` | 依頼の記録ファイル（`REQUESTS.ja.md`）。**人が頼んだことが、今も守られているか**を確認します |
 
 `requests.py` が失敗した場合は、**直す前にまず本人に確認します。** 依頼の記録ファイルに書いてあるのは人が頼んだことであり、Claude の判断で削除してよいものではないためです。
 
 ---
 
+`./scripts/mac-build.sh`（Mac の予定表を読み書きする `amber-cal` のビルド・依頼 462）は、毎回は実行しません。
+ビルドし直すと署名が変わり、本人の Mac で予定表への許可が失われるためです。`mac/amber-cal.swift` を変更した場合だけ、本人に伝えてから実行します。
+
+重い試験の前に、ディスクの空きを確認します（`df -h /System/Volumes/Data`）。空きが少ない場合は、`cargo clean --profile dev` で開発用のビルドの成果物を削除します。
+
 ## 2. デスクトップ版の総ざらい（自動）
 
 ```bash
-./scripts/walk.sh        # 百六十とおり、押して回る（偽の Drive と同期も含む）
-./scripts/walk.sh walk-sync   # 同期の段だけ（一分ほど・同期を直したとき）
-./scripts/first-run.sh   # 一本も無いところから始める手順（別に一回）
+./scripts/walk.sh        # 332 件（約6分。Drive の模擬サーバーとの同期も含む）
+./scripts/walk.sh walk-sync   # 同期の項目だけ（約1分。同期を直した場合）
+./scripts/first-run.sh   # ノートが1本も無い状態からの起動
 ```
 
 `walk.sh` は、試験用のホームフォルダ（`AMBER_TEST_HOME`）を渡してデスクトップ版を起動します。
@@ -80,10 +85,10 @@ python3 scripts/shipped.py      # 未リリースの数
 改名を確認する項目だけが `nameAuto = true` にして、`finally` で元に戻します（依頼 492）。
 
 アプリとの通信・`step`・記録を行うコードは、`scripts/walk-harness.mjs` の1か所にあります。
-`walk.mjs`（全部）と `walk-sync.mjs`（同期だけ）が同じコードを使います。
+`walk.mjs`（全部）と、項目を機能ごとに分けた `walk-calendar.mjs`・`walk-files.mjs`・`walk-roundtrip.mjs`・`walk-sync.mjs` が同じコードを使います。
 項目を追加する際は、単独でも実行できるように別のスクリプトにして、`walk.mjs` から呼び出します。
 
-総ざらいは百とおりほどの操作を実際に実行し、次の3つを確認します。
+総ざらいは 332 件の操作を実際に実行し、次の3つを確認します。実行した件数が下限（`walk.mjs` の末尾）より少ない場合も失敗します。
 
 1. 例外が発生しないこと
 2. `console.error` が出力されないこと
@@ -134,8 +139,8 @@ python3 scripts/shipped.py      # 未リリースの数
 ## 2-2. 総当たり（位置 × 操作のすべての組み合わせ・自動）
 
 ```bash
-./scripts/walk.sh grid                 # ぜんぶ（二千とおり弱・四十分ほど）
-QUICK=1 ./scripts/walk.sh grid         # 主な六行だけ（十分ほど）
+./scripts/walk.sh grid                 # 全件（2,755 件・約50分）
+QUICK=1 ./scripts/walk.sh grid         # 主な行だけ（525 件・約12分）
 ONLY='Backspace|絵文字' ./scripts/walk.sh grid    # 名前で絞る（正規表現）
 ```
 
@@ -188,6 +193,7 @@ ONLY='Backspace|絵文字' ./scripts/walk.sh grid    # 名前で絞る（正規�
 - **落第**: 上の確認か決まりに反したものです。直します
 - **見たまま**: 決まりが無いところで、何が起きたかの記録です。**直しません。本人に見せて確認します。**
   正しい挙動が分からない場合は、Claude が判断せず本人に確認する決まりです。
+  「見たまま」が1件でも増えると、総当たりは失敗として終わります（上限は 0 件）。
   確認して決まった挙動は `PAPER.ja.md` 6章に書き、`expect` にコピーします。次回からは、反した場合に失敗として報告されます
 
   > **補足** 本人の言葉（2026-09-10）:「正しい挙動がわからなければ勝手に判断せず、僕に聞いてね」
@@ -210,13 +216,14 @@ ONLY='Backspace|絵文字' ./scripts/walk.sh grid    # 名前で絞る（正規�
   数分隠れると、タイマーが1分に1回しか実行されなくなります（IntensiveWakeUpThrottling）。この結果、総当たりの実行時間が大幅に延び、「返ってきません」が混ざります。
   `walk.sh` は、この制限を無効にする起動オプション（`--disable-background-timer-throttling` など）を付けてアプリを起動します。
   **長時間実行する場合は `caffeinate -dims` の下で実行します**（端末がスリープした場合も同じことが起きるため）
-- **実行中は `gui/renderer.js` を編集しません。** アプリは起動時に `gui/renderer.js` を読み込みますが、起動は `cargo build` のあと数秒遅れます。
+- **実行中は `gui/` のファイルを編集しません。** アプリは起動時に `gui/screen/` のファイルを読み込みますが、起動は `cargo build` のあと数秒遅れます。
   その間に `mutate.sh`（壊して戻すスクリプト）を実行すると、アプリが壊れた版を読み込むためです。総当たりや総ざらいを実行した場合、変異テストは終わってから実行します
 - **まれに、矢印キーを送ったのに全角の `１` が入力されることがあります**（2755 とおりのうち1件・再現していません）。
   CDP のキー入力は OS の入力方式を通るとみられ、日本語入力が有効な場合に起きる可能性があります。1件だけの場合は総当たりの側の問題として扱い、2回以上出た場合はアプリ側を疑います
 - **実行中は、画面に表示されている amber のウィンドウ（タイトルは「総当たり」）を閉じたり、⌘Q を押したりしません。**
   閉じると接続が切れて、そこで中断します。本人が端末を使っている時間に実行する場合は、先に本人に伝えます。
   接続が切れた場合は、「アプリが終了したのか、接続だけが切れたのか」を報告に記録します（`ws.onclose` で `/json` に問い合わせます）
+- **項目が5分進まない場合は、失敗として終わります**（`STALL` で秒数を変えられます）。止まった項目の名前とディスクの空きを表示します
 - **途中で止まっても、報告は書き出します。** スクリプトが途中で失敗すると、1時間分の結果がすべて失われるためです。
   1件の失敗は失敗として記録し、アプリが応答しないノートは残りを飛ばし、最後に必ず `report.md` を書き出します
 
@@ -231,14 +238,14 @@ ONLY='Backspace|絵文字' ./scripts/walk.sh grid    # 名前で絞る（正規�
 ## 3. iPhone 版
 
 ```bash
-./scripts/walk-phone.sh    # 二十とおり、まっさらから自動で回る（依頼 448）
+./scripts/walk-phone.sh    # 981 件（ビルドを含めて約5分・依頼 448）
 ```
 
 **iPhone 版の総ざらいは、デスクトップ版と同じ考え方です。** 画面の画素ではなく、画面の下にある関数（`NotesStore` と `Cian` と `Clipping`）を呼び出します。
 `--walk` を渡して起動すると、UI の代わりに `ios/Cian/Walk.swift` が実行され、失敗した数を記録して自分で終了します（`#if DEBUG` の中にあるため、配布するアプリには含まれません）。
 毎回**アプリを削除してから入れ直す**ため、保存場所を決める処理とサンプルを入れる処理も確認できます。
 
-**「表示」画面の総当たりも、この中で実行されます**（`ios/Cian/Mesh.swift`・七百五十六とおり）。
+**「表示」画面の総当たりも、この中で実行されます**（`ios/Cian/Mesh.swift`・756 件）。
 本物の画面（`Paper.page`）を同じ構成で作り、書式のボタンの列のイベント（`window.mark`）・絵文字・キーのハンドラを、デスクトップ版の総当たりと同じすべての場所で実行します。
 仕様の表はデスクトップ版の `grid.mjs` のコピーです。**決まりを追加した場合は、両方を直します。**
 この方法ではキーそのものを送れないため、既定の動作は `execCommand`（`insertText`・`delete`・`forwardDelete`・`insertParagraph`）で発生させます。
@@ -355,7 +362,7 @@ cat "$D/amber へようこそ.md"
 - **本物の Google Drive**: 総ざらいの相手は偽の Drive（`fake-drive.js`）です。
   本物は、人が「同期」を押下して、Drive の「ambər」フォルダにアップロードされることを確認します
 
-**検査ができたもの**（もう「確認していない」ではありません）: **キー**（`walk.sh` が表のキーを1つずつ押す・依頼 447）・**iPhone 版の総ざらい**（`walk-phone.sh` が二十とおり・依頼 448。ただし画素で操作する部分は手で確認します。偽の Drive を相手にした同期も操作します・依頼 500）・文字コードと改行・大きいノートと速度・マージ・初回起動・デスクトップ版と iPhone 版のテキストの一致・右クリック・異常系・**カレンダーの二度押し・右クリック・土日・表示する予定表**（依頼 494）・**同期のアップロードとダウンロード、状態の表示**（偽の Drive を相手に `walk-sync.mjs`・依頼 490・491・497。画像もバイト列のまま往復します。接続できない状態は `/_break` で作ります）・**タイトルに合わせた改名**（欄からフォーカスが外れた瞬間・ノートから離れたとき・`.2`・同期での改名は両方向・依頼 492）。
+**検査ができたもの**（もう「確認していない」ではありません）: **キー**（`walk.sh` が表のキーを1つずつ押す・依頼 447）・**iPhone 版の総ざらい**（`walk-phone.sh`・依頼 448。ただし画素で操作する部分は手で確認します。偽の Drive を相手にした同期も操作します・依頼 500）・文字コードと改行・大きいノートと速度・マージ・初回起動・デスクトップ版と iPhone 版のテキストの一致・右クリック・異常系・**カレンダーの二度押し・右クリック・土日・表示する予定表**（依頼 494）・**同期のアップロードとダウンロード、状態の表示**（偽の Drive を相手に `walk-sync.mjs`・依頼 490・491・497。画像もバイト列のまま往復します。接続できない状態は `/_break` で作ります）・**タイトルに合わせた改名**（欄からフォーカスが外れた瞬間・ノートから離れたとき・`.2`・同期での改名は両方向・依頼 492）。
 
 ---
 

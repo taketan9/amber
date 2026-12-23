@@ -42,9 +42,11 @@ gui\run.bat         # Windows
 ## 今ある機能
 
 - **デスクトップ版**（Electron）: フォルダ・ノート一覧・本文の3列の画面、表示画面での直接の編集、
-  Markdown の編集機能、vim、目次、図（mermaid）、テーマ、書き出し
-- **iPhone 版**（SwiftUI）: 一覧・編集・タグ・お気に入り・フォルダの色・画像の貼り付け・
-  通知つきの繰り返し・バックアップと復元
+  Markdown の編集機能、vim、目次、図（mermaid）、テーマ、書き出し、過去バージョン、ロック、OneNote の取り込み
+- **iPhone 版**（SwiftUI）: 一覧・編集・タグ・ブックマーク・フォルダの色・画像の貼り付け・
+  通知つきの繰り返し・バックアップと復元・過去バージョン・ロック
+- **カレンダー**（両方の版）: 月・週・日の表示、端末の予定表の予定の追加と修正、グループカレンダー、ほかの予定表（iCal の URL）の表示
+- **同期と共有**（両方の版）: Google Drive との同期、同じノートを2台で編集した場合のマージ、共有フォルダへの招待
 - **`amber-core`**（Rust）: すべての判断を行う部分です。**入出力と画面に依存しません。**
   タイトルの決め方、チェックの切り替え方、AND/OR の検索条件の解釈などを行います。
 - **`amber-ffi`**: iPhone 版から core を呼び出す入口です。入口は1つで、JSON を渡すと JSON が返ります
@@ -74,6 +76,7 @@ node scripts/paper-test.js      # 「表示」画面で入力しても、文字�
 node scripts/round-test.js      # テキスト → 画面 → テキスト の順に変換して、元に戻るか（総当たり）
 node scripts/key-test.js        # 「表示」画面でキーを押下したときに、テキストがどう変わるか
 node scripts/win-test.js        # Windows のパスとキーボード（Mac では発生しない不具合）
+node scripts/screen-test.js     # デスクトップ版の画面の関数（名前の重複・コマンドの一覧・カレンダーの招待）
 node scripts/plain-test.js      # コメントと文書が普通の日本語で書かれているか（依頼 642）
 node scripts/contract.js        # amber を同梱する crmaine との取り決めが守られているか
 node gui/vendor.js              # Monaco・vim・mermaid をダウンロードする（git に登録していない）

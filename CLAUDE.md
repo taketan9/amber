@@ -14,7 +14,7 @@ amb**ə**r は **Advanced Markdown Browser & Editor for Readability** の略で�
 | `crates/amber-core` | すべての判断を行う部分（Rust）。`api.rs` の `call` が操作の名前の対応表で、処理は `api/` の領域ごとのモジュールにある |
 | `crates/amber-ffi` | iPhone 版から core を呼び出す入口（`amber_call` / `amber_free`） |
 | `crates/amber-server` | デスクトップ版から core を呼び出す入口（標準入出力で JSON を1行ずつやり取りする） |
-| `gui/` | デスクトップ版（Electron）。フォルダ・ノート一覧・本文の三列の画面。画面の処理は `gui/screen/` の領域ごとのファイルで、`index.html` が順に読み込む。`paper.js`・`diagram.js` は iPhone 版と共用する |
+| `gui/` | デスクトップ版（Electron）。フォルダ・ノート一覧・本文の三列の画面。画面の処理は `gui/screen/` の領域ごとのファイルで、`index.html` が順に読み込む（関数の名前は、ファイルをまたいで重複させない）。`paper.js`・`diagram.js` は iPhone 版と共用する |
 | `ios/` | iPhone 版（SwiftUI）。プロジェクトは `ios/Cian.xcodeproj`（名前は互換性のためそのまま） |
 
 **入口は2つですが、判断は core の1か所で行います。** デスクトップ版と iPhone 版は、どちらも
@@ -30,21 +30,22 @@ Mac と iPhone で異なる不具合が、1回の編集で生じるためです�
 
 | ルール | 検査 |
 | --- | --- |
-| **頼まれたことは `REQUESTS.ja.md` に1行書く。** 行を消すと検査が失敗する | `python3 scripts/requests.py`（693 件） |
+| **頼まれたことは `REQUESTS.ja.md` に1行書く。** 行を消すと検査が失敗する | `python3 scripts/requests.py`（698 件） |
 | **検査を追加したら、必ず変異テストを行う。** 壊した版で検査が失敗することを確認してから戻す | `scripts/mutate.sh FILE FROM TO` |
 | **文章は [docs/writing-style.ja.md](docs/writing-style.ja.md) の書き方で書く。** 作った言い回し・たとえ・英語の地の文を使わない | `node scripts/plain-test.js` |
 | **判断は core に1回だけ書く。** 画面の側にコピーしない | `node scripts/round-test.js` ほか、往復の試験 |
 | **表示画面の編集は、位置 × 操作の総当たりを通す** | `./scripts/walk.sh grid`（2755 件・約 50 分） |
-| **画面の動きは、実際のアプリを操作して確認する** | `./scripts/walk.sh`（300 件）・`./scripts/walk-phone.sh`（938 件） |
+| **画面の動きは、実際のアプリを操作して確認する** | `./scripts/walk.sh`（332 件）・`./scripts/walk-phone.sh`（981 件） |
 | **amber を同梱する crmaine との取り決めを壊さない** | `node scripts/contract.js` |
 | **アイコンの葉の形は、2か所で一致させる** | `python3 packaging/amber.py`（**終了コード 1 が合格**） |
 | **core のソースを変更したら、iOS のエンジンをビルドし直す** | Xcode のビルド段（「エンジンがソースより古いです」と表示される） |
+| **ディスクの空きが 1.5GB 未満のときは、総ざらいと総当たりを実行しない** | `scripts/walk.sh`・`scripts/walk-phone.sh`（空きを確認し、実行を断る。項目が5分進まない場合も失敗として終わる） |
 | **Electron の試験を2つ同時に実行しない** | `scripts/walk.sh` が実行中の試験を検出し、終わるまで待つ |
 | **本人の amber が起動しているときは、試験を実行しない** | `scripts/walk.sh` が検出し、実行を断る |
 | **Windows でも core の試験を通す** | CI（`cargo test --workspace` を Windows でも実行する） |
 | **識別子（変数・関数・型）は英語、コメントと画面の文言は日本語で書く。** Rust の試験名だけは日本語 | `node scripts/idents-test.js`（今ある日本語の識別子は記録ファイルに控え、増えたら失敗する） |
 | **失敗を何も残さずに捨てない**（空の `catch`・`let _ =`・`_ = try?` など）。捨てる場合は、同じ行か直前の行に「記録しない: 理由」と書く | `node scripts/silent-test.js`（今ある箇所は記録ファイルに控え、増えたら失敗する） |
-| **1つのコメントは1〜2行にし、太字を使わない。** 3行以上のコメントの塊を増やさない。長い説明は設計書に、経緯は CHANGELOG と引き継ぎに書く | `node scripts/comments-test.js`（記録ファイルの件数より増えたら失敗する）・`.git/hooks/pre-commit`（足したコメントが2行を超える場合と、太字を使った場合は、コミットを止める） |
+| **1つのコメントは1〜2行にし、太字を使わない。** 3行以上のコメントの塊を増やさない。長い説明は [docs/source-notes.ja.md](docs/source-notes.ja.md) に、経緯は CHANGELOG と引き継ぎに書く | `node scripts/comments-test.js`（記録ファイルの件数より増えたら失敗する）・`.git/hooks/pre-commit`（足したコメントが2行を超える場合と、太字を使った場合は、コミットを止める） |
 | **コメントの指摘の件数を増やさない。** 直して減らしたら上限を下げる | `python3 scripts/comment-ceiling.py`（判定は `/comment-review` と同じ。ファイルごと・項目ごとの上限は `scripts/comment-ceiling.json`） |
 | **ファイルは業務の領域と層で分け、本体を3,000行まで・関数を100行までにする。10行以上同じ処理は共通の関数にまとめる**（[docs/code-standards.ja.md](docs/code-standards.ja.md)） | `node scripts/size-test.js`・`long-test.js`・`dup-test.js`（今あるものは記録ファイルに控え、増えたら失敗する） |
 | **機能を追加したら [docs/feature-map.ja.md](docs/feature-map.ja.md) に1行書く** | `node scripts/feature-test.js`（書いた関数とファイルの実在） |
@@ -115,7 +116,7 @@ cargo test --workspace
 cargo clippy --workspace --all-targets -- -D warnings
 python3 scripts/requests.py          # 依頼の記録ファイル
 node scripts/plain-test.js           # 普通の日本語
-./scripts/walk.sh                    # 総ざらい（300 件・約 4 分）
+./scripts/walk.sh                    # 総ざらい（332 件・約 6 分）
 ```
 
 **版を上げる際は、次の検査も実行します**（`*test*.js` の一括実行には含まれていないため）:
@@ -137,7 +138,7 @@ python3 packaging/amber.py           # アイコンの葉の形（終了コー�
 ```bash
 ./scripts/ios-build.sh               # エンジンをビルドする（3 ターゲット）
 ./scripts/phone-install.sh           # 実機にインストールする
-./scripts/walk-phone.sh              # 総ざらい（938 件）
+./scripts/walk-phone.sh              # 総ざらい（981 件）
 ```
 
 - **無料の署名は7日で期限が切れます。** 延長するには、プロビジョニングプロファイルを削除してからインストールし直します
@@ -177,6 +178,8 @@ python3 packaging/amber.py           # アイコンの葉の形（終了コー�
 | [docs/code-standards.ja.md](docs/code-standards.ja.md) | コードの分け方とまとめ方の基準（DDD の領域と層・行数・関数の長さ・重複） |
 | [docs/cleanup-plan.ja.md](docs/cleanup-plan.ja.md) | ソースの整理と品質の底上げの計画と進み具合 |
 | [docs/feature-map.ja.md](docs/feature-map.ja.md) | 機能の所在の一覧（デスクトップ版・iPhone 版・core のどこにあるか） |
+| [docs/source-notes.ja.md](docs/source-notes.ja.md) | ソースの詳しい説明（コメントに入りきらない設計の理由・仕様・使い方を、ファイルごとにまとめたもの） |
+| [docs/wording-proposals.ja.md](docs/wording-proposals.ja.md) | 画面の文言の提案のうち、まだ直していないもの（直す前に本人に確認する） |
 | [docs/verification-checklist.ja.md](docs/verification-checklist.ja.md) | 実機での確認項目（自動の試験では確認できず、本人が実機で確認するもの） |
 | [PLANS.ja.md](PLANS.ja.md) | これから行うこと、行わないと決めたこと |
 | [PAPER.ja.md](PAPER.ja.md) | 表示画面の設計（最も壊れやすい部分） |

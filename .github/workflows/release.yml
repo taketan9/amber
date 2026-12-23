@@ -111,6 +111,11 @@ jobs:
           node scripts/paint-test.js
           node scripts/words-test.js
           node scripts/office-test.js
+          # 画面の関数の名前の重複と、入力の確認・一覧の操作・配布用の zip の中身を確認する（依頼 821）。
+          node scripts/screen-test.js
+          node scripts/switch-test.js
+          node scripts/order-test.js
+          node scripts/zip-test.js
           # 8 色の表が core と 2 つの画面で一致しているかを確認する（依頼 711）。
           # 一致しないと、画面で選択した色と表示される色が異なり、しかも片方の端末
           # だけで起きるため、利用者に指摘されるまで気づきにくい。
