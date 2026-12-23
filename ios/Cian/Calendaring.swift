@@ -1395,30 +1395,7 @@ struct EventForm: View {
             // **だれの用事かは、グループの予定表に追加する場合だけ確認する。** ほかの人に
             // 公開されない予定に、誰の用事かを書く意味が無いため。
             if toG == true {
-                Section("だれの") {
-                    ForEach(known, id: \.self) { t in
-                        Button {
-                            if let i = who.firstIndex(of: t) { who.remove(at: i) } else { who.append(t) }
-                        } label: {
-                            HStack {
-                                Circle().fill(Color(hex: CalPrefs.tagColor(t)) ?? .gray)
-                                    .frame(width: 10, height: 10)
-                                Text(t).foregroundStyle(.primary)
-                                Spacer()
-                                if who.contains(t) { Image(systemName: "checkmark").foregroundStyle(.tint) }
-                            }
-                            // **行のどこをタップしても選択できるようにする。** `.plain` に
-                            // するとタップできるのは文字の部分だけになり、
-                            // 名前の右の空いた部分をタップしても何も起きないため。
-                            .contentShape(Rectangle())
-                        }
-                        // **選択していない名前を、選択した色で表示しない。**
-                        // `Button` の文字は既定で琥珀色になるため、すべての名前が
-                        // 選択されているように見える。
-                        .buttonStyle(.plain)
-                    }
-                    Button("＋ 名前を追加") { typed = ""; naming = true }
-                }
+                WhoSection(who: $who, known: known) { typed = ""; naming = true }
             }
         }
     }

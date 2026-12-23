@@ -11,6 +11,7 @@
  */
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { openPage, noiseOf } from './cdp.mjs';
 
 export const PORT = process.env.PORT || 9333;
 /// 試し場のノートを置いたフォルダのパス（`walk.sh` が環境変数で渡す）。
@@ -18,14 +19,7 @@ export const NOTES = process.env.NOTES || '';
 
 /* デスクトップ版との接続 */
 
-const tabs = await (await fetch(`http://127.0.0.1:${PORT}/json`)).json();
-const page = tabs.find((x) => x.type === 'page');
-if (!page) {
-    console.error(`デスクトップ版が見つかりません。ポート ${PORT} で起動しているか確認してください。`);
-    process.exit(2);
-}
-const ws = new WebSocket(page.webSocketDebuggerUrl);
-await new Promise((go, no) => { ws.onopen = go; ws.onerror = no; });
+const ws = await openPage(PORT);
 
 let id = 0;
 const waits = new Map();
@@ -36,14 +30,8 @@ ws.onmessage = (e) => {
     const m = JSON.parse(e.data);
     if (m.id && waits.has(m.id)) { waits.get(m.id)(m); waits.delete(m.id); return; }
     if (m.method === 'Debugger.paused') { if (pausedAt) pausedAt(m.params); return; }
-    if (m.method === 'Runtime.consoleAPICalled' && ['error', 'assert'].includes(m.params.type)) {
-        noise.push('console: ' + m.params.args
-            .map((a) => a.value ?? a.description ?? '?').join(' ').slice(0, 200));
-    }
-    if (m.method === 'Runtime.exceptionThrown') {
-        const d = m.params.exceptionDetails;
-        noise.push('例外: ' + String(d.exception?.description || d.text).split('\n')[0].slice(0, 200));
-    }
+    const said = noiseOf(m);
+    if (said) noise.push(said);
 };
 const send = (method, params) => new Promise((go) => {
     const n = ++id;

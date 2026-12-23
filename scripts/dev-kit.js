@@ -35,20 +35,9 @@ const fs = require('node:fs');
 const { execFileSync } = require('node:child_process');
 const path = require('node:path');
 const { zipFiles } = require('./zip');
+const { arg, die } = require('./kit-args');
 
 const ROOT = path.join(__dirname, '..');
-
-function arg(name, fallback = null) {
-    const i = process.argv.indexOf('--' + name);
-    if (i < 0) return fallback;
-    const v = process.argv[i + 1];
-    return !v || v.startsWith('--') ? true : v;
-}
-
-function die(why) {
-    console.error(why);
-    process.exit(1);
-}
 
 /// **Rust 本体のダウンロード先の URL を返す。** URL には版の番号を埋め込む。
 /// Rust が 1.99 になっても、1.98.0 のファイルはそのまま残る（rust-lang.org は古い版を削除しない）。

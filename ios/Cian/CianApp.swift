@@ -48,7 +48,7 @@ struct CianApp: App {
     @ViewBuilder private var content: some View {
         #if DEBUG
         if Walk.asked {
-            Color.clear.task { await Walk.run() }
+            Color.clear.task { WalkGuard.start(); await Walk.run() }
         } else {
             ContentView()
         }

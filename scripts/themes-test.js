@@ -63,6 +63,14 @@ function readLooks() {
     return { hakuji: block(':root {'), inei: block(':root[data-look="inei"]'), terminal: block(':root[data-look="terminal"]') };
 }
 
+/// 色の計算の部分を、今の `gui/palettes.js` から取り出す。計算を書く場所を1か所にするためである。
+function colorMath() {
+    const src = fs.readFileSync(OUT, 'utf8');
+    const at = src.indexOf('/* cian の色を、amber の 15 の変数に変換する。');
+    if (at < 0) throw new Error('gui/palettes.js に色の計算の部分がありません');
+    return src.slice(at);
+}
+
 function render(palettes, looks) {
     const row = (p) => '    { name: ' + JSON.stringify(p.name) + ', '
         + FIELDS.map((k) => k + ': ' + JSON.stringify(p[k])).join(', ') + ' },';
@@ -88,56 +96,7 @@ const CIAN_LOOKS = {
 ${['hakuji', 'inei', 'terminal'].map(look).join('\n')}
 };
 
-/* cian の色を、amber の 15 の変数に変換する。
- * **色の計算はここにだけ書く。** デスクトップ版（gui/screen/）も iPhone 版（Palettes.swift を作るとき）も
- * この関数を使う。二か所に書くと、片方だけを直した場合に、同じ配色が端末によって異なる色になるため。 */
-
-/// 明るい色かを判定する（cian-core の \`is_light\` と同じ・Rec. 601）。
-function lightColor(hex) {
-    const n = parseInt(String(hex).slice(1), 16);
-    const [r, g, b] = [(n >> 16) & 255, (n >> 8) & 255, n & 255];
-    return (299 * r + 587 * g + 114 * b) / 1000 > 128;
-}
-/// \`a\` と \`b\` を \`t\` の割合で混ぜた色を返す（0 なら a、1 なら b）。
-function mixColor(a, b, t) {
-    const rgb = (h) => [1, 3, 5].map((i) => parseInt(String(h).slice(i, i + 2), 16));
-    const [ar, ag, ab] = rgb(a);
-    const [br, bg, bb] = rgb(b);
-    const one = (x, y) => Math.round(x + (y - x) * t).toString(16).padStart(2, '0');
-    return '#' + one(ar, br) + one(ag, bg) + one(ab, bb);
-}
-/// 配色の名前から \`{ light, vars }\`（amber の 15 の変数）を返す。一覧に無い名前の場合は null を返す。
-function amberVarsOf(name) {
-    const look = CIAN_LOOKS[name];
-    if (look) {
-        const light = lightColor(look.pane);
-        const deep = light ? look.dir : look.accent;
-        return { light, vars: {
-            '--paper': look.pane, '--bg': look.bg, '--rail': look['pane-off'],
-            '--list': mixColor(look.pane, look['pane-off'], 0.5),
-            '--line': look.line, '--line-2': mixColor(look.line, look.pane, 0.5),
-            '--ink': look.text, '--ink-2': mixColor(look.text, look.dim, 0.45), '--ink-3': look.dim,
-            '--amber': look.accent, '--amber-soft': look['accent-dim'], '--amber-deep': deep,
-            '--sel': look['sel-strong'], '--hover': look['row-hover'], '--brand-s': deep,
-        } };
-    }
-    const p = CIAN_PALETTES.find((x) => x.name === name);
-    if (!p) return null;
-    const light = lightColor(p.bg);
-    // 明るい背景の配色では、リンクなどに使う濃い色を文字の色に近づける。背景の上で読みやすくするため。
-    const deep = light ? mixColor(p.accent, p.fg, 0.3) : p.accent;
-    return { light, vars: {
-        '--paper': p.bg, '--rail': p.popup, '--list': mixColor(p.bg, p.popup, 0.5),
-        '--bg': mixColor(p.bg, p.popup, 0.35),
-        '--line': mixColor(p.border, p.bg, 0.4), '--line-2': mixColor(p.border, p.bg, 0.7),
-        '--ink': p.fg, '--ink-2': mixColor(p.fg, p.dim, 0.45), '--ink-3': p.dim,
-        '--amber': p.accent, '--amber-soft': mixColor(p.accent, p.bg, 0.55), '--amber-deep': deep,
-        '--sel': p.sel, '--hover': mixColor(p.sel, p.bg, 0.5), '--brand-s': deep,
-    } };
-}
-
-if (typeof module !== 'undefined') module.exports = { CIAN_PALETTES, CIAN_LOOKS, lightColor, mixColor, amberVarsOf };
-`;
+${colorMath()}`;
 }
 
 /// iPhone 版の配色のコピーを作る。名前・画面に表示する名前・明るい配色か・15 の変数（変換済み）を持つ。

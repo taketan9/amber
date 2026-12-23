@@ -23,20 +23,9 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const { zipFiles } = require('./zip');
+const { arg, die } = require('./kit-args');
 
 const ROOT = path.join(__dirname, '..');
-
-function arg(name, fallback = null) {
-    const i = process.argv.indexOf('--' + name);
-    if (i < 0) return fallback;
-    const v = process.argv[i + 1];
-    return !v || v.startsWith('--') ? true : v;
-}
-
-function die(why) {
-    console.error(why);
-    process.exit(1);
-}
 
 /// zip に入れるスクリプト。**ビルドに必要なものだけを入れる。** 試験や取り込みのスクリプトまで入れると、
 /// 会社の利用者がどのスクリプトを実行するのかを探すことになるため。

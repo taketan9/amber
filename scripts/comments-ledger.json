@@ -2,11 +2,11 @@
  "メモ": "3 行以上のコメントの塊の記録ファイル。増えた場合だけ node scripts/comments-test.js が失敗する。短くして減らした後は --update で更新する",
  "下限": 3,
  "件数": {
-  "js": 820,
+  "js": 818,
   "py": 12,
   "rs": 413,
   "sh": 34,
-  "swift": 453
+  "swift": 451
  },
  "ファイル": {
   "crates/amber-core/src/api.rs": 13,
@@ -72,7 +72,7 @@
   "ios/Cian/Booking.swift": 1,
   "ios/Cian/Bridge.swift": 10,
   "ios/Cian/CalPrefs.swift": 19,
-  "ios/Cian/Calendaring.swift": 49,
+  "ios/Cian/Calendaring.swift": 47,
   "ios/Cian/Choosing.swift": 1,
   "ios/Cian/CianApp.swift": 6,
   "ios/Cian/Clipping.swift": 6,
@@ -136,7 +136,7 @@
   "scripts/ios-build.sh": 5,
   "scripts/ios-fresh.sh": 2,
   "scripts/ios-icon.sh": 1,
-  "scripts/key-test.js": 5,
+  "scripts/key-test.js": 4,
   "scripts/mac-build.sh": 2,
   "scripts/mutate.sh": 1,
   "scripts/office-test.js": 4,
@@ -149,7 +149,7 @@
   "scripts/plain-test.js": 8,
   "scripts/requests.py": 2,
   "scripts/resign.sh": 5,
-  "scripts/round-test.js": 8,
+  "scripts/round-test.js": 7,
   "scripts/rules-test.js": 1,
   "scripts/shipped.py": 1,
   "scripts/silent-test.js": 3,

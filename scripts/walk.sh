@@ -28,22 +28,12 @@ root="${here:h}"
 # 「二台目：こちらで保存する」の項目が失敗する。
 tmp="${TMPDIR:-/tmp}"
 work="${tmp%/}/amber-walk"
-# 利用者の設定ファイル。**参照のみ**とする。終了時に変わっていないかを比較するため、
-# 更新時刻・大きさ・ハッシュ値を記録する。
-mine="$HOME/Library/Application Support/amber/amber.json"
 port="${PORT:-9333}"
 # 試験用のホームフォルダ（`AMBER_TEST_HOME`）と、その中の設定ファイル。フォルダの構成は `gui/main.js` の `testDirs` と同じ。
 home="$work/home"
 state="$home/appData/amber/amber.json"
 
-# 利用者の設定ファイルの更新日時・大きさ・ハッシュ値を返す。ファイルが無い場合は「なし」を返す。
-print_mine() {
-  if [ -f "$mine" ]; then
-    echo "$(stat -f '%m %z' "$mine") $(shasum -a 256 "$mine" | cut -d' ' -f1)"
-  else
-    echo "なし"
-  fi
-}
+source "$here/own-settings.sh"
 
 quit() {
   pkill -f 'Electron.*remote-debugging-port='"$port" 2>/dev/null || true
@@ -54,38 +44,10 @@ quit() {
   pkill -9 -f 'Electron.*remote-debugging-port='"$port" 2>/dev/null || true
   # **本物の設定が変わっていないかを、何があっても見る。** 試験が途中で失敗した場合も確認する。
   # 元に戻すのではなく、確認するだけである。試験用のホームフォルダが反映されていれば、利用者の設定は変更されないため。
-  if [ -n "${before:-}" ]; then
-    if [ "$(print_mine)" = "$before" ]; then
-      echo "本物の設定は変わっていません"
-    else
-      echo "✗ 本物の設定（$mine）が変わりました"
-      echo "  試験用のホームフォルダ（AMBER_TEST_HOME）が反映されていません。gui/main.js を確認してください。"
-      exit 3
-    fi
-  fi
+  check_mine
 }
-trap quit EXIT INT TERM
-
-rm -rf "$work"
-mkdir -p "$work/home/Documents/amber" "$work/site"
-notes="$work/home/Documents/amber"
-mkdir -p "$notes/attachments" "$notes/仕事" "$notes/テンプレート" "$notes/家族"
-# **2つ目の保存ディレクトリ**（依頼 511）。総ざらいの中で追加し、削除する。
-notes2="$work/home/Documents/二つ目"
-mkdir -p "$notes2/持ち帰り"
-cat > "$notes2/別口.md" <<'MD'
----
-title: 別口
----
-# 別口
-
-二つ目の保存ディレクトリのノート。#別口
-MD
-cat > "$notes2/持ち帰り/宿題.md" <<'MD'
-# 宿題
-
-持ち帰りのフォルダの中。
-MD
+# 実行を断る確認は、後片付けの登録（trap）と作業フォルダの削除より先に行う。
+# 後に行うと、断るだけの場合にも、実行中の別の総ざらいを終了させてしまうためである。
 
 # **利用者の amber が開いている場合は、総ざらいを始めない**（依頼 667）。
 #
@@ -159,6 +121,29 @@ if [ "$free" -lt "$need" ]; then
   echo "ディスクの空きが ${free}MB しかありません（${need}MB 以上が必要です）。空きを作ってから、もう一度実行してください。"
   exit 1
 fi
+
+trap quit EXIT INT TERM
+
+rm -rf "$work"
+mkdir -p "$work/home/Documents/amber" "$work/site"
+notes="$work/home/Documents/amber"
+mkdir -p "$notes/attachments" "$notes/仕事" "$notes/テンプレート" "$notes/家族"
+# **2つ目の保存ディレクトリ**（依頼 511）。総ざらいの中で追加し、削除する。
+notes2="$work/home/Documents/二つ目"
+mkdir -p "$notes2/持ち帰り"
+cat > "$notes2/別口.md" <<'MD'
+---
+title: 別口
+---
+# 別口
+
+二つ目の保存ディレクトリのノート。#別口
+MD
+cat > "$notes2/持ち帰り/宿題.md" <<'MD'
+# 宿題
+
+持ち帰りのフォルダの中。
+MD
 
 # 利用者の設定ファイルの状態を記録する。終了時の処理（quit）がこの値と比較する。
 before="$(print_mine)"

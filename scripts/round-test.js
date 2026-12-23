@@ -35,66 +35,27 @@
 'use strict';
 const fs = require('fs');
 const path = require('path');
-const { spawn } = require('child_process');
-
-const root = path.join(__dirname, '..');
-
-let JSDOM;
-try {
-    ({ JSDOM } = require(path.join(root, 'gui', 'node_modules', 'jsdom')));
-} catch {
-    console.log('jsdom がありません。gui で npm install を実行すると、この試験を実行できます。今回は省略します。');
-    process.exit(0);
-}
-
-// HTML を作成する側は core である。**エンジンの実行ファイルが無ければ、この試験を省略する。**
-// この試験のためだけに `cargo build` を必須にしないため（`paper-test.js` が jsdom を
-// 必須にしないのと同じ考え方）。
-// **Windows ではエンジンのファイル名が `.exe` で終わるため、両方の名前を探す。**
-// `.exe` を探さないと、Windows の runner では「エンジンがありません」と表示して
-// **通知せずに試験を省略し**、何も確認していないのに成功したように見えるため（依頼 434）。
-const engine = [
-    path.join(root, 'target', 'release', 'amber-server.exe'),
-    path.join(root, 'target', 'release', 'amber-server'),
-    path.join(root, 'gui', 'amber-server.exe'),
-    path.join(root, 'gui', 'amber-server'),
-].find((at) => fs.existsSync(at));
-if (!engine) {
-    console.log('エンジンがありません。cargo build --release -p amber-server を実行してください。今回は省略します。');
-    process.exit(0);
-}
+const { ROOT, startPaper } = require('./page-engine');
 
 /* 画面の処理（切り出したコードをそのまま実行する） */
 
-const { screenSource, screenFile } = require('./gui-source');
-const src = screenSource();
+const { screenFile, screenFunction } = require('./gui-source');
 const paperSrc = screenFile('paper');
-const dom = new JSDOM('<!doctype html><body><div id="paper"></div></body>');
-global.window = dom.window;
-global.document = dom.window.document;
-global.Node = dom.window.Node;
-global.getSelection = () => dom.window.getSelection();
+const { box, ask, close } = startPaper();
 // **画像の置き換えも、アプリと同じ処理を通す。** `drawRead` は HTML を作成したあとに
 // `findPictures` を呼び、`<img>` を `<figure>` で囲んで、行番号と元の文字の属性
 // （`data-line`・`data-span`・`data-md`）を移す（`keepMark`）。この処理を通さずに実行すると、「画像がすべて消える」という
 // 誤った落第が表示されるため。
 // `findPictures` は切り出しの範囲の外にあるため、関数名で探して取り出し、同じ環境を用意する。
-const grab = (head) => {
-    const at = src.indexOf(head);
-    if (at < 0) { console.error(head + ' が見つかりません'); process.exit(2); }
-    const end = src.indexOf('\n}\n', at);
-    return src.slice(at, end + 3);
-};
 // eslint-disable-next-line no-eval
 (0, eval)(paperSrc
-    + grab('function findPictures(')
+    + screenFunction('function findPictures(')
     // デスクトップ版にだけある関数のうち、画像のパスを作成するのに必要なものだけを用意する。
     // この試験は**画像の中身を確認しない**ため、パスの組み立ては実際の処理でなくてよい
     // （`fileURL` は win-test が確認する）。
     + 'function fileURL(at) { return "file://" + at; }\n'
     + 'const dirOf = (at) => String(at || "").replace(/[^/\\\\]*$/, "");\n'
     + 'const escapeHtml = (s) => String(s);\n');
-const box = document.getElementById('paper');
 // `findPictures` は `el('read')` と `state.open` を参照する。**同じ要素を渡す。**
 global.el = () => box;
 global.state = { open: { path: '/notes/試し.md' } };
@@ -102,24 +63,6 @@ global.window.amber = { fileBytes: async () => null };
 
 /* エンジンに HTML を作成させる */
 
-const child = spawn(engine, [], { stdio: ['pipe', 'pipe', 'inherit'] });
-let buf = '';
-const waiting = [];
-child.stdout.on('data', (b) => {
-    buf += b.toString();
-    let n;
-    while ((n = buf.indexOf('\n')) >= 0) {
-        const line = buf.slice(0, n);
-        buf = buf.slice(n + 1);
-        const go = waiting.shift();
-        if (go) go(JSON.parse(line));
-    }
-});
-let id = 0;
-const ask = (method, params) => new Promise((go) => {
-    waiting.push(go);
-    child.stdin.write(JSON.stringify({ id: ++id, method, params }) + '\n');
-});
 const toHtml = async (text) => {
     const r = await ask('html', { text });
     if (r.error) throw new Error(r.error);
@@ -325,7 +268,7 @@ async function run(name, md) {
 
 /// 初回起動で入るサンプルのノート（`packaging/welcome`）を、front matter を除いて返す。
 function samples() {
-    const dir = path.join(root, 'packaging', 'welcome');
+    const dir = path.join(ROOT, 'packaging', 'welcome');
     const out = {};
     for (const f of fs.readdirSync(dir).filter((n) => n.endsWith('.md'))) {
         let t = fs.readFileSync(path.join(dir, f), 'utf8').replace(/\r\n/g, '\n');
@@ -341,7 +284,7 @@ function samples() {
     for (const [, table] of sets) {
         for (const [name, md] of Object.entries(table)) await run(name, md);
     }
-    child.stdin.end();
+    close();
 
     const 全部 = sets.reduce((n, [, t]) => n + Object.keys(t).length, 0);
     console.log('テキスト → 画面 → テキスト（' + 全部 + ' 通り）');

@@ -134,9 +134,24 @@ for (const f of ['scripts/walk.sh', 'scripts/first-run.sh']) {
     ok(!/amber\.json\.mine/.test(src), f + ' は実際の amber.json をコピーしない');
     ok(!/rm -f "\$mine"/.test(src), f + ' は実際の amber.json を削除しない');
     ok(!/cp [^\n]*"\$mine"\s*$/m.test(src), f + ' は実際の amber.json に書き戻さない');
-    // **終了時に、実際の設定が変わっていないかを確認する。**
-    ok(/print_mine\)" = "\$before"/.test(src) && /exit 3/.test(src),
-        f + ' は終了時に実際の設定を比較し、変わっていたら失敗で終了する');
+    // 終了時の処理（quit）の中で、実際の設定を比較する関数を呼び出しているかを確認する。
+    ok(/source "\$here\/own-settings\.sh"/.test(src) && /\nquit\(\) \{[^}]*\n  check_mine\n\}/.test(src)
+        && /\ntrap quit EXIT/.test(src) && /\nbefore="\$\(print_mine\)"/.test(src),
+        f + ' は終了時に実際の設定を比較する');
+}
+
+// 比較する関数を、一時的なホームフォルダで実行して確認する。Windows では sh が無い場合があるため省略する。
+if (process.platform !== 'win32') {
+    const home = fs.mkdtempSync(path.join(require('os').tmpdir(), 'amber-own-'));
+    const mine = path.join(home, 'Library', 'Application Support', 'amber', 'amber.json');
+    fs.mkdirSync(path.dirname(mine), { recursive: true });
+    fs.writeFileSync(mine, '{}');
+    const run = (between) => require('child_process').spawnSync('bash', ['-c',
+        `. scripts/own-settings.sh; before="$(print_mine)"; ${between}; check_mine`],
+        { cwd: root, env: { ...process.env, HOME: home }, encoding: 'utf8' }).status;
+    ok(run(':') === 0, '設定が変わっていなければ、比較の関数は成功する');
+    ok(run('echo "{ }" > "$mine"') === 3, '設定が変わっていれば、比較の関数は終了コード 3 で終わる');
+    fs.rmSync(home, { recursive: true });
 }
 
 console.log(bad ? '\n' + bad + ' 件が失敗しました' : '\nすべて成功しました');

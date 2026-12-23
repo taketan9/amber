@@ -20,63 +20,13 @@
  *     node scripts/key-test.js
  */
 'use strict';
-const fs = require('fs');
-const path = require('path');
-const { spawn } = require('child_process');
+const { startPaper } = require('./page-engine');
 
-const root = path.join(__dirname, '..');
-
-let JSDOM;
-try {
-    ({ JSDOM } = require(path.join(root, 'gui', 'node_modules', 'jsdom')));
-} catch {
-    console.log('jsdom がありません。gui で npm install を実行すると、この試験を実行できます。今回は省略します。');
-    process.exit(0);
-}
-// **Windows ではエンジンのファイル名が `.exe` で終わるため、両方の名前を探す。**
-// `.exe` を探さないと、Windows の runner では「エンジンがありません」と表示して
-// **通知せずに試験を省略し**、何も確認していないのに成功したように見えるため（依頼 434）。
-const engine = [
-    path.join(root, 'target', 'release', 'amber-server.exe'),
-    path.join(root, 'target', 'release', 'amber-server'),
-    path.join(root, 'gui', 'amber-server.exe'),
-    path.join(root, 'gui', 'amber-server'),
-].find((at) => fs.existsSync(at));
-if (!engine) {
-    console.log('エンジンがありません。cargo build --release -p amber-server を実行してください。今回は省略します。');
-    process.exit(0);
-}
-
-const { screenSource, screenFile } = require('./gui-source');
-const src = screenSource();
+const { screenFile } = require('./gui-source');
 const paperSrc = screenFile('paper');
-const dom = new JSDOM('<!doctype html><body><div id="paper"></div></body>');
-global.window = dom.window;
-global.document = dom.window.document;
-global.Node = dom.window.Node;
-global.getSelection = () => dom.window.getSelection();
+const { box, ask, close } = startPaper();
 // eslint-disable-next-line no-eval
 (0, eval)(paperSrc);
-const box = document.getElementById('paper');
-
-const child = spawn(engine, [], { stdio: ['pipe', 'pipe', 'inherit'] });
-let buf = '';
-const waiting = [];
-child.stdout.on('data', (b) => {
-    buf += b.toString();
-    let n;
-    while ((n = buf.indexOf('\n')) >= 0) {
-        const line = buf.slice(0, n);
-        buf = buf.slice(n + 1);
-        const go = waiting.shift();
-        if (go) go(JSON.parse(line));
-    }
-});
-let id = 0;
-const ask = (m, p2) => new Promise((go) => {
-    waiting.push(go);
-    child.stdin.write(JSON.stringify({ id: ++id, method: m, params: p2 }) + '\n');
-});
 
 /// 画面をビルドする。
 async function draw(md) {
@@ -909,7 +859,7 @@ async function press(md, where, at, hit) {
         ok(r.took === false, '見出しの末尾では分けない', r.took);
     }
 
-    child.stdin.end();
+    close();
     console.log(bad ? '\n' + bad + ' 件が失敗しました' : '\nすべて成功しました');
     process.exit(bad ? 1 : 0);
 })();

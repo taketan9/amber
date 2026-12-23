@@ -26,6 +26,12 @@ trap quit EXIT INT TERM
 
 # Web ページの取り込みを確認するための、手元のページを1つ作成する。**外部のページでは試験しない。**
 # 外部のページの内容が変わった場合に、失敗の原因が amber か相手のページかを区別できなくなるため。
+need="${NEED_MB:-1500}"
+free="$(df -m "${TMPDIR:-/tmp}" | awk 'NR==2 { print $4 }')"
+if [ "$free" -lt "$need" ]; then
+  echo "ディスクの空きが ${free}MB しかありません（${need}MB 以上が必要です）。空きを作ってから、もう一度実行してください。"
+  exit 1
+fi
 rm -rf "$work"; mkdir -p "$work"
 cat > "$work/index.html" <<'PAGE'
 <!doctype html><html lang="ja"><head><meta charset="utf-8">
@@ -74,10 +80,29 @@ xcrun simctl install "$boot" "$built"
 xcrun simctl privacy "$boot" grant calendar "$app" >/dev/null 2>&1 || true
 
 out="$work/out.txt"
-SIMCTL_CHILD_SITE="http://127.0.0.1:$port/" \
+# 項目が進まない場合は、`Walk.swift` の `WalkGuard` が失敗として終了する（秒数は `STALL` で変更できる）。
+# アプリが起動しない場合は `WalkGuard` も動かないため、`LIMIT` 秒（初期設定は 1,800 秒）で打ち切る。
+SIMCTL_CHILD_SITE="http://127.0.0.1:$port/" SIMCTL_CHILD_STALL="${STALL:-300}" \
   SIMCTL_CHILD_AMBER_DRIVE_URL="http://127.0.0.1:$driveport" SIMCTL_CHILD_AMBER_DRIVE_TOKEN=fake \
   SIMCTL_CHILD_AMBER_DEVICE="試しの iPhone" \
-  xcrun simctl launch --console-pty "$boot" "$app" --walk 2>&1 | tee "$out" || true
+  xcrun simctl launch --console-pty "$boot" "$app" --walk > "$out" 2>&1 &
+launch=$!
+for i in $(seq 1 "${LIMIT:-1800}"); do
+  kill -0 "$launch" 2>/dev/null || break
+  sleep 1
+done
+late=
+if kill -0 "$launch" 2>/dev/null; then
+  late=1
+  kill "$launch" 2>/dev/null || true
+  xcrun simctl terminate "$boot" "$app" >/dev/null 2>&1 || true
+fi
+wait "$launch" 2>/dev/null || true
+cat "$out"
+if [ -n "$late" ]; then
+  echo "✗ ${LIMIT:-1800} 秒たっても総ざらいが終わらないため、打ち切りました"
+  exit 1
+fi
 xcrun simctl uninstall "$boot" "$app" >/dev/null 2>&1 || true
 
 # **`set -e` の下では `a && exit 1` と書かない。**

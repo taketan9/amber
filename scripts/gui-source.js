@@ -20,6 +20,14 @@ function screenSource() {
     return screenFiles().map((f) => fs.readFileSync(path.join(GUI, f), 'utf8')).join('\n');
 }
 
+/// 画面の処理から、`head` で始まる最上位の関数を1つ切り出して返す。
+function screenFunction(head) {
+    const src = screenSource();
+    const at = src.indexOf(head);
+    if (at < 0) throw new Error(head + ' が gui/screen/ に見つかりません');
+    return src.slice(at, src.indexOf('\n}\n', at) + 3);
+}
+
 // gui/screen/NAME.js の中身を、先頭の 'use strict'; を除いて返す。
 // strict のコードを間接の eval で読み込むと、関数が eval の中だけの宣言になり、試験から呼び出せないため。
 function screenFile(name) {
@@ -28,7 +36,7 @@ function screenFile(name) {
     return text.slice("'use strict';\n".length);
 }
 
-module.exports = { GUI, screenFiles, screenSource, screenFile };
+module.exports = { GUI, screenFiles, screenSource, screenFile, screenFunction };
 
 if (require.main === module) {
     for (const f of screenFiles()) console.log('gui/' + f);

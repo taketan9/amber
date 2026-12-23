@@ -24,34 +24,17 @@ here="${0:A:h}"
 root="${here:h}"
 work="${TMPDIR:-/tmp}"
 work="${work%/}/amber-first"
-# 利用者の設定ファイル。**参照のみ**とする。終了時に変わっていないかを比較するため、
-# 更新時刻・大きさ・ハッシュ値を記録する。
-mine="$HOME/Library/Application Support/amber/amber.json"
 port="${PORT:-9334}"
 home="$work/home"
 
-print_mine() {
-  if [ -f "$mine" ]; then
-    echo "$(stat -f '%m %z' "$mine") $(shasum -a 256 "$mine" | cut -d' ' -f1)"
-  else
-    echo "なし"
-  fi
-}
+source "$here/own-settings.sh"
 
 quit() {
   pkill -f 'Electron.*remote-debugging-port='"$port" 2>/dev/null || true
   sleep 1
   # **本物の設定が変わっていないかを、何があっても見る**（`walk.sh` と同じ）。
   # 試験が途中で失敗した場合も、終了時に必ず利用者の設定ファイルを比較する。
-  if [ -n "${before:-}" ]; then
-    if [ "$(print_mine)" = "$before" ]; then
-      echo "本物の設定は変わっていません"
-    else
-      echo "✗ 本物の設定（$mine）が変わりました"
-      echo "  試験用のホームフォルダ（AMBER_TEST_HOME）が反映されていません。gui/main.js を確認してください。"
-      exit 3
-    fi
-  fi
+  check_mine
 }
 trap quit EXIT INT TERM
 

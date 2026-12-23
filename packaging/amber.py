@@ -57,7 +57,7 @@ CUT_W = 8.0
 
 
 def ico(pngs):
-    """PNG を並べた .ico（全部 PNG、32bpp）。
+    """PNG を並べた .ico（全部 PNG、32bpp）。`amber_icon.py` も使う。
 
     cian の `packaging/icon.py` からコピーした。cian 側を削除しても、
     amber だけで生成できるようにするため。`.ico` のヘッダの仕様（8行）だけで、判断は含まない。

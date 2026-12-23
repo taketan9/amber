@@ -31,6 +31,8 @@ import sys
 import zlib
 from pathlib import Path
 
+from amber import ico
+
 OUT = Path(__file__).resolve().parent
 ROOT = OUT.parent
 
@@ -240,24 +242,6 @@ def paste(canvas, cw, art, aw, x0, y0):
         d = ((y0 + y) * cw + x0) * 4
         s = y * aw * 4
         canvas[d:d + aw * 4] = art[s:s + aw * 4]
-
-
-# .ico
-
-def ico(pngs):
-    """PNG を並べた .ico（全部 PNG、32bpp）。`amber.py` からコピーした。"""
-    n = len(pngs)
-    head = struct.pack('<HHH', 0, 1, n)
-    off = 6 + 16 * n
-    dirs, body = b'', b''
-    for size, data in pngs:
-        dirs += struct.pack('<BBBBHHII',
-                            0 if size == 256 else size,
-                            0 if size == 256 else size,
-                            0, 0, 1, 32, len(data), off)
-        off += len(data)
-        body += data
-    return head + dirs + body
 
 
 # 元絵の画像から原本を作成する（--lift）

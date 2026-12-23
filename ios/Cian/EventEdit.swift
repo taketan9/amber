@@ -72,25 +72,7 @@ struct EventEdit: View {
                     if !said.isEmpty { Text(said).foregroundStyle(.red) }
                 }
                 if isGroup {
-                    Section("だれの") {
-                        ForEach(known, id: \.self) { t in
-                            Button {
-                                if let i = who.firstIndex(of: t) { who.remove(at: i) } else { who.append(t) }
-                            } label: {
-                                HStack {
-                                    Circle().fill(Color(hex: CalPrefs.tagColor(t)) ?? .gray)
-                                        .frame(width: 10, height: 10)
-                                    Text(t).foregroundStyle(.primary)
-                                    Spacer()
-                                    if who.contains(t) { Image(systemName: "checkmark").foregroundStyle(.tint) }
-                                }
-                                // 行のどこをタップしても選択できるようにする（`EventForm` と同じ）。
-                                .contentShape(Rectangle())
-                            }
-                            .buttonStyle(.plain)
-                        }
-                        Button("＋ 名前を追加") { typed = ""; naming = true }
-                    }
+                    WhoSection(who: $who, known: known) { typed = ""; naming = true }
                 }
             }
             .navigationTitle("予定を修正する")

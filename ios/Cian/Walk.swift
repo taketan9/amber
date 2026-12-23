@@ -1,6 +1,40 @@
 #if DEBUG
 import Foundation
 
+/// 総ざらいの項目が進まない場合に、止まった項目の名前を表示して、失敗として終了する。
+/// 総ざらいはメインスレッドで動くため、メインスレッドが止まっても数えられるように別のスレッドで監視する。
+enum WalkGuard {
+    private static let lock = NSLock()
+    nonisolated(unsafe) private static var idle = 0
+    nonisolated(unsafe) private static var doing = "（開始前）"
+    /// 進まない時間の上限（秒）。`STALL` で変更できる。
+    private static let limit = Int(ProcessInfo.processInfo.environment["STALL"] ?? "") ?? 300
+
+    /// 項目を始めるたびに呼び、進まない時間の計測を 0 に戻す。
+    static func tick(_ name: String) {
+        lock.lock(); defer { lock.unlock() }
+        idle = 0
+        doing = name
+    }
+
+    static func start() {
+        Thread.detachNewThread {
+            while true {
+                Thread.sleep(forTimeInterval: 1)
+                lock.lock()
+                idle += 1
+                let (seconds, name) = (idle, doing)
+                lock.unlock()
+                if seconds < limit { continue }
+                print("✗ \(limit) 秒進まないため中止しました（止まった項目: \(name)）")
+                print("1 件おかしいです")
+                fflush(stdout)
+                exit(1)
+            }
+        }
+    }
+}
+
 /// **iPhone 版の総ざらい**（依頼 448）。デスクトップ版の `scripts/walk.sh` にあたる。
 ///
 ///     scripts/walk-phone.sh
@@ -42,6 +76,7 @@ enum Walk {
     /// 不合格のときに何が違ったのかが記録に残らないため。
     private static func step(_ name: String, _ body: () throws -> String?) {
         ran += 1
+        WalkGuard.tick(name)
         do {
             if let why = try body() { bad.append((name, why)) }
         } catch {
@@ -51,6 +86,7 @@ enum Walk {
 
     private static func step(_ name: String, _ body: () async throws -> String?) async {
         ran += 1
+        WalkGuard.tick(name)
         do {
             if let why = try await body() { bad.append((name, why)) }
         } catch {
