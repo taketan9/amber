@@ -10,7 +10,7 @@ let studioTimer = 0;
 /// 図の編集画面を開く。`node` は表示画面の図（`.mermaid`）か、描画できなかったコードブロック。
 async function studioOpen(node) {
     const md = node && node.dataset ? node.dataset.md : undefined;
-    if (md === undefined) { say('この図の元の文字が取れません'); return; }
+    if (md === undefined) { say('この図の元のコードを取得できないため、変更できません。「コード」の画面で編集してください'); return; }
     const src = fenceBody(md);
     if (src === null) { say('図ではありません'); return; }
     const data = mmdParse(src);

@@ -4,6 +4,9 @@
 use anyhow::Result;
 use std::path::{Path, PathBuf};
 
+/// 保存ディレクトリの外にあるノートの、過去バージョンの操作を断る文言。
+const OUTSIDE: &str = "このノートは保存ディレクトリの外にあるため、過去バージョンを使用できません";
+
 /// 残す世代の数。
 pub const KEEP_GENS: usize = 50;
 /// 残す日数。世代の数と日数の、どちらかの条件を満たす世代を残す。
@@ -44,7 +47,7 @@ pub fn keep(
     kept: bool,
 ) -> Result<Option<String>> {
     let Some(shelf) = shelf(root, note) else {
-        anyhow::bail!("ノートの置き場所の外です");
+        anyhow::bail!(OUTSIDE);
     };
     let mine = list_shelf(&shelf);
     if let Some(last) = mine.last() {
@@ -86,7 +89,7 @@ pub fn keep(
 /// 以前の内容の一覧を新しい順に返す。`at` はノート 1 つでもフォルダでもよい。
 pub fn list(root: &Path, at: &Path) -> Result<Vec<Version>> {
     let Some(shelf) = shelf(root, at) else {
-        anyhow::bail!("ノートの置き場所の外です");
+        anyhow::bail!(OUTSIDE);
     };
     let mut out = Vec::new();
     // `at` がノートの場合は世代のファイルが、フォルダの場合はノートごとのディレクトリが、中に並ぶ。
@@ -133,7 +136,7 @@ fn walk(dir: &Path, home: &Path, out: &mut Vec<Version>, depth: usize) {
 /// 1 世代分の内容を読み込む。
 pub fn read(root: &Path, note: &Path, stamp: &str) -> Result<String> {
     let Some(shelf) = shelf(root, note) else {
-        anyhow::bail!("ノートの置き場所の外です");
+        anyhow::bail!(OUTSIDE);
     };
     for name in [format!("{stamp}.md"), format!("{stamp}.keep.md")] {
         let at = shelf.join(&name);
@@ -147,7 +150,7 @@ pub fn read(root: &Path, note: &Path, stamp: &str) -> Result<String> {
 /// 「残す」の指定を付ける／外す。
 pub fn mark(root: &Path, note: &Path, stamp: &str, kept: bool) -> Result<()> {
     let Some(shelf) = shelf(root, note) else {
-        anyhow::bail!("ノートの置き場所の外です");
+        anyhow::bail!(OUTSIDE);
     };
     let plain = shelf.join(format!("{stamp}.md"));
     let held = shelf.join(format!("{stamp}.keep.md"));

@@ -385,7 +385,7 @@ await step('表示画面：文字に戻せないときは知らせ、切り替�
     await new Promise((g) => setTimeout(g, 300));
     const head = document.querySelector('#veil #sheet .hd');
     const title = head ? head.textContent : '';
-    const stop = [...document.querySelectorAll('#veil #sheet .items .it')].find((x) => x.textContent.includes('やめる'));
+    const stop = [...document.querySelectorAll('#veil #sheet .items .it')].find((x) => x.textContent.includes('切り替えない'));
     if (stop) stop.click(); else closeSheet(null);
     await p;
     const after = view;
@@ -393,9 +393,9 @@ await step('表示画面：文字に戻せないときは知らせ、切り替�
     await syncRead();
     if (label !== '保存できません') return '状態の表示欄: ' + label;
     if (said.length !== 1) return '知らせた回数: ' + said.length;
-    if (!said[0].includes('画面にだけ表示されています')) return '文言: ' + said[0];
-    if (!title.includes('入力した文字が失われます')) return '確認のタイトル: ' + title;
-    if (after !== 'read') return '「やめる」でも切り替わりました: ' + after;
+    if (!said[0].includes('まだ保存されていません')) return '文言: ' + said[0];
+    if (!title.includes('画面を切り替えると、文字は失われます')) return '確認のタイトル: ' + title;
+    if (!stop || after !== 'read') return '「切り替えない」でも切り替わりました: ' + after;
     if (readStuck) return '戻せるようになっても、保存できない状態のままです';
     return true;`, true);
 for (const [name] of JSON.parse(process.env.MARKS || '[]')) {

@@ -45,7 +45,7 @@ class Engine {
         // エンジンが終了した場合は、待っている呼び出しをすべて失敗させる。応答が無いまま待ち続けるのを防ぐためである。
         this.child.on('exit', (code) => {
             this.gone = true;
-            const dead = new Error(`エンジンが止まりました (exit ${code})`);
+            const dead = new Error(`ambər の処理が停止しました（終了コード ${code}）。ambər を終了してから、開き直してください`);
             for (const { reject } of this.pending.values()) reject(dead);
             this.pending.clear();
         });
@@ -61,7 +61,7 @@ class Engine {
         const line = JSON.stringify({ id, method, params });
         return new Promise((resolve, reject) => {
             if (this.gone || !this.child.stdin.writable) {
-                reject(new Error('エンジンが動いていません'));
+                reject(new Error('ambər の処理が停止しています。ambər を終了してから、開き直してください'));
                 return;
             }
             this.pending.set(id, { resolve, reject });

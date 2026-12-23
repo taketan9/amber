@@ -694,7 +694,7 @@ struct DeskView: View {
                     guest.adopt(into: dir)
                 }
             } message: {
-                Text("元のファイルは消えます。"
+                Text("画像も含めて ambər にコピーし、元のファイルは削除します。"
                     + ((guest.note?.path ?? "").lowercased().hasSuffix(".txt")
                         ? "一覧に出るように、名前を .md にします。" : ""))
             }
@@ -739,12 +739,12 @@ struct DeskView: View {
             .alert("保存できません", isPresented: $desk.stuckSaid) {
                 Button("閉じる") {}
             } message: {
-                Text("入力した文字は画面にだけ表示されています。文字を選択してコピーしてから、「コード」画面で直してください。")
+                Text("「表示」画面で入力した内容を Markdown に変換できないため、まだ保存されていません。入力した文字を選択してコピーし、「コード」画面に切り替えて貼り付けてください。")
             }
-            .alert("切り替えると、入力した文字が失われます。文字をコピーしましたか。",
+            .alert("入力した文字を保存できていません。画面を切り替えると、文字は失われます。切り替えますか。",
                    isPresented: Binding(get: { desk.leaving != nil }, set: { if !$0 { desk.leaving = nil } })) {
                 Button("切り替える", role: .destructive) { desk.leaving?(); desk.leaving = nil }
-                Button("やめる", role: .cancel) {}
+                Button("切り替えない", role: .cancel) {}
             }
             .alert(
                 "タブを閉じました",
@@ -805,7 +805,7 @@ struct DeskView: View {
                 }
             }
             .labelStyle(.iconOnly)
-            .accessibilityLabel(here?.dirty == true ? "保存中" : "保存済み")
+            .accessibilityLabel(here?.dirty == true ? (autoWrite ? "保存中" : "未保存") : "保存済み")
         }
         // 「一つ戻す」と「やり直す」は、デスクトップ版（依頼 265）と違い、書式のボタンの列に置く。
         // ナビゲーションバーに6つのボタンを並べると幅が足りず、iOS が通知せずに2つを非表示にするためである。
@@ -911,7 +911,7 @@ struct DeskView: View {
         if let tab = here {
             if tab.locked {
                 Button { setLock(false) } label: {
-                    Label(tab.lockWhy == "folder" ? "フォルダのロックをやめる" : "ロックをやめる",
+                    Label(tab.lockWhy == "folder" ? "フォルダのロックを解除" : "ロックを解除",
                           systemImage: "lock.open")
                 }
             } else {

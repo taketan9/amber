@@ -355,8 +355,8 @@ final class Syncing: ObservableObject {
         if e.contains("offline") || e.contains("network") || e.contains("インターネット") || e.contains("-1009") || e.contains("-1004") || e.contains("could not connect") {
             return ("インターネットに繋がっていないようです。次回接続時に同期します。", "接続確認する", true)
         }
-        if e.contains("サインインが切れ") || e.contains("invalid_grant") || e.contains("401") {
-            return ("Google のサインインが切れています。もう一度サインインしてください。", "Google でサインイン", false)
+        if e.contains("サインインの有効期限が切れ") || e.contains("invalid_grant") || e.contains("401") {
+            return ("Google のサインインの有効期限が切れています。設定の「同期」で「同期をやめる」をタップし、続けて「Google でサインイン」をタップしてください。", "Google でサインイン", false)
         }
         if e.contains("insufficient") || e.contains("storage") || e.contains("quota") || e.contains("507") {
             return ("Google Drive の空きが足りないようです。空けてから、もう一度試してください。", "もう一度試す", true)

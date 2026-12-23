@@ -478,12 +478,14 @@ function drawSyncState() {
 function signInTrouble(err) {
     const e = String(err || '');
     if (/client_secret/i.test(e)) {
-        return 'Google が「クライアント シークレット」を求めています。'
-            + '手元のシークレットを ~/Library/Application Support/amber/google.json に'
-            + ' {"secret": "…"} の形で置いて、もう一度試してください';
+        // 設定ファイルの場所は OS ごとに違うため、`gui/drive.js` がエラーの文に入れた場所を表示する。
+        const at = /設定ファイル: ([^）]+)/.exec(e);
+        return 'ambər の設定に不足があるため、Google にサインインできませんでした。ambər の提供元に連絡してください'
+            + '（クライアント シークレットが必要です' + (at ? '。設定ファイル: ' + at[1] : '') + '）';
     }
     if (/access_denied/i.test(e)) {
-        return 'Google がアクセスを拒否しました（アクセスをブロック）。Google Cloud のテストユーザーに、今回使用したアカウントを追加してください';
+        return 'Google の画面で許可されなかったため、サインインできませんでした。もう一度サインインし、「許可」を押下してください。'
+            + '「アクセスをブロック」と表示された場合は、使用したアカウントがまだ登録されていません。ambər の提供元に連絡してください';
     }
     if (/時間切れ/.test(e)) return 'ブラウザで「許可」を押す前に、三分が過ぎました。もう一度試してください';
     if (/安全に置けません/.test(e)) return e;
@@ -507,7 +509,7 @@ async function guestAdopt() {
     if (!place) { say('取り込む先がありません'); return; }
     // 取り込む前に、元のファイルが削除されることを表示して確認する。
     const txt = /\.txt$/i.test(at);
-    const why2 = '元のファイルは消えます。'
+    const why2 = '画像も含めて ambər にコピーし、元のファイルは削除します。'
         + (txt ? ' 一覧に出るように、名前を .md にします。' : '');
     const go = await askPick('「' + leafOf(at) + '」を ' + place.name + ' に取り込みますか',
         [{ name: '取り込む', sub: why2, value: 'go' }], why2, true);

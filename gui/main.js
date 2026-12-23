@@ -255,10 +255,11 @@ function watchWindow(win) {
     win.webContents.on('will-prevent-unload', (e) => {
         const r = dialog.showMessageBoxSync(win, {
             type: 'warning',
-            buttons: ['閉じる', 'やめる'],
+            buttons: ['閉じる', '閉じずに戻る'],
             defaultId: 1,
             cancelId: 1,
-            message: '閉じると、入力した文字が失われます。文字をコピーしましたか。',
+            message: '入力した文字を保存できていません。閉じると、文字は失われます。'
+                + '必要な文字は、閉じる前にコピーしてください。',
         });
         if (r === 0) e.preventDefault();
     });
@@ -704,7 +705,7 @@ function registerCal() {
 ipcMain.handle('amber:cal', async (_e, args) => {
     if (process.platform !== 'darwin') return { error: 'この環境には予定表がありません' };
     const exe = calPath();
-    if (!exe) return { error: '予定表の道具が見つかりません' };
+    if (!exe) return { error: 'Mac の予定表を読み書きするプログラム（amber-cal）が見つかりません。ambər をインストールし直してください' };
     // 試験では「amber 試験」の予定表だけを読み書きさせる（依頼 757）。利用者の予定表に、試験の予定を登録しないためである。
     // 制限は、`amber-cal` が環境変数 `AMBER_CAL_ONLY` を参照して行う。
     const env = TEST_HOME ? { ...process.env, AMBER_CAL_ONLY: 'amber 試験' } : process.env;

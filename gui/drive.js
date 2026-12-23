@@ -237,7 +237,9 @@ class Drive {
             // ターミナルにも出力する。デスクトップ版の画面の文言は消えるが、`run.sh` のターミナルには残るため。
             console.error('[同期] サインインできません:', e.message);
             tell(false);
-            return { error: e.message };
+            // シークレットが無い場合は、置き場所を文に含める。置き場所は OS ごとに違い、画面の側では分からないためである。
+            const at = /client_secret/i.test(e.message) ? '（設定ファイル: ' + this.secretFile + '）' : '';
+            return { error: e.message + at };
         } finally {
             clearTimeout(timer);
             server.close();

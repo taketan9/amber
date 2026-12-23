@@ -25,7 +25,8 @@ let readBase = null;
 /// 表示画面の文字を Markdown に戻せない場合は、切り替えると文字が失われるため、利用者に確認する。
 async function mayLeaveRead() {
     if (!leaveLoses()) return true;
-    return askYes('切り替えると、入力した文字が失われます。文字をコピーしましたか。');
+    return askYes('入力した文字を保存できていません。画面を切り替えると、文字は失われます。切り替えますか。',
+        '切り替える', '切り替えない');
 }
 
 /// 切り替えると、表示画面にだけある文字が失われるかを返す。
@@ -258,8 +259,8 @@ async function syncRead(leaving) {
         // 状態の表示欄は、次に保存できるまで「保存できません」のままにする。
         if (!readStuck) {
             readStuck = true;
-            say('保存できません。入力した文字は画面にだけ表示されています。'
-                + '文字を選択してコピーしてから、「コード」画面で直してください。');
+            say('保存できません。「表示」画面で入力した内容を Markdown に変換できないため、まだ保存されていません。'
+                + '入力した文字を選択してコピーし、「コード」画面に切り替えて貼り付けてください。');
         }
         el('state').textContent = '保存できません';
         drawSaveNow();
@@ -489,7 +490,7 @@ async function readSourceEdit(change, node, stay, upto) {
     const blocks = [...box.children].map((n) =>
         richBlock(n) ? n.dataset.md : (blockToMd(n) ?? ''));
     if (blocks.some((b) => b === undefined)) {
-        say('この画面からは書き戻せません（図の元の文字が取れません）');
+        say('この図の元のコードを取得できないため、変更できません。「コード」の画面で編集してください');
         return;
     }
     try {

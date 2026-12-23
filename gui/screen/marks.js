@@ -662,7 +662,7 @@ async function drawRead() {
     try {
         html = (await ask('html', { text: whole() })).html || '';
     } catch (e) {
-        say('組めません: ' + why(e));
+        say('ノートを表示できませんでした: ' + why(e));
         return;
     }
     // 新しい再描画の要求がある場合は、古い結果を使わない。速く入力すると、古い結果が後から返ることがある。

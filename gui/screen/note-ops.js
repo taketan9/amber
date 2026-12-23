@@ -31,9 +31,9 @@ async function cmdSpare() {
     const unsure = got.unsure || [];
     warn.hidden = !unsure.length;
     warn.textContent = unsure.length
-        ? '読めなかったノートが ' + unsure.length + ' 件あります（' + unsure.slice(0, 3).join('・')
-          + (unsure.length > 3 ? ' ほか' : '') + '）。そのノートが使っている画像も、'
-          + 'ここに混じります'
+        ? '読み込めなかったノートが ' + unsure.length + ' 件あります（' + unsure.slice(0, 3).join('・')
+          + (unsure.length > 3 ? ' ほか' : '') + '）。これらのノートで使っている画像も、'
+          + 'この一覧に表示されている場合があります。削除する前に確認してください'
         : '';
     box.hidden = false;
     drawSpare();
@@ -187,7 +187,7 @@ async function cmdShare(folder, off) {
     const root = rootOf(folder);
     const shown = bookLabel(folder);
     if (!off) {
-        const ok = await askYes('「' + shown + '」を、グループと分けるフォルダにしますか');
+        const ok = await askYes('「' + shown + '」を、グループと共有するフォルダにしますか');
         if (!ok) return;
     }
     const by = off ? '' : await myName();
@@ -207,7 +207,7 @@ async function cmdShare(folder, off) {
             ? revealAt(folder)
             : say('フォルダを右クリック→「グループへ招待」から後でも設定できます');
     } catch (e) {
-        say('できません: ' + why(e));
+        say('フォルダの共有を変更できませんでした: ' + why(e));
     }
 }
 
@@ -262,7 +262,7 @@ async function cmdToShare() {
         try {
             await ask('share', { path: root, folder: 'グループ', by, today: today() });
             to = root + '/グループ';
-        } catch (e) { say('できません: ' + why(e)); return; }
+        } catch (e) { say('共有のフォルダを作成できませんでした: ' + why(e)); return; }
     } else {
         const ok = await askYes('「' + (state.open.title || stem()) + '」を「'
             + (to === rootOf(to) ? 'すべて' : to.split('/').pop()) + '」へ移して共有しますか');
@@ -380,7 +380,7 @@ async function cmdDelete() {
     const name = state.open.title || stem();
     // ゴミ箱が無いと分かっている場合は、最初の確認で、削除すると戻せないことを表示する（依頼 351）。
     const first = noBin()
-        ? '「' + name + '」を消しますか（ここには' + BIN + 'が無いので、戻せません）'
+        ? '「' + name + '」を完全に削除しますか。この保存場所には' + BIN + 'が無いため、削除すると元に戻せません'
         : '「' + name + '」を' + BIN + 'へ入れますか';
     // 確認する前の時点で、ゴミ箱が無いと分かっていたかを保持する。
     // 分かっていた場合は、「戻せません」への同意を得ているため、失敗したあとに確認し直さない。
@@ -401,7 +401,7 @@ async function cmdDelete() {
             // 2回目からは、最初の確認で「戻せません」と表示し、利用者の同意を得ているためである。
             const go = await askYes(BIN + 'へ入れられませんでした'
                 + (why2 ? '（' + why2 + '）' : '')
-                + '。このまま消しますか。もう戻せません');
+                + '。代わりに完全に削除しますか。削除すると元に戻せません');
             if (!go) return;
         }
         try {
@@ -429,8 +429,9 @@ async function cmdRemind() {
         { name: '毎日', sub: '例: 09:00', value: 'daily' },
         { name: '毎週', sub: '例: 月 09:00', value: 'weekly' },
         { name: '毎月', sub: '例: 1 09:00', value: 'monthly' },
-        { name: '（やめる）', value: 'off' },
-    ], '通知は iPhone に届きます（このアプリを開いているあいだは、ここでも通知します）');
+        { name: '通知を解除する', value: 'off' },
+    ], '日時を指定した通知は iPhone に届きます。'
+        + 'このパソコンでは、終日の予定だけを、当日に ambər を開いたときに通知します');
     if (kind === null) return;
     if (kind === 'off') {
         if (await editNote(async (t) => {

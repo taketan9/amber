@@ -1747,12 +1747,16 @@ async function calSources() {
     return out;
 }
 
+/// 端末の予定表を1件も取得できない場合の文言。最も多い原因は、許可が無いことである。
+const NO_SHELF = 'この Mac の予定表を読み込めませんでした。'
+    + '「システム設定」→「プライバシーとセキュリティ」→「カレンダー」で、ambər を許可してください';
+
 /// グループとして扱う予定表を、Mac の予定表から選ばせる（依頼 750）。amber が作成した予定表以外は、id を空で保存する。
 /// 前のグループの絞り込みで予定が隠れないよう、選び直したら絞り込みを「両方」に戻す（依頼 707）。
 async function pickGroupShelf() {
     const got = await window.amber.cal(['calendars']);
     const shelves = await calShelves(got);
-    if (!shelves.length) { say('この Mac の予定表を読めません'); return; }
+    if (!shelves.length) { say(NO_SHELF); return; }
     const now = groupCal ? groupCal.name : '';
     const pick = await askPick('グループの予定表', [{ name: (now ? '　 ' : '● ') + 'なし', value: '*none' }]
         .concat(shelves.map((r) => ({ name: (r.title === now ? '● ' : '　 ') + r.name, value: r.title }))),
@@ -1818,7 +1822,7 @@ async function cmdCalSettings() {
             await refreshShelfColors(true);
             const got = await window.amber.cal(['calendars']);
             const shelves = await calShelves(got);
-            if (!shelves.length) { say('この Mac の予定表を読めません'); continue; }
+            if (!shelves.length) { say(NO_SHELF); continue; }
             const which = await askPick('予定表の色（予定表を選択）',
                 shelves.map((r) => ({
                     name: r.name, value: r.title,

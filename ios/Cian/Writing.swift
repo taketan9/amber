@@ -253,7 +253,7 @@ struct NoteView: View {
     }
 
     /// ロックの状態を表示する行（依頼 629）。
-    /// デスクトップ版と同じ2つの操作（今だけ編集する・ロックをやめる）を置く。
+    /// デスクトップ版と同じ2つの操作（今だけ編集する・ロックを解除）を置く。
     @ViewBuilder private var lockBand: some View {
         if tab.locked {
             HStack(spacing: 9) {

@@ -1018,8 +1018,8 @@ struct ContentView: View {
         // フォルダのロック（依頼 629）。中のノートとサブフォルダのすべてが対象になる。
         if let at = store.lockRoot(of: b.path) {
             Button { setBookLock(at, on: false) } label: {
-                Label(at == b.path ? "このフォルダのロックをやめる"
-                      : "「\((at as NSString).lastPathComponent)」のロックをやめる",
+                Label(at == b.path ? "このフォルダのロックを解除"
+                      : "「\((at as NSString).lastPathComponent)」のロックを解除",
                       systemImage: "lock.open")
             }
         } else {

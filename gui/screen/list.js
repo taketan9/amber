@@ -849,7 +849,7 @@ async function manyDelete() {
     const knew = noBin();
     const head = notes.length + ' 件を';
     if (!await askYes(knew
-        ? head + '消しますか（ここには' + BIN + 'が無いので、戻せません）'
+        ? head + '完全に削除しますか。この保存場所には' + BIN + 'が無いため、削除すると元に戻せません'
         : head + BIN + 'へ入れますか')) return;
     let binned = 0;
     let erased = 0;
@@ -864,7 +864,7 @@ async function manyDelete() {
             asked = true;
             const go = await askYes(BIN + 'へ入れられませんでした'
                 + (got && got.why ? '（' + got.why + '）' : '')
-                + '。残りをこのまま消しますか。もう戻せません');
+                + '。代わりに、残りの ' + (notes.length - binned - erased - failed) + ' 件を完全に削除しますか。削除すると元に戻せません');
             if (!go) break;
         }
         try { await ask('delete', { path: note.path }); erased++; } catch { failed++; }
@@ -887,7 +887,7 @@ function row(n) {
         : '';
     // 共有しているフォルダのノートに「共有」のラベルを付ける。グループが読むノートだと、開く前に分かるようにするためである。
     const shared = n.shared && state.dest.kind !== 'share'
-        ? '<span class="sharemark" title="グループと分けているフォルダの中です">共有</span>'
+        ? '<span class="sharemark" title="グループと共有しているフォルダの中にあります">共有</span>'
         : '';
     const tags = (n.tags || []).slice(0, 3)
         .map((t) => '<span class="tag">' + escapeHtml(t) + '</span>').join('');

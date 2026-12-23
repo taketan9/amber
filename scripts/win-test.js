@@ -413,7 +413,7 @@ console.log('OS の機能へ渡すパスの、区切りをそろえるか');
 }
 
 // OS の削除の機能が受け付けなかったフォルダは、利用者に確認してから完全に削除する（依頼 714）。
-// ノートの削除（`cmdDelete` と `manyDelete`）と同じ「このまま消しますか」の確認を使う。
+// ノートの削除（`cmdDelete` と `manyDelete`）と同じ「完全に削除しますか」の確認を使う。
 async function railDropTest() {
     console.log('ごみ箱へ入れられなかったフォルダを、削除する方法があるか');
     // `railDrop` を模擬の環境で実行する。`did` には、確認の文と core への依頼が順に入る。
@@ -439,7 +439,7 @@ async function railDropTest() {
     did = await run('C:\\n/仕事', { why: '使えません' }, [true, true]);
     ok(kinds(did) === '確認→記録→確認→book', '入れられなかったときは、もう一度確認してから core に削除させる', did);
     ok(did[1][1] === true, 'ごみ箱が無いことを記録する', did[1]);
-    ok(/このまま消しますか/.test(did[2][1]) && /もう戻せません/.test(did[2][1]), '完全に削除することと、元に戻せないことを表示する', did[2]);
+    ok(/完全に削除しますか/.test(did[2][1]) && /削除すると元に戻せません/.test(did[2][1]), '完全に削除することと、元に戻せないことを表示する', did[2]);
     ok(JSON.stringify(did[3][1]) === JSON.stringify({ path: 'C:\\n', book: '仕事', drop: true }),
         '保存ディレクトリからの相対パスで、選択したフォルダだけを削除する', did[3]);
     did = await run('C:\\n/仕事', { why: '使えません' }, [true, false]);

@@ -72,7 +72,7 @@ struct Stars: View {
                 }
             }
             if store.shelves(in: at).isEmpty && store.starred(on: at).isEmpty {
-                Text("ここには何もありません。ノートを左にスワイプして ⭐️ を押すと、ここに並びます。")
+                Text("ブックマークに登録したノートがありません。一覧でノートを右にスワイプし、星のボタンをタップすると登録できます。")
                     .font(.callout).foregroundStyle(.secondary)
             }
         }
@@ -152,7 +152,7 @@ struct Shelving: View {
                     } catch { store.trouble = error.localizedDescription }
                 }
             } message: {
-                Text("作ってから、このノートをそこに入れます。「グループ/中のグループ」と書けば階層になります")
+                Text("作成したグループに、このノートを登録します。")
             }
         }
     }

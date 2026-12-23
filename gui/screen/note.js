@@ -546,7 +546,7 @@ async function leaveSave() {
     if (!state.dirty) return;
     if (autoSave) return save();
     const name = (state.open && state.open.title) || stem();
-    if (await askYes('「' + name + '」の書きかけを保存しますか')) return save();
+    if (await askSave(name)) return save();
     // 保存しない場合は、未保存の印だけを外す。次の保存で古い本文が書き込まれないようにするため。
     state.dirty = false;
     drawSaveNow();
@@ -602,7 +602,7 @@ function drawLock() {
             ? where + '。このノートを閉じるまで、一時的に編集できます'
             : where;
         el('lockedit').hidden = free;
-        el('lockoff').textContent = lockNow.why === 'folder' ? 'フォルダのロックをやめる' : 'ロックをやめる';
+        el('lockoff').textContent = lockNow.why === 'folder' ? 'フォルダのロックを解除' : 'ロックを解除';
     }
     // ロック中は、入力自体をできなくする。入力できると、自動保存が実行されるためである。
     if (editor) editor.updateOptions({ readOnly: on && !unlockedNow.has(state.open?.path) });
@@ -619,27 +619,27 @@ el('lockedit').onclick = () => {
 };
 el('lockoff').onclick = () => cmdLock(false);
 
-/// ノートかフォルダをロックする、またはロックをやめる。ノートかフォルダかは、core が判断する。
+/// ノートかフォルダをロックする、またはロックを解除する。ノートかフォルダかは、core が判断する。
 async function cmdLock(on, what) {
     const path = what || (state.open && state.open.path);
     if (!path) { say('ロックするノートを、先に開いてください'); return; }
     const isDir = !!what && !path.endsWith('.md');
     const name = isDir ? '「' + leafOf(path) + '」' : 'このノート';
     if (!on) {
-        // ロックをやめる前に確認する。1回の押し間違いでロックが外れるのを防ぐためである。
-        const ok = await askYes(name + 'のロックをやめますか');
+        // ロックを解除する前に確認する。1回の押し間違いでロックが外れるのを防ぐためである。
+        const ok = await askYes(name + 'のロックを解除しますか');
         if (!ok) return;
     }
     try {
         await ask('lock', { path, on: !!on });
     } catch (e) {
-        say('できません: ' + why(e));
+        say('ロックを変更できませんでした: ' + why(e));
         return;
     }
     if (!on) unlockedNow.delete(path);
     if (state.open) await loadLock();
     await reload({ quiet: true });
-    say(on ? name + 'をロックしました' : name + 'のロックをやめました');
+    say(on ? name + 'をロックしました' : name + 'のロックを解除しました');
 }
 
 /// 開いているノートを保存する。開いた後にほかの端末がファイルを変更していた場合は、上書きせずにマージする。

@@ -45,7 +45,7 @@ final class Drive {
         case signedOut, http(Int, String), bad(String), cancelled
         var errorDescription: String? {
             switch self {
-            case .signedOut: return "同期のサインインが切れています。設定の「同期」からもう一度サインインしてください"
+            case .signedOut: return "Google のサインインの有効期限が切れています。設定の「同期」で「同期をやめる」をタップし、続けて「Google でサインイン」をタップしてください。"
             case .http(let code, let why): return why.isEmpty ? "HTTP \(code)" : why
             case .bad(let why): return why
             case .cancelled: return "サインインを中止しました"
@@ -127,13 +127,13 @@ final class Drive {
         let q = URLComponents(url: callback, resolvingAgainstBaseURL: false)?.queryItems ?? []
         let got = Dictionary(uniqueKeysWithValues: q.map { ($0.name, $0.value ?? "") })
         if let e = got["error"] { throw Trouble.bad("Google がサインインを拒否しました: " + e) }
-        guard got["state"] == stateWord else { throw Trouble.bad("サインインの確認用の値（state）が一致しません。別のサインインの応答の可能性があります") }
-        guard let code = got["code"], !code.isEmpty else { throw Trouble.bad("Google から認可コードが返されませんでした") }
+        guard got["state"] == stateWord else { throw Trouble.bad("Google から正しい応答を受信できなかったため、サインインを完了できませんでした。もう一度サインインしてください。（state）") }
+        guard let code = got["code"], !code.isEmpty else { throw Trouble.bad("Google から正しい応答を受信できなかったため、サインインを完了できませんでした。もう一度サインインしてください。（code）") }
         let tok = try await post(tokenUrl, form: [
             "client_id": Self.clientId, "code": code, "code_verifier": verifier,
             "redirect_uri": Self.redirect, "grant_type": "authorization_code",
         ])
-        guard let access = tok["access_token"] as? String else { throw Trouble.bad("Google からアクセスキーが返されませんでした") }
+        guard let access = tok["access_token"] as? String else { throw Trouble.bad("Google から正しい応答を受信できなかったため、サインインを完了できませんでした。もう一度サインインしてください。（token）") }
         var kept = Kept(access: access, refresh: tok["refresh_token"] as? String,
                         until: Date().timeIntervalSince1970 + ((tok["expires_in"] as? Double) ?? 3600) - 60,
                         who: nil, scope: (tok["scope"] as? String) ?? want ?? Self.scope)

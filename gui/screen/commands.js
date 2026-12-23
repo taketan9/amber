@@ -99,7 +99,7 @@ const CMDS = [
     // ノートのロック（依頼 629）。開いているノートに対する操作のため、⚙ ではなくノートのメニューに置く。
     { id: 'lock', name: 'このノートをロックする', sub: 'うっかり書き換えないように',
       need: 'note', menu: true, run: () => cmdLock(true) },
-    { id: 'unlock', name: 'このノートのロックをやめる', need: 'note', menu: true, run: () => cmdLock(false) },
+    { id: 'unlock', name: 'このノートのロックを解除', need: 'note', menu: true, run: () => cmdLock(false) },
     { id: 'history', name: '過去バージョン', need: 'note', menu: true, run: () => cmdHistory() },
     { id: 'keepnow', name: 'いまのバージョンを保護', key: '⌘S', need: 'note', menu: true, run: cmdKeepNow },
     // `id` は重複させない。メニューの補足の文言（`openMenu`）と試験が、`id` でコマンドを見分けるためである。

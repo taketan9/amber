@@ -217,12 +217,25 @@ const askText = (title, value, foot) => sheet({ title, value, foot });
 const askPick = (title, items, foot, bare, brand) =>
     sheet({ title, items, placeholder: '絞り込む', foot, bare, brand });
 
-/// はい／いいえを確認するダイアログを表示し、「はい」なら真を返す。元に戻せない操作の確認だけに使う。
-function askYes(title) {
+/// 確認のダイアログを表示し、実行するボタンを押下した場合に真を返す。元に戻せない操作の確認だけに使う。
+/// `yes` と `no` はボタンの名前である。質問とボタンが対応しない場合に、名前を渡す。
+function askYes(title, yes = 'はい', no = 'やめる') {
     return sheet({ title, bare: true, items: [
-        { name: 'はい', value: true },
-        { name: 'やめる', value: false },
+        { name: yes, value: true },
+        { name: no, value: false },
     ] }).then((v) => v === true);
+}
+
+/// 未保存の変更を保存するかを確認し、保存する場合に真を返す。
+/// ボタンを押下せずに閉じた場合は、変更を失わないように、もう一度確認する。
+async function askSave(name) {
+    for (;;) {
+        const v = await sheet({
+            title: '「' + name + '」の変更を保存しますか。保存しない場合、変更は失われます。',
+            bare: true, items: [{ name: '保存する', value: true }, { name: '保存しない', value: false }],
+        });
+        if (v !== null) return v;
+    }
 }
 
 // HTML のエスケープ

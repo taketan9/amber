@@ -187,11 +187,11 @@ function railMenu(kind, what, at) {
         items.push({ name: 'この中にフォルダを作る', run: () => cmdMkBook(what) });
         items.push({ name: 'フォルダに色をつける', run: () => cmdColor(what) });
         // フォルダのロックは、中のノートとサブフォルダのすべてに適用する（依頼 629）。
-        // 「ロックをやめる」は、ロックを設定したフォルダのメニューだけに表示する。
+        // 「ロックを解除」は、ロックを設定したフォルダのメニューだけに表示する。
         const shut = state.locks.includes(what);
         const above = state.locks.find((l) => l !== what && what.startsWith(l + '/'));
         items.push({
-            name: shut ? 'このフォルダのロックをやめる' : 'このフォルダをロックする',
+            name: shut ? 'このフォルダのロックを解除' : 'このフォルダをロックする',
             sub: above ? '「' + leafOf(above) + '」のロックが適用されています'
                 : (shut ? '' : '中のノートとサブフォルダも、まとめて'),
             dim: !!above && !shut,
@@ -326,8 +326,8 @@ async function railDrop(kind, what) {
                 markNoBin(true);
                 const go = await askYes(BIN + 'へ入れられませんでした'
                     + (gone && gone.why ? '（' + gone.why + '）' : '')
-                    + '。「' + bookLabel(what) + '」を、中の ' + hit.length
-                    + ' 件ごとこのまま消しますか。もう戻せません');
+                    + '。代わりに、フォルダ「' + bookLabel(what) + '」と中の ' + hit.length
+                    + ' 件を完全に削除しますか。削除すると元に戻せません');
                 if (!go) return;
                 await ask('book', { path: rootOf(what), book: rel, drop: true });
                 erased = true;
@@ -450,7 +450,7 @@ async function closeGuest() {
     // 閉じる前に、未保存の内容を保存するか確認する（依頼 658）。単発で開いたファイルは自動保存しないためである。
     if (state.dirty) {
         const name = leafOf(state.open && state.open.path) || 'このファイル';
-        if (await askYes('「' + name + '」の書きかけを保存しますか')) await save();
+        if (await askSave(name)) await save();
     }
     state.guest = false;
     state.dirty = false;

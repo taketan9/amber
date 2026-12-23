@@ -111,10 +111,21 @@ async function sheetTest() {
     }
 }
 
+async function saveTest() {
+    console.log('未保存の変更を保存するかの確認が、選択せずに閉じても変更を失わないか');
+    const seen = [];
+    const answers = [null, false];
+    const box = { sheet: async (o) => { seen.push(o); return answers.shift(); } };
+    const got = await load(screenFunction('async function askSave('), 'askSave', box)('メモ');
+    ok(got === false && seen.length === 2, 'ボタンを押下せずに閉じた場合は、もう一度確認する', [got, seen.length]);
+    ok(seen[0].items.map((i) => i.name).join() === '保存する,保存しない', 'ボタンの名前は「保存する」と「保存しない」', seen[0].items);
+}
+
 (async () => {
     await inviteTest();
     await groupTest();
     await sheetTest();
+    await saveTest();
     console.log(bad ? `\n${bad} 件が失敗しました` : '\nすべて成功しました');
     process.exit(bad ? 1 : 0);
 })();

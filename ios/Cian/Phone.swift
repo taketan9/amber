@@ -316,7 +316,7 @@ enum Phone {
         case readOnly(String)
         var errorDescription: String? {
             switch self {
-            case .noCalendar: return "書ける予定表がこの iPhone にありません。"
+            case .noCalendar: return "予定を追加できる予定表が、この iPhone にありません。iPhone の「設定」でカレンダーのアカウントを追加するか、「カレンダー」アプリで予定表を作成してください。"
             case .badDay: return "日付を読めませんでした。"
             case .gone: return "その予定は、もうありません。"
             // 指定された予定表が無い場合は、既定の予定表に登録せず、エラーを表示する。

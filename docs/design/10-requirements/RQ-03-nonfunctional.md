@@ -172,11 +172,11 @@
 | 188 | 2026-09-06 | 描く側の例外が、どこにも出ない | RQ-N-MNT-01 | `gui/main.js ~ console-message` |
 | 195 | 2026-09-06 | Monaco の色分けが本体スレッドで走っていた | RQ-N-PRF-04 | `gui/screen/editor.js ~ getWorkerUrl` |
 | 245 | 2026-09-06 | 不具合が人づてに回ってくる（社内 Windows 端末に配られるので） | RQ-N-MNT-02 | `gui/screen/sync.js ~ async function cmdAbout` |
-| 342 | 2026-09-07 | Windows で、道の区切りを `/` だと思っていた三か所 | RQ-N-ENV-02 | `gui/screen/base.js ~ \*\*区切りは `/` だけではない。\*\*` |
+| 342 | 2026-09-07 | Windows で、道の区切りを `/` だと思っていた三か所 | RQ-N-ENV-02 | `gui/screen/base.js ~ const baseOf = \(at\) => String\(at .. ''\)\.split\(/\[/\\\\\]/\)\.pop\(\);` |
 | 361 | 2026-09-07 | Inkdrop 並みにサクサク動かしたい ── まず測る | RQ-N-PRF-02 | `gui/screen/read.js ~ if \(sameNote\(state.head \+ body, whole\(\)\)\) return;` |
 | 362 | 2026-09-07 | （同上）一覧が重い | RQ-N-PRF-03 | `gui/screen/list.js ~ const BY_NAME = new Intl.Collator` |
 | 363 | 2026-09-07 | （同上）打ち終えるたびに画面が固まる | RQ-N-PRF-03 | `gui/screen/note.js ~ await freshenRow\(path\);` |
-| 429 | 2026-09-09 | **UTF-8 でないノートも、一覧に出ること**（BOM 付きも、前書きが読まれること） | RQ-N-REL-01 | `crates/amber-core/src/note.rs ~ BOM は本文の文字ではない` |
+| 429 | 2026-09-09 | **UTF-8 でないノートも、一覧に出ること**（BOM 付きも、前書きが読まれること） | RQ-N-REL-01 | `crates/amber-core/src/note.rs ~ if let Some\(cut\) = first\.strip_prefix\('\\u\{feff\}'\) \{` |
 | 677 | 2026-10-30 | 同じ総点検（依頼 675）── **満杯のディスクで保存するとノートが 0 バイトに／Shift_JIS のノートに絵文字を打つと `&#128512;` に化ける** | RQ-N-REL-02 | `crates/amber-core/src/text.rs ~ (?s)\A(?=.*fn not_in_shift_jis\()(?=.*pub\(crate\) fn put\()(?=.*put\(path, &bytes\))` |
 | 678 | 2026-10-30 | 同じ総点検（依頼 675）── **リンクに `%` と日本語が並ぶノート（`売上100%増.xlsx`）があると、移動・同期の改名・使っていない画像の一覧が「内部で落ちました」** ／ **大きなノートでリンク拾いが二乗に遅い** | RQ-N-REL-03 | `crates/amber-core/src/spare.rs ~ (?s)\A(?=.*s\.get\(i \+ 1\.\.i \+ 3\))(?=.*text\.char_indices\(\))` |
 
@@ -192,19 +192,19 @@
 | 242 | 2026-09-06 | crmaine が握っている amber 側の約束を、黙って変えないこと | RQ-F-DEV-06 | `scripts/contract.js ~ 同梱する側との約束` |
 | 243 | 2026-09-06 | Release の mac が arm64 だけで、Intel の Mac で動かない | RQ-F-DEV-05 | REQUESTS.withdrawn.ja.md へ移した（universal の処理を削除） |
 | 244 | 2026-09-06 | Release に画面の zip がほしい（同梱する側が Monaco を自分で積まなくて済むように） | RQ-F-DEV-05 | `.github/workflows/release.yml ~ amber-gui.zip` |
-| 323 | 2026-09-07 | 電話に反映するときは窓の資材も上げる、を決まりにして再発防止したい | RQ-F-DEV-11 | `scripts/shipped.py ~ \*\*手順として覚えておく決まりにしない。\*\*` |
-| 330 | 2026-09-07 | 版を上げただけの回を、エンジンの鮮度検査が見逃していた | RQ-F-DEV-10 | `scripts/ios-fresh.sh ~ \*\*版の数字も見る。\*\*` |
-| 334 | 2026-09-07 | crmaine から開くと「ゴミ箱に入れる」で消えず、「見本のノートを入れる」が `No handler registered` で落ちる | RQ-F-DEV-06 | `gui/screen/base.js ~ \*\*包みだけを剥がす。\*\*` |
-| 337 | 2026-09-07 | 配る `amber-gui.zip` に見本のノートを入れてほしい（crmaine から） | RQ-F-DEV-07 | `packaging/gui_zip.py ~ \*\*`zip` コマンドではなく Python で作る。\*\*` |
-| 340 | 2026-09-07 | 見本のノートの絵が、crmaine で開くと出ない | RQ-F-DEV-06 | `gui/screen/paper.js ~ \*\*読めなかったら、開いているアプリに読んでもらう。\*\*` |
-| 341 | 2026-09-07 | crmaine から「ゴミ箱に入れられません」とだけ出る | RQ-F-DEV-06 | `gui/main.js ~ \*\*失敗した場合は、失敗した理由を返す。\*\*` |
-| 352 | 2026-09-07 | 配る zip のフォルダの項目が `0o600` で、Unix だと中に入れない（crmaine から） | RQ-F-DEV-07 | `packaging/gui_zip.py ~ \*\*フォルダの項目には、フォルダだと書く。\*\*` |
-| 353 | 2026-09-07 | 見張れないことを、同梱する側に自前の帯で言わせない | RQ-F-DEV-06 | `gui/main.js ~ \*\*監視を開始できたかどうかを返す。\*\*` |
+| 323 | 2026-09-07 | 電話に反映するときは窓の資材も上げる、を決まりにして再発防止したい | RQ-F-DEV-11 | `scripts/shipped.py ~ WATCH = \("gui/", "crates/", "packaging/"\)` |
+| 330 | 2026-09-07 | 版を上げただけの回を、エンジンの鮮度検査が見逃していた | RQ-F-DEV-10 | `scripts/ios-fresh.sh ~ STAMPS=\$\(find Cargo\.toml crates/amber-core/Cargo\.toml crates/amber-ffi/Cargo\.toml \\` |
+| 334 | 2026-09-07 | crmaine から開くと「ゴミ箱に入れる」で消えず、「見本のノートを入れる」が `No handler registered` で落ちる | RQ-F-DEV-06 | `gui/screen/base.js ~ if \(/No handler registered/\.test\(m\)\) \{` |
+| 337 | 2026-09-07 | 配る `amber-gui.zip` に見本のノートを入れてほしい（crmaine から） | RQ-F-DEV-07 | `packaging/gui_zip.py ~ with zipfile\.ZipFile\(at, "w", zipfile\.ZIP_DEFLATED\) as z:` |
+| 340 | 2026-09-07 | 見本のノートの絵が、crmaine で開くと出ない | RQ-F-DEV-06 | `gui/screen/paper.js ~ if \(onFail\) img\.addEventListener\('error', onFail, \{ once: true \}\);` |
+| 341 | 2026-09-07 | crmaine から「ゴミ箱に入れられません」とだけ出る | RQ-F-DEV-06 | `gui/main.js ~ ipcMain\.handle\('amber:trash', async \(_e, at\) => \{` |
+| 352 | 2026-09-07 | 配る zip のフォルダの項目が `0o600` で、Unix だと中に入れない（crmaine から） | RQ-F-DEV-07 | `packaging/gui_zip.py ~ DIR_MODE = \(0o40755 << 16\) . 0x10` |
+| 353 | 2026-09-07 | 見張れないことを、同梱する側に自前の帯で言わせない | RQ-F-DEV-06 | `gui/main.js ~ function watch\(roots\) \{` |
 | 446 | 2026-09-09 | mac の **Dock に ambər を一枚**。押せば、そのときの最新が起きる（本人） | RQ-F-DEV-02 | `scripts/dock.sh ~ ln -s` |
 | 519 | 2026-09-12 | Win 版は exe、Mac 版は app で配れるように。cian・crmaine の Electron の組み方を採る | RQ-F-DEV-03 | `scripts/pack.js ~ function fillApp` |
-| 533 | 2026-09-13 | **実機検証の手法を、本人が自分で回せる形で**（本人「こっちでもやれることを勧めるよ」） | RQ-F-DEV-08 | `scripts/phone-install.sh ~ 識別子は二つある` |
-| 541 | 2026-09-13 | 二台目の iPhone が、一覧に出ているのに**黙って飛ばされた** | RQ-F-DEV-08 | `scripts/devices.py ~ 名前で突き合わせない` |
-| 542 | 2026-09-13 | 実機に入れられないとき、**こちらが当て推量の理由を並べていた**（「端末がロックされているか、つながっていません」）── 実際の理由はデベロッパモードが切れていたこと | RQ-F-DEV-08 | `scripts/devices.py ~ 入れられない理由は、端末が知っている` |
+| 533 | 2026-09-13 | **実機検証の手法を、本人が自分で回せる形で**（本人「こっちでもやれることを勧めるよ」） | RQ-F-DEV-08 | `scripts/phone-install.sh ~ rows=\$\(python3 scripts/devices\.py .. true\)` |
+| 541 | 2026-09-13 | 二台目の iPhone が、一覧に出ているのに**黙って飛ばされた** | RQ-F-DEV-08 | `scripts/devices.py ~ "--json-output", f\.name\],` |
+| 542 | 2026-09-13 | 実機に入れられないとき、**こちらが当て推量の理由を並べていた**（「端末がロックされているか、つながっていません」）── 実際の理由はデベロッパモードが切れていたこと | RQ-F-DEV-08 | `scripts/devices.py ~ if \(props\.get\("developerModeStatus"\) or ""\) == "disabled":` |
 | 543 | 2026-09-13 | 二台目の端末で「署名の書類にこの端末が入っていません」で止まる | RQ-F-DEV-08 | `scripts/phone-install.sh ~ allowProvisioningUpdates` |
 | 550 | 2026-09-14 | **ネットに出られない会社の Windows で amber を組みたい**（本人・cian と同じ形のコマンドで） | RQ-F-DEV-03 | `scripts/zip-test.js ~ ローカルヘッダにも UTF-8 のフラグが立っている` |
 | 553 | 2026-09-14 | **会社では git も gh も使えず、GitHub から zip を落とすことしかできない**（本人）── 展開するだけで動くものを Asset に置いてほしい | RQ-F-DEV-05 | `.github/workflows/release.yml ~ exe の名前が埋め込まれていません` |
@@ -215,35 +215,35 @@
 | 648 | 2026-09-22 | （crmaine から・本人経由）**`amber-gui.zip` に `packaging/templates/` を入れてほしい**（`packaging/welcome/` と同じように）。いまは zip から組む環境で「サンプルのテンプレートを入れる」が必ず転ける | RQ-F-DEV-07 | `packaging/gui_zip.py ~ (?s)(?=.*for sub in \("welcome", "templates"\):)(?=.*"サンプルのテンプレート"\))` |
 | 650 | 2026-09-22 | （crmaine から・本人経由）**チェックサムのファイル名を揃える** ── amber は `SHA256SUMS.txt`、cian は `SHA256SUMS`。本人「SHA256SUMS の名前は変えようかな。何がいいと思う？」 | RQ-F-DEV-05 | `.github/workflows/release.yml ~ sha256sum \* > SHA256SUMS && cat SHA256SUMS` |
 | 651 | 2026-09-22 | （依頼 533 の道具で踏んだ）**`phone-install.sh` が「入れました」と言ったのに、入っていなかった** ── 3.2.4 のつもりで二台とも 3.2.3 のまま | RQ-F-DEV-08 | `scripts/phone-install.sh ~ (?s)(?=.*ビルドに失敗しました。上の error を確認してください。この端末にはインストールしていません)(?=.*CFBundleShortVersionString)(?=.*入らなかった端末があります)` |
-| 709 | 2026-10-31 | **無料署名の七日を、手で延ばし続けるのをやめたい**（本人「無料署名を永続的に更新するよう動かしたいんだけど、3日に１回　君が自動的に動くようなスケジュールタスクを作ったらうまくワークするかな？」） | RQ-F-DEV-09 | `scripts/resign.sh ~ (?s)\A(?=.*残りが 4 日を切ったときだけ)(?=.*rm -f "\$profiles"/\*\.mobileprovision)(?=.*期限が延びたことは別のこと)(?=.*\[ "\$now" -lt 6 \])(?=.*が走っているので、今日は見送ります)` |
+| 709 | 2026-10-31 | **無料署名の七日を、手で延ばし続けるのをやめたい**（本人「無料署名を永続的に更新するよう動かしたいんだけど、3日に１回　君が自動的に動くようなスケジュールタスクを作ったらうまくワークするかな？」） | RQ-F-DEV-09 | `scripts/resign.sh ~ (?s)\A(?=.*rm -f "\$profiles"/\*\.mobileprovision)(?=.*\[ "\$now" -lt 6 \])(?=.*が走っているので、今日は見送ります)` |
 
 ### 9-3. 開発（DEV）の試験の仕組みの依頼と検査
 
 | 依頼 | 日付 | 頼まれたこと | 要件 | 検査 |
 | --- | --- | --- | --- | --- |
-| 359 | 2026-09-07 | Windows の不具合を、Mac の上でも捕まえられるようにする | RQ-F-DEV-21 | `scripts/win-test.js ~ Windows で発生した不具合を、Mac の上で再現して確認する` |
-| 391 | 2026-09-08 | （同上）押した跡が字に落ちるかを、機械で確かめる | RQ-F-DEV-19 | `scripts/key-test.js ~ 押下した操作がテキストに反映されるかと、` |
+| 359 | 2026-09-07 | Windows の不具合を、Mac の上でも捕まえられるようにする | RQ-F-DEV-21 | `scripts/win-test.js ~ '空白と全角文字が混ざっても名前を取れる'` |
+| 391 | 2026-09-08 | （同上）押した跡が字に落ちるかを、機械で確かめる | RQ-F-DEV-19 | `scripts/key-test.js ~ '2つ目の項目を Tab で1段深くする'` |
 | 424 | 2026-09-09 | 同じ名前の関数を二つ置かない | RQ-F-DEV-26 | `gui/screen/read-menu.js ~ function landOnBox\(box\)` |
-| 425 | 2026-09-09 | **全部の動作チェック**を、いつでも同じ手順で回せるように（本人） | RQ-F-DEV-12 | `scripts/walk.sh ~ (?s)\A(?=.*env HOME="\$home" AMBER_TEST_HOME="\$home")(?=.*本物の設定が変わっていないかを、何があっても見る)` |
+| 425 | 2026-09-09 | **全部の動作チェック**を、いつでも同じ手順で回せるように（本人） | RQ-F-DEV-12 | `scripts/walk.sh ~ (?s)\A(?=.*env HOME="\$home" AMBER_TEST_HOME="\$home")(?=.*\n  check_mine\n)` |
 | 426 | 2026-09-09 | 動作チェックは、**見ていないところを名指しで言う** | RQ-F-DEV-13 | `.claude/skills/check-all/SKILL.md ~ 確認していないところを名指しで報告する` |
 | 427 | 2026-09-09 | **窓と電話が、同じノートを同じ字に戻すこと**（本人・「ずれているなら変だもんね」） | RQ-F-DEV-19 | `scripts/agree-test.js ~ デスクトップ版と iPhone で文字が違います` |
-| 428 | 2026-09-09 | 触ったあとの**往復で、字が一文字も変わらないこと** | RQ-F-DEV-19 | `scripts/walk-roundtrip.mjs ~ 何もしない往復では` |
+| 428 | 2026-09-09 | 触ったあとの**往復で、字が一文字も変わらないこと** | RQ-F-DEV-19 | `scripts/walk-roundtrip.mjs ~ const trip = \(name, prepare\) => step\('往復：' \+ name, .` |
 | 430 | 2026-09-09 | 総ざらいは、**開けたことを確かめてから触る** | RQ-F-DEV-12 | `scripts/walk-roundtrip.mjs ~ 一覧にありません（開けませんでした）` |
 | 431 | 2026-09-09 | **大きいノートでも保つこと**（開く・面を替える・打つ・目次） | RQ-F-DEV-15 | `scripts/walk-harness.mjs ~ 大きいノート（一万二千行）で測ったもの` |
-| 432 | 2026-09-09 | **初めて開いた人の道**を、実物で通すこと | RQ-F-DEV-22 | `scripts/first-run.sh ~ 初めて開いた人が見るもの` |
+| 432 | 2026-09-09 | **初めて開いた人の道**を、実物で通すこと | RQ-F-DEV-22 | `scripts/first-run.sh ~ PORT="\$port" HOME_DIR="\$home" node "\$here/first-run\.mjs"` |
 | 433 | 2026-09-09 | 同じノートを二か所から書き換えても、**どちらも消えないこと**（実物で） | RQ-F-DEV-19 | `scripts/walk-roundtrip.mjs ~ 向こうが足した行` |
 | 434 | 2026-09-09 | **Windows でも core の試験を回すこと** | RQ-F-DEV-21 | `.github/workflows/release.yml ~ core の試験（Windows）` |
 | 447 | 2026-09-09 | **鍵だけで一周できるか**を、実際に押して確かめる（本人） | RQ-F-DEV-14 | `scripts/walk.mjs ~ 同じキーを、二つの命令が名乗っていない` |
 | 448 | 2026-09-09 | **電話の総ざらいを自動で**（本人） | RQ-F-DEV-16 | `scripts/walk-phone.sh ~ simctl launch --console-pty` |
-| 464 | 2026-09-10 | 走査の一歩目が、**時々落ちていた** | RQ-F-DEV-12 | `scripts/walk-harness.mjs ~ \*\*ノートを読み込めるまで繰り返し確認する。\*\* 1回だけ確認すると、ときどき失敗する検査になるため。` |
+| 464 | 2026-09-10 | 走査の一歩目が、**時々落ちていた** | RQ-F-DEV-12 | `scripts/walk-harness.mjs ~ await step\('読み込み直す', .` |
 | 481 | 2026-09-10 | **同じ操作を、考えうる限りすべての場所で**（行頭・行中・行末・文書の頭／途中／末尾・一行だけのノート…）確かめる検査を、いつものチェックに足す（本人）。正しい挙動が分からないものは勝手に決めず、本人に訊く | RQ-F-DEV-18 | `scripts/grid.mjs ~ const SAME_ANYWHERE = new Set\(` |
 | 486 | 2026-09-11 | 網を電話の「表示」の面でも回す（窓で通ったことは電話で通ったことにならない） | RQ-F-DEV-18 | `ios/Cian/Mesh.swift ~ enum Mesh` |
 | 557 | 2026-09-14 | **会社の Windows で起動した**（本人）。動作検証の項目がほしい | RQ-F-DEV-21 | `docs/windows-check.ja.md ~ Mac では発生せず、Windows でのみ発生する` |
 | 667 | 2026-10-17 | **総ざらいが、本人のノートの上で走る状態になっていた**（依頼 666 を調べている途中に判明） | RQ-F-DEV-23 | `scripts/walk-first.py ~ (?s)(?=.*notes = os\.path\.normpath\(os\.environ\['AMBER_NOTES'\]\))(?=.*now\['root'\] = notes)(?=.*now\['places'\] = \[\{'name': '試し場', 'dir': notes, 'sync': 'drive', 'at': ''\}\])(?=.*for k in \('open', 'tabs', 'incomings', 'noBins'\):)` |
-| 694 | 2026-10-30 | **「同期で字が消える」の直しが、iPhone の総ざらいを落とした** ── 後退かどうかを確かめた | RQ-F-DEV-20 | `ios/Cian/Walk.swift ~ (?s)\A(?=.*分かれたあとに、こちらも同じ行を直す)(?=.*with: "こちらは九個"\))(?=.*tab\.whole\.contains\("九個"\))` |
+| 694 | 2026-10-30 | **「同期で字が消える」の直しが、iPhone の総ざらいを落とした** ── 後退かどうかを確かめた | RQ-F-DEV-20 | `ios/Cian/Walk.swift ~ (?s)\A(?=.*with: "こちらは九個"\))(?=.*tab\.whole\.contains\("九個"\))` |
 | 695 | 2026-10-30 | **デスクトップ版に、Drive 同期のぶつかりを見る段が一つも無かった**（依頼 694 を追っている途中に判明・本人「両方直していいよ」） | RQ-F-DEV-20 | `scripts/walk-files.mjs ~ (?s)\A(?=.*同期：Drive で同じ行を両方の端末が直すと、両方の行が残り、選択画面が表示される)(?=.*同期：Drive の競合では、両方の行を残して選択画面を表示する)(?=.*向こうが直した行。)(?=.*こちらで足した行。)` |
-| 696 | 2026-10-30 | **よその試験と取り合って、総ざらいが関係のない段で固まる**（本人が案 2 を選んだ） | RQ-F-DEV-17 | `scripts/walk.sh ~ (?s)\A(?=.*別の試験が実行中の場合は、終了するまで待つ)(?=.*busy\(\) \{ pgrep -f 'gui/node_modules/electron/dist/Electron\.app/Contents/MacOS/Electron')(?=.*別の試験が実行中です。終了するまで待ちます（最大 30 分）。)(?=.*別の試験がまだ実行中です。別の試験が終了してから、もう一度実行してください。)(?=.*Electron が一度終了しただけでは始めない)(?=.*quiet\(\) \{)(?=.*実行中を検出した場合も、すぐには戻らず 10 秒待って)(?=.*! quiet 3 3; then)(?=.*if ! quiet 12 180; then)` |
-| 704 | 2026-10-31 | **「本人の amber が開いていたら走らない」見張りが、書かれてから一度も鳴っていなかった**（依頼 667 の見張り・版を切る前の総ざらいで気づいた） | RQ-F-DEV-17 | `scripts/walk.sh ~ (?s)\A(?=.*配られているアプリの名前は)(?=.*pgrep -f 'Applications/\(amb.cian\)\.\*\\\.app/Contents/MacOS/')(?=.*amber が開いています。終了してから、もう一度走らせてください。)` |
+| 696 | 2026-10-30 | **よその試験と取り合って、総ざらいが関係のない段で固まる**（本人が案 2 を選んだ） | RQ-F-DEV-17 | `scripts/walk.sh ~ (?s)\A(?=.*busy\(\) \{ pgrep -f 'gui/node_modules/electron/dist/Electron\.app/Contents/MacOS/Electron')(?=.*別の試験が実行中です。終了するまで待ちます（最大 30 分）。)(?=.*別の試験がまだ実行中です。別の試験が終了してから、もう一度実行してください。)(?=.*quiet\(\) \{)(?=.*! quiet 3 3; then)(?=.*if ! quiet 12 180; then)` |
+| 704 | 2026-10-31 | **「本人の amber が開いていたら走らない」見張りが、書かれてから一度も鳴っていなかった**（依頼 667 の見張り・版を切る前の総ざらいで気づいた） | RQ-F-DEV-17 | `scripts/walk.sh ~ (?s)\A(?=.*pgrep -f 'Applications/\(amb.cian\)\.\*\\\.app/Contents/MacOS/')(?=.*amber が開いています。終了してから、もう一度走らせてください。)` |
 | 717 | 2026-11-20 | **撮影・検証のスクリプトが、利用者の本物の amber.json を書き換えないようにしてほしい**（crmaine 側からの依頼・撮影の画面に本物のノート一覧が写り、カレンダーの calView と calGroup が書き換わった） | RQ-F-DEV-23 | `gui/main.js ~ (?s)\A(?=.*const TEST_HOME = \(\(\) => \{)(?=.*process\.env\.AMBER_TEST_HOME)(?=.*TEST_HOME \? testDirs\(TEST_HOME\)\.appData)(?=.*const docs = TEST_HOME \? testDirs\(TEST_HOME\)\.documents)` |
 | 757 | 2026-11-28 | （総ざらいで見つけた）**試験のときは、Mac の予定表のうち「amber 試験」しか読み書きしない** | RQ-F-DEV-24 | `gui/main.js ~ const env = TEST_HOME \? \{ \.\.\.process\.env, AMBER_CAL_ONLY: 'amber 試験' \} : process\.env;` |
 | 760 | 2026-11-28 | （総ざらいの試験の不備 T-010 を直す途中で）試験から Mac の実際の予定表に書き込めるようにする | RQ-F-DEV-24 | `scripts/cal-electron.sh ~ (?s)\A(?=.*Set :CFBundleIdentifier com\.taketan\.amber\.calcheck)(?=.*Add :NSCalendarsFullAccessUsageDescription string )(?=.*\$here/disclaim\.c)` |

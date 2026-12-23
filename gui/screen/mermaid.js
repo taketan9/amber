@@ -299,7 +299,9 @@ async function drawDiagrams() {
     try {
         lib = await loadMermaid();
     } catch (e) {
-        say('図を読めません: ' + (e && why(e) ? why(e) : e));
+        say('図を表示できませんでした。図の表示に使うファイル（mermaid）を読み込めません。ambər をインストールし直してください');
+        // 利用者が実行できない対処（コマンド）は、画面ではなくコンソールに出力する。
+        console.warn('図を表示できません: ' + (e && why(e) ? why(e) : e));
         return;
     }
     if (seq !== readSeq) return;

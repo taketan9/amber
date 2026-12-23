@@ -28,7 +28,7 @@
 | RQ-F-IMP-06 | 利用者は、ブラウザでコピーした内容を貼り付けて、見出し・箇条書き・リンクを保ったまま取り込めます | 表示画面に貼り付けた場合は、整形した HTML のまま表示します。コードの画面に貼り付けた場合は、Markdown の文字として入れます。貼り付けの細かい決まりは RQ-02-WRT に記載します | デスクトップ版 | 確認状況が不明 | 421・422 |
 | RQ-F-IMP-07 | 利用者は、保存ディレクトリの外にあるファイルを、ノートの一覧に加えずに一時的に開けます | 入口は、「ほかの場所のノートを開く」（⌘O）、画面へのドロップ、Finder の「このアプリケーションで開く」の3つです。開いている間は、上部のバーに「元のファイルを直しています」とパスを表示し、自動保存を止めて「保存」を表示します。「閉じて一覧に戻る」を押下すると、元の画面に戻ります。書きかけの内容がある場合は、保存するかを確認します | デスクトップ版 | 確認状況が不明 | 196・197・517・658 |
 | RQ-F-IMP-08 | 利用者は、設定の「ほかの場所のノートを開く」か、ほかのアプリから渡したファイルで、外のファイルを一時的に開けます | 開けるのは `.md`・`.markdown`・`.txt` です。画面の上に「元のファイルを直しています」とパスを表示します。iPhone 版は、編集した内容を元のファイルへそのまま保存し、閉じるまでファイルへのアクセス権を保持します | iPhone 版 | 確認状況が不明 | 517・659 |
-| RQ-F-IMP-09 | 利用者は、一時的に開いた Markdown を「ambər に取り込む」で保存ディレクトリへ移動できます | 取り込みは移動で、元のファイルは削除されます。amber は、移動する前に「元のファイルは消えます」と表示して確認します。core は、ファイルと画像をコピーし、内容が同じことを確認してから、元のファイルを削除します。同じ名前がある場合は番号を付けます。`.txt` は `.md` に名前を変えます | 両方 | 確認状況が不明 | 658・659 |
+| RQ-F-IMP-09 | 利用者は、一時的に開いた Markdown を「ambər に取り込む」で保存ディレクトリへ移動できます | 取り込みは移動で、元のファイルは削除されます。amber は、移動する前に「画像も含めて ambər にコピーし、元のファイルは削除します」と表示して確認します。core は、ファイルと画像をコピーし、内容が同じことを確認してから、元のファイルを削除します。同じ名前がある場合は番号を付けます。`.txt` は `.md` に名前を変えます | 両方 | 確認状況が不明 | 658・659 |
 | RQ-F-IMP-10 | 利用者は、Markdown 以外のテキストファイルも、一時的に開いて編集できます | 拡張子では判断せず、core が読めるかを判断します。core は、フォルダ、32MB を超えるもの、先頭の 8000 バイトに NUL を含むもの、UTF-8 でも Shift_JIS でもないものを開きません。Markdown 以外はコードの画面でのみ開き、拡張子に合わせて色を付けます。Markdown 以外は取り込めません | デスクトップ版 | 確認状況が不明 | 668 |
 | RQ-F-IMP-11 | 利用者は、⚙ の「OneNote を取り込む」で、OneNote が書き出したファイルを amber のフォルダとノートに変換できます | 対象は `.onepkg`・`.one`・`.one` の入ったフォルダです（下の「補足」）。ドキュメント・ダウンロード・デスクトップの直下にある `.onepkg` を、新しい順に候補として表示します。amber は、書き出し先を初回のみ確認し、設定に保存します。ダイアログを閉じても、取り込みは続きます | デスクトップ版 | 確認状況が不明 | 621 |
 | RQ-F-IMP-12 | amber は、OneNote のファイルを読めなかった場合に、読めなかったファイルと理由を画面に表示します | フォルダの中の `.one` が読めない場合は、そのファイルを飛ばして残りを取り込み、名前・大きさ・理由を表示します。理由と元の文言は、ダイアログに残します。ファイルの大きさによる上限はありません | デスクトップ版 | 確認状況が不明 | 624・636・715 |
@@ -103,16 +103,16 @@ Mac のデスクトップ版は、Markdown・テキスト・ソースコード�
 | 197 | 2026-09-06 | `.md` を窓に落としても同じ開き方にしたい | RQ-F-IMP-07 | `gui/main.js ~ open-file` |
 | 250 | 2026-09-06 | バックアップは四種きっちり。既存に別のノートがある場合などを調べて | RQ-F-IMP-01 | `crates/amber-core/src/api.rs ~ 範囲の四つは_それぞれ違うものを包む` |
 | 251 | 2026-09-06 | バックアップから戻す口が窓に無い | RQ-F-IMP-02 | `gui/screen/note-ops.js ~ async function cmdRestore` |
-| 326 | 2026-09-07 | ノートを取り込む道が、窓に見当たらない | RQ-F-IMP-03 | `crates/amber-core/src/notebook.rs ~ \*\*同じ名前は、上書きではなく両方残す。\*\*` |
+| 326 | 2026-09-07 | ノートを取り込む道が、窓に見当たらない | RQ-F-IMP-03 | `crates/amber-core/src/notebook.rs ~ pub fn bring\(files: &\[std::path::PathBuf\], to: &Path\) -> anyhow::Result<Brought> \{` |
 | 335 | 2026-09-07 | 「ノートを取り込む」の補足は要らない | RQ-F-IMP-03 | `gui/screen/*.js !~ sub: 'よその \.md を写す'` |
 | 421 | 2026-09-09 | **Web クリッパー**（本人・甲乙丙をやる／丁は使われ方しだい） | RQ-F-IMP-05 | `gui/screen/paper.js ~ function webClean\(` |
 | 422 | 2026-09-09 | 読む面に貼るときは**組んだ形のまま**、書く面には**字で** | RQ-F-IMP-06 | `gui/screen/editor.js ~ insertHTML` |
 | 423 | 2026-09-09 | 取り込んだノートの**出どころは、本文の最後に字で** | RQ-F-IMP-05 | `gui/screen/list.js ~ に取り込み）` |
 | 435 | 2026-09-09 | 書き出した HTML は、**本当に一枚で完結すること** | RQ-F-IMP-04 | `gui/screen/note-ops.js ~ function inlinePictures` |
-| 436 | 2026-09-09 | Markdown で書き出したものが、**元のノートと一バイトも違わないこと** | RQ-F-IMP-04 | `gui/screen/note-ops.js ~ ファイルと同じ文字にする` |
+| 436 | 2026-09-09 | Markdown で書き出したものが、**元のノートと一バイトも違わないこと** | RQ-F-IMP-04 | `gui/screen/note-ops.js ~ name \+ '\.md', text\.endsWith\('\\n'\) \? text : text \+ '\\n'\);` |
 | 439 | 2026-09-09 | 電話でも **Web から取り込める**こと（依頼 421 の乙・電話の側） | RQ-F-IMP-05 | `ios/Cian/Clipping.swift ~ webToMd\(bestPart\(html\), base\)` |
-| 440 | 2026-09-09 | 本文らしいところは、**均す前に選ぶ** | RQ-F-IMP-05 | `gui/screen/paper.js ~ この関数には、整形する前の HTML を渡す` |
-| 441 | 2026-09-09 | 出どころの宿の名前は、**窓と同じ形**で書くこと | RQ-F-IMP-05 | `ios/Cian/Clipping.swift ~ デスクトップ版と同じ形にする` |
+| 440 | 2026-09-09 | 本文らしいところは、**均す前に選ぶ** | RQ-F-IMP-05 | `gui/screen/paper.js ~ const doc = new DOMParser\(\)\.parseFromString\(String\(html .. ''\), 'text/html'\);` |
+| 441 | 2026-09-09 | 出どころの宿の名前は、**窓と同じ形**で書くこと | RQ-F-IMP-05 | `ios/Cian/Clipping.swift ~ guard let port = url\.port else \{ return name \}` |
 | 442 | 2026-09-09 | 電話の「Web から取り込む」で、**OS の小窓を出さない**（本人が丙を選んだ） | RQ-F-IMP-05 | `ios/Cian/Where.swift ~ PasteButton\(payloadType: String.self\)` |
 | 516 | 2026-09-12 | 電話のエクスポートも窓と同じ三つ（Markdown・HTML・PDF）に | RQ-F-IMP-04 | `ios/Cian/Exporting.swift ~ static func pdf` |
 | 517 | 2026-09-12 | 「ambər フォルダ以外のノートを開く」を「ほかの場所のノートを開く」に。スマホ版にも置く（本人・絵で決めた） | RQ-F-IMP-08 | `ios/Cian/NotesStore.swift ~ func openOutside` |
@@ -141,7 +141,7 @@ Mac のデスクトップ版は、Markdown・テキスト・ソースコード�
 | 658 | 2026-09-28 | **テキストや Markdown を開くと amber が起動して、一時的なエディタとして使える**ようにしたい（本人）。帯には**元のファイルを更新する**と**ambər に取り込む**の二つ。ただし「圧倒的に　もとのファイルを更新する　が優勢になる UI」で、取り込みは**移動**（元は本当に消す）。`.txt` は素のまま（編集）で開く | RQ-F-IMP-07 | `scripts/walk-files.mjs ~ (?s)\A(?=.*外から開く：お知らせ欄に「元のファイルを直しています」とパスが表示される)(?=.*外から開く：開いている間は自動保存を止める（他人のファイルを確認なしで書き換えない）)(?=.*外から開く：\.txt は「コード」の画面で開く)(?=.*外から開く：取り込むと、元のファイルは削除され、\.md のノートとして追加される)` |
 | 659 | 2026-09-28 | **iPhone でも、外のテキストや Markdown を開けるように**（依頼 658 の iPhone 側・本人） | RQ-F-IMP-08 | `ios/Cian/Guest.swift ~ (?s)(?=.*startAccessingSecurityScopedResource\(\))(?=.*stopAccessingSecurityScopedResource\(\))(?=.*func adopt\(into dir: String\))(?=.*Tour\.shared\.shut\(\))(?=.*static let kinds = )` |
 | 668 | 2026-10-26 | **適当なファイルを amber で開けるようにしたい**（本人「基本はマークダウンエディタだけど、マークダウン以外も編集できるようにしたい」） | RQ-F-IMP-10 | `gui/screen/*.js ~ (?s)\A(?=.*const isMd = \(path\) => /\\\.\(md)(?=.*const langOf = \(path\) =>)(?=.*if \(v !== 'write' && state\.guest && state\.open && !isMd\(state\.open\.path\)\) \{)(?=.*if \(!isMd\(path\)\) view = 'write';)(?=.*el\('guestadopt'\)\.hidden = !isMd\(path\);)(?=.*monaco\.editor\.setModelLanguage\(editor\.getModel\(\), langOf\(note\.path\)\))` |
-| 715 | 2026-11-13 | **フォルダから OneNote を取り込むと、大きい `.one` が入らない**（本人「.one ファイルが 50MB あたりを超過すると取り込みできていない気がする。それより小さいファイルは問題ないんだが」） | RQ-F-IMP-12 | `crates/amber-onenote/src/lib.rs ~ (?s)\A(?=.*pub struct Skipped)(?=.*Err\(e\) => skipped\.push\(Skipped \{)(?=.*読み込めないファイルがあっても、残りのファイルは読み込む)` |
+| 715 | 2026-11-13 | **フォルダから OneNote を取り込むと、大きい `.one` が入らない**（本人「.one ファイルが 50MB あたりを超過すると取り込みできていない気がする。それより小さいファイルは問題ないんだが」） | RQ-F-IMP-12 | `crates/amber-onenote/src/lib.rs ~ (?s)\A(?=.*pub struct Skipped)(?=.*Err\(e\) => skipped\.push\(Skipped \{)` |
 | 782 | 2026-11-29 | （依頼 769 の検査を作る途中で見つけた）OneNote の取り込みで、中身を読めない添付ファイルが空のファイルとして保存される | RQ-F-IMP-13 | `crates/amber-onenote/src/lib.rs ~ (?s)\A(?=.*FileDataStatus::Missing => Some\("OneNote のファイルに中身が含まれていません")(?=.*そのため、取り込めませんでした。)(?=.*fn 中身を読めない添付は保存せず_本文に理由を書く\(\))` |
 
 ## 7. 未決事項

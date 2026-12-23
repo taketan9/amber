@@ -100,26 +100,26 @@ amber は、Google の権限として `drive.file` のみを求めます。
 | 依頼 | 日付 | 頼まれたこと | 要件 | 検査 |
 | --- | --- | --- | --- | --- |
 | 43 | 2026-09-02 | 共有フォルダで複数人が同じものを書きたい（Inkdrop 相談の前提） | RQ-F-SYN-09 | `crates/amber-core/src/stamp.rs ~ pub fn changed\(` |
-| 313 | 2026-09-06 | amber フォルダをクラウド（iCloud / Dropbox / Google Drive / OneDrive）に置けるように、選べる形で | RQ-F-SYN-01 | `gui/main.js ~ \*\*どのクラウドに置くかを、選べるようにする。\*\*` |
-| 315 | 2026-09-06 | クラウドのノートが、まだ落ちてきていないときに何も言わない | RQ-F-SYN-02 | `crates/amber-core/src/cloud.rs ~ まだダウンロードされていないファイル` |
-| 316 | 2026-09-06 | クラウドが作った衝突の控えが、ただの新しいノートに見える | RQ-F-SYN-02 | `crates/amber-core/src/cloud.rs ~ 名前の形だけでは、競合コピーの印を付けない` |
-| 317 | 2026-09-06 | 家族とは、指定した特定のノートだけ共有したい（買い物リストなど） | RQ-F-SYN-05 | `crates/amber-core/src/notebook.rs ~ \*\*設定ではなく、フォルダ自身が持つ。\*\*` |
-| 318 | 2026-09-06 | 共有しているノートが、それと分かること | RQ-F-SYN-07 | `gui/screen/list.js ~ \*\*共有は、行き先の一つ。\*\*` |
-| 319 | 2026-09-07 | アプリを使う際の人間の設定が多すぎる。設定や同期はアプリ側でほぼ自動に | RQ-F-SYN-05 | `crates/amber-core/src/notebook.rs ~ \*\*設定ではなく、フォルダ自身が持つ。\*\*` |
-| 320 | 2026-09-07 | 名前の設定画面を作らない | RQ-F-SYN-06 | `gui/screen/note-ops.js ~ \*\*名前の入力欄は設定画面に置かない。\*\* 一度しか使わない入力欄` |
-| 321 | 2026-09-07 | Android・iPhone・Mac・Windows でゼロクリックの同期を目指したい | RQ-F-SYN-12 | `crates/amber-core/src/sync.rs ~ \*\*決めるだけで、同期先とは通信しない。\*\*` |
-| 322 | 2026-09-07 | 同期は Google Drive の API で。まず繋がない側から | RQ-F-SYN-12 | `crates/amber-core/src/api/sync.rs ~ 合わせ方を決める。\*\*この操作は同期先と通信しない。\*\*` |
-| 336 | 2026-09-07 | 同じノートを二人が同時に書いたときは、黙って混ぜて、入ってきたものに印を付ける（案一） | RQ-F-SYN-17 | `crates/amber-core/src/merge.rs ~ \*\*ノートには何も書き足さない。\*\*` |
-| 354 | 2026-09-07 | 混ぜたものを、画面に出す（案二 ＋ 消え方①） | RQ-F-SYN-18 | `gui/screen/note.js ~ \*\*どちらの変更も捨てず、統合する。\*\*` |
-| 355 | 2026-09-07 | 混ぜるときの土台を、履歴用の控えと同じものにしない | RQ-F-SYN-17 | `gui/screen/editor.js ~ \*\*マージの基準にする内容（同期先と分かれる前の内容）は、.state\.was. とは別に持つ。\*\*` |
-| 356 | 2026-09-07 | 来た行の印は、できるだけ細かい単位で | RQ-F-SYN-18 | `gui/screen/note.js ~ \*\*できるだけ細かい単位で。\*\*` |
+| 313 | 2026-09-06 | amber フォルダをクラウド（iCloud / Dropbox / Google Drive / OneDrive）に置けるように、選べる形で | RQ-F-SYN-01 | `gui/main.js ~ ipcMain\.handle\('amber:clouds', \(\) => clouds\(\)\);` |
+| 315 | 2026-09-06 | クラウドのノートが、まだ落ちてきていないときに何も言わない | RQ-F-SYN-02 | `crates/amber-core/src/cloud.rs ~ Waiting,` |
+| 316 | 2026-09-06 | クラウドが作った衝突の控えが、ただの新しいノートに見える | RQ-F-SYN-02 | `crates/amber-core/src/cloud.rs ~ Clash,` |
+| 317 | 2026-09-06 | 家族とは、指定した特定のノートだけ共有したい（買い物リストなど） | RQ-F-SYN-05 | `crates/amber-core/src/notebook.rs ~ pub const SHARE_MARK: &str = "\.amber-share\.json";` |
+| 318 | 2026-09-06 | 共有しているノートが、それと分かること | RQ-F-SYN-07 | `gui/screen/list.js ~ rows\.push\(head\('共有'\)\);` |
+| 319 | 2026-09-07 | アプリを使う際の人間の設定が多すぎる。設定や同期はアプリ側でほぼ自動に | RQ-F-SYN-05 | `crates/amber-core/src/notebook.rs ~ pub since: String,` |
+| 320 | 2026-09-07 | 名前の設定画面を作らない | RQ-F-SYN-06 | `gui/screen/note-ops.js ~ const saved = \(await window\.amber\.recall\(\)\)\.me;` |
+| 321 | 2026-09-07 | Android・iPhone・Mac・Windows でゼロクリックの同期を目指したい | RQ-F-SYN-12 | `crates/amber-core/src/sync.rs !~ reqwest` |
+| 322 | 2026-09-07 | 同期は Google Drive の API で。まず繋がない側から | RQ-F-SYN-12 | `crates/amber-core/src/api/sync.rs ~ let who = p\["who"\]\.as_str\(\)\.unwrap_or\("drive"\);` |
+| 336 | 2026-09-07 | 同じノートを二人が同時に書いたときは、黙って混ぜて、入ってきたものに印を付ける（案一） | RQ-F-SYN-17 | `crates/amber-core/src/merge.rs ~ pub came: Vec<usize>,` |
+| 354 | 2026-09-07 | 混ぜたものを、画面に出す（案二 ＋ 消え方①） | RQ-F-SYN-18 | `gui/screen/note.js ~ const merged = await mergeIn\(path, text, ancestor\);` |
+| 355 | 2026-09-07 | 混ぜるときの土台を、履歴用の控えと同じものにしない | RQ-F-SYN-17 | `gui/screen/editor.js ~ state\.base = head \+ body;` |
+| 356 | 2026-09-07 | 来た行の印は、できるだけ細かい単位で | RQ-F-SYN-18 | `gui/screen/note.js ~ for \(const b of rd\.querySelectorAll\('\.came, \.both'\)\) b\.classList\.remove\('came', 'both'\);` |
 | 357 | 2026-09-07 | 「書きました」ではなく「更新しました」に揃える | RQ-F-SYN-09 | `crates/amber-core/src/stamp.rs ~ 開いたあとで更新されています` |
-| 358 | 2026-09-07 | 混ぜたものを、電話にも出す | RQ-F-SYN-18 | `ios/Cian/Desk.swift ~ \*\*どちらの変更も捨てず、統合する。\*\*` |
+| 358 | 2026-09-07 | 混ぜたものを、電話にも出す | RQ-F-SYN-18 | `ios/Cian/Desk.swift ~ let got = try store\.merge\(tabs\[at\]\.note, was: tabs\[at\]\.base, ours: tabs\[at\]\.whole\)` |
 | 367 | 2026-09-07 | 共有の残り ── **共有をやめたノートの行き先** | RQ-F-SYN-08 | `crates/amber-core/src/notebook.rs ~ pub fn came_back` |
 | 368 | 2026-09-07 | （同上）押す前に、どこへ戻るかを言う | RQ-F-SYN-08 | `gui/screen/commands.js ~ sub: home \? '「' \+ home.split\('/'\).pop\(\) \+ '」へ戻します'` |
 | 444 | 2026-09-09 | 同期が置いていく**書きかけのものを、ノートとして並べない** | RQ-F-SYN-03 | `crates/amber-core/src/note.rs ~ n.starts_with\("~\$"\)` |
 | 445 | 2026-09-09 | 電話の読み書きは、**クラウドに一言通してから**（PLANS 一の残り） | RQ-F-SYN-04 | `ios/Cian/Bridge.swift ~ coordinate\(readingItemAt:` |
-| 479 | 2026-09-10 | **Mac と iPhone のノートの同期を、実際に動かして確かめたい**（本人） | RQ-F-SYN-13 | `gui/screen/rail.js ~ 見比べる相手を、先に控える` |
+| 479 | 2026-09-10 | **Mac と iPhone のノートの同期を、実際に動かして確かめたい**（本人） | RQ-F-SYN-13 | `gui/screen/rail.js ~ if \(state\.open && !state\.dirty\) \{` |
 | 487 | 2026-09-11 | 混ぜ方は **Git のマージの仕組みを可能な限りそのまま**取り込むこと。別々の場所は混ぜ、同じ場所は両方残して人に選ばせる。一致は空白を含めた完全一致 | RQ-F-SYN-17 | `crates/amber-core/src/merge.rs ~ fn git_merge_file_と結果が一致する` |
 | 488 | 2026-09-11 | 同じ場所を両方で直したら、**競合として見せて、どちらを採るか選ばせる**。削除も同じ三択の形（こちらを残す／〇〇を残す／両方）。相手は「その版を書いた人と端末」の名前で。タグも同じ | RQ-F-SYN-19 | `gui/screen/note.js ~ function placeGadgets\(` |
 | 489 | 2026-09-11 | 同期は **Google Drive の API を amber の中から**（案 甲）。使う人は ⚙ →「同期」→「Google でサインイン」→ ブラウザで「許可」→ 窓に戻る、だけ。URL を打たせない・Google の設定画面を触らせない | RQ-F-SYN-11 | `gui/drive.js ~ function createDrive\(` |
