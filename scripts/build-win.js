@@ -44,7 +44,7 @@ function engine() {
     return at;
 }
 
-/// 同梱する側へ渡す `amber-gui.zip`（画面・アイコン・サンプルのノート）を作成する。
+/// 同梱する側へ渡す `amber-gui.zip`（画面・アイコン・サンプルのノートとテンプレート）を作成する。
 /// 会社の端末には python が無いことが多いため、`packaging/gui_zip.py` を使わずに Node だけで作成する。
 function guiZip(out) {
     const rows = [];
@@ -64,7 +64,7 @@ function guiZip(out) {
         at: path.join(ROOT, 'packaging', 'amber-mark.png'),
         rel: 'packaging/amber-mark.png',
     });
-    walk(path.join(ROOT, 'packaging', 'welcome'), 'packaging/welcome');
+    for (const sub of ['welcome', 'templates']) walk(path.join(ROOT, 'packaging', sub), 'packaging/' + sub);
     // `LICENSE` も入れる（`packaging/gui_zip.py` と同じ）。
     // 同梱する側の配布物に、amber のライセンスを含めるためである。
     const lic = path.join(ROOT, 'LICENSE');
@@ -147,4 +147,4 @@ function main() {
 }
 
 if (require.main === module) main();
-module.exports = { outDirOf };
+module.exports = { outDirOf, guiZip };

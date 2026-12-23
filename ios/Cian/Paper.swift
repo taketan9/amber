@@ -755,9 +755,7 @@ struct Paper: UIViewRepresentable {
                 at = Bundle.main.url(forResource: (name as NSString).deletingPathExtension,
                                      withExtension: (name as NSString).pathExtension)
             } else if url.host == "note", let folder {
-                let rest = url.path.trimmingCharacters(in: CharacterSet(charactersIn: "/"))
-                let want = folder.appendingPathComponent(rest).standardizedFileURL
-                if want.path.hasPrefix(folder.standardizedFileURL.path) { at = want }
+                at = Waiter.file(url.path, in: folder)
             }
             guard let at, let body = try? Data(contentsOf: at) else {
                 return task.didFailWithError(Waiter.gone)
@@ -786,5 +784,13 @@ struct Paper: UIViewRepresentable {
             "jpg": "image/jpeg", "jpeg": "image/jpeg", "gif": "image/gif",
             "webp": "image/webp", "heic": "image/heic", "svg": "image/svg+xml",
         ]
+
+        /// ノートに書かれたパスのファイルを返す。`folder` の外を指す場合は nil を返す。
+        /// 区切りの「/」まで比べる。`Notes` を開いているときに、隣の `Notes2` を中と判定しないためである。
+        static func file(_ path: String, in folder: URL) -> URL? {
+            let rest = path.trimmingCharacters(in: CharacterSet(charactersIn: "/"))
+            let want = folder.appendingPathComponent(rest).standardizedFileURL
+            return want.path.hasPrefix(folder.standardizedFileURL.path + "/") ? want : nil
+        }
     }
 }

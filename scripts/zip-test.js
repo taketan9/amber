@@ -134,6 +134,24 @@ ok([...found.keys()].every((k) => k.startsWith('amber-win-x64/')),
    'いちばん上のフォルダごと入っている');
 if (linked) ok(!found.has('amber-win-x64/link.txt'), 'シンボリックリンクは入っていない');
 
+// build-win.js が作る `amber-gui.zip` に、サンプルのノートとテンプレートが入っているかを確認する。
+// 入っていないと、会社でビルドした環境でだけ、サンプルを使用できないためである。
+{
+    const { guiZip } = require('./build-win.js');
+    const made = path.join(work, 'amber-gui.zip');
+    guiZip(made);
+    const whole = fs.readFileSync(made).toString('latin1');
+    const inside = (rel) => whole.includes(Buffer.from(rel, 'utf8').toString('latin1'));
+    const root = path.join(__dirname, '..');
+    for (const sub of ['packaging/welcome', 'packaging/templates']) {
+        const names = fs.readdirSync(path.join(root, sub), { recursive: true, withFileTypes: true })
+            .filter((d) => d.isFile())
+            .map((d) => path.relative(root, path.join(d.parentPath || d.path, d.name)).split(path.sep).join('/'));
+        const missing = names.filter((rel) => !inside(rel));
+        ok(names.length > 0 && missing.length === 0, `build-win.js の zip に ${sub} が入っている（${names.length} 個・不足 ${missing.length} 個）`);
+    }
+}
+
 fs.rmSync(work, { recursive: true, force: true });
 if (bad) { console.error('zip: ' + bad + ' 件が失敗しました'); process.exit(1); }
 console.log('zip は、作成して読み直すと、元に戻ります');

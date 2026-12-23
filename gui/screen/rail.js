@@ -209,7 +209,7 @@ function railMenu(kind, what, at) {
                 // Drive と同期している場合は、amber の中で招待する。
                 // 同期していない場合は、クラウドのサービスのフォルダを開き、サービスの画面で招待する。
                 sub: drive !== null ? 'メールアドレスを入力します' : 'クラウドの画面が開きます',
-                run: () => (drive !== null ? cmdInvite(what, drive) : revealAt(what)),
+                run: () => (drive !== null ? cmdInviteShare(what, drive) : revealAt(what)),
             });
         }
         if (!OFFICE && !gotIt) {

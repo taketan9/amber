@@ -89,7 +89,9 @@ pub fn read(path: &Path) -> Result<TextFile> {
         anyhow::bail!("{} MB を超えるファイルのため、ノートとして開けません", MAX_BYTES / (1024 * 1024));
     }
     let bytes = std::fs::read(path).with_context(|| format!("{} を読み込めません", path.display()))?;
-    if bytes.iter().take(8000).any(|b| *b == 0) {
+    // UTF-16 の半角文字は片方のバイトが 0 になるため、UTF-16 の BOM があれば、バイナリファイルと判定しない。
+    let utf16 = bytes.starts_with(&[0xFF, 0xFE]) || bytes.starts_with(&[0xFE, 0xFF]);
+    if !utf16 && bytes.iter().take(8000).any(|b| *b == 0) {
         anyhow::bail!("バイナリファイルのため、ノートとして開けません");
     }
     let (encoding, bom) = match () {
@@ -114,6 +116,9 @@ pub fn read(path: &Path) -> Result<TextFile> {
     let text = encoding.decode(&bytes);
     let eol = Eol::detect(&text);
     let trailing_eol = text.ends_with('\n') || text.ends_with('\r');
+    // `lines()` は CR だけの改行を区切らないため、LF に変えてから行に分ける。
+    // 分けないと、行の中に CR が残り、保存のたびに末尾の改行が増えるためである。
+    let text = if eol == Eol::Cr { text.replace('\r', "\n") } else { text };
     Ok(TextFile { lines: text.lines().map(str::to_string).collect(), encoding, bom, eol, trailing_eol })
 }
 
@@ -262,5 +267,42 @@ mod tests_675 {
         assert_eq!(names, vec!["n.md".to_string()]);
         // 書き込めない場所を渡した場合は、エラーを返す。
         assert!(put(&d.path().join("無い/x.md"), b"x").is_err());
+    }
+
+    /// UTF-16 のファイルは半角文字の片方のバイトが 0 になるが、BOM があれば文字のファイルとして読むことを確認する。
+    #[test]
+    fn utf16のノートを_バイナリファイルと判定しない() {
+        let dir = tempfile::tempdir().unwrap();
+        for (bom, bytes) in [
+            ([0xFF, 0xFE], "# abc\r\n日本\r\n".encode_utf16().flat_map(u16::to_le_bytes).collect::<Vec<_>>()),
+            ([0xFE, 0xFF], "# abc\r\n日本\r\n".encode_utf16().flat_map(u16::to_be_bytes).collect::<Vec<_>>()),
+        ] {
+            let p = dir.path().join("メモ帳.md");
+            let whole = [&bom[..], &bytes[..]].concat();
+            std::fs::write(&p, &whole).unwrap();
+            let f = read(&p).unwrap();
+            assert_eq!(f.lines, ["# abc", "日本"]);
+            write(&p, &f).unwrap();
+            assert_eq!(std::fs::read(&p).unwrap(), whole);
+        }
+        let p = dir.path().join("絵.md");
+        std::fs::write(&p, b"PNG\0\0").unwrap();
+        assert!(read(&p).is_err());
+    }
+
+    /// 改行が CR だけのファイルを行に分け、保存しても末尾の改行が増えないことを確認する。
+    #[test]
+    fn 改行がcrだけのファイルは_保存しても変わらない() {
+        let dir = tempfile::tempdir().unwrap();
+        let p = dir.path().join("古い.md");
+        for whole in ["一行\r二行\r", "一行\r二行", "一行\r\r二行\r"] {
+            std::fs::write(&p, whole).unwrap();
+            for _ in 0..2 {
+                let f = read(&p).unwrap();
+                assert!(f.lines.iter().all(|l| !l.contains('\r')), "{:?}", f.lines);
+                write(&p, &f).unwrap();
+            }
+            assert_eq!(std::fs::read_to_string(&p).unwrap(), whole);
+        }
     }
 }

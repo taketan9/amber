@@ -127,6 +127,18 @@ function sheetHtml(shown, total, at) {
             : '');
 }
 
+/// 一覧の項目のうち、入力した文字を名前か補足のどこかに含むものを返す。描画とキー操作で、同じ結果を使う。
+/// 利用者が入力する語は、名前の先頭ではなく途中の語である場合が多いため、途中の一致も含める。
+function sheetHits(items, typed) {
+    const q = typed.trim().toLowerCase();
+    return items.filter((i) => {
+        // `word` のある項目は、利用者が `word` の語を入力するまで表示しない（依頼 473）。
+        // 会社向けの項目を、初めて amber を使う利用者の一覧に表示しないためである。
+        if (i.word) return q.includes(i.word);
+        return !q || (i.name + ' ' + (i.sub || '')).toLowerCase().includes(q);
+    });
+}
+
 function sheet({ title, value, placeholder, items, foot, bare, brand }) {
     closeSheet(null);
     const veil = el('veil');
@@ -137,15 +149,7 @@ function sheet({ title, value, placeholder, items, foot, bare, brand }) {
     let at = 0;
     const draw = () => {
         if (!items) { list.innerHTML = ''; return; }
-        const q = input.value.trim().toLowerCase();
-        // 入力した文字を、名前か補足のどこかに含む項目を残す。
-        // 利用者が入力する語は、名前の先頭ではなく途中の語である場合が多いためである。
-        const hit = items.filter((i) => {
-            // `word` のある項目は、利用者が `word` の語を入力するまで表示しない（依頼 473）。
-            // 会社向けの項目を、初めて amber を使う利用者の一覧に表示しないためである。
-            if (i.word) return q.includes(i.word);
-            return !q || (i.name + ' ' + (i.sub || '')).toLowerCase().includes(q);
-        });
+        const hit = sheetHits(items, input.value);
         // 全件から絞り込み、描画は先頭の `SHEET_ROWS` 行だけにする。コマンドパレット（依頼 414）など、
         // 項目の多い一覧を全件描画すると、1回のキー入力ごとに千行以上を組み立てる場合があるためである。
         const shown = hit.slice(0, SHEET_ROWS);
@@ -184,10 +188,7 @@ function sheet({ title, value, placeholder, items, foot, bare, brand }) {
         }
         // 矢印キーと Enter キーの対象は、描画した行だけにする（上限は `SHEET_ROWS`）。
         // 描画していない行へ移動すると、選択中の行が画面に表示されないためである。
-        const hit = items.filter((i) => {
-            const q = input.value.trim().toLowerCase();
-            return !q || (i.name + ' ' + (i.sub || '')).toLowerCase().includes(q);
-        }).slice(0, SHEET_ROWS).filter((i) => !i.head);
+        const hit = sheetHits(items, input.value).slice(0, SHEET_ROWS).filter((i) => !i.head);
         if (e.code === 'ArrowDown') { e.preventDefault(); at = Math.min(at + 1, hit.length - 1); draw(); }
         else if (e.code === 'ArrowUp') { e.preventDefault(); at = Math.max(at - 1, 0); draw(); }
         else if (isEnter(e)) {

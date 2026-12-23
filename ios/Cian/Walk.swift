@@ -1,5 +1,6 @@
 #if DEBUG
 import Foundation
+import UserNotifications
 
 /// 総ざらいの項目が進まない場合に、止まった項目の名前を表示して、失敗として終了する。
 /// 総ざらいはメインスレッドで動くため、メインスレッドが止まっても数えられるように別のスレッドで監視する。
@@ -158,6 +159,8 @@ enum Walk {
         await tabWalkA(store, note, desk)
         await tabWalkB(store, note, desk)
         await tabWalkC(store, note, desk)
+
+        await alarmAndPictureWalk(store)
 
         // MARK: 五。「表示」画面の総当たり（位置 × 操作・`Mesh`）
         let grid = await Mesh.run()
@@ -332,6 +335,48 @@ enum Walk {
     }
 
     /// 三の二。使われていない画像（依頼 449）。
+    // MARK: 四の六。「全員に通知」の予定と、画像を読み取るフォルダの範囲
+
+    private static func alarmAndPictureWalk(_ store: NotesStore) async {
+        await step("通知：「全員に通知」のノートの通知が、予定表の通知を登録した後も残る") {
+            let center = UNUserNotificationCenter.current()
+            // 仮の許可（`provisional`）は、確認の画面を表示せずに得られる。
+            guard try await center.requestAuthorization(options: [.alert, .sound, .provisional]) else {
+                return "通知の仮の許可を得られません"
+            }
+            let f = DateFormatter()
+            f.dateFormat = "yyyy-MM-dd HH:mm"
+            guard let n = try store.make(titled: "全員に通知の試し") else { return "ノートを作成できません" }
+            let (text, stamp) = try store.open(n)
+            var next = try store.field(text, "remind", f.string(from: Date().addingTimeInterval(7200)))
+            next = try store.field(next, "alarm-who", "全員")
+            _ = try store.save(n, text: next, stamp: stamp)
+            store.reload()
+            store.catchUp()
+            try await Task.sleep(nanoseconds: 1_000_000_000)
+            let mine = { await center.pendingNotificationRequests().map(\.identifier)
+                .filter { $0.hasSuffix("/全員に通知の試し.md#shared") } }
+            let kept = await mine()
+            // ノートを削除した後は、通知も取り消す。
+            try store.remove(n)
+            store.reload()
+            store.catchUp()
+            try await Task.sleep(nanoseconds: 1_000_000_000)
+            let left = await mine()
+            if kept.count != 1 { return "登録した通知が取り消されました（\(kept.count) 件）" }
+            return left.isEmpty ? nil : "削除したノートの通知が残っています"
+        }
+        step("表示：画像は、ノートのフォルダの中だけを読み取る") {
+            let folder = URL(fileURLWithPath: "/tmp/Notes")
+            let inside = Paper.Waiter.file("/attachments/図.png", in: folder)?.path
+            if inside != "/tmp/Notes/attachments/図.png" { return "中の画像: \(inside ?? "なし")" }
+            for bad in ["/../Notes2/a.png", "/../a.png", "/attachments/../../Notes2/a.png"] {
+                if let at = Paper.Waiter.file(bad, in: folder) { return "外のファイルを読み取れます: \(at.path)" }
+            }
+            return nil
+        }
+    }
+
     private static func pictureWalk(_ store: NotesStore, _ note: Note) async {
         // MARK: 三の二。使われていない画像（依頼 449）
         step("使われていない画像だけを数える") {

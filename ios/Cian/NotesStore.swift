@@ -1061,20 +1061,22 @@ final class NotesStore: ObservableObject {
             if keep.contains(note.path) { Bell.set(note, plan) } else { Bell.clear(note) }
         }
         if made > 0 { reload() }
+        var notesRung: Set<String>? = []
         if let root {
             ringAllday(root)
-            ringShared(root)
+            notesRung = ringShared(root)
         }
         // 端末の予定表に入っている「全員に通知する」予定の通知も登録する（依頼 701）。
         // ノートとは別の経路のため、保存ディレクトリが無くても確認する。
-        ringSharedPlans()
+        ringSharedPlans(notes: notesRung)
     }
 
-    /// `alarm-who: 全員` と書いてある予定の通知を、同期で受け取った端末でも登録する（依頼 701）。
-    /// 識別子はノートのパスから作るため、登録し直しても通知は重複しない。
-    func ringShared(_ root: URL) {
+    /// `alarm-who: 全員` と書いてあるノートの予定の通知を登録し、識別子を返す（依頼 701）。
+    /// 識別子はノートのパスから作るため、登録し直しても重複しない。ノートを読めない場合は nil を返す。
+    func ringShared(_ root: URL) -> Set<String>? {
         guard let r = try? Cian.call("alarms", ["path": root.path]),
-              let notes = r["notes"] as? [[String: Any]] else { return }
+              let notes = r["notes"] as? [[String: Any]] else { return nil }
+        var rung: Set<String> = []
         let f = DateFormatter()
         f.calendar = Calendar(identifier: .gregorian)
         f.dateFormat = "yyyy-MM-dd HH:mm"
@@ -1085,16 +1087,19 @@ final class NotesStore: ObservableObject {
             // 登録すると、同期した時点で過去の予定の通知がまとめて表示されるためである。
             ringOne(id: "\(path)#shared", title: n["title"] as? String ?? "",
                     at: when, path: path)
+            rung.insert("\(path)#shared")
         }
+        return rung
     }
 
-    /// 端末の予定表にある「全員に通知する」予定の通知を登録する（依頼 701）。
-    /// 予定表から削除された予定の通知（識別子の末尾が `#shared`）は取り消す。
-    func ringSharedPlans() {
+    /// 端末の予定表にある「全員に通知する」予定の通知を登録する（依頼 701）。`notes` は `ringShared` の結果である。
+    /// 予定表にも `notes` にも無い予定の通知は取り消す。`notes` が nil の場合は、必要な通知を消さないため取り消さない。
+    func ringSharedPlans(notes: Set<String>?) {
         let want = Phone.sharedAlarms()
-        let keep = Set(want.map { "\($0.id)#shared" })
+        let keep = notes.map { $0.union(want.map { "\($0.id)#shared" }) }
         let c = UNUserNotificationCenter.current()
         c.getPendingNotificationRequests { waiting in
+            guard let keep else { return }
             let stale = waiting.map(\.identifier)
                 .filter { $0.hasSuffix("#shared") && !keep.contains($0) }
             if !stale.isEmpty { c.removePendingNotificationRequests(withIdentifiers: stale) }

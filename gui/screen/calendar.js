@@ -224,8 +224,6 @@ let calOn = false;
 /// カレンダーを開く。ノートの領域の上に重ねて表示し、ノートの表示の設定（表示／コード）は変更しない。
 async function cmdCalendar() {
     if (!state.root) { say('保存場所がありません'); return; }
-    // 招待された側のために、グループカレンダーを一度だけ探す（依頼 538）。
-    findGroupCal().catch(() => { /* 見つからなくても、カレンダーを開く処理は止めない */ });
     calOn = true;
     // 開いたときは、前回の表示の種類にかかわらず月の表示にする（依頼 697・744）。
     // 開く目的の多くは、今月の予定の確認のためである。
@@ -239,6 +237,9 @@ async function cmdCalendar() {
     // 左の列の選択を、表示している画面に合わせる（依頼 477）。
     drawRail();
     await hereAsk();
+    // 招待された側のために、グループカレンダーを一度だけ探す（依頼 538）。
+    // 予定表の許可を確認する前に探すと、起動後に初めて開いたときに見つからないためである。
+    findGroupCal().catch(() => { /* 見つからなくても、カレンダーを開く処理は止めない */ });
     // チームの予定表のファイルを、最初に開いたときだけ読む（依頼 476）。
     // 読み直すのは、「更新」を押下したときと、毎時10分である。
     if (teamFile && !teamPlans) { await teamLoad(); teamClock(); }
@@ -874,7 +875,7 @@ async function cmdDropGroup() {
 }
 
 /// グループに人を招待する。招待の操作は、Google カレンダーの共有設定の画面で行う。
-async function cmdInvite() {
+async function cmdInviteGroup() {
     if (!groupCal) return;
     await window.amber.calShare(groupCal.id);
     say('相手のメールアドレスを入力してください（Google カレンダーの共有設定を開きました）');
@@ -1458,7 +1459,7 @@ async function calTopClick(e) {
         return true;
     }
     if (e.target.closest('.groupbtn')) {
-        await (groupCal ? cmdInvite() : cmdMakeGroup());
+        await (groupCal ? cmdInviteGroup() : cmdMakeGroup());
         return true;
     }
     if (e.target.closest('.whobtn')) { await cmdWhoPick(); return true; }

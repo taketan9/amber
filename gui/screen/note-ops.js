@@ -169,7 +169,7 @@ function driveRelOf(dir) {
 
 /// 共有フォルダに人を招待する（RQ-F-SYN-23）。権限は、利用者の決定により常に「編集できる」にする。
 /// 招待された人の amber は、次の同期で共有フォルダを見つけ、左の列に表示する。
-async function cmdInvite(dir, rel) {
+async function cmdInviteShare(dir, rel) {
     const mail = await askText('招待する人のメールアドレス（Google のアカウント）', '',
         '招待された人は、このフォルダのノートを読み書きできます');
     if (mail === null || !mail.trim()) return;

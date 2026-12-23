@@ -449,7 +449,6 @@ pub fn adopt(note: &Path, to: &Path) -> anyhow::Result<Adopted> {
     let ext = if ext == "markdown" { "markdown" } else { "md" };
     std::fs::create_dir_all(to)?;
     let text = std::fs::read_to_string(note)?;
-    let (dest, renamed) = free_name(to, &stem, ext);
 
     // 画像の名前が変わると本文のリンクも書き換えるため、画像をノートより先にコピーする。
     let here = note.parent().unwrap_or(Path::new("."));
@@ -474,9 +473,8 @@ pub fn adopt(note: &Path, to: &Path) -> anyhow::Result<Adopted> {
             let istem = want.file_stem().map(|s| s.to_string_lossy().to_string()).unwrap_or_default();
             let iext = want.extension().map(|s| s.to_string_lossy().to_string()).unwrap_or_default();
             let dir = want.parent().unwrap_or(to).to_path_buf();
-            let (fresh, _) = free_name(&dir, &istem, &iext);
+            let (fresh, _) = put_new(&dir, &istem, &iext, &bytes)?;
             let Some(fresh_name) = fresh.file_name().and_then(|s| s.to_str()) else { continue };
-            std::fs::write(&fresh, &bytes)?;
             let to_link = match rel.parent().map(slashed).filter(|p| !p.is_empty()) {
                 Some(dir) => format!("{dir}/{fresh_name}"),
                 None => fresh_name.to_string(),
@@ -492,7 +490,7 @@ pub fn adopt(note: &Path, to: &Path) -> anyhow::Result<Adopted> {
         images += 1;
     }
 
-    std::fs::write(&dest, &text)?;
+    let (dest, renamed) = put_new(to, &stem, ext, text.as_bytes())?;
     // コピーしたファイルを読み直し、内容が一致する場合だけ、元のファイルを削除する。
     if std::fs::read_to_string(&dest)? != text {
         anyhow::bail!("コピーしたファイルの内容が元のファイルと異なります: {}", dest.display());
@@ -509,19 +507,23 @@ fn slashed(p: &Path) -> String {
         .join("/")
 }
 
-/// 使われていないファイル名を選び、パスと、番号を付けたかどうかを返す。番号は `-2` から `-99` までである。
-/// すべて使われている場合は、`-99` のパスを返す。
-fn free_name(dir: &Path, stem: &str, ext: &str) -> (PathBuf, bool) {
-    let mut at = dir.join(format!("{stem}.{ext}"));
-    if !at.exists() {
-        return (at, false);
+/// `stem.ext` を `dir` に新しく作成し、パスと、番号を付けたかどうかを返す。
+/// 同じ名前がある場合は `-2` から順に番号を付ける。既にあるファイルは、どの場合も上書きしない。
+fn put_new(dir: &Path, stem: &str, ext: &str, bytes: &[u8]) -> std::io::Result<(PathBuf, bool)> {
+    use std::io::Write;
+    for n in 1u32.. {
+        let at = dir.join(if n == 1 { format!("{stem}.{ext}") } else { format!("{stem}-{n}.{ext}") });
+        // 名前を確かめた後に別のアプリが同じ名前で作成しても上書きしないように、`create_new` で開く。
+        match std::fs::OpenOptions::new().write(true).create_new(true).open(&at) {
+            Ok(mut f) => {
+                f.write_all(bytes)?;
+                return Ok((at, n > 1));
+            }
+            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => continue,
+            Err(e) => return Err(e),
+        }
     }
-    let mut n = 2;
-    while at.exists() && n <= 99 {
-        at = dir.join(format!("{stem}-{n}.{ext}"));
-        n += 1;
-    }
-    (at, true)
+    Err(std::io::ErrorKind::AlreadyExists.into())
 }
 
 /// zip の中のラベルから、どの範囲のバックアップかを読み取る。ラベルが無い場合は `None` を返す。
@@ -884,5 +886,34 @@ mod tests {
         let b = Book { skip: vec!["仕事".to_string(), LOOSE.to_string()], ..Default::default() };
         write(dir.path(), &b).unwrap();
         assert_eq!(read(dir.path()).skip, vec!["仕事".to_string(), LOOSE.to_string()]);
+    }
+
+    /// 同じ名前のノートと画像が 99 個ずつあっても、元からあるファイルを上書きしないことを確認する。
+    #[test]
+    fn 取り込みは_同じ名前がいくつあっても上書きしない() {
+        let dir = tempfile::tempdir().unwrap();
+        let (from, to) = (dir.path().join("外"), dir.path().join("中"));
+        std::fs::create_dir_all(from.join("attachments")).unwrap();
+        std::fs::create_dir_all(to.join("attachments")).unwrap();
+        let note = from.join("メモ.md");
+        std::fs::write(&note, "取り込む\n\n![](attachments/図.png)\n").unwrap();
+        std::fs::write(from.join("attachments/図.png"), "新しい図").unwrap();
+        let name = |stem: &str, n: usize, ext: &str| {
+            if n == 1 { format!("{stem}.{ext}") } else { format!("{stem}-{n}.{ext}") }
+        };
+        for n in 1..=99 {
+            std::fs::write(to.join(name("メモ", n, "md")), format!("元 {n}")).unwrap();
+            std::fs::write(to.join("attachments").join(name("図", n, "png")), format!("元の図 {n}")).unwrap();
+        }
+        let r = adopt(&note, &to).unwrap();
+        for n in 1..=99 {
+            assert_eq!(std::fs::read_to_string(to.join(name("メモ", n, "md"))).unwrap(), format!("元 {n}"));
+            let at = to.join("attachments").join(name("図", n, "png"));
+            assert_eq!(std::fs::read_to_string(at).unwrap(), format!("元の図 {n}"));
+        }
+        assert_eq!(r.path, to.join("メモ-100.md"));
+        assert_eq!(std::fs::read_to_string(&r.path).unwrap(), "取り込む\n\n![](attachments/図-100.png)\n");
+        assert_eq!(std::fs::read_to_string(to.join("attachments/図-100.png")).unwrap(), "新しい図");
+        assert!(!note.exists());
     }
 }
