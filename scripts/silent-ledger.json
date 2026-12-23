@@ -585,7 +585,7 @@
   },
   {
    "ファイル": "ios/Cian/Mesh.swift",
-   "関数": "run",
+   "関数": "load",
    "行の中身": "try? await Task.sleep(nanoseconds: 100_000_000)",
    "番号": 1
   },
@@ -657,43 +657,43 @@
   },
   {
    "ファイル": "ios/Cian/Walk.swift",
-   "関数": "run",
+   "関数": "phoneWalkA",
    "行の中身": "defer { if let one = got.first { try? Phone.drop(one.path) } }",
    "番号": 1
   },
   {
    "ファイル": "ios/Cian/Walk.swift",
-   "関数": "run",
+   "関数": "phoneWalkB",
    "行の中身": "defer { try? Phone.drop(one.path) }",
    "番号": 1
   },
   {
    "ファイル": "ios/Cian/Walk.swift",
-   "関数": "run",
+   "関数": "prefsWalkC",
    "行の中身": "defer { try? FileManager.default.removeItem(at: at) }",
    "番号": 1
   },
   {
    "ファイル": "ios/Cian/Walk.swift",
-   "関数": "run",
+   "関数": "tabWalkB",
    "行の中身": "defer { try? store.remove(a); try? store.remove(b) }",
    "番号": 1
   },
   {
    "ファイル": "ios/Cian/Walk.swift",
-   "関数": "run",
+   "関数": "tabWalkB",
    "行の中身": "defer { try? store.remove(a); try? store.remove(b) }",
    "番号": 2
   },
   {
    "ファイル": "ios/Cian/Walk.swift",
-   "関数": "run",
+   "関数": "tabWalkC",
    "行の中身": "try? fm.removeItem(at: root.appendingPathComponent(\"付いてくる\"))",
    "番号": 1
   },
   {
    "ファイル": "ios/Cian/Walk.swift",
-   "関数": "run",
+   "関数": "tabWalkC",
    "行の中身": "defer { desk.close(n.path); try? store.remove(n) }",
    "番号": 1
   },
@@ -783,6 +783,11 @@
    "日付": "2026-12-21",
    "件数": 2,
    "理由": "drive.js の関数を Drive クラスのメソッドに移し、main.js の受信処理を関数に分けた（中身は移しただけ）"
+  },
+  {
+   "日付": "2026-12-21",
+   "件数": 8,
+   "理由": "Walk.swift の run と syncWalk を章ごとの関数に分けた（試験の片付けの try? を移しただけ）"
   }
  ]
 }

@@ -86,7 +86,8 @@ struct ContentView: View {
     @State private var deeper = true
     @State private var wide: CGFloat = 393
 
-    var body: some View {
+    /// フォルダとノートの一覧を、ナビゲーションの階層に入れる。
+    private var navStack: some View {
         NavigationStack(path: $path) {
             Group {
                 if store.rootName.isEmpty {
@@ -140,6 +141,11 @@ struct ContentView: View {
                 }
             }
         }
+    }
+
+    /// 削除の確認・共有・招待・ようこそ画面・案内の処理を付ける。
+    private var withHooks: some View {
+        navStack
         // **確認のタイトルは「削除しますか」とし、元に戻せないことを表示する。** iPhone 版には
         // ゴミ箱が無く、core の `delete` はファイルを削除するため。文の形はデスクトップ版の
         // ゴミ箱が無い場合の確認（「〜を消しますか（…戻せません）」）とフォルダの削除の確認にそろえる。
@@ -196,6 +202,11 @@ struct ContentView: View {
         .modifier(TourHooks(openSample: openSample,
                             // 案内が終わった時点で初めて、通知の許可を求める（依頼 654）。
                             afterTour: { Task { _ = await Bell.ask(); store.catchUp() } }))
+    }
+
+    /// 保存場所の選択・移行・名前の変更・フォルダの削除のシートと確認を付ける。
+    private var withSheets: some View {
+        withHooks
         .sheet(isPresented: $picking) {
             // 設定のシートが先に閉じ、ファイルの選択画面は少し遅れて、
             // 画面が重なっていないこの位置から開く。
@@ -287,6 +298,11 @@ struct ContentView: View {
                 catch { store.trouble = error.localizedDescription }
             }
         }
+    }
+
+    /// 通知への応答と、ファイルの取り込みを付ける。
+    private var withFiles: some View {
+        withSheets
         // タップされた通知は、その通知のノートを開く。通知はノートの一覧が
         // 読み込まれる前に届くことがある（ロック画面からタップして、アプリが起動していない状態から
         // 起動した場合）。そのため、通知だけでなくノートの一覧も監視し、後に変わったほうで
@@ -367,6 +383,10 @@ struct ContentView: View {
             }
             asked = nil
         }
+    }
+
+    var body: some View {
+        withFiles
         // **1つの View に `.alert` を2つ置くと、1つしか動作しない。** SwiftUI は
         // 最後のものを残し、もう一方はボタンが何もしないまま表示されるため。
         // 表示されるのに、どちらのボタンをタップしても何も起きず、理由もどこにも表示されない。
@@ -402,7 +422,6 @@ struct ContentView: View {
                 if n == 0, store.trouble == nil { store.trouble = "もう入っています" }
             })
         }
-
     }
 
     /// ノートを削除する前の確認のタイトル。一覧の長押しとノートの「その他」のメニューで同じ文を使う。
@@ -424,59 +443,7 @@ struct ContentView: View {
                 desk.open(note, store)
                 openDesk()
             } label: {
-                    VStack(alignment: .leading, spacing: 2) {
-                        HStack(spacing: 4) {
-                            if note.star != nil {
-                                Image(systemName: "star.fill")
-                                    .font(.caption2).foregroundStyle(.orange)
-                            }
-                            Text(note.shown).font(.body.weight(.semibold)).lineLimit(1)
-                            if note.shared {
-                                Text("共有").font(.caption2.weight(.bold))
-                                    .padding(.horizontal, 5).padding(.vertical, 1)
-                                    .background(Capsule().fill(.green.opacity(0.2)))
-                                    .foregroundStyle(.green)
-                            }
-                            if note.clash != nil {
-                                Text("競合").font(.caption2.weight(.bold))
-                                    .padding(.horizontal, 5).padding(.vertical, 1)
-                                    .background(Capsule().fill(.orange.opacity(0.22)))
-                                    .foregroundStyle(.orange)
-                            }
-                        }
-                        // 検索した語が実際に見つかった行を表示する。代わりにノートの冒頭を
-                        // 表示しても、利用者が探している情報にならないため。
-                        if let hit = store.hits[note.path], !needle.isEmpty {
-                            Text(hit).font(.caption).foregroundStyle(.secondary).lineLimit(1)
-                        } else if !note.excerpt.isEmpty {
-                            Text(note.excerpt).font(.caption).foregroundStyle(.secondary).lineLimit(1)
-                        }
-                        // 保存ディレクトリが2つ以上ある場合は、ほかの保存ディレクトリの
-                        // ノートにその名前を表示する（依頼 511）。検索の結果に混ざるため。
-                        let away = store.many && !store.here(note)
-                        if !note.tags.isEmpty || !note.book.isEmpty || away {
-                            HStack(spacing: 6) {
-                                if !note.book.isEmpty || away {
-                                    // フォルダを先に表示する。フォルダは*ノートの場所*を表し、
-                                    // 同じ名前の2件を区別する手がかりになるため。
-                                    // タグより控えめな色にする。タグは場所ではなく、
-                                    // 利用者が自分で付けたものであるため。
-                                    Label(store.bookLabel(note), systemImage: "folder")
-                                        .font(.caption2).foregroundStyle(.tint.opacity(0.8))
-                                }
-                                if !note.tags.isEmpty {
-                                    Text(note.tags.map { "#\($0)" }.joined(separator: " "))
-                                        .font(.caption2).foregroundStyle(.tint)
-                                }
-                            }
-                        }
-                    }
-                    // 行の全体をタップできる範囲にする。ラベルの幅は最も長い行に
-                    // 合わせられるため、短いタイトルでは行の大半がタップに反応しない。
-                    // ある場所では反応し、その隣では反応しない行は、
-                    // 利用者には不具合に見えるため。
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .contentShape(Rectangle())
+                    rowLabel(note)
                 }
                 // 行の文字は指定した色のまま表示する。リンクの青で表示した
                 // タイトルは、一覧のすべてのノートが「リンク」に見えるため。
@@ -508,86 +475,148 @@ struct ContentView: View {
                     }
                     .tint(.orange)
                 }
-                .contextMenu {
-                    // **新しいタブで開く。** タップしただけでは今のタブを
-                    // 差し替えるため（デスクトップ版と同じ）、タブを増やす操作をここに置く。
-                    // iPhone には右クリックが無いため、長押しのメニューを使う。デスクトップ版の
-                    // 「⌥ を押しながらの押下」と同じ動作をする。
-                    Button {
-                        desk.open(note, store)
-                        openDesk()
-                    } label: {
-                        Label("新しいタブで開く", systemImage: "rectangle.stack.badge.plus")
+                .contextMenu { rowMenu(note) }
+    }
+
+    /// ノートの1行の表示（タイトル・印・抜粋・フォルダとタグ）。
+    @ViewBuilder
+    private func rowLabel(_ note: Note) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            HStack(spacing: 4) {
+                if note.star != nil {
+                    Image(systemName: "star.fill")
+                        .font(.caption2).foregroundStyle(.orange)
+                }
+                Text(note.shown).font(.body.weight(.semibold)).lineLimit(1)
+                if note.shared {
+                    Text("共有").font(.caption2.weight(.bold))
+                        .padding(.horizontal, 5).padding(.vertical, 1)
+                        .background(Capsule().fill(.green.opacity(0.2)))
+                        .foregroundStyle(.green)
+                }
+                if note.clash != nil {
+                    Text("競合").font(.caption2.weight(.bold))
+                        .padding(.horizontal, 5).padding(.vertical, 1)
+                        .background(Capsule().fill(.orange.opacity(0.22)))
+                        .foregroundStyle(.orange)
+                }
+            }
+            // 検索した語が実際に見つかった行を表示する。代わりにノートの冒頭を
+            // 表示しても、利用者が探している情報にならないため。
+            if let hit = store.hits[note.path], !needle.isEmpty {
+                Text(hit).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+            } else if !note.excerpt.isEmpty {
+                Text(note.excerpt).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+            }
+            // 保存ディレクトリが2つ以上ある場合は、ほかの保存ディレクトリの
+            // ノートにその名前を表示する（依頼 511）。検索の結果に混ざるため。
+            let away = store.many && !store.here(note)
+            if !note.tags.isEmpty || !note.book.isEmpty || away {
+                HStack(spacing: 6) {
+                    if !note.book.isEmpty || away {
+                        // フォルダを先に表示する。フォルダは*ノートの場所*を表し、
+                        // 同じ名前の2件を区別する手がかりになるため。
+                        // タグより控えめな色にする。タグは場所ではなく、
+                        // 利用者が自分で付けたものであるため。
+                        Label(store.bookLabel(note), systemImage: "folder")
+                            .font(.caption2).foregroundStyle(.tint.opacity(0.8))
                     }
-                    // **同じ内容のノートをもう1つ作成する**（依頼 412）。下書きのひな形を
-                    // 持っている利用者が、毎回それを開いて全文をコピーせずに済むようにするため。
-                    //
-                    // 置くのは**この区画**（区切り線の上）とする。下の3つは
-                    // 「ブックマーク → フォルダへ移動 → エクスポート」という
-                    // よく使う順で並んでおり（依頼 90）、間に入れるとその順が崩れるため。
-                    // 複製は「もう1つ増やす」操作のため、「新しいタブで開く」と同じ区画に置く。
-                    Button {
-                        do { _ = try store.duplicate(note) }
-                        catch { store.trouble = error.localizedDescription }
-                    } label: {
-                        Label("複製", systemImage: "plus.square.on.square")
-                    }
-                    // **このノートをテンプレートにする**（依頼 506・デスクトップ版と同じ言葉）。
-                    Button {
-                        do { _ = try store.toStencil(note) }
-                        catch { store.trouble = error.localizedDescription }
-                    } label: {
-                        Label("このノートをテンプレートにする", systemImage: "doc.on.doc")
-                    }
-                    Divider()
-                    // よく使う順に並べる。外へ出す操作（エクスポート）は常に最後に置く。
-                    Button { shelving = note } label: {
-                        Label(note.star == nil ? "ブックマークに登録する" : "ブックマークグループを変える", systemImage: "star")
-                    }
-                    // このノートと同じ階層だけでなく、すべてのフォルダを表示する。
-                    // **受け取った共有フォルダのノートには表示しない**（RQ-F-SYN-23）。移動すると相手から見えなくなるため。
-                    if !note.received {
-                        Menu("フォルダへ移動") {
-                            Button("（トップページ）") { moveTo(note, nil) }
-                            ForEach(store.allBooks, id: \.self) { b in
-                                Button(b) { moveTo(note, b) }
-                            }
-                        }
-                    }
-                    // ノート1件を、ファイル・Drive・Dropbox・メールなどへ送る。OS の共有シートが処理する。
-                    ShareLink(item: URL(fileURLWithPath: note.path)) {
-                        Label("エクスポート", systemImage: "square.and.arrow.up")
-                    }
-                    // ノートを共有フォルダへ移動する、または共有フォルダから戻す。**移動以外のことは
-                    // しない。** 前書きに書き込むと、共有を解除した日にすべての
-                    // ノートを書き換えることになり、同期先ですべてのノートが差分になるため。
-                    if !note.received {
-                        Button {
-                            // 共有を解除するときは、**元のフォルダへ戻す**（デスクトップ版と
-                            // 同じ）。最上位へ戻すと、フォルダで整理している利用者ほど
-                            // ノートの場所が分からなくなるため。
-                            if note.shared { unshare(note) }
-                            else if let sh = store.shares.first { share(note, sh.at) }
-                            else { sharing = "グループ" }   // 共有フォルダが無い場合は、作成から始める
-                        } label: {
-                            Label(note.shared ? unshareWords(note) : "グループと共有する",
-                                  systemImage: "person.2")
-                        }
-                    }
-                    // **長押しのメニューから履歴を開く。** デスクトップ版は右クリックで開く。iPhone には
-                    // 右クリックが無いため、同じ役割の長押しに割り当てる。
-                    Button { past = .init(at: note.path, book: false) } label: {
-                        Label("過去バージョン", systemImage: "clock.arrow.circlepath")
-                    }
-                    // **長押しからも消せる。** 削除の方法がスワイプだけだと、利用者は
-                    // 「長押しのメニューに無い＝削除できない」と判断するため。
-                    // デスクトップ版のメニューにもある項目である。
-                    Divider()
-                    // 項目の名前は「削除」とする。iPhone 版にはゴミ箱が無く、元に戻せないため。
-                    Button(role: .destructive) { dropping2 = note } label: {
-                        Label("削除", systemImage: "trash")
+                    if !note.tags.isEmpty {
+                        Text(note.tags.map { "#\($0)" }.joined(separator: " "))
+                            .font(.caption2).foregroundStyle(.tint)
                     }
                 }
+            }
+        }
+        // 行の全体をタップできる範囲にする。ラベルの幅は最も長い行に
+        // 合わせられるため、短いタイトルでは行の大半がタップに反応しない。
+        // ある場所では反応し、その隣では反応しない行は、
+        // 利用者には不具合に見えるため。
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .contentShape(Rectangle())
+    }
+
+    /// ノートの行を長押ししたときのメニュー。
+    @ViewBuilder
+    private func rowMenu(_ note: Note) -> some View {
+        // **新しいタブで開く。** タップしただけでは今のタブを
+        // 差し替えるため（デスクトップ版と同じ）、タブを増やす操作をここに置く。
+        // iPhone には右クリックが無いため、長押しのメニューを使う。デスクトップ版の
+        // 「⌥ を押しながらの押下」と同じ動作をする。
+        Button {
+            desk.open(note, store)
+            openDesk()
+        } label: {
+            Label("新しいタブで開く", systemImage: "rectangle.stack.badge.plus")
+        }
+        // **同じ内容のノートをもう1つ作成する**（依頼 412）。下書きのひな形を
+        // 持っている利用者が、毎回それを開いて全文をコピーせずに済むようにするため。
+        //
+        // 置くのは**この区画**（区切り線の上）とする。下の3つは
+        // 「ブックマーク → フォルダへ移動 → エクスポート」という
+        // よく使う順で並んでおり（依頼 90）、間に入れるとその順が崩れるため。
+        // 複製は「もう1つ増やす」操作のため、「新しいタブで開く」と同じ区画に置く。
+        Button {
+            do { _ = try store.duplicate(note) }
+            catch { store.trouble = error.localizedDescription }
+        } label: {
+            Label("複製", systemImage: "plus.square.on.square")
+        }
+        // **このノートをテンプレートにする**（依頼 506・デスクトップ版と同じ言葉）。
+        Button {
+            do { _ = try store.toStencil(note) }
+            catch { store.trouble = error.localizedDescription }
+        } label: {
+            Label("このノートをテンプレートにする", systemImage: "doc.on.doc")
+        }
+        Divider()
+        // よく使う順に並べる。外へ出す操作（エクスポート）は常に最後に置く。
+        Button { shelving = note } label: {
+            Label(note.star == nil ? "ブックマークに登録する" : "ブックマークグループを変える", systemImage: "star")
+        }
+        // このノートと同じ階層だけでなく、すべてのフォルダを表示する。
+        // **受け取った共有フォルダのノートには表示しない**（RQ-F-SYN-23）。移動すると相手から見えなくなるため。
+        if !note.received {
+            Menu("フォルダへ移動") {
+                Button("（トップページ）") { moveTo(note, nil) }
+                ForEach(store.allBooks, id: \.self) { b in
+                    Button(b) { moveTo(note, b) }
+                }
+            }
+        }
+        // ノート1件を、ファイル・Drive・Dropbox・メールなどへ送る。OS の共有シートが処理する。
+        ShareLink(item: URL(fileURLWithPath: note.path)) {
+            Label("エクスポート", systemImage: "square.and.arrow.up")
+        }
+        // ノートを共有フォルダへ移動する、または共有フォルダから戻す。**移動以外のことは
+        // しない。** 前書きに書き込むと、共有を解除した日にすべての
+        // ノートを書き換えることになり、同期先ですべてのノートが差分になるため。
+        if !note.received {
+            Button {
+                // 共有を解除するときは、**元のフォルダへ戻す**（デスクトップ版と
+                // 同じ）。最上位へ戻すと、フォルダで整理している利用者ほど
+                // ノートの場所が分からなくなるため。
+                if note.shared { unshare(note) }
+                else if let sh = store.shares.first { share(note, sh.at) }
+                else { sharing = "グループ" }   // 共有フォルダが無い場合は、作成から始める
+            } label: {
+                Label(note.shared ? unshareWords(note) : "グループと共有する",
+                      systemImage: "person.2")
+            }
+        }
+        // **長押しのメニューから履歴を開く。** デスクトップ版は右クリックで開く。iPhone には
+        // 右クリックが無いため、同じ役割の長押しに割り当てる。
+        Button { past = .init(at: note.path, book: false) } label: {
+            Label("過去バージョン", systemImage: "clock.arrow.circlepath")
+        }
+        // **長押しからも消せる。** 削除の方法がスワイプだけだと、利用者は
+        // 「長押しのメニューに無い＝削除できない」と判断するため。
+        // デスクトップ版のメニューにもある項目である。
+        Divider()
+        // 項目の名前は「削除」とする。iPhone 版にはゴミ箱が無く、元に戻せないため。
+        Button(role: .destructive) { dropping2 = note } label: {
+            Label("削除", systemImage: "trash")
+        }
     }
 
     /// フォルダにドロップされたノートを移動する。`nil` は最上位。
@@ -736,380 +765,428 @@ struct ContentView: View {
         store.tree && needle.isEmpty && !store.narrowing && !store.flat
     }
 
-    private var list: some View {
-        List {
-            if needle.isEmpty {
-                // **並び順は利用者が決めた**（依頼 505）。検索（タイトルの下の行）→
-                // タグ／フォルダ／期間 → 同期の状態 → カレンダー → 新しいノート →
-                // すべてのノート → ブックマーク → フォルダ。**デスクトップ版の左の列と同じ順**
-                // （依頼 247）とし、デスクトップ版もカレンダーを最上部に置いている。
-                Section {
-                    if store.at.isEmpty {
-                        // 絞り込みの行（デスクトップ版と同じ3つの絞り込み）と、並び順。
-                        HStack(alignment: .center, spacing: 10) {
-                            Sifting(store: store, open: $sifting)
-                            Spacer(minLength: 0)
-                        Menu {
-                            Picker("並び", selection: $store.order) {
-                                ForEach(NotesStore.Order.allCases) { Text($0.label).tag($0) }
-                            }
-                            Divider()
-                            Toggle(isOn: $store.tree) {
-                                Label("フォルダごと（ツリー）", systemImage: "list.bullet.indent")
-                            }
-                        } label: {
-                            Text("並び順").font(.subheadline)
-                        }
-                        }
-                        // **右の余白は、何でもない場所**（依頼 270）とする。行のどこをタップしても
-                        // 最初のボタンが反応しないように、行そのものにタップの範囲を設定する。
-                        .contentShape(Rectangle())
-                        .onTapGesture {}
-                        .listRowInsets(EdgeInsets(top: 4, leading: 16, bottom: 4, trailing: 16))
-                        .listRowBackground(Color.clear)
-                        .listRowSeparator(.hidden)
-                        if let which = sifting {
-                            Sifted(store: store, which: which)
-                                .listRowInsets(EdgeInsets(top: 0, leading: 16, bottom: 8, trailing: 16))
-                                .listRowSeparator(.hidden)
-                        }
-                        // **同期の状態は一覧の先頭に表示する**（依頼 500・デスクトップ版と同じ場所）。
-                        SyncLine()
-                            .listRowBackground(Color.clear)
-                            .listRowSeparator(.hidden)
-                            .listRowInsets(EdgeInsets(top: 0, leading: 16, bottom: 4, trailing: 16))
-                        // **クラウドが残したファイルを知らせる。** ノートが欠けた一覧を、通知せずに表示しない。
-                        // ダウンロードされていないノートも、同時に更新されたコピーも、
-                        // amber の側では直せないが、知らせないと利用者には「ノートが消えた」
-                        // としか見えないため（デスクトップ版と同じ文言）。
-                    if !store.waiting.isEmpty {
-                        band(.blue, "\(store.waiting.count) 件、まだダウンロードされていません",
-                             store.waiting.prefix(3).joined(separator: "・")
-                             + (store.waiting.count > 3 ? " ほか" : "")
-                             + "：クラウドから中身がまだダウンロードされていないだけで、削除されてはいません")
+    /// 一覧の行（先頭の区画・ブックマーク・共有・フォルダ・ノート）を、上から順に並べる。
+    @ViewBuilder
+    private var listRows: some View {
+        if needle.isEmpty {
+            // **並び順は利用者が決めた**（依頼 505）。検索（タイトルの下の行）→
+            // タグ／フォルダ／期間 → 同期の状態 → カレンダー → 新しいノート →
+            // すべてのノート → ブックマーク → フォルダ。**デスクトップ版の左の列と同じ順**
+            // （依頼 247）とし、デスクトップ版もカレンダーを最上部に置いている。
+            topSection
+        }
+        pinnedSection
+        sharesSection
+        foldersSection
+        notesSection
+    }
+
+    /// 先頭の区画（絞り込み・同期の状態・カレンダー・新しいノート）、またはフォルダの中のパンくずリスト。
+    @ViewBuilder
+    private var topSection: some View {
+        Section {
+            if store.at.isEmpty {
+                // 絞り込みの行（デスクトップ版と同じ3つの絞り込み）と、並び順。
+                HStack(alignment: .center, spacing: 10) {
+                    Sifting(store: store, open: $sifting)
+                    Spacer(minLength: 0)
+                Menu {
+                    Picker("並び", selection: $store.order) {
+                        ForEach(NotesStore.Order.allCases) { Text($0.label).tag($0) }
                     }
-                    if !store.clashes.isEmpty {
-                        band(.orange, "\(store.clashes.count) 件、同時に更新されたコピーがあります",
-                             store.clashes.prefix(3).map {
-                                 ($0.clash?.of ?? "") + (($0.clash?.by.isEmpty == false)
-                                     ? "（\($0.clash!.by)）" : "")
-                             }.joined(separator: "・")
-                             + (store.clashes.count > 3 ? " ほか" : "")
-                             + "：クラウドが作成したコピーです。中身を見比べて、どちらを残すか決めてください")
+                    Divider()
+                    Toggle(isOn: $store.tree) {
+                        Label("フォルダごと（ツリー）", systemImage: "list.bullet.indent")
                     }
-                        // **カレンダー**（依頼 454）。デスクトップ版の左の列でも最上部に置いている。
-                        // **3つの行（「カレンダー」「新しいノート」「すべてのノート」）は、同じ大きさ・同じ色**（利用者の指定）にする。アイコンは 26pt の
-                        // 枠にアクセント色、文字は 16pt の太字。「新しいノート」と揃える。
-                        Button { openCal() } label: {
-                            HStack(spacing: 10) {
-                                Image(systemName: "calendar")
-                                    .font(.system(size: 18, weight: .semibold))
-                                    .foregroundStyle(Color.accentColor)
-                                    .frame(width: 26, height: 26)
-                                Text("カレンダー").font(.system(size: 16, weight: .semibold))
-                                Spacer(minLength: 0)
-                            }
-                        }
-                        .buttonStyle(.plain)
-                        .listRowInsets(EdgeInsets(top: 2, leading: 16, bottom: 0, trailing: 16))
-                        .tourAnchor("cal")
-                        // **最も利用者にタップしてほしいボタン。** デスクトップ版と同じ形にし、
-                        // 行全体を塗らずに、琥珀色は丸の部分だけに使う。
-                        Button { naming = true } label: {
-                            HStack(spacing: 10) {
-                                ZStack {
-                                    Circle().fill(Color.accentColor)
-                                    Image(systemName: "plus")
-                                        .font(.system(size: 12, weight: .bold))
-                                        .foregroundStyle(.white)
-                                }
-                                .frame(width: 26, height: 26)
-                                .shadow(color: Color.accentColor.opacity(0.45), radius: 3, y: 1)
-                                Text("新しいノート").font(.system(size: 16, weight: .semibold))
-                                Spacer(minLength: 0)
-                            }
-                        }
-                        .buttonStyle(.plain)
-                        .listRowInsets(EdgeInsets(top: 2, leading: 16, bottom: 0, trailing: 16))
-                        .tourAnchor("new")
-                        Button { store.flat.toggle() } label: {
-                            HStack(spacing: 10) {
-                                Image(systemName: store.flat ? "tray.full.fill" : "tray.full")
-                                    .font(.system(size: 18, weight: .semibold))
-                                    .foregroundStyle(Color.accentColor)
-                                    .frame(width: 26, height: 26)
-                                Text("すべてのノート").font(.system(size: 16, weight: .semibold))
-                                Spacer(minLength: 0)
-                                Text("\(store.notes.count)")
-                                    .foregroundStyle(.secondary).monospacedDigit()
-                            }
-                        }
-                        .buttonStyle(.plain)
-                        .foregroundStyle(store.flat ? AnyShapeStyle(.tint) : AnyShapeStyle(.primary))
-                        .listRowInsets(EdgeInsets(top: 2, leading: 16, bottom: 0, trailing: 16))
-                    } else {
-                        // フォルダの名前だけでは、そのフォルダがどこにあるかを表せない。
-                        // 「2026」という名前のフォルダが2つある場合も区別できるように、
-                        // 一覧の先頭にパンくずリストを表示する。
-                        Crumbs(at: store.at, root: store.rootName) { to in
-                            go { store.leave(for: to) }
-                        }
-                        .listRowInsets(EdgeInsets(top: 2, leading: 16, bottom: 8, trailing: 16))
-                    }
+                } label: {
+                    Text("並び順").font(.subheadline)
                 }
+                }
+                // **右の余白は、何でもない場所**（依頼 270）とする。行のどこをタップしても
+                // 最初のボタンが反応しないように、行そのものにタップの範囲を設定する。
+                .contentShape(Rectangle())
+                .onTapGesture {}
+                .listRowInsets(EdgeInsets(top: 4, leading: 16, bottom: 4, trailing: 16))
                 .listRowBackground(Color.clear)
                 .listRowSeparator(.hidden)
-            }
-            // ブックマーク。**デスクトップ版と同じ名前**にする（依頼 212 で「お気に入り」から
-            // 名前を変えた）。iPhone 版だけ古い名前のままだと、同じものが
-            // 2つの amber で違う名前で呼ばれるため。
-            // ブックマークしたノートは、「ブックマーク」の見出しの下に表示する。
-            // 見出しなしで先頭へ移動すると、利用者には理由の分からない移動に見えるため。
-            let stuck = treeing2 ? [] : store.pinnedHere(needle)
-            // **ブックマークが1つも無くても、ブックマークの区画は表示する**（デスクトップ版と同じ）。1つも無いときに区画ごと消えると、
-            // 最初の1つを登録する方法が画面のどこにも表示されないため。
-            // 「機能が無いのか、まだ登録していないだけなのか」を、利用者は区別できない。
-            if !stuck.isEmpty || (needle.isEmpty && store.at.isEmpty && !store.flat) {
-                Section {
-                    if stuck.isEmpty {
-                        // **登録の方法を表示する。** 「まだありません」だけでは、
-                        // 登録の方法が画面のどこにも書かれていないため（利用者の指摘）。
-                        // スワイプは長押しより操作が少ないため、スワイプの方法を表示する。
-                        Text("ブックマークには何も登録されていません。ノートを右へ払って ★ を押すと登録できます。")
-                            .font(.footnote).foregroundStyle(.secondary)
-                    }
-                    ForEach(stuck) { row($0) }
-                } header: {
-                    HStack {
-                        Label {
-                            Text("ブックマーク")
-                        } icon: {
-                            Image(systemName: "star.fill").foregroundStyle(.orange)
-                        }
-                        Spacer()
-                        NavigationLink("すべて見る") {
-                            Stars(store: store) { note in
-                                desk.open(note, store)
-                                openDesk()
-                            }
-                        }
-                        .font(.caption)
-                        .textCase(nil)
-                    }
+                if let which = sifting {
+                    Sifted(store: store, which: which)
+                        .listRowInsets(EdgeInsets(top: 0, leading: 16, bottom: 8, trailing: 16))
+                        .listRowSeparator(.hidden)
                 }
+                // **同期の状態は一覧の先頭に表示する**（依頼 500・デスクトップ版と同じ場所）。
+                SyncLine()
+                    .listRowBackground(Color.clear)
+                    .listRowSeparator(.hidden)
+                    .listRowInsets(EdgeInsets(top: 0, leading: 16, bottom: 4, trailing: 16))
+                // **クラウドが残したファイルを知らせる。** ノートが欠けた一覧を、通知せずに表示しない。
+                // ダウンロードされていないノートも、同時に更新されたコピーも、
+                // amber の側では直せないが、知らせないと利用者には「ノートが消えた」
+                // としか見えないため（デスクトップ版と同じ文言）。
+            if !store.waiting.isEmpty {
+                band(.blue, "\(store.waiting.count) 件、まだダウンロードされていません",
+                     store.waiting.prefix(3).joined(separator: "・")
+                     + (store.waiting.count > 3 ? " ほか" : "")
+                     + "：クラウドから中身がまだダウンロードされていないだけで、削除されてはいません")
             }
-            // **共有フォルダは、移動先のフォルダの1つとして表示する。** 共有の設定はクラウドが行い、
-            // amber が持つのは「どのフォルダが共有フォルダか」だけである。新しい仕組みではなく、
-            // フォルダの1つを別の区画に表示しているだけである。
-            //
-            // **共有フォルダが無い場合は表示しない。** 空の「共有」の区画を表示すると、共有が
-            // 壊れているのか、まだ何も共有していないのかを区別できないため。
-            if needle.isEmpty, store.at.isEmpty, !store.flat, !store.shares.isEmpty {
-                Section("共有") {
-                    ForEach(store.shares) { sh in
-                        Button { go { store.into(sh.at) } } label: {
-                            HStack {
-                                Label(sh.name, systemImage: "person.2")
-                                Spacer()
-                                Text("\(store.notes.filter { store.inShare(sh.at, $0) }.count)")
-                                    .foregroundStyle(.secondary).monospacedDigit()
-                                Image(systemName: "chevron.right")
-                                    .font(.caption).foregroundStyle(.tertiary)
-                            }
-                        }
-                        .buttonStyle(.plain)
-                    }
+            if !store.clashes.isEmpty {
+                band(.orange, "\(store.clashes.count) 件、同時に更新されたコピーがあります",
+                     store.clashes.prefix(3).map {
+                         ($0.clash?.of ?? "") + (($0.clash?.by.isEmpty == false)
+                             ? "（\($0.clash!.by)）" : "")
+                     }.joined(separator: "・")
+                     + (store.clashes.count > 3 ? " ほか" : "")
+                     + "：クラウドが作成したコピーです。中身を見比べて、どちらを残すか決めてください")
+            }
+                mainButtons
+            } else {
+                // フォルダの名前だけでは、そのフォルダがどこにあるかを表せない。
+                // 「2026」という名前のフォルダが2つある場合も区別できるように、
+                // 一覧の先頭にパンくずリストを表示する。
+                Crumbs(at: store.at, root: store.rootName) { to in
+                    go { store.leave(for: to) }
                 }
+                .listRowInsets(EdgeInsets(top: 2, leading: 16, bottom: 8, trailing: 16))
             }
+        }
+        .listRowBackground(Color.clear)
+        .listRowSeparator(.hidden)
+    }
 
-            // 先にフォルダ、次にこのフォルダのノートを表示する。フォルダをファイルより上に
-            // 置くのは、一般的なファイル管理のアプリと同じ操作（フォルダに入って、戻る）にするため。
-            // 1階層ずつの一覧。**ツリー表示の間は表示しない。**
-            // 表示すると、フォルダもお気に入りも2回ずつ表示され、一覧が壊れたように見えるため。
-            if !store.flat && needle.isEmpty && !treeing2 {
-                // `..` の行は、上の階層へ移動するボタンであり、ノートを上の階層へ
-                // ドロップする場所でもある。
-                if let up = store.up {
-                    Button { go { store.leave(for: up) } } label: {
-                        Label("..", systemImage: "arrow.up.left")
-                            .foregroundStyle(.tint)
-                    }
-                    .buttonStyle(.plain)
-                    .dropDestination(for: String.self) { paths, _ in
-                        drop(paths, into: up.isEmpty ? nil : up)
-                    } isTargeted: { over in outside = over }
-                    .listRowBackground(outside ? Color.accentColor.opacity(0.15) : nil)
+    /// 「カレンダー」「新しいノート」「すべてのノート」の3つの行。
+    @ViewBuilder
+    private var mainButtons: some View {
+        // **カレンダー**（依頼 454）。デスクトップ版の左の列でも最上部に置いている。
+        // **3つの行（「カレンダー」「新しいノート」「すべてのノート」）は、同じ大きさ・同じ色**（利用者の指定）にする。アイコンは 26pt の
+        // 枠にアクセント色、文字は 16pt の太字。「新しいノート」と揃える。
+        Button { openCal() } label: {
+            HStack(spacing: 10) {
+                Image(systemName: "calendar")
+                    .font(.system(size: 18, weight: .semibold))
+                    .foregroundStyle(Color.accentColor)
+                    .frame(width: 26, height: 26)
+                Text("カレンダー").font(.system(size: 16, weight: .semibold))
+                Spacer(minLength: 0)
+            }
+        }
+        .buttonStyle(.plain)
+        .listRowInsets(EdgeInsets(top: 2, leading: 16, bottom: 0, trailing: 16))
+        .tourAnchor("cal")
+        // **最も利用者にタップしてほしいボタン。** デスクトップ版と同じ形にし、
+        // 行全体を塗らずに、琥珀色は丸の部分だけに使う。
+        Button { naming = true } label: {
+            HStack(spacing: 10) {
+                ZStack {
+                    Circle().fill(Color.accentColor)
+                    Image(systemName: "plus")
+                        .font(.system(size: 12, weight: .bold))
+                        .foregroundStyle(.white)
                 }
-                Section {
-                  // **保存ディレクトリが2つ以上ある場合は、切り替えの行を表示する**（依頼 511）。デスクトップ版は
-                  // 左の列に親として並べるが、iPhone 版は1階層ずつ表示するため、フォルダの先頭に1行置く。
-                  // タップすると一覧が表示され、選択した保存ディレクトリのフォルダに切り替わる。
-                  if store.many, store.at.isEmpty {
-                      Menu {
-                          ForEach(store.places) { p in
-                              Button { go { store.enter(p.id) } } label: {
-                                  if p.id == store.placeId {
-                                      Label(p.name, systemImage: "checkmark")
-                                  } else {
-                                      Text(p.name + (store.placeTrouble[p.id] != nil ? "（見つかりません）" : ""))
-                                  }
-                              }
-                          }
-                      } label: {
-                          HStack {
-                              Label(store.rootName, systemImage: "tray.full.fill")
-                              Spacer()
-                              if store.place?.sync == "drive" {
-                                  Text("Drive").font(.caption2.weight(.semibold)).foregroundStyle(.secondary)
-                                      .padding(.horizontal, 5).padding(.vertical, 1)
-                                      .overlay(RoundedRectangle(cornerRadius: 4).stroke(Color.secondary.opacity(0.4)))
-                              }
-                              Text("\(store.notes.filter(store.here).count)").foregroundStyle(.secondary).monospacedDigit()
-                              Image(systemName: "chevron.up.chevron.down").font(.caption).foregroundStyle(.tertiary)
-                          }
-                          .contentShape(Rectangle())
-                      }
-                      .buttonStyle(.plain)
-                  }
-                  ForEach(ownBooks, id: \.path) { b in
-                    Button {
-                        go { store.into(b.path) }
-                    } label: {
+                .frame(width: 26, height: 26)
+                .shadow(color: Color.accentColor.opacity(0.45), radius: 3, y: 1)
+                Text("新しいノート").font(.system(size: 16, weight: .semibold))
+                Spacer(minLength: 0)
+            }
+        }
+        .buttonStyle(.plain)
+        .listRowInsets(EdgeInsets(top: 2, leading: 16, bottom: 0, trailing: 16))
+        .tourAnchor("new")
+        Button { store.flat.toggle() } label: {
+            HStack(spacing: 10) {
+                Image(systemName: store.flat ? "tray.full.fill" : "tray.full")
+                    .font(.system(size: 18, weight: .semibold))
+                    .foregroundStyle(Color.accentColor)
+                    .frame(width: 26, height: 26)
+                Text("すべてのノート").font(.system(size: 16, weight: .semibold))
+                Spacer(minLength: 0)
+                Text("\(store.notes.count)")
+                    .foregroundStyle(.secondary).monospacedDigit()
+            }
+        }
+        .buttonStyle(.plain)
+        .foregroundStyle(store.flat ? AnyShapeStyle(.tint) : AnyShapeStyle(.primary))
+        .listRowInsets(EdgeInsets(top: 2, leading: 16, bottom: 0, trailing: 16))
+    }
+
+    /// ブックマークの区画。
+    @ViewBuilder
+    private var pinnedSection: some View {
+        // ブックマーク。**デスクトップ版と同じ名前**にする（依頼 212 で「お気に入り」から
+        // 名前を変えた）。iPhone 版だけ古い名前のままだと、同じものが
+        // 2つの amber で違う名前で呼ばれるため。
+        // ブックマークしたノートは、「ブックマーク」の見出しの下に表示する。
+        // 見出しなしで先頭へ移動すると、利用者には理由の分からない移動に見えるため。
+        let stuck = treeing2 ? [] : store.pinnedHere(needle)
+        // **ブックマークが1つも無くても、ブックマークの区画は表示する**（デスクトップ版と同じ）。1つも無いときに区画ごと消えると、
+        // 最初の1つを登録する方法が画面のどこにも表示されないため。
+        // 「機能が無いのか、まだ登録していないだけなのか」を、利用者は区別できない。
+        if !stuck.isEmpty || (needle.isEmpty && store.at.isEmpty && !store.flat) {
+            Section {
+                if stuck.isEmpty {
+                    // **登録の方法を表示する。** 「まだありません」だけでは、
+                    // 登録の方法が画面のどこにも書かれていないため（利用者の指摘）。
+                    // スワイプは長押しより操作が少ないため、スワイプの方法を表示する。
+                    Text("ブックマークには何も登録されていません。ノートを右へ払って ★ を押すと登録できます。")
+                        .font(.footnote).foregroundStyle(.secondary)
+                }
+                ForEach(stuck) { row($0) }
+            } header: {
+                HStack {
+                    Label {
+                        Text("ブックマーク")
+                    } icon: {
+                        Image(systemName: "star.fill").foregroundStyle(.orange)
+                    }
+                    Spacer()
+                    NavigationLink("すべて見る") {
+                        Stars(store: store) { note in
+                            desk.open(note, store)
+                            openDesk()
+                        }
+                    }
+                    .font(.caption)
+                    .textCase(nil)
+                }
+            }
+        }
+    }
+
+    /// 共有フォルダの区画。
+    @ViewBuilder
+    private var sharesSection: some View {
+        // **共有フォルダは、移動先のフォルダの1つとして表示する。** 共有の設定はクラウドが行い、
+        // amber が持つのは「どのフォルダが共有フォルダか」だけである。新しい仕組みではなく、
+        // フォルダの1つを別の区画に表示しているだけである。
+        //
+        // **共有フォルダが無い場合は表示しない。** 空の「共有」の区画を表示すると、共有が
+        // 壊れているのか、まだ何も共有していないのかを区別できないため。
+        if needle.isEmpty, store.at.isEmpty, !store.flat, !store.shares.isEmpty {
+            Section("共有") {
+                ForEach(store.shares) { sh in
+                    Button { go { store.into(sh.at) } } label: {
                         HStack {
-                            Label {
-                                HStack(spacing: 5) {
-                                    Text(b.name)
-                                    // ロックされたフォルダは、一覧で鍵のアイコンを表示する（依頼 629）。
-                                    // 長押しするまで分からないと、利用者がロックしたことを忘れるため。
-                                    if store.isLocked(book: b.path) {
-                                        Image(systemName: "lock.fill")
-                                            .font(.caption2).foregroundStyle(.secondary)
-                                    }
-                                }
-                            } icon: {
-                                Image(systemName: "folder.fill")
-                                    .foregroundStyle(store.colors[b.path].flatMap { Color(hex: $0) }
-                                        .map { AnyShapeStyle($0) } ?? AnyShapeStyle(.tint))
-                            }
+                            Label(sh.name, systemImage: "person.2")
                             Spacer()
-                            Text("\(b.count)").foregroundStyle(.secondary).monospacedDigit()
+                            Text("\(store.notes.filter { store.inShare(sh.at, $0) }.count)")
+                                .foregroundStyle(.secondary).monospacedDigit()
                             Image(systemName: "chevron.right")
                                 .font(.caption).foregroundStyle(.tertiary)
                         }
                     }
                     .buttonStyle(.plain)
-                    // フォルダにドロップしたノートは、画像も含めてそのフォルダの中へ移動する。
-                    // 移動の処理は `note::move_to` が行う。
-                    .dropDestination(for: String.self) { paths, _ in
-                        drop(paths, into: b.path)
-                    } isTargeted: { over in into = over ? b.path : nil }
-                    .listRowBackground(into == b.path ? Color.accentColor.opacity(0.15) : nil)
-                    .contextMenu {
-                        // **下の階層のフォルダは、ここから作成する**（デスクトップ版と同じ）。名前に「/」を
-                        // 入力させる方式は、書き方を知っている利用者にしか使えないため。
-                        Button { making = b.path } label: {
-                            Label("この中にフォルダを作る", systemImage: "folder.badge.plus")
-                        }
-                        Button { colouring = b.path } label: {
-                            Label("フォルダに色をつける", systemImage: "paintpalette")
-                        }
-                        // フォルダのロック（依頼 629）。**中のノートとサブフォルダのすべてが対象になる。**
-                        if let at = store.lockRoot(of: b.path) {
-                            Button { setBookLock(at, on: false) } label: {
-                                Label(at == b.path ? "このフォルダのロックをやめる"
-                                      : "「\((at as NSString).lastPathComponent)」のロックをやめる",
-                                      systemImage: "lock.open")
-                            }
-                        } else {
-                            Button { setBookLock(b.path, on: true) } label: {
-                                Label("このフォルダをロックする", systemImage: "lock")
-                            }
-                        }
-                        // **受け取った共有フォルダには、招待と「共有するフォルダにする」を表示しない**（RQ-F-SYN-23）。
-                        // 招待できるのはフォルダを作った人だけのためである。
-                        let gotIt = store.shares.contains(where: { $0.at == b.path && $0.received })
-                        if !gotIt, store.shares.contains(where: { $0.at == b.path }) {
-                            // Drive と同期している場合は amber の中で招待する（利用者の決定）。そうでない場合は、
-                            // 共有の設定をクラウドが行うため、「ファイル」アプリでそのフォルダを開く。
-                            Button { invite(b.path) } label: {
-                                Label("グループへ招待", systemImage: "person.badge.plus")
-                            }
-                        }
-                        // **共有の設定はクラウドが行う。** amber が保存するのは
-                        // 「どのフォルダが共有フォルダか」だけである。そのうえで、
-                        // 利用者がクラウド側でこのフォルダをグループの人と共有する。
-                        if !gotIt {
-                            Button {
-                                sharing = b.path
-                            } label: {
-                                Label("グループと共有するフォルダにする", systemImage: "person.2")
-                            }
-                        }
-                        // フォルダの履歴は、**中のノートの過去の内容をまとめて**表示する。
-                        // 利用者は、どのノートを壊したかを覚えていないことが多いため。
-                        Button {
-                            past = .init(at: store.rootPath + "/" + b.path, book: true)
-                        } label: {
-                            Label("過去バージョン", systemImage: "clock.arrow.circlepath")
-                        }
-                        Button {
-                            renaming = b.path
-                            fresh = b.name
-                        } label: {
-                            Label("名前を変える", systemImage: "pencil")
-                        }
-                        Button(role: .destructive) { dropping = b.path } label: {
-                            Label("このフォルダを削除", systemImage: "trash")
-                        }
-                    }
-                  }
-                } header: {
-                    // フォルダの中にいるときは、上のパンくずリストが現在の場所を表示しているため、見出しを表示しない。
-                    // **フォルダのことは、この印一つに**まとめる（依頼 269）。タップするとフォルダの
-                    // 構成が表示され、そこで選択または作成する（名前をいきなり入力させない）。
-                    // 置く場所は「フォルダ」の見出しの右とする（依頼 504・利用者の指定）。
-                    if store.at.isEmpty {
-                        HStack {
-                            Text("フォルダ")
-                            Spacer()
-                            Button { treeing = true } label: {
-                                Image(systemName: "folder.badge.plus").font(.body)
-                            }
-                            .buttonStyle(.borderless)
-                            .accessibilityLabel("フォルダを作る・選ぶ")
-                        }
-                        .tourAnchor("book")
-                    }
-                }
-                if store.at.isEmpty, ownBooks.isEmpty {
-                    Text("まだありません（上の「フォルダ」から作れます）")
-                        .font(.footnote).foregroundStyle(.secondary)
                 }
             }
+        }
+    }
 
-            // **タグの一覧は、一覧の中ではなく、絞り込みの行の「タグ ▾」に置く。**
-            //
-            // 同じ操作の入口が2つあると、片方を直したときにもう片方が
-            // 古いまま残るため。また、一覧の中のタグの行は、**タップすると一覧全体が
-            // 動く**ため（絞り込んだ時点でタグの行が消え、次にタップした指が
-            // 別の行に当たる）。
-            // **検索していないときだけツリーを表示する。** 検索結果のツリーは
-            // 読みにくいため。絞り込んでいるときに必要なのは
-            // 結果の短い一覧で、そうでないときに必要なのは
-            // 何がどこにあるかの確認である。
-            if treeing2 {
-                Nest(store: store, open: { note in
-                    desk.open(note, store)
-                    openDesk()
-                }, row: { note in AnyView(row(note)) })
-            } else {
-                // 並び順に沿った見出しの下に置く（`bands` を参照）。
-                ForEach(store.bands(store.matching(needle))) { band in
-                    Section(band.name) {
-                        ForEach(band.notes) { row($0) }
+    /// 上の階層へ戻る行と、フォルダの区画。
+    @ViewBuilder
+    private var foldersSection: some View {
+        // 先にフォルダ、次にこのフォルダのノートを表示する。フォルダをファイルより上に
+        // 置くのは、一般的なファイル管理のアプリと同じ操作（フォルダに入って、戻る）にするため。
+        // 1階層ずつの一覧。**ツリー表示の間は表示しない。**
+        // 表示すると、フォルダもお気に入りも2回ずつ表示され、一覧が壊れたように見えるため。
+        if !store.flat && needle.isEmpty && !treeing2 {
+            // `..` の行は、上の階層へ移動するボタンであり、ノートを上の階層へ
+            // ドロップする場所でもある。
+            if let up = store.up {
+                Button { go { store.leave(for: up) } } label: {
+                    Label("..", systemImage: "arrow.up.left")
+                        .foregroundStyle(.tint)
+                }
+                .buttonStyle(.plain)
+                .dropDestination(for: String.self) { paths, _ in
+                    drop(paths, into: up.isEmpty ? nil : up)
+                } isTargeted: { over in outside = over }
+                .listRowBackground(outside ? Color.accentColor.opacity(0.15) : nil)
+            }
+            Section {
+              // **保存ディレクトリが2つ以上ある場合は、切り替えの行を表示する**（依頼 511）。デスクトップ版は
+              // 左の列に親として並べるが、iPhone 版は1階層ずつ表示するため、フォルダの先頭に1行置く。
+              // タップすると一覧が表示され、選択した保存ディレクトリのフォルダに切り替わる。
+              if store.many, store.at.isEmpty {
+                  Menu {
+                      ForEach(store.places) { p in
+                          Button { go { store.enter(p.id) } } label: {
+                              if p.id == store.placeId {
+                                  Label(p.name, systemImage: "checkmark")
+                              } else {
+                                  Text(p.name + (store.placeTrouble[p.id] != nil ? "（見つかりません）" : ""))
+                              }
+                          }
+                      }
+                  } label: {
+                      HStack {
+                          Label(store.rootName, systemImage: "tray.full.fill")
+                          Spacer()
+                          if store.place?.sync == "drive" {
+                              Text("Drive").font(.caption2.weight(.semibold)).foregroundStyle(.secondary)
+                                  .padding(.horizontal, 5).padding(.vertical, 1)
+                                  .overlay(RoundedRectangle(cornerRadius: 4).stroke(Color.secondary.opacity(0.4)))
+                          }
+                          Text("\(store.notes.filter(store.here).count)").foregroundStyle(.secondary).monospacedDigit()
+                          Image(systemName: "chevron.up.chevron.down").font(.caption).foregroundStyle(.tertiary)
+                      }
+                      .contentShape(Rectangle())
+                  }
+                  .buttonStyle(.plain)
+              }
+              ForEach(ownBooks, id: \.path) { b in folderRow(b) }
+            } header: {
+                // フォルダの中にいるときは、上のパンくずリストが現在の場所を表示しているため、見出しを表示しない。
+                // **フォルダのことは、この印一つに**まとめる（依頼 269）。タップするとフォルダの
+                // 構成が表示され、そこで選択または作成する（名前をいきなり入力させない）。
+                // 置く場所は「フォルダ」の見出しの右とする（依頼 504・利用者の指定）。
+                if store.at.isEmpty {
+                    HStack {
+                        Text("フォルダ")
+                        Spacer()
+                        Button { treeing = true } label: {
+                            Image(systemName: "folder.badge.plus").font(.body)
+                        }
+                        .buttonStyle(.borderless)
+                        .accessibilityLabel("フォルダを作る・選ぶ")
                     }
+                    .tourAnchor("book")
                 }
             }
+            if store.at.isEmpty, ownBooks.isEmpty {
+                Text("まだありません（上の「フォルダ」から作れます）")
+                    .font(.footnote).foregroundStyle(.secondary)
+            }
+        }
+    }
+
+    /// ノートの区画（ツリー、または並び順の見出しごとの一覧）。
+    @ViewBuilder
+    private var notesSection: some View {
+        // **タグの一覧は、一覧の中ではなく、絞り込みの行の「タグ ▾」に置く。**
+        //
+        // 同じ操作の入口が2つあると、片方を直したときにもう片方が
+        // 古いまま残るため。また、一覧の中のタグの行は、**タップすると一覧全体が
+        // 動く**ため（絞り込んだ時点でタグの行が消え、次にタップした指が
+        // 別の行に当たる）。
+        // **検索していないときだけツリーを表示する。** 検索結果のツリーは
+        // 読みにくいため。絞り込んでいるときに必要なのは
+        // 結果の短い一覧で、そうでないときに必要なのは
+        // 何がどこにあるかの確認である。
+        if treeing2 {
+            Nest(store: store, open: { note in
+                desk.open(note, store)
+                openDesk()
+            }, row: { note in AnyView(row(note)) })
+        } else {
+            // 並び順に沿った見出しの下に置く（`bands` を参照）。
+            ForEach(store.bands(store.matching(needle))) { band in
+                Section(band.name) {
+                    ForEach(band.notes) { row($0) }
+                }
+            }
+        }
+    }
+
+    /// フォルダの1行（押下すると中へ移動し、ノートをドロップすると移動する）。
+    @ViewBuilder
+    private func folderRow(_ b: (name: String, path: String, count: Int)) -> some View {
+        Button {
+            go { store.into(b.path) }
+        } label: {
+            HStack {
+                Label {
+                    HStack(spacing: 5) {
+                        Text(b.name)
+                        // ロックされたフォルダは、一覧で鍵のアイコンを表示する（依頼 629）。
+                        // 長押しするまで分からないと、利用者がロックしたことを忘れるため。
+                        if store.isLocked(book: b.path) {
+                            Image(systemName: "lock.fill")
+                                .font(.caption2).foregroundStyle(.secondary)
+                        }
+                    }
+                } icon: {
+                    Image(systemName: "folder.fill")
+                        .foregroundStyle(store.colors[b.path].flatMap { Color(hex: $0) }
+                            .map { AnyShapeStyle($0) } ?? AnyShapeStyle(.tint))
+                }
+                Spacer()
+                Text("\(b.count)").foregroundStyle(.secondary).monospacedDigit()
+                Image(systemName: "chevron.right")
+                    .font(.caption).foregroundStyle(.tertiary)
+            }
+        }
+        .buttonStyle(.plain)
+        // フォルダにドロップしたノートは、画像も含めてそのフォルダの中へ移動する。
+        // 移動の処理は `note::move_to` が行う。
+        .dropDestination(for: String.self) { paths, _ in
+            drop(paths, into: b.path)
+        } isTargeted: { over in into = over ? b.path : nil }
+        .listRowBackground(into == b.path ? Color.accentColor.opacity(0.15) : nil)
+        .contextMenu { folderMenu(b) }
+    }
+
+    /// フォルダの行を長押ししたときのメニュー。
+    @ViewBuilder
+    private func folderMenu(_ b: (name: String, path: String, count: Int)) -> some View {
+        // **下の階層のフォルダは、ここから作成する**（デスクトップ版と同じ）。名前に「/」を
+        // 入力させる方式は、書き方を知っている利用者にしか使えないため。
+        Button { making = b.path } label: {
+            Label("この中にフォルダを作る", systemImage: "folder.badge.plus")
+        }
+        Button { colouring = b.path } label: {
+            Label("フォルダに色をつける", systemImage: "paintpalette")
+        }
+        // フォルダのロック（依頼 629）。**中のノートとサブフォルダのすべてが対象になる。**
+        if let at = store.lockRoot(of: b.path) {
+            Button { setBookLock(at, on: false) } label: {
+                Label(at == b.path ? "このフォルダのロックをやめる"
+                      : "「\((at as NSString).lastPathComponent)」のロックをやめる",
+                      systemImage: "lock.open")
+            }
+        } else {
+            Button { setBookLock(b.path, on: true) } label: {
+                Label("このフォルダをロックする", systemImage: "lock")
+            }
+        }
+        // **受け取った共有フォルダには、招待と「共有するフォルダにする」を表示しない**（RQ-F-SYN-23）。
+        // 招待できるのはフォルダを作った人だけのためである。
+        let gotIt = store.shares.contains(where: { $0.at == b.path && $0.received })
+        if !gotIt, store.shares.contains(where: { $0.at == b.path }) {
+            // Drive と同期している場合は amber の中で招待する（利用者の決定）。そうでない場合は、
+            // 共有の設定をクラウドが行うため、「ファイル」アプリでそのフォルダを開く。
+            Button { invite(b.path) } label: {
+                Label("グループへ招待", systemImage: "person.badge.plus")
+            }
+        }
+        // **共有の設定はクラウドが行う。** amber が保存するのは
+        // 「どのフォルダが共有フォルダか」だけである。そのうえで、
+        // 利用者がクラウド側でこのフォルダをグループの人と共有する。
+        if !gotIt {
+            Button {
+                sharing = b.path
+            } label: {
+                Label("グループと共有するフォルダにする", systemImage: "person.2")
+            }
+        }
+        // フォルダの履歴は、**中のノートの過去の内容をまとめて**表示する。
+        // 利用者は、どのノートを壊したかを覚えていないことが多いため。
+        Button {
+            past = .init(at: store.rootPath + "/" + b.path, book: true)
+        } label: {
+            Label("過去バージョン", systemImage: "clock.arrow.circlepath")
+        }
+        Button {
+            renaming = b.path
+            fresh = b.name
+        } label: {
+            Label("名前を変える", systemImage: "pencil")
+        }
+        Button(role: .destructive) { dropping = b.path } label: {
+            Label("このフォルダを削除", systemImage: "trash")
+        }
+    }
+
+    private var list: some View {
+        List {
+            listRows
         }
         // 区画の間隔を詰める。既定のままだと、ボタンと絞り込みと見出しだけで
         // 画面の三分の一を使い、ノートが下に押し出されるため。

@@ -957,79 +957,85 @@ struct DeskView: View {
         // 2つの amber で同じ順に並べる。
         ToolbarItem(id: "more", placement: .topBarTrailing) {
             Menu {
-                Button { shelving = here?.note } label: {
-                    Label(here?.note.star == nil ? "ブックマークに登録する" : "ブックマークグループを変える",
-                          systemImage: "star")
-                }
-                Button { tags = here?.note.tags ?? []; tagging = true } label: {
-                    Label("タグ設定", systemImage: "tag")
-                }
-                // **受け取った共有フォルダのノートには表示しない**（RQ-F-SYN-23）。移動すると相手から見えなくなるため。
-                if here?.note.received != true {
-                    Menu {
-                        Button("（トップページ）") { moveHere(nil) }
-                        ForEach(store.allBooks, id: \.self) { b in
-                            Button(b) { moveHere(b) }
-                        }
-                    } label: {
-                        Label("フォルダへ移動", systemImage: "folder")
-                    }
-                }
-                if let note = here?.note {
-                    // デスクトップ版と同じ3つの形式（依頼 516）。Markdown はそのまま、HTML は1ファイルで完結し、PDF は印刷用の形式。
-                    Menu {
-                        ShareLink(item: URL(fileURLWithPath: note.path)) {
-                            Label("Markdown", systemImage: "doc.plaintext")
-                        }
-                        Button { export("html") } label: { Label("HTML", systemImage: "doc.richtext") }
-                        Button { export("pdf") } label: { Label("PDF", systemImage: "doc") }
-                    } label: {
-                        Label("エクスポート", systemImage: "square.and.arrow.up")
-                    }
-                    // デスクトップ版のバックアップの「このノート1つ」と同じ機能（画像も一緒に zip にする）。
-                    Button {
-                        do { zipping = try store.backup(scope: "note", what: note.path) }
-                        catch { trouble = error.localizedDescription }
-                    } label: {
-                        Label("このノートをバックアップ", systemImage: "archivebox")
-                    }
-                }
-                Divider()
-                Button { touring = true } label: {
-                    Label("目次", systemImage: "list.bullet.indent")
-                }
-                Button { pasting = here?.note.path } label: {
-                    Label("過去バージョン", systemImage: "clock.arrow.circlepath")
-                }
-                // **今の内容を、一世代として残す。** 自動保存では世代の区切りが
-                // キー入力の間隔で決まるため、「ここは残しておきたい」と利用者が
-                // 指定できる手段を置く（デスクトップ版の ⌘S と同じ機能）。
-                Button { keepNow() } label: {
-                    Label("いまのバージョンを保護", systemImage: "square.and.arrow.down")
-                }
-                Divider()
-                // ロック（依頼 629）。**開いているノートに対する操作**のため、
-                // 設定ではなくこのメニューに置く（デスクトップ版の「ノート ▾」と同じ場所）。
-                if let tab = here {
-                    if tab.locked {
-                        Button { setLock(false) } label: {
-                            Label(tab.lockWhy == "folder" ? "フォルダのロックをやめる" : "ロックをやめる",
-                                  systemImage: "lock.open")
-                        }
-                    } else {
-                        Button { setLock(true) } label: {
-                            Label("このノートをロックする", systemImage: "lock")
-                        }
-                    }
-                }
-                Divider()
-                Button(role: .destructive) { dropping = here?.note } label: {
-                    Label("削除", systemImage: "trash")
-                }
+                moreMenu
             } label: {
                 Image(systemName: "ellipsis.circle")
             }
             .accessibilityLabel("その他")
+        }
+    }
+
+    /// 「その他」のメニューの項目。
+    @ViewBuilder
+    private var moreMenu: some View {
+        Button { shelving = here?.note } label: {
+            Label(here?.note.star == nil ? "ブックマークに登録する" : "ブックマークグループを変える",
+                  systemImage: "star")
+        }
+        Button { tags = here?.note.tags ?? []; tagging = true } label: {
+            Label("タグ設定", systemImage: "tag")
+        }
+        // **受け取った共有フォルダのノートには表示しない**（RQ-F-SYN-23）。移動すると相手から見えなくなるため。
+        if here?.note.received != true {
+            Menu {
+                Button("（トップページ）") { moveHere(nil) }
+                ForEach(store.allBooks, id: \.self) { b in
+                    Button(b) { moveHere(b) }
+                }
+            } label: {
+                Label("フォルダへ移動", systemImage: "folder")
+            }
+        }
+        if let note = here?.note {
+            // デスクトップ版と同じ3つの形式（依頼 516）。Markdown はそのまま、HTML は1ファイルで完結し、PDF は印刷用の形式。
+            Menu {
+                ShareLink(item: URL(fileURLWithPath: note.path)) {
+                    Label("Markdown", systemImage: "doc.plaintext")
+                }
+                Button { export("html") } label: { Label("HTML", systemImage: "doc.richtext") }
+                Button { export("pdf") } label: { Label("PDF", systemImage: "doc") }
+            } label: {
+                Label("エクスポート", systemImage: "square.and.arrow.up")
+            }
+            // デスクトップ版のバックアップの「このノート1つ」と同じ機能（画像も一緒に zip にする）。
+            Button {
+                do { zipping = try store.backup(scope: "note", what: note.path) }
+                catch { trouble = error.localizedDescription }
+            } label: {
+                Label("このノートをバックアップ", systemImage: "archivebox")
+            }
+        }
+        Divider()
+        Button { touring = true } label: {
+            Label("目次", systemImage: "list.bullet.indent")
+        }
+        Button { pasting = here?.note.path } label: {
+            Label("過去バージョン", systemImage: "clock.arrow.circlepath")
+        }
+        // **今の内容を、一世代として残す。** 自動保存では世代の区切りが
+        // キー入力の間隔で決まるため、「ここは残しておきたい」と利用者が
+        // 指定できる手段を置く（デスクトップ版の ⌘S と同じ機能）。
+        Button { keepNow() } label: {
+            Label("いまのバージョンを保護", systemImage: "square.and.arrow.down")
+        }
+        Divider()
+        // ロック（依頼 629）。**開いているノートに対する操作**のため、
+        // 設定ではなくこのメニューに置く（デスクトップ版の「ノート ▾」と同じ場所）。
+        if let tab = here {
+            if tab.locked {
+                Button { setLock(false) } label: {
+                    Label(tab.lockWhy == "folder" ? "フォルダのロックをやめる" : "ロックをやめる",
+                          systemImage: "lock.open")
+                }
+            } else {
+                Button { setLock(true) } label: {
+                    Label("このノートをロックする", systemImage: "lock")
+                }
+            }
+        }
+        Divider()
+        Button(role: .destructive) { dropping = here?.note } label: {
+            Label("削除", systemImage: "trash")
         }
     }
 

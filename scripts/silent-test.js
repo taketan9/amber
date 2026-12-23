@@ -38,177 +38,186 @@ function listFiles(langs) {
         .sort();
 }
 
-/// ソースの各文字を、コード（0）・文字列（1）・コメント（2）に分ける。lang は js・rs・swift。
-/// 文字列とコメントの中にある `catch` や日本語を、コードとして数えないためである。
-/// 文字列の中の式（JavaScript の `${…}`・Swift の `\(…)`）はコードとして扱う。
-function scan(text, lang) {
-    const n = text.length;
-    const kind = new Uint8Array(n);
-    const isId = (c) => c !== undefined && ID.test(c);
-    const mark = (from, to, k) => { for (let j = from; j < to && j < n; j++) kind[j] = k; };
-    let prev = -1;
+/// scan の字句の読み取り。位置 i から読み進め、kind に各文字の種類を書き込む。
+class Scanner {
+    constructor(text, lang) {
+        this.text = text;
+        this.lang = lang;
+        this.n = text.length;
+        this.kind = new Uint8Array(this.n);
+        this.prev = -1;
+    }
+    isId(c) { return c !== undefined && ID.test(c); }
+    mark(from, to, k) { for (let j = from; j < to && j < this.n; j++) this.kind[j] = k; }
 
-    function lineComment(i) {
-        while (i < n && text[i] !== '\n') kind[i++] = 2;
+    lineComment(i) {
+        while (i < this.n && this.text[i] !== '\n') this.kind[i++] = 2;
         return i;
     }
     // Rust と Swift のブロックコメントは入れ子にできるため、深さを数える。
-    function blockComment(i) {
+    blockComment(i) {
         let depth = 0;
-        while (i < n) {
-            if (text[i] === '/' && text[i + 1] === '*') {
-                mark(i, i + 2, 2); i += 2;
-                depth = lang === 'js' ? 1 : depth + 1;
+        while (i < this.n) {
+            if (this.text[i] === '/' && this.text[i + 1] === '*') {
+                this.mark(i, i + 2, 2); i += 2;
+                depth = this.lang === 'js' ? 1 : depth + 1;
                 continue;
             }
-            if (text[i] === '*' && text[i + 1] === '/') {
-                mark(i, i + 2, 2); i += 2;
+            if (this.text[i] === '*' && this.text[i + 1] === '/') {
+                this.mark(i, i + 2, 2); i += 2;
                 if (--depth === 0) return i;
                 continue;
             }
-            kind[i++] = 2;
+            this.kind[i++] = 2;
         }
         return i;
     }
-    function quoted(i, q) {
-        kind[i++] = 1;
-        while (i < n) {
-            const c = text[i];
-            if (c === '\\') { mark(i, i + 2, 1); i += 2; continue; }
-            kind[i++] = 1;
-            if (c === q || (c === '\n' && lang === 'js')) return i;
+    quoted(i, q) {
+        this.kind[i++] = 1;
+        while (i < this.n) {
+            const c = this.text[i];
+            if (c === '\\') { this.mark(i, i + 2, 1); i += 2; continue; }
+            this.kind[i++] = 1;
+            if (c === q || (c === '\n' && this.lang === 'js')) return i;
         }
         return i;
     }
-    function template(i) {
-        kind[i++] = 1;
-        while (i < n) {
-            const c = text[i];
-            if (c === '\\') { mark(i, i + 2, 1); i += 2; continue; }
-            if (c === '`') { kind[i++] = 1; return i; }
-            if (c === '$' && text[i + 1] === '{') {
-                mark(i, i + 2, 1);
-                i = code(i + 2, '}');
-                if (i < n) kind[i++] = 1;
+    template(i) {
+        this.kind[i++] = 1;
+        while (i < this.n) {
+            const c = this.text[i];
+            if (c === '\\') { this.mark(i, i + 2, 1); i += 2; continue; }
+            if (c === '`') { this.kind[i++] = 1; return i; }
+            if (c === '$' && this.text[i + 1] === '{') {
+                this.mark(i, i + 2, 1);
+                i = this.code(i + 2, '}');
+                if (i < this.n) this.kind[i++] = 1;
                 continue;
             }
-            kind[i++] = 1;
+            this.kind[i++] = 1;
         }
         return i;
     }
-    function regex(i) {
-        kind[i++] = 1;
+    regex(i) {
+        this.kind[i++] = 1;
         let cls = false;
-        while (i < n && text[i] !== '\n') {
-            const c = text[i];
-            if (c === '\\') { mark(i, i + 2, 1); i += 2; continue; }
-            kind[i++] = 1;
+        while (i < this.n && this.text[i] !== '\n') {
+            const c = this.text[i];
+            if (c === '\\') { this.mark(i, i + 2, 1); i += 2; continue; }
+            this.kind[i++] = 1;
             if (c === '[') cls = true;
             else if (c === ']') cls = false;
             else if (c === '/' && !cls) {
-                while (i < n && /[a-z]/i.test(text[i])) kind[i++] = 1;
+                while (i < this.n && /[a-z]/i.test(this.text[i])) this.kind[i++] = 1;
                 return i;
             }
         }
         return i;
     }
     // JavaScript の `/` が正規表現の始まりかどうかを、直前のコードの文字で判断する。
-    function regexAllowed() {
-        if (prev < 0) return true;
-        const c = text[prev];
+    regexAllowed() {
+        if (this.prev < 0) return true;
+        const c = this.text[this.prev];
         if ('(,=:[!&|?{};+-*%<>~^'.includes(c)) return true;
-        if (!isId(c)) return false;
-        let s = prev;
-        while (s > 0 && isId(text[s - 1])) s--;
-        return /^(return|typeof|case|in|of|new|delete|void|throw|else|yield|await|do)$/.test(text.slice(s, prev + 1));
+        if (!this.isId(c)) return false;
+        let s = this.prev;
+        while (s > 0 && this.isId(this.text[s - 1])) s--;
+        return /^(return|typeof|case|in|of|new|delete|void|throw|else|yield|await|do)$/.test(this.text.slice(s, this.prev + 1));
     }
-    function rawRust(i, q, hashes) {
+    rawRust(i, q, hashes) {
         const close = '"' + '#'.repeat(hashes);
-        const end = text.indexOf(close, q + 1);
-        const stop = end < 0 ? n : end + close.length;
-        mark(i, stop, 1);
+        const end = this.text.indexOf(close, q + 1);
+        const stop = end < 0 ? this.n : end + close.length;
+        this.mark(i, stop, 1);
         return stop;
     }
     // Rust の `'` は文字（'a'・'\n'）か生存期間（'a）のどちらかである。閉じる `'` があれば文字とみなす。
-    function rustChar(i) {
-        if (text[i + 1] === '\\') {
+    rustChar(i) {
+        if (this.text[i + 1] === '\\') {
             let j = i + 3;
-            while (j < n && j < i + 14 && text[j] !== "'") j++;
-            if (text[j] !== "'") return 0;
-            mark(i, j + 1, 1);
+            while (j < this.n && j < i + 14 && this.text[j] !== "'") j++;
+            if (this.text[j] !== "'") return 0;
+            this.mark(i, j + 1, 1);
             return j + 1;
         }
-        const cp = text.codePointAt(i + 1);
-        if (cp === undefined || text[i + 1] === "'") return 0;
+        const cp = this.text.codePointAt(i + 1);
+        if (cp === undefined || this.text[i + 1] === "'") return 0;
         const len = cp > 0xffff ? 2 : 1;
-        if (text[i + 1 + len] !== "'") return 0;
-        mark(i, i + 2 + len, 1);
+        if (this.text[i + 1 + len] !== "'") return 0;
+        this.mark(i, i + 2 + len, 1);
         return i + 2 + len;
     }
-    function swiftString(i) {
+    swiftString(i) {
         let hashes = 0;
-        while (text[i + hashes] === '#') hashes++;
-        const multi = text.startsWith('"""', i + hashes);
+        while (this.text[i + hashes] === '#') hashes++;
+        const multi = this.text.startsWith('"""', i + hashes);
         const open = hashes + (multi ? 3 : 1);
         const close = (multi ? '"""' : '"') + '#'.repeat(hashes);
         const esc = '\\' + '#'.repeat(hashes);
-        mark(i, i + open, 1);
+        this.mark(i, i + open, 1);
         i += open;
-        while (i < n) {
-            if (text.startsWith(close, i)) { mark(i, i + close.length, 1); return i + close.length; }
-            if (text.startsWith(esc, i)) {
+        while (i < this.n) {
+            if (this.text.startsWith(close, i)) { this.mark(i, i + close.length, 1); return i + close.length; }
+            if (this.text.startsWith(esc, i)) {
                 const after = i + esc.length;
-                mark(i, after + 1, 1);
-                if (text[after] === '(') {
-                    i = code(after + 1, ')');
-                    if (i < n) kind[i++] = 1;
+                this.mark(i, after + 1, 1);
+                if (this.text[after] === '(') {
+                    i = this.code(after + 1, ')');
+                    if (i < this.n) this.kind[i++] = 1;
                 } else {
                     i = after + 1;
                 }
                 continue;
             }
-            if (!multi && text[i] === '\n') return i;
-            kind[i++] = 1;
+            if (!multi && this.text[i] === '\n') return i;
+            this.kind[i++] = 1;
         }
         return i;
     }
-    function code(i, closeCh) {
+    code(i, closeCh) {
         const openCh = closeCh === '}' ? '{' : closeCh === ')' ? '(' : null;
         let depth = 0;
-        while (i < n) {
-            const c = text[i];
-            const d = text[i + 1];
+        while (i < this.n) {
+            const c = this.text[i];
+            const d = this.text[i + 1];
             if (closeCh && c === closeCh && depth === 0) return i;
             if (c === openCh) depth++;
             else if (closeCh && c === closeCh) depth--;
-            if (c === '/' && d === '/') { i = lineComment(i); continue; }
-            if (c === '/' && d === '*') { i = blockComment(i); continue; }
-            if (lang === 'js') {
-                if (c === '"' || c === "'") { i = quoted(i, c); prev = i - 1; continue; }
-                if (c === '`') { i = template(i); prev = i - 1; continue; }
-                if (c === '/' && regexAllowed()) { i = regex(i); prev = i - 1; continue; }
-            } else if (lang === 'rs') {
-                if (c === '"') { i = quoted(i, '"'); continue; }
-                if ((c === 'r' || (c === 'b' && d === 'r')) && !isId(text[i - 1])) {
+            if (c === '/' && d === '/') { i = this.lineComment(i); continue; }
+            if (c === '/' && d === '*') { i = this.blockComment(i); continue; }
+            if (this.lang === 'js') {
+                if (c === '"' || c === "'") { i = this.quoted(i, c); this.prev = i - 1; continue; }
+                if (c === '`') { i = this.template(i); this.prev = i - 1; continue; }
+                if (c === '/' && this.regexAllowed()) { i = this.regex(i); this.prev = i - 1; continue; }
+            } else if (this.lang === 'rs') {
+                if (c === '"') { i = this.quoted(i, '"'); continue; }
+                if ((c === 'r' || (c === 'b' && d === 'r')) && !this.isId(this.text[i - 1])) {
                     const s = c === 'b' ? i + 2 : i + 1;
                     let h = 0;
-                    while (text[s + h] === '#') h++;
-                    if (text[s + h] === '"') { i = rawRust(i, s + h, h); continue; }
+                    while (this.text[s + h] === '#') h++;
+                    if (this.text[s + h] === '"') { i = this.rawRust(i, s + h, h); continue; }
                 }
                 if (c === "'") {
-                    const e = rustChar(i);
+                    const e = this.rustChar(i);
                     if (e) { i = e; continue; }
                 }
-            } else if (lang === 'swift') {
-                if (c === '"' || (c === '#' && /^#+"/.test(text.slice(i, i + 8)))) { i = swiftString(i); continue; }
+            } else if (this.lang === 'swift') {
+                if (c === '"' || (c === '#' && /^#+"/.test(this.text.slice(i, i + 8)))) { i = this.swiftString(i); continue; }
             }
-            if (!/\s/.test(c)) prev = i;
+            if (!/\s/.test(c)) this.prev = i;
             i++;
         }
         return i;
     }
-    code(0, null);
-    return kind;
+}
+
+/// ソースの各文字を、コード（0）・文字列（1）・コメント（2）に分ける。lang は js・rs・swift。
+/// 文字列とコメントの中にある `catch` や日本語を、コードとして数えないためである。
+/// 文字列の中の式（JavaScript の `${…}`・Swift の `\(…)`）はコードとして扱う。
+function scan(text, lang) {
+    const sc = new Scanner(text, lang);
+    sc.code(0, null);
+    return sc.kind;
 }
 
 /// コメントを空白に、文字列を `"` に置き換えた文字列を返す。改行は残すため、行の番号は元と同じである。

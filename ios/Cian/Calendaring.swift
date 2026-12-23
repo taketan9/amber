@@ -144,9 +144,8 @@ struct Calendaring: View {
             }
     }
 
-    /// **1つの `body` にすべてを書かない。** すべてを書くと Swift の型検査が終わらず、
-    /// 「時間内に型検査できません」というエラーでビルドに失敗するため。
-    private var inside: some View {
+    /// 月・週・日の表と、設定のシート。
+    private var screen: some View {
         VStack(spacing: 0) {
             stepper
             // 月／週／日の切り替え（依頼 515）。デスクトップ版の表の上にある3つと同じ。
@@ -197,6 +196,12 @@ struct Calendaring: View {
             })
         }
         .id(prefsTick)
+    }
+
+    /// **1つの `body` にすべてを書かない。** すべてを書くと Swift の型検査が終わらず、
+    /// 「時間内に型検査できません」というエラーでビルドに失敗するため。
+    private var inside: some View {
+        screen
         // グループを作成する前の確認と、作成したあとの通知（依頼 532）。
         .alert("グループを作りますか", isPresented: $making) {
             Button("作る") { makeGroup() }
@@ -1259,75 +1264,13 @@ struct EventForm: View {
     var body: some View {
         NavigationStack {
             Form {
-                // **どこに入れるかを、最初に選択させる**（依頼 545・デスクトップ版と同じ案丙）。
-                // グループカレンダーが無い場合は、選択肢が無いため表示しない。
-                if canGroup {
-                    Section("どこに入れる") {
-                        Picker("どこに入れる", selection: $toG) {
-                            Text("自分だけ").tag(Bool?.some(false))
-                            Text("グループと共有").tag(Bool?.some(true))
-                        }
-                        .pickerStyle(.segmented)
-                        .labelsHidden()
-                    }
-                    // **だれの用事かは、グループの予定表に追加する場合だけ確認する。** ほかの人に
-                    // 公開されない予定に、誰の用事かを書く意味が無いため。
-                    if toG == true {
-                        Section("だれの") {
-                            ForEach(known, id: \.self) { t in
-                                Button {
-                                    if let i = who.firstIndex(of: t) { who.remove(at: i) } else { who.append(t) }
-                                } label: {
-                                    HStack {
-                                        Circle().fill(Color(hex: CalPrefs.tagColor(t)) ?? .gray)
-                                            .frame(width: 10, height: 10)
-                                        Text(t).foregroundStyle(.primary)
-                                        Spacer()
-                                        if who.contains(t) { Image(systemName: "checkmark").foregroundStyle(.tint) }
-                                    }
-                                    // **行のどこをタップしても選択できるようにする。** `.plain` に
-                                    // するとタップできるのは文字の部分だけになり、
-                                    // 名前の右の空いた部分をタップしても何も起きないため。
-                                    .contentShape(Rectangle())
-                                }
-                                // **選択していない名前を、選択した色で表示しない。**
-                                // `Button` の文字は既定で琥珀色になるため、すべての名前が
-                                // 選択されているように見える。
-                                .buttonStyle(.plain)
-                            }
-                            Button("＋ 名前を追加") { typed = ""; naming = true }
-                        }
-                    }
-                }
+                whereSection
                 Section {
                     TextField("タイトル", text: $title)
                 } footer: {
                     Text(toPhone ? "\(day) の予定表に登録します" : "\(day) に、ノートが一件できます")
                 }
-                Section {
-                    Toggle("終日", isOn: $allDay)
-                    Picker("開始", selection: $start) { ForEach(Self.times, id: \.self) { Text($0).tag($0) } }
-                        .disabled(allDay)
-                        .onChange(of: start) { _, now in till = Self.plus(now, 60) }
-                    Picker("終了", selection: $till) { ForEach(Self.times, id: \.self) { Text($0).tag($0) } }
-                        .disabled(allDay)
-                    // **「日をまたぐ」と「いつまで」**（依頼 699・利用者が文言を決めた）。
-                    //
-                    // 「何日もつづく」「終わりの日」という文言は使わない。**「終わりの日」は世の終わりに読める**ため。
-                    // また、「何日もつづく」は否定的な印象を与えるため。
-                    // 「日をまたぐ」なら、終日の数日間の予定も、22:00〜翌 02:00 のような
-                    // 夜をまたぐ予定も、同じ文言で表せる。
-                    //
-                    // **項目を折りたたまない**（利用者が案甲を選択）。アラームは
-                    // 予定の登録のついでに付けるもので、1回タップしないと表示されない場所に置くと
-                    // 使われないため。すべての項目を表示しても1画面に収まる。
-                    Toggle("日をまたぐ", isOn: $manyDays)
-                    if manyDays {
-                        DatePicker("いつまで", selection: $until, displayedComponents: .date)
-                    }
-                } footer: {
-                    if !said.isEmpty { Text(said).foregroundStyle(.red) }
-                }
+                timeSection
                 Section {
                     Picker("アラーム", selection: $alarm) {
                         ForEach(Self.alarms, id: \.self) { Text($0).tag($0) }
@@ -1402,6 +1345,80 @@ struct EventForm: View {
                 // 選択した色が通知せずに次の予定にも付くと、利用者が気づかないまま
                 // 色の意味が崩れるため。
                 color = ""
+            }
+        }
+    }
+
+    /// 終日・開始・終了・繰り返しの区画。
+    @ViewBuilder
+    private var timeSection: some View {
+        Section {
+            Toggle("終日", isOn: $allDay)
+            Picker("開始", selection: $start) { ForEach(Self.times, id: \.self) { Text($0).tag($0) } }
+                .disabled(allDay)
+                .onChange(of: start) { _, now in till = Self.plus(now, 60) }
+            Picker("終了", selection: $till) { ForEach(Self.times, id: \.self) { Text($0).tag($0) } }
+                .disabled(allDay)
+            // **「日をまたぐ」と「いつまで」**（依頼 699・利用者が文言を決めた）。
+            //
+            // 「何日もつづく」「終わりの日」という文言は使わない。**「終わりの日」は世の終わりに読める**ため。
+            // また、「何日もつづく」は否定的な印象を与えるため。
+            // 「日をまたぐ」なら、終日の数日間の予定も、22:00〜翌 02:00 のような
+            // 夜をまたぐ予定も、同じ文言で表せる。
+            //
+            // **項目を折りたたまない**（利用者が案甲を選択）。アラームは
+            // 予定の登録のついでに付けるもので、1回タップしないと表示されない場所に置くと
+            // 使われないため。すべての項目を表示しても1画面に収まる。
+            Toggle("日をまたぐ", isOn: $manyDays)
+            if manyDays {
+                DatePicker("いつまで", selection: $until, displayedComponents: .date)
+            }
+        } footer: {
+            if !said.isEmpty { Text(said).foregroundStyle(.red) }
+        }
+    }
+
+    /// どこに入れるか（自分の予定表かグループか）の区画。
+    @ViewBuilder
+    private var whereSection: some View {
+        // **どこに入れるかを、最初に選択させる**（依頼 545・デスクトップ版と同じ案丙）。
+        // グループカレンダーが無い場合は、選択肢が無いため表示しない。
+        if canGroup {
+            Section("どこに入れる") {
+                Picker("どこに入れる", selection: $toG) {
+                    Text("自分だけ").tag(Bool?.some(false))
+                    Text("グループと共有").tag(Bool?.some(true))
+                }
+                .pickerStyle(.segmented)
+                .labelsHidden()
+            }
+            // **だれの用事かは、グループの予定表に追加する場合だけ確認する。** ほかの人に
+            // 公開されない予定に、誰の用事かを書く意味が無いため。
+            if toG == true {
+                Section("だれの") {
+                    ForEach(known, id: \.self) { t in
+                        Button {
+                            if let i = who.firstIndex(of: t) { who.remove(at: i) } else { who.append(t) }
+                        } label: {
+                            HStack {
+                                Circle().fill(Color(hex: CalPrefs.tagColor(t)) ?? .gray)
+                                    .frame(width: 10, height: 10)
+                                Text(t).foregroundStyle(.primary)
+                                Spacer()
+                                if who.contains(t) { Image(systemName: "checkmark").foregroundStyle(.tint) }
+                            }
+                            // **行のどこをタップしても選択できるようにする。** `.plain` に
+                            // するとタップできるのは文字の部分だけになり、
+                            // 名前の右の空いた部分をタップしても何も起きないため。
+                            .contentShape(Rectangle())
+                        }
+                        // **選択していない名前を、選択した色で表示しない。**
+                        // `Button` の文字は既定で琥珀色になるため、すべての名前が
+                        // 選択されているように見える。
+                        .buttonStyle(.plain)
+                    }
+                    Button("＋ 名前を追加") { typed = ""; naming = true }
+                }
             }
         }
     }

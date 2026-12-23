@@ -34,47 +34,10 @@ enum Mesh {
 
     static func run() async -> Outcome {
         var out = Outcome()
-        // 画面を作成する（`Paper.makeUIView` と同じ構成）。
-        let paper = Paper(text: .constant(""), folder: FileManager.default.temporaryDirectory,
-                          dark: false, size: 17)
-        let hand = Paper.Hand(paper)
-        let config = WKWebViewConfiguration()
-        for name in ["wrote", "tick", "fix", "menu", "trouble", "at"] {
-            config.userContentController.add(hand, name: name)
-        }
-        config.setURLSchemeHandler(hand, forURLScheme: Paper.Waiter.scheme)
-        // **画面は表示される大きさで配置する。** 隠した画面では、選択範囲や `execCommand` が
-        // 動作しないことがあるため。代わりに、ほぼ透明にして端に配置する（試験中の画面には、ほかに何も表示しない）。
-        let web = WKWebView(frame: CGRect(x: 0, y: 0, width: 390, height: 640), configuration: config)
-        web.navigationDelegate = hand
-        web.alpha = 0.02
-        hand.web = web
-        if let on = UIApplication.shared.connectedScenes
-            .compactMap({ ($0 as? UIWindowScene)?.keyWindow }).first {
-            on.addSubview(web)
-        }
-        defer { web.removeFromSuperview() }
-        web.loadHTMLString(Paper.page, baseURL: URL(string: Paper.Waiter.scheme + "://app/")!)
-
-        var up = false
-        for _ in 0..<80 {
-            if let ok = try? await web.evaluateJavaScript(
-                "typeof paperToMd === 'function' && typeof window.show === 'function'"),
-               (ok as? Bool) == true { up = true; break }
-            try? await Task.sleep(nanoseconds: 100_000_000)
-        }
-        out.ran += 1
-        guard up else {
-            out.bad.append(("iPhone の総当たり：画面の作成", "paper.js か window.show が読み込まれていません"))
-            return out
-        }
-        do {
-            _ = try await web.evaluateJavaScript(
-                "window.__mmd = \(Paper.mmdOptions(dark: false)); " + script + " true")
-        } catch {
-            out.bad.append(("iPhone の総当たり：スクリプトの読み込み", why(error)))
-            return out
-        }
+        // hand は画面からの通知の受信処理で、総当たりが終わるまで残す。
+        let (web, hand) = makeWeb()
+        defer { web.removeFromSuperview(); withExtendedLifetime(hand) {} }
+        guard await load(web, &out) else { return out }
 
         // 操作を 1 つずつ実行する。
         guard let plan = (try? await web.callAsyncJavaScript(
@@ -89,59 +52,29 @@ enum Mesh {
                   let whereAt = c["where"] as? String, let op = c["op"] as? String
             else { continue }
             let name = "iPhone の総当たり：\(target) / \(whereAt) / \(op)"
-            out.ran += 1
             let html = (try? Cian.call("html", ["text": md]))?["html"] as? String ?? ""
-            if html.isEmpty { out.bad.append((name, "core が HTML を作成できません")); continue }
-            do {
-                let got = try await web.callAsyncJavaScript(
-                    "return await __mesh.run(html, md, text, kind, where, op)",
-                    arguments: ["html": html, "md": md, "text": text, "kind": kind,
-                                "where": whereAt, "op": op],
-                    contentWorld: .page)
-                let d = got as? [String: Any] ?? [:]
-                if let bad = d["why"] as? [String], !bad.isEmpty {
-                    out.bad.append((name, bad.joined(separator: " / ")))
-                }
-                if sameAnywhere.contains(op), let after = d["md"] as? String {
-                    seen["\(target) / \(op)", default: [:]][whereAt] = after
-                }
-            } catch {
-                out.bad.append((name, "スクリプトでエラーが発生しました: " + why(error)))
+            if html.isEmpty { out.ran += 1; out.bad.append((name, "core が HTML を作成できません")); continue }
+            let d = await runOne(web, name, "return await __mesh.run(html, md, text, kind, where, op)",
+                                 ["html": html, "md": md, "text": text, "kind": kind, "where": whereAt, "op": op], &out)
+            if sameAnywhere.contains(op), let after = d["md"] as? String {
+                seen["\(target) / \(op)", default: [:]][whereAt] = after
             }
         }
         // 段落の先頭の `# ` と `- [ ] ` を、入力した時点で形にする（依頼 805）。
         let shapeMd = "上の段落。\n\nあ\n"
         let shapeHtml = (try? Cian.call("html", ["text": shapeMd]))?["html"] as? String ?? ""
         for (mark, want) in [("#", "# "), ("##", "## "), ("- [ ]", "- [ ] ")] {
-            let name = "iPhone の総当たり：段落の先頭で「\(mark)」のあとに空白を入力する"
-            out.ran += 1
-            do {
-                let got = try await web.callAsyncJavaScript(
-                    "return await __mesh.runShape(html, md, mark, want)",
-                    arguments: ["html": shapeHtml, "md": shapeMd, "mark": mark, "want": want], contentWorld: .page)
-                if let bad = (got as? [String: Any])?["why"] as? [String], !bad.isEmpty {
-                    out.bad.append((name, bad.joined(separator: " / ")))
-                }
-            } catch {
-                out.bad.append((name, "スクリプトでエラーが発生しました: " + why(error)))
-            }
+            _ = await runOne(web, "iPhone の総当たり：段落の先頭で「\(mark)」のあとに空白を入力する",
+                             "return await __mesh.runShape(html, md, mark, want)",
+                             ["html": shapeHtml, "md": shapeMd, "mark": mark, "want": want], &out)
         }
         // 項目を2つ選択して文字を入力する（依頼 770）。
         let listMd = "- ひとつ\n- ふたつ\n  - 入れ子\n- みっつ\n"
         let listHtml = (try? Cian.call("html", ["text": listMd]))?["html"] as? String ?? ""
         for op in ["あ", "絵文字"] {
-            let name = "iPhone の総当たり：項目を2つ選択して / \(op)"
-            out.ran += 1
-            do {
-                let got = try await web.callAsyncJavaScript(
-                    "return await __mesh.runSel(html, md, op)",
-                    arguments: ["html": listHtml, "md": listMd, "op": op], contentWorld: .page)
-                if let bad = (got as? [String: Any])?["why"] as? [String], !bad.isEmpty {
-                    out.bad.append((name, bad.joined(separator: " / ")))
-                }
-            } catch {
-                out.bad.append((name, "スクリプトでエラーが発生しました: " + why(error)))
-            }
+            _ = await runOne(web, "iPhone の総当たり：項目を2つ選択して / \(op)",
+                             "return await __mesh.runSel(html, md, op)",
+                             ["html": listHtml, "md": listMd, "op": op], &out)
         }
         // 行のどこで実行しても同じ結果かを確認する。
         for (key, byWhere) in seen where byWhere.count > 1 {
@@ -153,6 +86,70 @@ enum Mesh {
             }
         }
         return out
+    }
+
+    /// 総当たりに使う画面を、`Paper.makeUIView` と同じ構成で作る。
+    /// 隠した画面では選択範囲や `execCommand` が動作しないことがあるため、ほぼ透明にして画面の端に置く。
+    private static func makeWeb() -> (WKWebView, Paper.Hand) {
+        let paper = Paper(text: .constant(""), folder: FileManager.default.temporaryDirectory,
+                          dark: false, size: 17)
+        let hand = Paper.Hand(paper)
+        let config = WKWebViewConfiguration()
+        for name in ["wrote", "tick", "fix", "menu", "trouble", "at"] {
+            config.userContentController.add(hand, name: name)
+        }
+        config.setURLSchemeHandler(hand, forURLScheme: Paper.Waiter.scheme)
+        let web = WKWebView(frame: CGRect(x: 0, y: 0, width: 390, height: 640), configuration: config)
+        web.navigationDelegate = hand
+        web.alpha = 0.02
+        hand.web = web
+        if let on = UIApplication.shared.connectedScenes
+            .compactMap({ ($0 as? UIWindowScene)?.keyWindow }).first {
+            on.addSubview(web)
+        }
+        web.loadHTMLString(Paper.page, baseURL: URL(string: Paper.Waiter.scheme + "://app/")!)
+        return (web, hand)
+    }
+
+    /// paper.js が読み込まれるまで待ち、総当たりのスクリプトを読み込む。失敗した場合は out に記録して false を返す。
+    private static func load(_ web: WKWebView, _ out: inout Outcome) async -> Bool {
+        var up = false
+        for _ in 0..<80 {
+            if let ok = try? await web.evaluateJavaScript(
+                "typeof paperToMd === 'function' && typeof window.show === 'function'"),
+               (ok as? Bool) == true { up = true; break }
+            try? await Task.sleep(nanoseconds: 100_000_000)
+        }
+        out.ran += 1
+        guard up else {
+            out.bad.append(("iPhone の総当たり：画面の作成", "paper.js か window.show が読み込まれていません"))
+            return false
+        }
+        do {
+            _ = try await web.evaluateJavaScript(
+                "window.__mmd = \(Paper.mmdOptions(dark: false)); " + script + " true")
+        } catch {
+            out.bad.append(("iPhone の総当たり：スクリプトの読み込み", why(error)))
+            return false
+        }
+        return true
+    }
+
+    /// 操作を1つ実行し、返された why を失敗として out に記録する。返す値は、スクリプトが返した辞書。
+    private static func runOne(_ web: WKWebView, _ name: String, _ js: String,
+                               _ args: [String: Any], _ out: inout Outcome) async -> [String: Any] {
+        out.ran += 1
+        do {
+            let got = try await web.callAsyncJavaScript(js, arguments: args, contentWorld: .page)
+            let d = got as? [String: Any] ?? [:]
+            if let bad = d["why"] as? [String], !bad.isEmpty {
+                out.bad.append((name, bad.joined(separator: " / ")))
+            }
+            return d
+        } catch {
+            out.bad.append((name, "スクリプトでエラーが発生しました: " + why(error)))
+            return [:]
+        }
     }
 
     private static func why(_ error: Error) -> String {

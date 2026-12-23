@@ -23,6 +23,14 @@ const drive = async (p, body) => {
 export async function syncWalk() {
     if (!DRIVE) return;
     await drive('/_reset', {});
+    await syncUpDown();
+    await syncEdits();
+    await syncStatus();
+    await syncRenames();
+}
+
+/// アップロード・ダウンロード（ノートと画像）と、相手の端末が置いたノート。
+async function syncUpDown() {
     await step('同期：サインイン済みに見える', `
         await loadSync();
         return syncAccount.signedIn ? true : 'サインインしていないことになっています';`, true);
@@ -99,7 +107,10 @@ export async function syncWalk() {
             if (!got.includes('iPhone で書いた。')) bad.push({ name: '同期：ファイルにも同じ文字', why: [JSON.stringify(got.slice(0, 120))] });
         } catch (e) { bad.push({ name: '同期：ファイルにも同じ文字', why: [e.message] }); }
     }
+}
 
+/// 両方の端末での修正・競合の統合と選択ボタン。
+async function syncEdits() {
     // 相手の端末がノートを修正した場合（こちらは修正していない）。
     await drive('/_put', { rel: '太郎から.md', text: '---\ncreated: 2026-09-11\n---\n\n# 太郎から\n\niPhone で書いた。\n\n直した。\n', by: '太郎の iPhone' });
     await step('同期：向こうが直したぶんが、確認なしでダウンロードされる', `
@@ -190,7 +201,10 @@ export async function syncWalk() {
             bad.push({ name: '同期：選択したあとの内容が Drive にも反映される', why: [String(JSON.stringify(one.text)).slice(0, 160)] });
         }
     }
+}
 
+/// 接続できない場合の表示・サインインの前の表示・手元での改名と移動。
+async function syncStatus() {
     // 接続できない場合は、赤い行と「接続確認する」が表示される。接続できる状態で押下すると、表示が元に戻る。
     await drive('/_break', { on: true });
     await step('同期の様子：繋がらないと赤い列に「接続確認する」', `
@@ -284,7 +298,10 @@ export async function syncWalk() {
         await reload({ quiet: true });
         const r2 = await syncNow('手');
         return r2 && r2.moved === 1 ? true : JSON.stringify(r2);`, true);
+}
 
+/// 相手の端末での改名と削除・手元での削除・受け取った共有フォルダ。
+async function syncRenames() {
     // 相手の端末で改名すると、こちらのファイルも改名される。
     await drive('/_move', { rel: '太郎から.md', to: '太郎のメモ.md' });
     await drive('/_put', { rel: '太郎のメモ.md', text: '---\ncreated: 2026-09-11\n---\n\n# 太郎のメモ\n\niPhone で書いた。\n\n直した。\n', by: '太郎の iPhone' });

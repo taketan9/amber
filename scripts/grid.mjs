@@ -7,6 +7,7 @@
  *     QUICK=1 …                    # 通常のノートの主な行だけを実行する（約10分の1）
  *     ONLY='Backspace|絵文字' …     # 項目の名前で絞り込む（正規表現）
  *     GRID_OUT=…                   # 報告を書き出すフォルダ（初期設定は $TMPDIR/amber-grid-out）
+ *     STALL=300                    # 項目が進まない場合に、失敗として終わるまでの秒数（初期設定は 300 秒）
  *
  * **必要な理由。** 「行の端で正しく入力できるなら、行の途中でも正しく入力できる」とは限らない
  * （依頼 461 では、絵文字がノートの先頭に入った）。`walk.sh` は1つの操作を1つの場所で実行する。
@@ -30,7 +31,7 @@
  * 当てはまらない。このスクリプトから渡す文字列は `JSON.stringify` で囲んで `${}` に埋め込む。
  * 埋め込んだ文字列はそのまま渡るため、エスケープした改行も正しく渡る。
  */
-import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
+import { readFileSync, writeFileSync, mkdirSync, statfsSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -85,8 +86,32 @@ ws.onclose = async (ev) => {
     for (const [, go] of waits) go({ error: { message: 'デスクトップ版が終了しました（Electron が異常終了したか、閉じられました）' } });
     waits.clear();
 };
+/// 1件の項目を始めるたびに呼び出し、進まない時間の計測を 0 に戻す。
+let idle = 0;
+let doing = '（開始前）';
+function tick(name) { idle = 0; doing = name; }
+
+/// 項目が STALL 秒進まない場合は、待っている問い合わせを失敗にし、報告を書き出して終わる。
+/// 本体が OS の警告ダイアログを開くと、`Input` の応答が返らないためである。
+const STALL = Number(process.env.STALL || 300);
+let stalled = null;
+// Mac のスリープを進まない時間に含めないため、時刻の差ではなくタイマーの回数で数える。
+const guard = setInterval(() => {
+    idle += 1;
+    if (stalled || idle < STALL) return;
+    const disk = statfsSync(here);
+    const free = Math.round(disk.bavail * disk.bsize / 1e6);
+    stalled = `${STALL} 秒進まないため中止しました（止まった項目: ${doing}・ディスクの空き ${free}MB）`;
+    console.log('  ✗ ' + stalled);
+    gone = true;
+    for (const [, go] of waits) go({ error: { message: stalled } });
+    waits.clear();
+    // 失敗にしても報告まで進まない場合に備え、60秒後に終了する。
+    setTimeout(() => process.exit(1), 60000).unref();
+}, 1000);
+
 const send = (method, params) => new Promise((go) => {
-    if (gone) { go({ error: { message: 'デスクトップ版が終了しました' } }); return; }
+    if (gone) { go({ error: { message: stalled || 'デスクトップ版が終了しました' } }); return; }
     const n = ++id;
     waits.set(n, go);
     try { ws.send(JSON.stringify({ id: n, method, params })); } catch (e) { waits.delete(n); go({ error: { message: e.message } }); }
@@ -116,6 +141,14 @@ async function call(src) {
     const r = await run('return ' + src);
     if (r.bad) return { bad: r.bad };
     return r.value === undefined ? {} : r.value;
+}
+
+// 画面のファイルの読み込みが終わるまで待つ。読み込みの前に始めると、`reload` が見つからずに失敗するためである。
+for (let i = 0; i < 120; i += 1) {
+    const r = await send('Runtime.evaluate', {
+        expression: "document.readyState === 'complete' && typeof reload === 'function'", returnByValue: true });
+    if (r.result?.result?.value === true) break;
+    await sleep(250);
 }
 
 // アプリの中で動く部分（grid-page.js）を読み込ませる。
@@ -341,6 +374,16 @@ function diff(a, b) {
 
 /// 決まりのとおりかを判断する。`true` は合格、文字列は失敗の理由、`undefined` は決まりが無い（見たまま）ことを表す。
 function expect(c) {
+    const x = expectContext(c);
+    for (const judge of [expectTyping, expectDelete, expectEnter, expectButtons, expectInsert]) {
+        const r = judge(x);
+        if (r !== undefined) return r;
+    }
+    return undefined;
+}
+
+/// expect の判断に使う値と、判断を組み立てる関数をまとめて返す。
+function expectContext(c) {
     const { op, kind, where, before, st } = c;
     const md = st.md;
     const unchanged = same(md, before.md);
@@ -407,7 +450,12 @@ function expect(c) {
         }
         return stay('引用の最初か最後で Enter を押下した');
     };
+    return { op, kind, where, before, st, md, unchanged, bt, lt, pos, text, PARA, LIST, CELL, ins, stay, line, keepList, dent, has, listEnter, quoteEnterRule };
+}
 
+/// 文字の入力・書式のあとの入力・取り消し・矢印・Tab の決まり。
+function expectTyping(x) {
+    const { op, kind, where, before, st, md, unchanged, bt, lt, pos, text, PARA, LIST, CELL, ins, stay, line, keepList, dent, has, listEnter, quoteEnterRule } = x;
     switch (op) {
         case 'あ': return ins('あ');
         case '絵文字': return ins('😀');
@@ -452,6 +500,14 @@ function expect(c) {
             if (kind === 'pad') return lt === bt.slice(1) ? true : `インデントが外れていません: ${show(lt)}`;
             return stay('外すインデントが無い');
         }
+        default: return undefined;
+    }
+}
+
+/// Backspace と Delete の決まり。
+function expectDelete(x) {
+    const { op, kind, where, before, st, md, unchanged, bt, lt, pos, text, PARA, LIST, CELL, ins, stay, line, keepList, dent, has, listEnter, quoteEnterRule } = x;
+    switch (op) {
         case 'Backspace': {
             if (where !== 'head') {
                 if (pos === 0) return stay('消す文字が無い');
@@ -511,6 +567,14 @@ function expect(c) {
             const want = bt.slice(0, pos) + bt.slice(pos + 1);
             return lt === want ? true : `1文字消えるべきですが: ${show(bt)} → ${show(lt)}`;
         }
+        default: return undefined;
+    }
+}
+
+/// Enter と ⇧Enter の決まり。
+function expectEnter(x) {
+    const { op, kind, where, before, st, md, unchanged, bt, lt, pos, text, PARA, LIST, CELL, ins, stay, line, keepList, dent, has, listEnter, quoteEnterRule } = x;
+    switch (op) {
         case 'Enter': {
             if (kind === 'h' || kind === 'h1only') {
                 if (where !== 'mid') return stay('見出しの端で Enter を押下した');
@@ -558,6 +622,14 @@ function expect(c) {
             if (kind === 'empty') return stay('空の画面で ⇧Enter を押下した');
             return undefined;
         }
+        default: return undefined;
+    }
+}
+
+/// 見出し・リスト・引用のボタンの決まり。
+function expectButtons(x) {
+    const { op, kind, where, before, st, md, unchanged, bt, lt, pos, text, PARA, LIST, CELL, ins, stay, line, keepList, dent, has, listEnter, quoteEnterRule } = x;
+    switch (op) {
         case '見出し': {
             if (kind === 'empty') return stay('空の画面では、文字を打つまで書かない');
             if (kind === 'pad') return line('# ' + bt.slice(1));
@@ -641,6 +713,14 @@ function expect(c) {
             if (kind === 'empty') return stay('空の画面では、文字を打つまで書かない');
             return undefined;
         }
+        default: return undefined;
+    }
+}
+
+/// 書式・リンク・表・HTML の貼り付け・セルの押下の決まり。
+function expectInsert(x) {
+    const { op, kind, where, before, st, md, unchanged, bt, lt, pos, text, PARA, LIST, CELL, ins, stay, line, keepList, dent, has, listEnter, quoteEnterRule } = x;
+    switch (op) {
         case '太字': case '斜体': case '取り消し線': return stay('選択せずに書式を押下した');
         case 'リンク': case '表': case '水平線': case '注記': {
             const put = { 'リンク': '[リンクの文字](https://)', '表': '| 見出し | 見出し |', '水平線': '---', '注記': '> [!NOTE]' }[op];
@@ -694,11 +774,22 @@ function expect(c) {
     }
 }
 
+
 /// 範囲を選択してから操作したときの決まりのとおりかを判断する（`expect` と同じ戻り値）。
 ///
 /// 決まりは PAPER.ja.md 六章の丙と庚（B-9〜B-14・C-3〜C-6・依頼 770・771・775・777）である。
 /// 保存された文字の全体ではなく、決まりで決まる部分の文字列を確認する。
 function expectSel(label, op, before, md) {
+    const x = expectSelContext(label, op, before, md);
+    for (const judge of [selDress, selBlocks, selTyped]) {
+        const r = judge(x);
+        if (r !== undefined) return r;
+    }
+    return undefined;
+}
+
+/// expectSel の判断に使う値と関数をまとめて返す。
+function expectSelContext(label, op, before, md) {
     const body = md.slice(bodyStart(md));
     const want = (parts, why) => {
         for (const p of parts) if (!md.includes(p)) return `${why}べきですが（${show(p)} がありません）: ${diff(before.md, md).text}`;
@@ -716,7 +807,12 @@ function expectSel(label, op, before, md) {
     const DRESS = { '太字': '**', '斜体': '*', '取り消し線': '~~' };
     // 選択した範囲を削除して、入力した文字（なければ空）を入れたときに残る文字列（B-12・B-13・C-5）。
     const typed = { 'あ': 'あ', '文字を貼る': '貼った文字', '絵文字': '😀', 'Backspace': '', 'Delete': '', 'Enter': '' }[op];
+    return { label, op, before, md, body, want, none, both, stay, TABLE, FENCE, LONG, DRESS, typed };
+}
 
+/// 範囲を選択して太字・斜体・取り消し線を押下したときの決まり。
+function selDress(x) {
+    const { label, op, before, md, body, want, none, both, stay, TABLE, FENCE, LONG, DRESS, typed } = x;
     if (DRESS[op]) {
         const m = DRESS[op];
         // ブロックごと・項目ごと・セルごとに記号を閉じる。太字だけは、見出しと表の見出しの行を対象から外す（B-14）。
@@ -738,6 +834,12 @@ function expectSel(label, op, before, md) {
             default: return undefined;
         }
     }
+    return undefined;
+}
+
+/// 範囲を選択して見出し・箇条書き・チェックリスト・引用を押下したときの決まり。
+function selBlocks(x) {
+    const { label, op, before, md, body, want, none, both, stay, TABLE, FENCE, LONG, DRESS, typed } = x;
     if (op === '見出し') {
         switch (label) {
             case '段落の一部': return want(['# ' + LONG], '段落が見出しになる');
@@ -809,6 +911,12 @@ function expectSel(label, op, before, md) {
             default: return undefined;
         }
     }
+    return undefined;
+}
+
+/// 範囲を選択して文字の入力・削除・Enter をしたときの決まり。
+function selTyped(x) {
+    const { label, op, before, md, body, want, none, both, stay, TABLE, FENCE, LONG, DRESS, typed } = x;
     if (typed !== undefined) {
         // 選択した範囲を削除し、最初のブロックの種類を残す。Backspace・Delete・文字の入力・Enter で、
         // 削除のしかたは同じにする（依頼 770・B-12・B-13・C-3・C-5）。
@@ -842,6 +950,7 @@ function expectSel(label, op, before, md) {
     }
     return undefined;
 }
+
 
 /// 「コード」画面の書式のボタンの決まりのとおりかを判断する（PAPER.ja.md 六章の庚の B-1〜B-3・A-12〜A-17・C-6・C-10〜C-13）。
 ///
@@ -983,6 +1092,7 @@ async function oneCase(fx, target, where, op, opt) {
     const [label, text, kind] = target;
     const name = `[${fx.name}] ${label} / ${WHERE_JA[where]} / ${op}`;
     if (ONLY && !ONLY.test(name)) return;
+    tick(name);
     await setBody({ ...fx, md: canon[fx.name].slice(bodyStart(canon[fx.name])) });
     const spot = await call('__g.spot(' + q(text) + ', ' + q(where) + ')');
     if (spot.bad) { record({ fx: fx.name, target: label, where, op, why: [spot.bad] }); return; }
@@ -1086,7 +1196,7 @@ for (const fx of FIXTURES) {
                     console.log('  ✗ ' + name + '：スクリプトが失敗しました: ' + e.message);
                     // **デスクトップ版が応答しなくなった場合は、このノートの残りの項目を実行しない。**
                     // 同じ失敗を何百件も記録しても、原因の調査に役立たないため。
-                    if (gone) { console.log('  ！ デスクトップ版が終了したため、ここで中止します'); break walkFixture; }
+                    if (gone) { console.log('  ！ デスクトップ版が応答しないため、ここで中止します'); break walkFixture; }
                     if (/返ってきません/.test(e.message) && ++stuck >= 2) {
                         console.log(`  ！ [${fx.name}] デスクトップ版から応答が返ってこないため、残りの項目を実行しません`);
                         break walkFixture;
@@ -1120,10 +1230,8 @@ for (const fx of FIXTURES) {
     }
 }
 
-async function rest() {
-if (gone) return;
-// 二。選択してから操作する
-if (!QUICK) {
+/// 二。選択してから操作する。
+async function selWalk() {
     console.log('二。表示画面：選択してから操作');
     const fx = FIXTURES[0];
     const ALL = ['見出し', '書式のない長い段落', 'ひとつ', 'ふたつ', '入れ子', 'みっつ', '一番', '二番',
@@ -1133,6 +1241,7 @@ if (!QUICK) {
         for (const op of SEL_OPS) {
             const name = `[選ぶ] ${label} / ${op}`;
             if (ONLY && !ONLY.test(name)) continue;
+            tick(name);
             if (!canon[fx.name]) await prime(fx);
             await setBody({ ...fx, md: canon[fx.name].slice(bodyStart(canon[fx.name])) });
             const sel = a === '*' ? await call('__g.selectAll()')
@@ -1213,8 +1322,8 @@ if (!QUICK) {
     }
 }
 
-// 三。並べて表示で、表示画面の側に入力する
-if (!QUICK) {
+/// 三。並べて表示で、表示画面の側に入力する。
+async function splitWalk() {
     console.log('三。並べて表示：表示画面の側');
     const fx = FIXTURES[0];
     const SPLIT_OPS = ['見出し', '太字→あ', '絵文字', 'Enter', 'Tab', 'Backspace', 'チェックリスト'];
@@ -1223,6 +1332,7 @@ if (!QUICK) {
             const target = NORMAL_TARGETS.find((t) => t[0] === '段落');
             const name = `[並べて] ${target[0]} / ${WHERE_JA[where]} / ${op}`;
             if (ONLY && !ONLY.test(name)) continue;
+            tick(name);
             if (!canon[fx.name]) await prime(fx);
             await setBody({ ...fx, md: canon[fx.name].slice(bodyStart(canon[fx.name])) });
             await call('await setView(' + q('split') + ')');
@@ -1275,8 +1385,8 @@ if (!QUICK) {
     }
 }
 
-// 四。コード画面で、位置 × 書式のボタン
-if (!QUICK) {
+/// 四。コード画面で、位置 × 書式のボタン。
+async function codeWalk() {
     console.log('四。コード画面：位置 × 書式のボタン');
     const fx = FIXTURES[0];
     if (!canon[fx.name]) await prime(fx);
@@ -1291,6 +1401,7 @@ if (!QUICK) {
             for (const where of WHERES) {
                 const name = `[コード] ${target[0]} / ${WHERE_JA[where]} / ${op}`;
                 if (ONLY && !ONLY.test(name)) continue;
+                tick(name);
                 // エディタの内容を元に戻す。確認するのはエディタの文字列だけのため、保存はしない。
                 await call('(loading = true, editor.setValue(' + q(base) + '), loading = false, true)');
                 const spot = await call('__g.codeSpot(' + q(target[1]) + ', ' + q(where) + ')');
@@ -1349,6 +1460,12 @@ if (!QUICK) {
     await call('await setView(' + q('read') + ')');
 }
 
+/// 二〜四の章（選択してから操作・並べて表示・コード画面）を順に実行する。QUICK の場合は実行しない。
+async function rest() {
+    if (gone || QUICK) return;
+    await selWalk();
+    await splitWalk();
+    await codeWalk();
 }
 try {
     await rest();
@@ -1358,6 +1475,9 @@ try {
 }
 // 後片付けとして、総当たりのノートを元の文字列に戻す（デスクトップ版が応答しない場合は戻さない）。
 try { await setBody({ ...FIXTURES[0], md: 'ここは総当たりが使うノートです。' }); } catch { /* 戻せなくても報告は書き出す */ }
+
+clearInterval(guard);
+if (stalled) record({ fx: 'スクリプト', target: '-', where: '-', op: '-', why: [stalled], name: '[スクリプト] 進まないため中止した' });
 
 /* 報告 */
 

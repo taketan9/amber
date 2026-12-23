@@ -154,237 +154,15 @@ struct Where: View {
     var body: some View {
         NavigationStack {
             List {
-                // **保存ディレクトリ**（依頼 511・デスクトップ版の ⚙「保存ディレクトリの追加・変更・削除」と
-                // 同じ 3 段の画面）。一覧 → 1 つの保存ディレクトリ → 同期先／名前／場所／削除の順に開く。
-                // 同期の有効と無効の切り替えも、ここで行う。
-                Section {
-                    ForEach(store.places) { p in
-                        NavigationLink {
-                            PlaceSheet(store: store, id: p.id, choose: { dismiss(); choose(p.id) })
-                        } label: {
-                            HStack {
-                                VStack(alignment: .leading, spacing: 2) {
-                                    Text(p.name)
-                                    Text(store.trail(of: p).joined(separator: " › ") + " ・ "
-                                         + (p.sync == "drive" ? "Google Drive" : "同期しない")
-                                         + (store.placeTrouble[p.id] != nil ? " ・ 見つかりません" : ""))
-                                        .font(.caption2).foregroundStyle(.secondary).lineLimit(2)
-                                }
-                                Spacer()
-                                Text("\(store.notes.filter { $0.root == (store.url(of: p)?.path ?? "\u{0}") }.count) 件")
-                                    .font(.caption).foregroundStyle(.secondary)
-                            }
-                        }
-                    }
-                    Button {
-                        dismiss()
-                        choose(nil)
-                    } label: {
-                        Label("保存ディレクトリを追加", systemImage: "folder.badge.plus")
-                    }
-                } header: {
-                    Text("保存ディレクトリの追加・変更・削除")
-                } footer: {
-                    // **フォルダの選択画面での探し方を、ここに具体的に書く。** 利用者は、どこに
-                    // 保存ディレクトリがあるかを探せずに困ることが多い（本人の指摘）。クラウドのサービスの
-                    // フォルダは、どれも選択画面の何段か下にあり、利用者が見当を付けにくい場所にあるためである。
-                    Text("ノートを保存するフォルダです。複数のフォルダを追加できます。同期先はフォルダごとに選択できます（iCloud と OneDrive には今後対応します）。\n\n選択画面が開いたら、左上の「ブラウズ」から探します。iCloud Drive は一覧にそのまま表示され、Google Drive / Dropbox は「場所」の下に表示されます。表示されない場合は、「…」→「サイドバーを編集」でオンにしてください（「ファイル」アプリ側の設定です）。パソコン版の ambər に同じフォルダを指定すると、両方から同じノートを編集できます。")
-                }
+                dirsSection
 
-                Section {
-                    if sync.signedIn {
-                        if let who = sync.who, !who.email.isEmpty {
-                            LabeledContent("Google", value: who.email)
-                        }
-                        LabeledContent("最終", value: sync.last.map(Syncing.hhmm) ?? "まだ")
-                        Button {
-                            Task { await sync.now("手") }
-                        } label: {
-                            Label(sync.busy ? "同期しています" : "いま同期する", systemImage: "arrow.triangle.2.circlepath")
-                        }
-                        .disabled(sync.busy)
-                        Button(role: .destructive) {
-                            Task { await sync.signOut() }
-                        } label: {
-                            Label("同期をやめる", systemImage: "xmark.circle")
-                        }
-                    } else {
-                        Button {
-                            signingIn = true
-                            Task {
-                                defer { signingIn = false }
-                                do {
-                                    let who = try await sync.signIn()
-                                    signInSaid = "Google にサインインしました" + (who.email.isEmpty ? "" : "（" + who.email + "）")
-                                } catch {
-                                    signInSaid = "サインインできませんでした: " + error.localizedDescription
-                                }
-                            }
-                        } label: {
-                            Label(signingIn ? "ブラウザで「許可」を押してください" : "Google でサインイン", systemImage: "person.crop.circle.badge.checkmark")
-                        }
-                        .disabled(signingIn)
-                    }
-                    if let said = signInSaid {
-                        Text(said).font(.footnote).foregroundStyle(.secondary)
-                    }
-                } header: {
-                    Text("同期")
-                } footer: {
-                    Text(sync.signedIn
-                         ? "Mac と同じノートを Google Drive の「ambər」フォルダで使っています。保存の三秒後・三十秒ごと・この画面に戻ったときに同期します。"
-                         : "Mac と iPhone で同じノートを使えるようにします。ambər が操作するのは、ambər が作成したファイルのみです。")
-                }
+                syncSection
 
-                Section {
-                    // **Web から取り込む**（依頼 421 の乙・デスクトップ版と同じ）。
-                    //
-                    // **ボタンをタップしただけでは、クリップボードを読み取らない**（依頼 442）。
-                    // 読み取ると、iOS が毎回「ペーストしてよいか」を確認し、amber の文言ではない
-                    // ダイアログが先に 1 つ表示されるためである。ペーストするかどうかは、
-                    // 利用者がシートの中で決める。
-                    Button {
-                        clipUrl = ""
-                        clipping = true
-                    } label: {
-                        Label("Web からインポート", systemImage: "safari")
-                    }
-                    Button {
-                        dismiss()
-                        bringIn()
-                    } label: {
-                        Label("インポート", systemImage: "square.and.arrow.down")
-                    }
-                    Button {
-                        dismiss()
-                        openOutside()
-                    } label: {
-                        Label("ほかの場所のノートを開く", systemImage: "doc.badge.ellipsis")
-                    }
-                    // 「バックアップ」から戻す操作。作成するだけで戻せない zip は、
-                    // バックアップとして使えないためである。
-                    Button {
-                        dismiss()
-                        restore()
-                    } label: {
-                        Label("バックアップから戻す", systemImage: "clock.arrow.circlepath")
-                    }
-                    // **使われていない画像の削除**（依頼 449）。画像を貼ったノートを削除しても、
-                    // 画像は `attachments/` に残る。ほかに削除する手段が無いと、
-                    // フォルダの容量だけが増えるためである。
-                    Button {
-                        feeding = true
-                    } label: {
-                        Label("カレンダー設定追加", systemImage: "calendar.badge.plus")
-                    }
-                    Button {
-                        sparing = true
-                    } label: {
-                        Label("使われていない画像", systemImage: "photo.badge.checkmark")
-                    }
-                    // バックアップの範囲を利用者に選択させる。バックアップは、アプリの入れ直しの前・
-                    // フォルダを誰かに渡す前・整理の前など、何かの*前*に行うもので、
-                    // それぞれ必要な範囲が異なるためである。
-                    Menu {
-                        Button("すべて") { make("all", "") }
-                        if !store.allBooks.isEmpty {
-                            Menu("フォルダ") {
-                                ForEach(store.allBooks, id: \.self) { b in
-                                    Button(b) { make("book", b) }
-                                }
-                            }
-                        }
-                        if !store.allTags.isEmpty {
-                            Menu("タグ") {
-                                ForEach(store.allTags, id: \.self) { t in
-                                    Button("#\(t)") { make("tag", t) }
-                                }
-                            }
-                        }
-                    } label: {
-                        Label("バックアップ", systemImage: "square.and.arrow.up")
-                    }
-                } header: {
-                    Text("バックアップとインポート")
-                } footer: {
-                    Text("取り込んだ .md は、このフォルダに写されます。元のファイルはそのまま。同じ名前があるときは番号を付けて、いまあるノートは上書きしません。\n\n「不要添付削除」は、どのノートも使っていない画像を小さく見て、選んでゴミ箱へ。")
-                }
+                backupSection
 
-                // **はじめの案内を、もう一度表示する手段**（依頼 656）。はじめの案内は一度しか表示されず、
-                // 「次へ」をタップして進める作りのため、読まずに進めた利用者が
-                // もう一度見る手段が必要である。デスクトップ版では ⌘⇧P の「はじめの案内」で表示する。
-                Section {
-                    Button {
-                        dismiss()
-                        // 設定の画面が完全に閉じてから案内を開始する。重ねて開始すると、閉じる
-                        // アニメーションの間に案内が表示され、指す場所の位置がずれるためである。
-                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
-                            Tour.shared.start(office: false, forced: true)
-                        }
-                    } label: {
-                        Label("はじめの案内", systemImage: "hand.point.up.left")
-                    }
-                } footer: {
-                    Text("予定表・ノート・共有・フォルダ・書く道具を、順に案内します。何度タップしても同じ案内が表示されます。")
-                }
+                helpSections
 
-                Section {
-                    Button {
-                        let n = store.addWelcome()
-                        added = n
-                    } label: {
-                        Label("サンプルのノートを入れる", systemImage: "sparkles")
-                    }
-                } footer: {
-                    Text("Markdown の書き方・『覚悟の磨き方』・ストラテジーパターンの三枚を、いま見ているフォルダの直下に置きます（フォルダもタグも作りません）。同じ名前があるものは飛ばすので、二度押しても増えません。")
-                }
-
-                Section {
-                    Toggle("自動保存", isOn: $autosave)
-                } footer: {
-                    Text("オフにすると、編集画面に「保存」が表示されます。オフの場合も、画面を離れるときに一度だけ確認します。")
-                }
-
-                // **デスクトップ版の ⚙ の設定にある 2 つの項目を、iPhone 版にも置く。**
-                // Markdown の記号の書き方を知らない利用者が、最初に困るのが書き方であり、
-                // 書式のボタンの列のほかに調べる手段が必要なためである。
-                Section {
-                    NavigationLink {
-                        Syntax()
-                    } label: {
-                        Label("マークダウンの書き方", systemImage: "text.book.closed")
-                    }
-                    NavigationLink {
-                        About(store: store)
-                    } label: {
-                        Label("ambər について", systemImage: "info.circle")
-                    }
-                } header: {
-                    Text("困ったとき")
-                }
-
-                Section {
-                    // **デスクトップ版の「テーマ」と同じ 1 つの一覧にする**（文言もデスクトップ版に合わせる・本人の指示）。
-                    // 一覧は、琥珀の 3 つ（OS に合わせる・明るい・暗い）と、cian と同じ 21 種類の配色である。
-                    // 琥珀を選択すると `look` に、配色を選択すると `palette` に保存する（明暗はその配色に従う）。
-                    Picker("テーマ", selection: themeKey) {
-                        Text("琥珀（OS に合わせる）").tag("")
-                        Text("琥珀（明るい）").tag("amber-light")
-                        Text("琥珀（暗い）").tag("amber-dark")
-                        ForEach(Palettes.all, id: \.name) { Text($0.label).tag($0.name) }
-                    }
-                    // **文字の大きさの設定は、デスクトップ版にもある**（⌘+ / ⌘−）。iPhone 版にだけ
-                    // 無いと、同じノートの読みやすさが端末によって異なるためである。
-                    Picker("文字の大きさ", selection: $font) {
-                        ForEach(Size.allCases) { Text($0.label).tag($0) }
-                    }
-                } header: {
-                    Text("テーマ")
-                } footer: {
-                    // 琥珀の選択肢は 2 つではなく 3 つにする。夜になるとダークの外観になる端末が多く、
-                    // 「OS に合わせる」へ戻せない設定にすると、一度設定したあとに元へ戻せなくなるためである。
-                    Text("「琥珀（OS に合わせる）」を選択した場合は、OS がダークのときに一緒に暗くなります。")
-                }
+                themeSection
             }
             // zip は共有シートを開く前に作成済みのため、共有シートに渡すのは
             // 既に存在するファイルである。
@@ -440,6 +218,258 @@ struct Where: View {
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) { Button("閉じる") { dismiss() } }
             }
+        }
+    }
+
+    /// 保存ディレクトリの区画（追加・変更・削除）。
+    @ViewBuilder
+    private var dirsSection: some View {
+        // **保存ディレクトリ**（依頼 511・デスクトップ版の ⚙「保存ディレクトリの追加・変更・削除」と
+        // 同じ 3 段の画面）。一覧 → 1 つの保存ディレクトリ → 同期先／名前／場所／削除の順に開く。
+        // 同期の有効と無効の切り替えも、ここで行う。
+        Section {
+            ForEach(store.places) { p in
+                NavigationLink {
+                    PlaceSheet(store: store, id: p.id, choose: { dismiss(); choose(p.id) })
+                } label: {
+                    HStack {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(p.name)
+                            Text(store.trail(of: p).joined(separator: " › ") + " ・ "
+                                 + (p.sync == "drive" ? "Google Drive" : "同期しない")
+                                 + (store.placeTrouble[p.id] != nil ? " ・ 見つかりません" : ""))
+                                .font(.caption2).foregroundStyle(.secondary).lineLimit(2)
+                        }
+                        Spacer()
+                        Text("\(store.notes.filter { $0.root == (store.url(of: p)?.path ?? "\u{0}") }.count) 件")
+                            .font(.caption).foregroundStyle(.secondary)
+                    }
+                }
+            }
+            Button {
+                dismiss()
+                choose(nil)
+            } label: {
+                Label("保存ディレクトリを追加", systemImage: "folder.badge.plus")
+            }
+        } header: {
+            Text("保存ディレクトリの追加・変更・削除")
+        } footer: {
+            // **フォルダの選択画面での探し方を、ここに具体的に書く。** 利用者は、どこに
+            // 保存ディレクトリがあるかを探せずに困ることが多い（本人の指摘）。クラウドのサービスの
+            // フォルダは、どれも選択画面の何段か下にあり、利用者が見当を付けにくい場所にあるためである。
+            Text("ノートを保存するフォルダです。複数のフォルダを追加できます。同期先はフォルダごとに選択できます（iCloud と OneDrive には今後対応します）。\n\n選択画面が開いたら、左上の「ブラウズ」から探します。iCloud Drive は一覧にそのまま表示され、Google Drive / Dropbox は「場所」の下に表示されます。表示されない場合は、「…」→「サイドバーを編集」でオンにしてください（「ファイル」アプリ側の設定です）。パソコン版の ambər に同じフォルダを指定すると、両方から同じノートを編集できます。")
+        }
+    }
+
+    /// 同期の区画。
+    @ViewBuilder
+    private var syncSection: some View {
+        Section {
+            if sync.signedIn {
+                if let who = sync.who, !who.email.isEmpty {
+                    LabeledContent("Google", value: who.email)
+                }
+                LabeledContent("最終", value: sync.last.map(Syncing.hhmm) ?? "まだ")
+                Button {
+                    Task { await sync.now("手") }
+                } label: {
+                    Label(sync.busy ? "同期しています" : "いま同期する", systemImage: "arrow.triangle.2.circlepath")
+                }
+                .disabled(sync.busy)
+                Button(role: .destructive) {
+                    Task { await sync.signOut() }
+                } label: {
+                    Label("同期をやめる", systemImage: "xmark.circle")
+                }
+            } else {
+                Button {
+                    signingIn = true
+                    Task {
+                        defer { signingIn = false }
+                        do {
+                            let who = try await sync.signIn()
+                            signInSaid = "Google にサインインしました" + (who.email.isEmpty ? "" : "（" + who.email + "）")
+                        } catch {
+                            signInSaid = "サインインできませんでした: " + error.localizedDescription
+                        }
+                    }
+                } label: {
+                    Label(signingIn ? "ブラウザで「許可」を押してください" : "Google でサインイン", systemImage: "person.crop.circle.badge.checkmark")
+                }
+                .disabled(signingIn)
+            }
+            if let said = signInSaid {
+                Text(said).font(.footnote).foregroundStyle(.secondary)
+            }
+        } header: {
+            Text("同期")
+        } footer: {
+            Text(sync.signedIn
+                 ? "Mac と同じノートを Google Drive の「ambər」フォルダで使っています。保存の三秒後・三十秒ごと・この画面に戻ったときに同期します。"
+                 : "Mac と iPhone で同じノートを使えるようにします。ambər が操作するのは、ambər が作成したファイルのみです。")
+        }
+    }
+
+    /// バックアップとインポートの区画。
+    @ViewBuilder
+    private var backupSection: some View {
+        Section {
+            // **Web から取り込む**（依頼 421 の乙・デスクトップ版と同じ）。
+            //
+            // **ボタンをタップしただけでは、クリップボードを読み取らない**（依頼 442）。
+            // 読み取ると、iOS が毎回「ペーストしてよいか」を確認し、amber の文言ではない
+            // ダイアログが先に 1 つ表示されるためである。ペーストするかどうかは、
+            // 利用者がシートの中で決める。
+            Button {
+                clipUrl = ""
+                clipping = true
+            } label: {
+                Label("Web からインポート", systemImage: "safari")
+            }
+            Button {
+                dismiss()
+                bringIn()
+            } label: {
+                Label("インポート", systemImage: "square.and.arrow.down")
+            }
+            Button {
+                dismiss()
+                openOutside()
+            } label: {
+                Label("ほかの場所のノートを開く", systemImage: "doc.badge.ellipsis")
+            }
+            // 「バックアップ」から戻す操作。作成するだけで戻せない zip は、
+            // バックアップとして使えないためである。
+            Button {
+                dismiss()
+                restore()
+            } label: {
+                Label("バックアップから戻す", systemImage: "clock.arrow.circlepath")
+            }
+            // **使われていない画像の削除**（依頼 449）。画像を貼ったノートを削除しても、
+            // 画像は `attachments/` に残る。ほかに削除する手段が無いと、
+            // フォルダの容量だけが増えるためである。
+            Button {
+                feeding = true
+            } label: {
+                Label("カレンダー設定追加", systemImage: "calendar.badge.plus")
+            }
+            Button {
+                sparing = true
+            } label: {
+                Label("使われていない画像", systemImage: "photo.badge.checkmark")
+            }
+            // バックアップの範囲を利用者に選択させる。バックアップは、アプリの入れ直しの前・
+            // フォルダを誰かに渡す前・整理の前など、何かの*前*に行うもので、
+            // それぞれ必要な範囲が異なるためである。
+            Menu {
+                Button("すべて") { make("all", "") }
+                if !store.allBooks.isEmpty {
+                    Menu("フォルダ") {
+                        ForEach(store.allBooks, id: \.self) { b in
+                            Button(b) { make("book", b) }
+                        }
+                    }
+                }
+                if !store.allTags.isEmpty {
+                    Menu("タグ") {
+                        ForEach(store.allTags, id: \.self) { t in
+                            Button("#\(t)") { make("tag", t) }
+                        }
+                    }
+                }
+            } label: {
+                Label("バックアップ", systemImage: "square.and.arrow.up")
+            }
+        } header: {
+            Text("バックアップとインポート")
+        } footer: {
+            Text("取り込んだ .md は、このフォルダに写されます。元のファイルはそのまま。同じ名前があるときは番号を付けて、いまあるノートは上書きしません。\n\n「不要添付削除」は、どのノートも使っていない画像を小さく見て、選んでゴミ箱へ。")
+        }
+    }
+
+    /// はじめの案内・自動保存・困ったときの区画。
+    @ViewBuilder
+    private var helpSections: some View {
+        // **はじめの案内を、もう一度表示する手段**（依頼 656）。はじめの案内は一度しか表示されず、
+        // 「次へ」をタップして進める作りのため、読まずに進めた利用者が
+        // もう一度見る手段が必要である。デスクトップ版では ⌘⇧P の「はじめの案内」で表示する。
+        Section {
+            Button {
+                dismiss()
+                // 設定の画面が完全に閉じてから案内を開始する。重ねて開始すると、閉じる
+                // アニメーションの間に案内が表示され、指す場所の位置がずれるためである。
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
+                    Tour.shared.start(office: false, forced: true)
+                }
+            } label: {
+                Label("はじめの案内", systemImage: "hand.point.up.left")
+            }
+        } footer: {
+            Text("予定表・ノート・共有・フォルダ・書く道具を、順に案内します。何度タップしても同じ案内が表示されます。")
+        }
+
+        Section {
+            Button {
+                let n = store.addWelcome()
+                added = n
+            } label: {
+                Label("サンプルのノートを入れる", systemImage: "sparkles")
+            }
+        } footer: {
+            Text("Markdown の書き方・『覚悟の磨き方』・ストラテジーパターンの三枚を、いま見ているフォルダの直下に置きます（フォルダもタグも作りません）。同じ名前があるものは飛ばすので、二度押しても増えません。")
+        }
+
+        Section {
+            Toggle("自動保存", isOn: $autosave)
+        } footer: {
+            Text("オフにすると、編集画面に「保存」が表示されます。オフの場合も、画面を離れるときに一度だけ確認します。")
+        }
+
+        // **デスクトップ版の ⚙ の設定にある 2 つの項目を、iPhone 版にも置く。**
+        // Markdown の記号の書き方を知らない利用者が、最初に困るのが書き方であり、
+        // 書式のボタンの列のほかに調べる手段が必要なためである。
+        Section {
+            NavigationLink {
+                Syntax()
+            } label: {
+                Label("マークダウンの書き方", systemImage: "text.book.closed")
+            }
+            NavigationLink {
+                About(store: store)
+            } label: {
+                Label("ambər について", systemImage: "info.circle")
+            }
+        } header: {
+            Text("困ったとき")
+        }
+    }
+
+    /// テーマの区画。
+    @ViewBuilder
+    private var themeSection: some View {
+        Section {
+            // **デスクトップ版の「テーマ」と同じ 1 つの一覧にする**（文言もデスクトップ版に合わせる・本人の指示）。
+            // 一覧は、琥珀の 3 つ（OS に合わせる・明るい・暗い）と、cian と同じ 21 種類の配色である。
+            // 琥珀を選択すると `look` に、配色を選択すると `palette` に保存する（明暗はその配色に従う）。
+            Picker("テーマ", selection: themeKey) {
+                Text("琥珀（OS に合わせる）").tag("")
+                Text("琥珀（明るい）").tag("amber-light")
+                Text("琥珀（暗い）").tag("amber-dark")
+                ForEach(Palettes.all, id: \.name) { Text($0.label).tag($0.name) }
+            }
+            // **文字の大きさの設定は、デスクトップ版にもある**（⌘+ / ⌘−）。iPhone 版にだけ
+            // 無いと、同じノートの読みやすさが端末によって異なるためである。
+            Picker("文字の大きさ", selection: $font) {
+                ForEach(Size.allCases) { Text($0.label).tag($0) }
+            }
+        } header: {
+            Text("テーマ")
+        } footer: {
+            // 琥珀の選択肢は 2 つではなく 3 つにする。夜になるとダークの外観になる端末が多く、
+            // 「OS に合わせる」へ戻せない設定にすると、一度設定したあとに元へ戻せなくなるためである。
+            Text("「琥珀（OS に合わせる）」を選択した場合は、OS がダークのときに一緒に暗くなります。")
         }
     }
 

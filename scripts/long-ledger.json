@@ -2,28 +2,6 @@
  "メモ": "100行を超える関数の記録ファイル。増えた場合と伸びた場合に node scripts/long-test.js が失敗する",
  "上限": 100,
  "関数": {
-  "ios/Cian/CalPrefs.swift\tbody\t1": 176,
-  "ios/Cian/Calendaring.swift\tinside\t1": 110,
-  "ios/Cian/Calendaring.swift\tbody\t1": 149,
-  "ios/Cian/ContentView.swift\tbody\t1": 318,
-  "ios/Cian/ContentView.swift\trow\t1": 170,
-  "ios/Cian/ContentView.swift\tlist\t1": 456,
-  "ios/Cian/Desk.swift\tchrome\t1": 163,
-  "ios/Cian/Mesh.swift\trun\t1": 122,
-  "ios/Cian/Syncing.swift\tcarryAt\t1": 116,
-  "ios/Cian/Walk.swift\trun\t1": 938,
-  "ios/Cian/Walk.swift\tsyncWalk\t1": 196,
-  "ios/Cian/Walk.swift\tplaceWalk\t1": 104,
-  "ios/Cian/Where.swift\tbody\t1": 291,
-  "ios/Cian/Writing.swift\tbody\t1": 143,
-  "packaging/amber_icon.py\tlift\t1": 216,
-  "scripts/dev-kit.js\tmain\t1": 136,
-  "scripts/fake-drive.js\tstart\t1": 184,
-  "scripts/fake-drive.js\tcreateServer(無名)\t1": 142,
-  "scripts/grid.mjs\texpect\t1": 353,
-  "scripts/grid.mjs\texpectSel\t1": 144,
-  "scripts/grid.mjs\trest\t1": 230,
-  "scripts/silent-test.js\tscan\t1": 169,
-  "scripts/walk-sync.mjs\tsyncWalk\t1": 342
+  "packaging/amber_icon.py\tlift\t1": 216
  }
 }

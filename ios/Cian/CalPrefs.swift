@@ -339,78 +339,7 @@ struct CalSettings: View {
                 } footer: {
                     Text(weekend ? "" : "月〜金のみ表示しています")
                 }
-                // **グループの予定表を、端末にあるものから選ぶ**（依頼 698）。
-                //
-                // 名前を `ambər グループ` に固定すると、amber が作成した予定表しか
-                // グループにできず、**家族で以前から使っている予定表**を選択できないため。
-                // amber は名前を保存するだけなので、端末にあるどの予定表でも選択できる。
-                //
-                // **id は保存しない。** id は amber が作成した予定表だけが持つもので
-                // （招待と削除に使う）、利用者が選択した予定表には無い。id が空の場合は、
-                // 招待と削除のボタンを表示しない。その操作は Google の画面で行うため。
-                Section {
-                    Picker("グループの予定表", selection: Binding(
-                        get: { group },
-                        set: { name in
-                            group = name
-                            CalPrefs.pickGroup(name)
-                            changed()
-                        })) {
-                        Text("使わない").tag("")
-                        // **どれでも選べるままにする**（依頼 698・本人が決めた）。
-                        // 参照のみの予定表（祝日・購読しているもの）をグループに選択しても、
-                        // 色分けと絞り込みは動作するため。予定の追加だけはできず、
-                        // `Phone.add` が「書けません」と表示して断る。
-                        //
-                        // **名前には、予定表の提供元と、参照のみかどうかを含める**（依頼 705）。
-                        // たとえば「ファミリー（iCloud）」「日本の祝日（その他・読むだけ）」である。
-                        // 利用者が選択する前に区別できるようにするため。
-                        ForEach(CalPrefs.shelfRows(), id: \.key) {
-                            Text($0.name).tag($0.title)
-                        }
-                    }
-                } header: {
-                    Text("グループ")
-                } footer: {
-                    Text(group.isEmpty
-                         ? "家族やグループと共有する予定表を選択すると、その予定表の予定が色分けされ、「自分だけ／グループ」で絞り込めます"
-                         : "「\(group)」の予定を、グループの予定として扱います")
-                }
-                // **「自分の色」の 1 つで、端末の予定表の予定と自分が作成する予定の両方を塗る**
-                // （依頼 702・本人が選んだ）。
-                //
-                // 自分が作成する予定には、ノートの front matter へ `color:` として色を書き込む。
-                // このため、**同期している全員に同じ色で表示される。**
-                // 色を分けないのは、必要なのが「誰が作成したか」の色分けのためである。
-                // 分けると、自分の予定なのに保存先によって二色になる。
-                //
-                // **人のタグの色**（依頼 749・本人が「両方作る」を選んだ）。選択できるのは
-                // 予定と同じ八色である。選択しない場合は、順に割り当てた色を使う。
-                if !CalPrefs.tagsKnown.isEmpty {
-                    Section("人のタグの色") {
-                        ForEach(CalPrefs.tagsKnown, id: \.self) { t in
-                            Menu {
-                                ForEach(CalPrefs.colors, id: \.hex) { c in
-                                    Button(c.name) {
-                                        var all = CalPrefs.tagColors
-                                        all[t] = c.hex
-                                        CalPrefs.tagColors = all
-                                        tagTick += 1
-                                        changed()
-                                    }
-                                }
-                            } label: {
-                                HStack {
-                                    Circle().fill(Color(hex: CalPrefs.tagColor(t)) ?? .gray).frame(width: 14, height: 14)
-                                    Text("#" + t).foregroundStyle(.primary)
-                                    Spacer()
-                                    Text(CalPrefs.colorName(CalPrefs.tagColor(t))).foregroundStyle(.secondary)
-                                }
-                            }
-                            .id("\(t)-\(tagTick)")
-                        }
-                    }
-                }
+                groupSection
                 // **週と日に表示する時間帯**（依頼 751）。「何時まで」には、
                 // 「何時から」より後の時刻だけを表示する。
                 Section {
@@ -425,71 +354,154 @@ struct CalSettings: View {
                 } header: { Text("週と日に表示する時間帯") } footer: {
                     Text("狭くするほど、予定が1件ずつ読みやすくなります。時間帯の外の予定は、上端か下端に表示されます。")
                 }
-                Section("自分の色") {
-                    ForEach(CalPrefs.colors, id: \.hex) { c in
-                        Button {
-                            color = c.hex
-                            CalPrefs.hereColor = c.hex
-                            changed()
-                        } label: {
-                            HStack {
-                                Circle().fill(Color(hex: c.hex) ?? .gray).frame(width: 14, height: 14)
-                                Text(c.name).foregroundStyle(.primary)
-                                Spacer()
-                                if c.hex == (color.isEmpty ? "#2f8a52" : color) { Image(systemName: "checkmark").foregroundStyle(.tint) }
-                            }
-                        }
-                    }
-                }
-                // **予定表ごとの色**（依頼 711）。
-                //
-                // **初期設定でも、予定表ごとに色が分かれる。** 丸の色は、iPhone が
-                // その予定表に設定している色で、カレンダーアプリに表示される色と同じである。
-                // このため、利用者はこの設定を開かなくても予定表を色で区別できる。
-                // この設定を開くのは、色を変えたい場合だけである。
-                if !shelves.isEmpty {
-                    Section {
-                        ForEach(shelves, id: \.key) { r in
-                            Menu {
-                                ForEach(CalPrefs.colors, id: \.hex) { c in
-                                    Button {
-                                        var all = CalPrefs.shelfColors
-                                        all[r.title] = c.hex
-                                        CalPrefs.shelfColors = all
-                                        reload()
-                                    } label: { Text(c.name) }
-                                }
-                                Divider()
-                                // **iPhone の色に戻すボタンを残す。** 色を選択したあとに
-                                // 元の色へ戻せないと、利用者が元の色を復元できないため。
-                                Button("iPhone の色にもどす") {
-                                    var all = CalPrefs.shelfColors
-                                    all[r.title] = nil
-                                    CalPrefs.shelfColors = all
-                                    reload()
-                                }
-                            } label: {
-                                HStack {
-                                    Circle().fill(Color(hex: r.hex) ?? .secondary)
-                                        .frame(width: 14, height: 14)
-                                    Text(r.title).foregroundStyle(.primary)
-                                    Spacer()
-                                    if CalPrefs.shelfColors[r.title] != nil {
-                                        Text("選んだ色").font(.caption).foregroundStyle(.secondary)
-                                    }
-                                }
-                            }
-                        }
-                    } header: {
-                        Text("予定表の色")
-                    } footer: {
-                        Text("初期設定では、iPhone が予定表に設定している色で表示します（カレンダーアプリと同じ色）。予定に色を指定している場合は、予定の色を優先します")
-                    }
-                }
+                colorSection
             }
             .navigationTitle("カレンダー表示設定")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button("閉じる") { dismiss() } } }
+        }
+    }
+
+    /// グループの予定表と、人のタグの色の区画。
+    @ViewBuilder
+    private var groupSection: some View {
+        // **グループの予定表を、端末にあるものから選ぶ**（依頼 698）。
+        //
+        // 名前を `ambər グループ` に固定すると、amber が作成した予定表しか
+        // グループにできず、**家族で以前から使っている予定表**を選択できないため。
+        // amber は名前を保存するだけなので、端末にあるどの予定表でも選択できる。
+        //
+        // **id は保存しない。** id は amber が作成した予定表だけが持つもので
+        // （招待と削除に使う）、利用者が選択した予定表には無い。id が空の場合は、
+        // 招待と削除のボタンを表示しない。その操作は Google の画面で行うため。
+        Section {
+            Picker("グループの予定表", selection: Binding(
+                get: { group },
+                set: { name in
+                    group = name
+                    CalPrefs.pickGroup(name)
+                    changed()
+                })) {
+                Text("使わない").tag("")
+                // **どれでも選べるままにする**（依頼 698・本人が決めた）。
+                // 参照のみの予定表（祝日・購読しているもの）をグループに選択しても、
+                // 色分けと絞り込みは動作するため。予定の追加だけはできず、
+                // `Phone.add` が「書けません」と表示して断る。
+                //
+                // **名前には、予定表の提供元と、参照のみかどうかを含める**（依頼 705）。
+                // たとえば「ファミリー（iCloud）」「日本の祝日（その他・読むだけ）」である。
+                // 利用者が選択する前に区別できるようにするため。
+                ForEach(CalPrefs.shelfRows(), id: \.key) {
+                    Text($0.name).tag($0.title)
+                }
+            }
+        } header: {
+            Text("グループ")
+        } footer: {
+            Text(group.isEmpty
+                 ? "家族やグループと共有する予定表を選択すると、その予定表の予定が色分けされ、「自分だけ／グループ」で絞り込めます"
+                 : "「\(group)」の予定を、グループの予定として扱います")
+        }
+        // **「自分の色」の 1 つで、端末の予定表の予定と自分が作成する予定の両方を塗る**
+        // （依頼 702・本人が選んだ）。
+        //
+        // 自分が作成する予定には、ノートの front matter へ `color:` として色を書き込む。
+        // このため、**同期している全員に同じ色で表示される。**
+        // 色を分けないのは、必要なのが「誰が作成したか」の色分けのためである。
+        // 分けると、自分の予定なのに保存先によって二色になる。
+        //
+        // **人のタグの色**（依頼 749・本人が「両方作る」を選んだ）。選択できるのは
+        // 予定と同じ八色である。選択しない場合は、順に割り当てた色を使う。
+        if !CalPrefs.tagsKnown.isEmpty {
+            Section("人のタグの色") {
+                ForEach(CalPrefs.tagsKnown, id: \.self) { t in
+                    Menu {
+                        ForEach(CalPrefs.colors, id: \.hex) { c in
+                            Button(c.name) {
+                                var all = CalPrefs.tagColors
+                                all[t] = c.hex
+                                CalPrefs.tagColors = all
+                                tagTick += 1
+                                changed()
+                            }
+                        }
+                    } label: {
+                        HStack {
+                            Circle().fill(Color(hex: CalPrefs.tagColor(t)) ?? .gray).frame(width: 14, height: 14)
+                            Text("#" + t).foregroundStyle(.primary)
+                            Spacer()
+                            Text(CalPrefs.colorName(CalPrefs.tagColor(t))).foregroundStyle(.secondary)
+                        }
+                    }
+                    .id("\(t)-\(tagTick)")
+                }
+            }
+        }
+    }
+
+    /// 自分の色の区画。
+    @ViewBuilder
+    private var colorSection: some View {
+        Section("自分の色") {
+            ForEach(CalPrefs.colors, id: \.hex) { c in
+                Button {
+                    color = c.hex
+                    CalPrefs.hereColor = c.hex
+                    changed()
+                } label: {
+                    HStack {
+                        Circle().fill(Color(hex: c.hex) ?? .gray).frame(width: 14, height: 14)
+                        Text(c.name).foregroundStyle(.primary)
+                        Spacer()
+                        if c.hex == (color.isEmpty ? "#2f8a52" : color) { Image(systemName: "checkmark").foregroundStyle(.tint) }
+                    }
+                }
+            }
+        }
+        // **予定表ごとの色**（依頼 711）。
+        //
+        // **初期設定でも、予定表ごとに色が分かれる。** 丸の色は、iPhone が
+        // その予定表に設定している色で、カレンダーアプリに表示される色と同じである。
+        // このため、利用者はこの設定を開かなくても予定表を色で区別できる。
+        // この設定を開くのは、色を変えたい場合だけである。
+        if !shelves.isEmpty {
+            Section {
+                ForEach(shelves, id: \.key) { r in
+                    Menu {
+                        ForEach(CalPrefs.colors, id: \.hex) { c in
+                            Button {
+                                var all = CalPrefs.shelfColors
+                                all[r.title] = c.hex
+                                CalPrefs.shelfColors = all
+                                reload()
+                            } label: { Text(c.name) }
+                        }
+                        Divider()
+                        // **iPhone の色に戻すボタンを残す。** 色を選択したあとに
+                        // 元の色へ戻せないと、利用者が元の色を復元できないため。
+                        Button("iPhone の色にもどす") {
+                            var all = CalPrefs.shelfColors
+                            all[r.title] = nil
+                            CalPrefs.shelfColors = all
+                            reload()
+                        }
+                    } label: {
+                        HStack {
+                            Circle().fill(Color(hex: r.hex) ?? .secondary)
+                                .frame(width: 14, height: 14)
+                            Text(r.title).foregroundStyle(.primary)
+                            Spacer()
+                            if CalPrefs.shelfColors[r.title] != nil {
+                                Text("選んだ色").font(.caption).foregroundStyle(.secondary)
+                            }
+                        }
+                    }
+                }
+            } header: {
+                Text("予定表の色")
+            } footer: {
+                Text("初期設定では、iPhone が予定表に設定している色で表示します（カレンダーアプリと同じ色）。予定に色を指定している場合は、予定の色を優先します")
+            }
         }
     }
 }

@@ -173,124 +173,150 @@ final class Syncing: ObservableObject {
         return await carryAt(root, pre: place.at.isEmpty ? "" : place.at + "/", into: nil, remote, store, name: place.name)
     }
 
+    /// 1つのフォルダの同期の途中の状態。`into` は、受け取った共有フォルダの Drive 上の ID である（RQ-F-SYN-23）。
+    private struct Carrying {
+        let root: String
+        let pre: String
+        let into: String?
+        let remote: [Drive.Remote]
+        let store: NotesStore
+        var report: Report
+        var done: [[String: String]] = []
+        var gone: [String] = []
+        var moved: [String] = []
+    }
+
     /// 1 つのフォルダを同期する。`into` は、受け取った共有フォルダの Drive 上の ID である（RQ-F-SYN-23）。
     /// `into` がある場合は、アップロードと改名をそのフォルダの中で行う。
     private func carryAt(_ root: String, pre: String, into: String?, _ remote: [Drive.Remote], _ store: NotesStore,
                          name: String) async -> Report {
-        var report = Report(reason: name)
+        var c = Carrying(root: root, pre: pre, into: into, remote: remote, store: store, report: Report(reason: name))
         do {
             let plan = try Cian.call("syncplan", [
                 "path": root, "who": "drive",
                 "remote": remote.map { ["rel": $0.rel, "id": $0.id, "tag": $0.tag, "by": $0.by] },
             ])
-            var done: [[String: String]] = []
-            var gone: [String] = []
-            var moved: [String] = []
             for s in plan["steps"] as? [[String: Any]] ?? [] {
-                guard let what = s["do"] as? String, let rel = s["rel"] as? String else { continue }
-                let id = s["id"] as? String ?? ""
-                let bin = s["bin"] as? Bool ?? false
-                let at = root + "/" + rel
-                let there = remote.first { $0.id == id }
+                guard let rel = s["rel"] as? String else { continue }
                 do {
-                    switch what {
-                    case "up":
-                        let print = try Cian.call("syncprint", ["path": at])["print"] as? String ?? ""
-                        let newId: String
-                        if bin {
-                            newId = try await Drive.shared.upload(rel: pre + rel, bytes: try Data(contentsOf: URL(fileURLWithPath: at)),
-                                                                  print: print, id: id.isEmpty ? nil : id, into: into)
-                        } else {
-                            let text = Self.asFiled(try Cian.call("read", ["path": at]))
-                            newId = try await Drive.shared.upload(rel: pre + rel, text: text, print: print, id: id.isEmpty ? nil : id, into: into)
-                        }
-                        // アップロードした内容のハッシュを渡す（依頼 675・デスクトップ版と同じ）。渡さないと、
-                        // 同期の途中で入力した文字までアップロード済みとして記録され、
-                        // あとで Drive 側の変更で上書きされるため。
-                        done.append(["rel": rel, "id": newId, "tag": print, "hash": print])
-                        report.up += 1
-                    case "down":
-                        var downPrint = ""
-                        if bin {
-                            try Self.put(try await Drive.shared.downloadBytes(id), at: at)
-                        } else {
-                            let text = try await Drive.shared.download(id)
-                            downPrint = try Cian.call("syncdown", ["path": at, "text": text])["print"] as? String ?? ""
-                        }
-                        done.append(["rel": rel, "id": id, "tag": there?.tag ?? "", "hash": downPrint])
-                        report.down += 1
-                        report.touched.insert(at)
-                    case "drophere":
-                        // Drive 側で削除され、iPhone 側では変更していないファイルは、ゴミ箱へ移す（完全には削除しない）。
-                        let url = URL(fileURLWithPath: at)
-                        do { try FileManager.default.trashItem(at: url, resultingItemURL: nil) }
-                        catch { try FileManager.default.removeItem(at: url) }
-                        gone.append(rel)
-                        report.gone += 1
-                        report.touched.insert(at)
-                    case "dropthere":
-                        try await Drive.shared.trash(id)
-                        gone.append(rel)
-                        report.gone += 1
-                    case "movethere":
-                        try await Drive.shared.rename(id, rel: pre + rel, into: into)
-                        done.append(["rel": rel, "id": id, "tag": there?.tag ?? ""])
-                        moved.append(rel)
-                        report.moved += 1
-                    case "movehere":
-                        let from = s["from"] as? String ?? ""
-                        let r = try Cian.call("syncmove", ["path": root, "from": from, "to": rel])
-                        let to = r["path"] as? String ?? at
-                        done.append(["rel": r["rel"] as? String ?? rel, "id": id, "tag": there?.tag ?? ""])
-                        desk?.moved(from: root + "/" + from, to: to, store)
-                        report.moved += 1
-                        report.touched.insert(to)
-                    case "clash" where bin:
-                        // 画像はマージできないため、iPhone 側の画像を残し、Drive 側の画像は同じフォルダに `名前.2.png` として保存する。
-                        var beside = Self.numbered(at, 2)
-                        var n = 3
-                        while FileManager.default.fileExists(atPath: beside) && n < 100 { beside = Self.numbered(at, n); n += 1 }
-                        try Self.put(try await Drive.shared.downloadBytes(id), at: beside)
-                        let print = try Cian.call("syncprint", ["path": at])["print"] as? String ?? ""
-                        let newId = try await Drive.shared.upload(rel: pre + rel, bytes: try Data(contentsOf: URL(fileURLWithPath: at)), print: print, id: id, into: into)
-                        done.append(["rel": rel, "id": newId, "tag": print, "hash": print])
-                        report.up += 1
-                        report.down += 1
-                        report.touched.insert(at)
-                    case "clash":
-                        // 両方で変更されたノートはマージする。変更前の共通の内容は、synced が保存した内容を使う。
-                        let theirs = try await Drive.shared.download(id)
-                        let ours = Self.asFiled(try Cian.call("read", ["path": at]))
-                        var base = ""
-                        if let hash = s["base"] as? String, !hash.isEmpty {
-                            base = try Cian.call("baseread", ["path": root, "hash": hash])["text"] as? String ?? ""
-                        }
-                        let got = try Cian.call("merge", ["was": base, "ours": ours, "theirs": theirs])
-                        let text = got["text"] as? String ?? ours
-                        // 記録しない: 履歴を保存できなくてもマージは続ける（デスクトップ版の syncPlace と同じ）
-                        _ = try? Cian.call("keep", ["root": root, "path": at, "text": ours, "gap": 0, "force": true])
-                        let print = try Cian.call("syncdown", ["path": at, "text": text])["print"] as? String ?? ""
-                        let newId = try await Drive.shared.upload(rel: pre + rel, text: text, print: print, id: id, into: into)
-                        done.append(["rel": rel, "id": newId, "tag": print, "hash": print])
-                        let merged = NotesStore.Merged.from(got, text: text)
-                        desk?.incoming(at, merged, who: (there?.by.isEmpty == false ? there!.by : "ほかの端末"), store)
-                        report.clash += 1
-                        if merged.eyes { report.eyes += 1 }
-                        report.touched.insert(at)
-                    default:
-                        break
-                    }
+                    try await carryStep(s, &c)
                 } catch {
-                    report.trouble.append(rel + ": " + error.localizedDescription)
+                    c.report.trouble.append(rel + ": " + error.localizedDescription)
                 }
             }
-            if !done.isEmpty || !gone.isEmpty {
-                _ = try Cian.call("synced", ["path": root, "who": "drive", "done": done, "gone": gone, "moved": moved])
+            if !c.done.isEmpty || !c.gone.isEmpty {
+                _ = try Cian.call("synced", ["path": root, "who": "drive", "done": c.done, "gone": c.gone, "moved": c.moved])
             }
         } catch {
-            report.trouble.append(error.localizedDescription)
+            c.report.trouble.append(error.localizedDescription)
         }
-        return report
+        return c.report
+    }
+
+    /// core が決めた同期の手順を1つ実行する（アップロード・ダウンロード・削除・移動・競合）。
+    private func carryStep(_ s: [String: Any], _ c: inout Carrying) async throws {
+        guard let what = s["do"] as? String, let rel = s["rel"] as? String else { return }
+        let id = s["id"] as? String ?? ""
+        let bin = s["bin"] as? Bool ?? false
+        let at = c.root + "/" + rel
+        let there = c.remote.first { $0.id == id }
+        switch what {
+        case "up":
+            let print = try Cian.call("syncprint", ["path": at])["print"] as? String ?? ""
+            let newId: String
+            if bin {
+                newId = try await Drive.shared.upload(rel: c.pre + rel, bytes: try Data(contentsOf: URL(fileURLWithPath: at)),
+                                                      print: print, id: id.isEmpty ? nil : id, into: c.into)
+            } else {
+                let text = Self.asFiled(try Cian.call("read", ["path": at]))
+                newId = try await Drive.shared.upload(rel: c.pre + rel, text: text, print: print, id: id.isEmpty ? nil : id, into: c.into)
+            }
+            // アップロードした内容のハッシュを渡す（依頼 675・デスクトップ版と同じ）。渡さないと、
+            // 同期の途中で入力した文字までアップロード済みとして記録され、
+            // あとで Drive 側の変更で上書きされるため。
+            c.done.append(["rel": rel, "id": newId, "tag": print, "hash": print])
+            c.report.up += 1
+        case "down":
+            var downPrint = ""
+            if bin {
+                try Self.put(try await Drive.shared.downloadBytes(id), at: at)
+            } else {
+                let text = try await Drive.shared.download(id)
+                downPrint = try Cian.call("syncdown", ["path": at, "text": text])["print"] as? String ?? ""
+            }
+            c.done.append(["rel": rel, "id": id, "tag": there?.tag ?? "", "hash": downPrint])
+            c.report.down += 1
+            c.report.touched.insert(at)
+        case "drophere":
+            // Drive 側で削除され、iPhone 側では変更していないファイルは、ゴミ箱へ移す（完全には削除しない）。
+            let url = URL(fileURLWithPath: at)
+            do { try FileManager.default.trashItem(at: url, resultingItemURL: nil) }
+            catch { try FileManager.default.removeItem(at: url) }
+            c.gone.append(rel)
+            c.report.gone += 1
+            c.report.touched.insert(at)
+        case "dropthere":
+            try await Drive.shared.trash(id)
+            c.gone.append(rel)
+            c.report.gone += 1
+        case "movethere":
+            try await Drive.shared.rename(id, rel: c.pre + rel, into: c.into)
+            c.done.append(["rel": rel, "id": id, "tag": there?.tag ?? ""])
+            c.moved.append(rel)
+            c.report.moved += 1
+        case "movehere":
+            let from = s["from"] as? String ?? ""
+            let r = try Cian.call("syncmove", ["path": c.root, "from": from, "to": rel])
+            let to = r["path"] as? String ?? at
+            c.done.append(["rel": r["rel"] as? String ?? rel, "id": id, "tag": there?.tag ?? ""])
+            desk?.moved(from: c.root + "/" + from, to: to, c.store)
+            c.report.moved += 1
+            c.report.touched.insert(to)
+        case "clash" where bin:
+            try await clashPicture(rel, id: id, at: at, &c)
+        case "clash":
+            try await clashNote(s, rel, id: id, at: at, there: there, &c)
+        default:
+            break
+        }
+    }
+
+    /// 両方で変更された画像を同期する。画像はマージできないため、iPhone 側の画像を残し、
+    /// Drive 側の画像は同じフォルダに `名前.2.png` として保存する。
+    private func clashPicture(_ rel: String, id: String, at: String, _ c: inout Carrying) async throws {
+        var beside = Self.numbered(at, 2)
+        var n = 3
+        while FileManager.default.fileExists(atPath: beside) && n < 100 { beside = Self.numbered(at, n); n += 1 }
+        try Self.put(try await Drive.shared.downloadBytes(id), at: beside)
+        let print = try Cian.call("syncprint", ["path": at])["print"] as? String ?? ""
+        let newId = try await Drive.shared.upload(rel: c.pre + rel, bytes: try Data(contentsOf: URL(fileURLWithPath: at)), print: print, id: id, into: c.into)
+        c.done.append(["rel": rel, "id": newId, "tag": print, "hash": print])
+        c.report.up += 1
+        c.report.down += 1
+        c.report.touched.insert(at)
+    }
+
+    /// 両方で変更されたノートをマージする。変更前の共通の内容は、synced が保存した内容を使う。
+    private func clashNote(_ s: [String: Any], _ rel: String, id: String, at: String,
+                           there: Drive.Remote?, _ c: inout Carrying) async throws {
+        let theirs = try await Drive.shared.download(id)
+        let ours = Self.asFiled(try Cian.call("read", ["path": at]))
+        var base = ""
+        if let hash = s["base"] as? String, !hash.isEmpty {
+            base = try Cian.call("baseread", ["path": c.root, "hash": hash])["text"] as? String ?? ""
+        }
+        let got = try Cian.call("merge", ["was": base, "ours": ours, "theirs": theirs])
+        let text = got["text"] as? String ?? ours
+        // 記録しない: 履歴を保存できなくてもマージは続ける（デスクトップ版の syncPlace と同じ）
+        _ = try? Cian.call("keep", ["root": c.root, "path": at, "text": ours, "gap": 0, "force": true])
+        let print = try Cian.call("syncdown", ["path": at, "text": text])["print"] as? String ?? ""
+        let newId = try await Drive.shared.upload(rel: c.pre + rel, text: text, print: print, id: id, into: c.into)
+        c.done.append(["rel": rel, "id": newId, "tag": print, "hash": print])
+        let merged = NotesStore.Merged.from(got, text: text)
+        desk?.incoming(at, merged, who: (there?.by.isEmpty == false ? there!.by : "ほかの端末"), c.store)
+        c.report.clash += 1
+        if merged.eyes { c.report.eyes += 1 }
+        c.report.touched.insert(at)
     }
 
     /// 今日の日付（`YYYY-MM-DD`）。受け取った共有フォルダの印に、受け取った日として書く。

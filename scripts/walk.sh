@@ -50,6 +50,8 @@ quit() {
   pkill -f "http.server $siteport" 2>/dev/null || true
   pkill -f "fake-drive.js $driveport" 2>/dev/null || true
   sleep 1
+  # OS の警告ダイアログを開いた Electron は通常の終了に応じないため、強制終了する。
+  pkill -9 -f 'Electron.*remote-debugging-port='"$port" 2>/dev/null || true
   # **本物の設定が変わっていないかを、何があっても見る。** 試験が途中で失敗した場合も確認する。
   # 元に戻すのではなく、確認するだけである。試験用のホームフォルダが反映されていれば、利用者の設定は変更されないため。
   if [ -n "${before:-}" ]; then
@@ -147,6 +149,15 @@ if [ "$(busy)" != "0" ] || ! quiet 3 3; then
     exit 1
   fi
   echo "別の試験が終了しました。総ざらいを始めます。"
+fi
+
+# ディスクの空きが少ない場合は始めない。試験中に満杯になると、Electron がログの書き込みに失敗して
+# OS の警告ダイアログを開き、閉じられるまで止まるためである。
+need="${NEED_MB:-1500}"
+free="$(df -m "$tmp" | awk 'NR==2 { print $4 }')"
+if [ "$free" -lt "$need" ]; then
+  echo "ディスクの空きが ${free}MB しかありません（${need}MB 以上が必要です）。空きを作ってから、もう一度実行してください。"
+  exit 1
 fi
 
 # 利用者の設定ファイルの状態を記録する。終了時の処理（quit）がこの値と比較する。

@@ -124,6 +124,43 @@ enum Walk {
             return try store.blocks(of: body).isEmpty ? "一つも組めません" : nil
         }
 
+        await noteOpsA(store, note)
+        await noteOpsB(store, note)
+        await pictureWalk(store, note)
+        await calWalk(store, note)
+        // MARK: 三の五。この iPhone の予定表（依頼 460）
+        //
+        // **参照だけでなく、書き込みもできることを確認する。** ほかの予定表（iCal）との
+        // 違いはその1点のため、追加・修正・削除を順に実行する。
+        if Phone.allowed {
+            await phoneWalkA(store, note)
+            await phoneWalkB(store, note)
+        } else {
+            step("iPhone の予定表") { "許可されていません（走査の前に grant していますか）" }
+        }
+
+        await importWalk(store, note)
+        await prefsWalkA(store, note)
+        await prefsWalkB(store, note)
+        await prefsWalkC(store, note)
+
+        // MARK: 四の五。タブ（依頼 555・利用者が依頼 522 の仮のタブを撤回した）
+        let desk = Desk()
+        desk.store = store
+        await tabWalkA(store, note, desk)
+        await tabWalkB(store, note, desk)
+        await tabWalkC(store, note, desk)
+
+        // MARK: 五。「表示」画面の総当たり（位置 × 操作・`Mesh`）
+        let grid = await Mesh.run()
+        ran += grid.ran
+        bad.append(contentsOf: grid.bad)
+
+        finish()
+    }
+
+    /// 三。ノートに対する操作（タグ・ブックマーク・複製など）の前半。
+    private static func noteOpsA(_ store: NotesStore, _ note: Note) async {
         // MARK: 三。ノートに対する操作のすべて
         step("タグを付ける") {
             let (text, stamp) = try store.open(note)
@@ -202,6 +239,10 @@ enum Walk {
             return nil
         }
         // 確認の文に、元に戻せないことを表示する（iPhone 版にはゴミ箱が無いため）。
+    }
+
+    /// 三。ノートに対する操作の後半。
+    private static func noteOpsB(_ store: NotesStore, _ note: Note) async {
         step("削除の確認の文が、元に戻せないことを表示する") {
             let n = store.notes.first { $0.title == "総ざらい" }!
             let title = ContentView.dropTitle(n)
@@ -279,7 +320,10 @@ enum Walk {
             let got = (text as NSString).replacingCharacters(in: e.at, with: e.with)
             return got == "あいう\n```\n\n```\n" && e.then.location == 8 ? nil : "\(got.debugDescription) / \(e.then.location)"
         }
+    }
 
+    /// 三の二。使われていない画像（依頼 449）。
+    private static func pictureWalk(_ store: NotesStore, _ note: Note) async {
         // MARK: 三の二。使われていない画像（依頼 449）
         step("使われていない画像だけを数える") {
             guard let root = store.rootURL else { return "保存場所がありません" }
@@ -312,7 +356,10 @@ enum Walk {
             return FileManager.default.fileExists(atPath: idle.path)
                 ? "消えていません" : nil
         }
+    }
 
+    /// 三の三・三の四。カレンダーと、ほかの予定表（依頼 454・456）。
+    private static func calWalk(_ store: NotesStore, _ note: Note) async {
         // MARK: 三の三。カレンダー（依頼 454）
         step("カレンダーに、一度きりと繰り返しが並ぶ") {
             guard let n = try store.make(titled: "面談") else { return "作れませんでした" }
@@ -366,113 +413,115 @@ enum Walk {
                 return nil
             }
         }
+    }
 
-        // MARK: 三の五。この iPhone の予定表（依頼 460）
-        //
-        // **参照だけでなく、書き込みもできることを確認する。** ほかの予定表（iCal）との
-        // 違いはその1点のため、追加・修正・削除を順に実行する。
-        if Phone.allowed {
-            step("iPhone の予定表に、追加・修正・削除できる") {
-                let day = "2026-09-11"
-                let name = "走査の予定 \(Int(Date().timeIntervalSince1970))"
-                try Phone.add(title: name, day: day, at: "11:00")
+    /// 三の五。手元の iPhone の予定表への追加・修正・削除と、日をまたぐ予定（依頼 460）。
+    private static func phoneWalkA(_ store: NotesStore, _ note: Note) async {
+        step("iPhone の予定表に、追加・修正・削除できる") {
+            let day = "2026-09-11"
+            let name = "走査の予定 \(Int(Date().timeIntervalSince1970))"
+            try Phone.add(title: name, day: day, at: "11:00")
 
-                var got = Phone.month(2026, 9)
-                guard let made = got.first(where: { $0.title == name }) else {
-                    return "追加した予定が表示されません"
-                }
-                if made.day != day { return "日が \(made.day) です" }
-                if made.at != "11:00" { return "時刻が \(made.at ?? "なし") です" }
-                if !made.isPhone { return "この iPhone のものだと分かりません" }
+            var got = Phone.month(2026, 9)
+            guard let made = got.first(where: { $0.title == name }) else {
+                return "追加した予定が表示されません"
+            }
+            if made.day != day { return "日が \(made.day) です" }
+            if made.at != "11:00" { return "時刻が \(made.at ?? "なし") です" }
+            if !made.isPhone { return "この iPhone のものだと分かりません" }
 
-                try Phone.rename(made.path, to: name + "・直した")
-                got = Phone.month(2026, 9)
-                if !got.contains(where: { $0.title == name + "・直した" }) {
-                    return "直したのに、タイトルが変わっていません"
-                }
+            try Phone.rename(made.path, to: name + "・直した")
+            got = Phone.month(2026, 9)
+            if !got.contains(where: { $0.title == name + "・直した" }) {
+                return "直したのに、タイトルが変わっていません"
+            }
 
-                try Phone.drop(made.path)
-                got = Phone.month(2026, 9)
-                if got.contains(where: { $0.title.hasPrefix(name) }) {
-                    return "消したのに、まだあります"
-                }
-                return nil
+            try Phone.drop(made.path)
+            got = Phone.month(2026, 9)
+            if got.contains(where: { $0.title.hasPrefix(name) }) {
+                return "消したのに、まだあります"
             }
-            // **時刻つきで日をまたぐ予定は、終わりの日まで並ぶことを確認する**（RQ-F-CAL-09・依頼 718）。
-            // 終日の予定だけを複数の日に並べる作りでは、09:00〜翌々日 10:00 の予定が
-            // 初日にしか表示されないため。並べ方は core（`calspread`）が決め、
-            // 二日目から先は時刻を表示しない。
-            step("iPhone の予定表：時刻つきで日をまたぐ予定は、終わりの日まで並ぶ") {
-                let name = "走査の旅行 \(Int(Date().timeIntervalSince1970))"
-                try Phone.add(title: name, day: "2026-09-14", at: "09:00", end: "10:00", until: "2026-09-16")
-                let got = Phone.month(2026, 9).filter { $0.title == name }
-                defer { if let one = got.first { try? Phone.drop(one.path) } }
-                let seen = got.map { "\($0.day) \($0.at ?? "-")" }.sorted()
-                let want = ["2026-09-14 09:00", "2026-09-15 -", "2026-09-16 10:00"]
-                if seen != want { return "並びが違います: \(seen.joined(separator: "、"))" }
-                return nil
-            }
-            // **予定の日時を修正できることを確認する**（依頼 754）。夜をまたぐ日時に修正し、
-            // 並びと終わりの時刻が予定表に反映されたかを確認する。
-            step("iPhone の予定表：予定の日時を直すと、日をまたぐ形にもなる") {
-                let name = "走査の夜勤 \(Int(Date().timeIntervalSince1970))"
-                try Phone.add(title: name, day: "2026-09-21", at: "09:00", end: "10:00")
-                guard let one = Phone.month(2026, 9).first(where: { $0.title == name }) else {
-                    return "追加した予定が表示されません"
-                }
-                defer { try? Phone.drop(one.path) }
-                guard let span = one.span, span.first == "2026-09-21", span.firstAt == "09:00",
-                      span.lastAt == "10:00", !span.allDay else {
-                    return "始まりと終わりを持っていません: \(String(describing: one.span))"
-                }
-                try Phone.update(one.path, occurrence: span.first, title: name, day: "2026-09-22",
-                                 at: "22:00", end: "02:00", until: "2026-09-23")
-                let seen = Phone.month(2026, 9).filter { $0.title == name }
-                    .map { "\($0.day) \($0.at ?? "-") \($0.span?.lastAt ?? "")" }.sorted()
-                let want = ["2026-09-22 22:00 02:00", "2026-09-23 02:00 02:00"]
-                if seen != want { return "並びが違います: \(seen.joined(separator: "、"))" }
-                return nil
-            }
-            // **繰り返しの予定は、タップした回を削除・修正する**（依頼 754）。繰り返しの予定は
-            // どの回も同じ識別子を持つため、識別子だけで探すと iOS は最初の回を返す。
-            // 次の項目は、この OS の動作を確認する。この動作が変わった場合は、
-            // `Phone.find` のコメントも直す。
-            step("iPhone の予定表：識別子だけで削除すると、繰り返しの最初の回が削除される（OS の動作）") {
-                let name = "走査の朝会（前） \(Int(Date().timeIntervalSince1970))"
-                let id = try Phone.addWeekly(title: name, day: "2026-09-02", at: "07:00")
-                defer { Phone.dropAll(id) }
-                try Phone.drop(id)
-                let days = Phone.month(2026, 9).filter { $0.title == name }.map(\.day).sorted()
-                if days != ["2026-09-09", "2026-09-16", "2026-09-23", "2026-09-30"] {
-                    return "消えた回が思っていたものと違います: \(days.joined(separator: " "))"
-                }
-                return nil
-            }
-            step("iPhone の予定表：繰り返しの予定の三回目を消すと、三回目だけが消える") {
-                let name = "走査の朝会 \(Int(Date().timeIntervalSince1970))"
-                let id = try Phone.addWeekly(title: name, day: "2026-09-02", at: "07:00")
-                defer { Phone.dropAll(id) }
-                let days = { Phone.month(2026, 9).filter { $0.title == name }.map(\.day).sorted() }
-                if days() != ["2026-09-02", "2026-09-09", "2026-09-16", "2026-09-23", "2026-09-30"] {
-                    return "繰り返しの予定が並んでいません: \(days().joined(separator: " "))"
-                }
-                try Phone.drop(id, day: "2026-09-16")
-                if days() != ["2026-09-02", "2026-09-09", "2026-09-23", "2026-09-30"] {
-                    return "消えた回が違います: \(days().joined(separator: " "))"
-                }
-                try Phone.update(id, occurrence: "2026-09-23", title: name, day: "2026-09-23",
-                                 at: "08:00", end: "09:00", until: nil)
-                let at = Phone.month(2026, 9).filter { $0.title == name }
-                    .map { "\($0.day) \($0.at ?? "-")" }.sorted()
-                if at != ["2026-09-02 07:00", "2026-09-09 07:00", "2026-09-23 08:00", "2026-09-30 07:00"] {
-                    return "動いた回が違います: \(at.joined(separator: "、"))"
-                }
-                return nil
-            }
-        } else {
-            step("iPhone の予定表") { "許可されていません（走査の前に grant していますか）" }
+            return nil
         }
+        // **時刻つきで日をまたぐ予定は、終わりの日まで並ぶことを確認する**（RQ-F-CAL-09・依頼 718）。
+        // 終日の予定だけを複数の日に並べる作りでは、09:00〜翌々日 10:00 の予定が
+        // 初日にしか表示されないため。並べ方は core（`calspread`）が決め、
+        // 二日目から先は時刻を表示しない。
+        step("iPhone の予定表：時刻つきで日をまたぐ予定は、終わりの日まで並ぶ") {
+            let name = "走査の旅行 \(Int(Date().timeIntervalSince1970))"
+            try Phone.add(title: name, day: "2026-09-14", at: "09:00", end: "10:00", until: "2026-09-16")
+            let got = Phone.month(2026, 9).filter { $0.title == name }
+            defer { if let one = got.first { try? Phone.drop(one.path) } }
+            let seen = got.map { "\($0.day) \($0.at ?? "-")" }.sorted()
+            let want = ["2026-09-14 09:00", "2026-09-15 -", "2026-09-16 10:00"]
+            if seen != want { return "並びが違います: \(seen.joined(separator: "、"))" }
+            return nil
+        }
+    }
 
+    /// 三の五。手元の iPhone の予定表の日時の修正と、繰り返しの予定（依頼 754・755）。
+    private static func phoneWalkB(_ store: NotesStore, _ note: Note) async {
+        // **予定の日時を修正できることを確認する**（依頼 754）。夜をまたぐ日時に修正し、
+        // 並びと終わりの時刻が予定表に反映されたかを確認する。
+        step("iPhone の予定表：予定の日時を直すと、日をまたぐ形にもなる") {
+            let name = "走査の夜勤 \(Int(Date().timeIntervalSince1970))"
+            try Phone.add(title: name, day: "2026-09-21", at: "09:00", end: "10:00")
+            guard let one = Phone.month(2026, 9).first(where: { $0.title == name }) else {
+                return "追加した予定が表示されません"
+            }
+            defer { try? Phone.drop(one.path) }
+            guard let span = one.span, span.first == "2026-09-21", span.firstAt == "09:00",
+                  span.lastAt == "10:00", !span.allDay else {
+                return "始まりと終わりを持っていません: \(String(describing: one.span))"
+            }
+            try Phone.update(one.path, occurrence: span.first, title: name, day: "2026-09-22",
+                             at: "22:00", end: "02:00", until: "2026-09-23")
+            let seen = Phone.month(2026, 9).filter { $0.title == name }
+                .map { "\($0.day) \($0.at ?? "-") \($0.span?.lastAt ?? "")" }.sorted()
+            let want = ["2026-09-22 22:00 02:00", "2026-09-23 02:00 02:00"]
+            if seen != want { return "並びが違います: \(seen.joined(separator: "、"))" }
+            return nil
+        }
+        // **繰り返しの予定は、タップした回を削除・修正する**（依頼 754）。繰り返しの予定は
+        // どの回も同じ識別子を持つため、識別子だけで探すと iOS は最初の回を返す。
+        // 次の項目は、この OS の動作を確認する。この動作が変わった場合は、
+        // `Phone.find` のコメントも直す。
+        step("iPhone の予定表：識別子だけで削除すると、繰り返しの最初の回が削除される（OS の動作）") {
+            let name = "走査の朝会（前） \(Int(Date().timeIntervalSince1970))"
+            let id = try Phone.addWeekly(title: name, day: "2026-09-02", at: "07:00")
+            defer { Phone.dropAll(id) }
+            try Phone.drop(id)
+            let days = Phone.month(2026, 9).filter { $0.title == name }.map(\.day).sorted()
+            if days != ["2026-09-09", "2026-09-16", "2026-09-23", "2026-09-30"] {
+                return "消えた回が思っていたものと違います: \(days.joined(separator: " "))"
+            }
+            return nil
+        }
+        step("iPhone の予定表：繰り返しの予定の三回目を消すと、三回目だけが消える") {
+            let name = "走査の朝会 \(Int(Date().timeIntervalSince1970))"
+            let id = try Phone.addWeekly(title: name, day: "2026-09-02", at: "07:00")
+            defer { Phone.dropAll(id) }
+            let days = { Phone.month(2026, 9).filter { $0.title == name }.map(\.day).sorted() }
+            if days() != ["2026-09-02", "2026-09-09", "2026-09-16", "2026-09-23", "2026-09-30"] {
+                return "繰り返しの予定が並んでいません: \(days().joined(separator: " "))"
+            }
+            try Phone.drop(id, day: "2026-09-16")
+            if days() != ["2026-09-02", "2026-09-09", "2026-09-23", "2026-09-30"] {
+                return "消えた回が違います: \(days().joined(separator: " "))"
+            }
+            try Phone.update(id, occurrence: "2026-09-23", title: name, day: "2026-09-23",
+                             at: "08:00", end: "09:00", until: nil)
+            let at = Phone.month(2026, 9).filter { $0.title == name }
+                .map { "\($0.day) \($0.at ?? "-")" }.sorted()
+            if at != ["2026-09-02 07:00", "2026-09-09 07:00", "2026-09-23 08:00", "2026-09-30 07:00"] {
+                return "動いた回が違います: \(at.joined(separator: "、"))"
+            }
+            return nil
+        }
+    }
+
+    /// 四〜四の三。外部からの取り込み・同期・保存ディレクトリを2つ使う場合。
+    private static func importWalk(_ store: NotesStore, _ note: Note) async {
         // MARK: 四。外部から取り込むもの
         // `https://` を省いた URL に補う処理は core の `weburl` が行う（デスクトップ版と同じ）。
         step("Web からインポート：https:// を省いた URL を補い、file: は断る") {
@@ -501,7 +550,10 @@ enum Walk {
 
         // MARK: 四の三。保存ディレクトリを2つ使う（依頼 511）
         await placeWalk(store, ProcessInfo.processInfo.environment["AMBER_DRIVE_URL"])
+    }
 
+    /// 四の四。カレンダー表示設定と、読める形の書き出し（前半）。
+    private static func prefsWalkA(_ store: NotesStore, _ note: Note) async {
         // MARK: 四の四。カレンダー表示設定と、読める形の書き出し（依頼 515・516）
         step("カレンダー表示設定：隠した予定表は見えなくなり、戻せば見える") {
             let was = CalPrefs.hide
@@ -597,6 +649,10 @@ enum Walk {
             return nil
         }
         // **利用者が選択した色を、端末の色より優先することを確認する**（依頼 711）。
+    }
+
+    /// 四の四。カレンダー表示設定と、読める形の書き出し（中ほど）。
+    private static func prefsWalkB(_ store: NotesStore, _ note: Note) async {
         step("カレンダー表示設定：予定表の色は、選んだものが端末の色より強い") {
             let was = CalPrefs.shelfColors
             defer { CalPrefs.shelfColors = was }
@@ -675,6 +731,10 @@ enum Walk {
         // （依頼 707）。戻らないと、選択した予定表が空のときにカレンダーが空になり、
         // ノートに書いた予定も表示されなくなるため。ノートの予定はグループ側に
         // 表示しない作りなので、利用者には理由の分からない空の画面になる。
+    }
+
+    /// 四の四。カレンダー表示設定と、読める形の書き出し（後半）。
+    private static func prefsWalkC(_ store: NotesStore, _ note: Note) async {
         step("カレンダー表示設定：グループの予定表を選び直すと、絞り込みが両方に戻る") {
             let (g, sd, gid) = (CalPrefs.groupName, CalPrefs.side, CalPrefs.groupId)
             defer { CalPrefs.groupName = g; CalPrefs.side = sd; CalPrefs.groupId = gid }
@@ -765,258 +825,249 @@ enum Walk {
             if bytes.count < 1000 || String(decoding: bytes.prefix(5), as: UTF8.self) != "%PDF-" { return "PDF になっていません（\(bytes.count) bytes）" }
             return nil
         }
+    }
 
-        // MARK: 四の五。タブ（依頼 555・利用者が依頼 522 の仮のタブを撤回した）
-        do {
-            let desk = Desk()
-            desk.store = store
-            step("タブ：押したぶんだけ増える（入れ替わらない）") {
-                guard store.notes.count >= 3 else { return "ノートが足りません" }
-                let (a, b, c) = (store.notes[0], store.notes[1], store.notes[2])
-                desk.open(a, store)
-                desk.open(b, store)
-                if desk.tabs.count != 2 { return "二本目で \(desk.tabs.count) 枚です" }
-                desk.open(c, store)
-                if desk.tabs.count != 3 { return "三本目で \(desk.tabs.count) 枚です（入れ替わっています）" }
-                if desk.showing != c.path { return "三本目が出ていません" }
-                return nil
-            }
-            step("タブ：同じノートをもう一度押しても増えない") {
-                guard store.notes.count >= 3 else { return "ノートが足りません" }
-                desk.open(store.notes[1], store)
-                if desk.tabs.count != 3 { return "同じ一本で増えました（\(desk.tabs.count) 枚）" }
-                if desk.showing != store.notes[1].path { return "そのタブに移っていません" }
-                guard let id = desk.current?.id else { return "タブが無い" }
-                desk.closeOthers(id)
-                return desk.tabs.count == 1 ? nil : "ほかを閉じられません（\(desk.tabs.count)）"
-            }
-            // **タブの上限はデスクトップ版と同じ 50 枚で、値と閉じる順は core の `tabtrim` が決める**（依頼 799）。
-            // 読み込んでいないタブは保存もファイル名の変更もしないため、存在しないパスのノートで確認できる。
-            step("タブ：50 枚を超えたら、古いものから閉じる（デスクトップ版と同じ上限）") {
-                let many = Desk()
-                func fake(_ i: Int) -> Note? { Note(["path": "/上限の試験/\(i).md"]) }
-                for i in 0..<52 { if let n = fake(i) { many.open(n) } }
-                if many.tabs.count != 50 { return "50 枚に戻っていません（\(many.tabs.count)）" }
-                if many.tabs.contains(where: { $0.id == "/上限の試験/0.md" || $0.id == "/上限の試験/1.md" }) { return "古いものから閉じていません" }
-                if many.showing != "/上限の試験/51.md" { return "表示中のタブが変わりました" }
-                return many.trimmed == nil ? "閉じたことを知らせていません" : nil
-            }
-            // **表示画面の文字を保存できない状態なら、切り替える前に確認する**（PAPER.ja.md 六章の戊・依頼 804）。
-            step("表示画面：保存できない状態では、切り替える前に確認する") {
-                let d = Desk()
-                guard let a = Note(["path": "/戊の試験/a.md"]), let b = Note(["path": "/戊の試験/b.md"]) else { return "ノートを作れません" }
-                d.open(a)
-                d.open(b)
-                var went = false
-                d.leave { went = true }
-                if !went || d.leaving != nil { return "保存できる状態なのに確認しました" }
-                guard let n = d.tabs.firstIndex(where: { $0.id == b.path }) else { return "タブが無い" }
-                d.tabs[n].stuck = true
-                went = false
-                d.leave { went = true }
-                if went { return "確認せずに切り替えました" }
-                guard let go = d.leaving else { return "確認を表示していません" }
-                go()
-                return went ? nil : "「切り替える」で切り替わりません"
-            }
-            step("ツリー：選んだ状態を覚える（初期設定はオフ）") {
-                let was = store.tree
-                defer { store.tree = was }
-                store.tree = true
-                if !UserDefaults.standard.bool(forKey: "amber.tree") { return "オンにしたことを覚えていません" }
-                store.tree = false
-                return UserDefaults.standard.bool(forKey: "amber.tree") ? "オフにしたことを覚えていません" : nil
-            }
-            // **ノートに書いてある時刻の予定は、ノートを開いたときに OS へ通知を登録する**（依頼 723）。
-            // 「通知設定」の画面からしか登録しない作りでは、カレンダーから作成した予定と
-            // 同期で受け取った予定のアラームが鳴らないため。過ぎた予定は登録しない。
-            step("通知：ノートに書いてある時刻の予定は、開いたときに預ける（過ぎたものは預けない）") {
-                let f = DateFormatter()
-                f.dateFormat = "yyyy-MM-dd HH:mm"
-                let soon = f.string(from: Date().addingTimeInterval(3600))
-                let past = f.string(from: Date().addingTimeInterval(-3600))
-                guard let a = try store.make(titled: "届いた予定の試し"),
-                      let b = try store.make(titled: "過ぎた予定の試し") else { return "作れませんでした" }
-                defer { try? store.remove(a); try? store.remove(b) }
-                for (n, when) in [(a, soon), (b, past)] {
-                    let (text, stamp) = try store.open(n)
-                    _ = try store.save(n, text: try store.field(text, "remind", when), stamp: stamp)
-                }
-                store.reload()
-                Bell.asked = []
-                store.catchUp()
-                if !Bell.asked.contains("\(a.path)#once") { return "これからの予定を預けていません" }
-                if Bell.asked.contains("\(b.path)#once") { return "過ぎた予定まで預けています" }
-                return nil
-            }
-            // **「通知設定」で、終日の予定を消さないことを確認する**（依頼 724）。「通知設定」の画面は
-            // 時刻のある一度きりの予定しか読み取れないため、終日の予定があっても「一度だけ知らせる」は
-            // オフの状態で表示される。そのまま決定しても `remind:` を削除しないことを確認する。
-            step("通知設定：終日の予定があるノートで、オフのまま決めても予定は消えない") {
-                let text = "---\ntitle: 終日\nremind: 2026-12-05\n---\n# 終日\n"
-                let had = try store.reminder(of: text)
-                if had.day != "2026-12-05" { return "終日の予定を読めていません: \(had.day)" }
-                let kept = try Ringing.written(text, had: had, once: nil, store)
-                if !kept.contains("remind: 2026-12-05") { return "終日の予定が消えました" }
-                let none = try Ringing.written("---\ntitle: x\nremind: 2026-12-05 09:00\n---\n", had: Reminder(), once: nil, store)
-                if none.contains("remind:") { return "時刻のある一度きりをオフにしても消えません" }
-                let set = try Ringing.written(text, had: had, once: "2026-12-05 09:00", store)
-                return set.contains("remind: 2026-12-05 09:00") ? nil : "オンにした時刻が書かれていません"
-            }
-            // **予定の登録画面の入力の確認が正しいことを確認する**（依頼 728）。夜をまたぐ予定を
-            // 誤って断らないことと、「いつまで」が開始より前の予定は断ることを確認する。
-            step("予定の登録：夜をまたぐ予定は通し、逆さの「いつまで」は断る") {
-                let ok = { (start: String, till: String, last: String) in
-                    EventForm.check(title: "夜勤", allDay: false, start: start, till: till,
-                                             day: "2026-12-05", lastDay: last)
-                }
-                if let why = ok("22:00", "02:00", "2026-12-06") { return "夜をまたぐ予定を断りました: \(why)" }
-                if ok("10:00", "09:00", "2026-12-05") == nil { return "同じ日の逆さの時刻を通しました" }
-                if ok("09:00", "10:00", "2026-12-04") == nil { return "始まりより前の「いつまで」を通しました" }
-                if ok("09:00", "10:00", "2026-12-05") != nil { return "ふつうの予定を断りました" }
-                return nil
-            }
-            // **開いているノートをフォルダへ移動しても、タブが新しい場所を指すことを確認する**
-            // （依頼 730）。ファイルを移動しても、タブが古いパスのままだと、そのあとの
-            // 保存が古い場所に書き込まれるため。パスを2か所で持つ場合に起きる不具合である。
-            step("フォルダへ移動：開いているノートを移しても、そのあとの編集は新しい場所に保存される") {
-                guard let p = store.places.first(where: { $0.id == store.placeId }),
-                      let root = store.url(of: p) else { return "保存ディレクトリが無い" }
-                try FileManager.default.createDirectory(at: root.appendingPathComponent("移動先"), withIntermediateDirectories: true)
-                guard let n = try store.make(titled: "移す試し") else { return "作れませんでした" }
-                let old = n.path
-                desk.open(n, store)
-                try desk.load(old, store)
-                try desk.move(old, to: "移動先", store)
-                let new = root.appendingPathComponent("移動先/移す試し.md").path
-                defer {
-                    desk.close(desk.current?.id ?? old)
-                    try? FileManager.default.removeItem(atPath: new)
-                    try? FileManager.default.removeItem(atPath: old)
-                    try? FileManager.default.removeItem(at: root.appendingPathComponent("移動先"))
-                    store.reload()
-                }
-                guard let at = desk.tabs.firstIndex(where: { $0.id == new }) else {
-                    return "タブが新しい場所を指していません（\(desk.tabs.map(\.id).map { ($0 as NSString).lastPathComponent })）"
-                }
-                desk.tabs[at].text += "\n移したあとの一行\n"
-                try desk.save(new, store)
-                if FileManager.default.fileExists(atPath: old) { return "古い場所にファイルができました" }
-                let text = try String(contentsOfFile: new, encoding: .utf8)
-                return text.contains("移したあとの一行") ? nil : "新しい場所に編集が入っていません"
-            }
-            // **フォルダの作成と名前の変更では、「/」を全角に置き換え、階層を作らない**（依頼 211・797）。
-            // デスクトップ版と同じく、下の階層は親のフォルダから作成するため。
-            step("フォルダ：名前の「/」は全角になり、階層を作らない（作成・名前の変更）") {
-                guard let p = store.places.first(where: { $0.id == store.placeId }),
-                      let root = store.url(of: p) else { return "保存ディレクトリが無い" }
-                let fm = FileManager.default
-                let made = root.appendingPathComponent("区切り／作成")
-                let renamed = root.appendingPathComponent("区切り／変更")
-                defer {
-                    // 記録しない: 試験の後片付けで、無いファイルを消せなくても試験の結果は変わらないため。
-                    for u in [made, renamed, root.appendingPathComponent("区切り")] { try? fm.removeItem(at: u) }
-                    store.reload()
-                }
-                let was = store.at
-                store.at = ""
-                defer { store.at = was }
-                try store.makeBook("区切り/作成")
-                if !fm.fileExists(atPath: made.path) { return "「区切り/作成」が1つの名前のフォルダになりません" }
-                if fm.fileExists(atPath: root.appendingPathComponent("区切り").path) { return "「/」で階層ができました" }
-                try store.rename("区切り／作成", to: "区切り/変更")
-                return fm.fileExists(atPath: renamed.path) ? nil : "名前の変更で「/」が全角になりません"
-            }
-            // **一覧から移動しても・フォルダの名前を変えても、開いているタブが新しい場所を指すことを確認する**
-            // （依頼 730）。一覧の「移す」・ドラッグでの移動・共有・フォルダの名前の変更は、
-            // いずれも開いているタブに変更を伝える必要があるため。削除したノートのタブは閉じる。
-            step("フォルダへ移動：一覧から移しても・フォルダの名前を変えても、開いているタブが付いてくる") {
-                guard let p = store.places.first(where: { $0.id == store.placeId }),
-                      let root = store.url(of: p) else { return "保存ディレクトリが無い" }
-                let fm = FileManager.default
-                try fm.createDirectory(at: root.appendingPathComponent("付いてくる"), withIntermediateDirectories: true)
-                defer {
-                    try? fm.removeItem(at: root.appendingPathComponent("付いてくる"))
-                    try? fm.removeItem(at: root.appendingPathComponent("付いてきた"))
-                    store.reload()
-                }
-                guard let n = try store.make(titled: "付いてくる試し") else { return "作れませんでした" }
-                desk.open(n, store)
-                try desk.load(n.path, store)
-                try store.move(n, to: "付いてくる")
-                let moved = root.appendingPathComponent("付いてくる/付いてくる試し.md").path
-                if !desk.tabs.contains(where: { $0.id == moved }) { return "一覧から移したのに、タブが古い場所のまま" }
-                try store.rename("付いてくる", to: "付いてきた")
-                let renamed = root.appendingPathComponent("付いてきた/付いてくる試し.md").path
-                if !desk.tabs.contains(where: { $0.id == renamed }) { return "フォルダの名前を変えたのに、タブが古い場所のまま" }
-                guard let now = store.notes.first(where: { $0.path == renamed }) else { return "移したノートが一覧に無い" }
-                try store.remove(now)
-                return desk.tabs.contains(where: { $0.id == renamed }) ? "消したノートのタブが残っています" : nil
-            }
-            // **OS に登録する通知は、近い順に 64 件までとする**（依頼 745）。繰り返しの予定を先に選び、
-            // 一度きりの予定は早い順に選ぶ。
-            step("通知：OS に預けるのは近い順に上限まで（繰り返しが先・過ぎたものは除く）") {
-                let now = Date(timeIntervalSince1970: 1_800_000_000)
-                let f = DateFormatter()
-                f.calendar = Calendar(identifier: .gregorian)
-                f.dateFormat = "yyyy-MM-dd HH:mm"
-                func once(_ min: Double) -> Reminder { var r = Reminder(); r.once = f.string(from: now.addingTimeInterval(min * 60)); return r }
-                var weekly = Reminder(); weekly.kind = "weekly"
-                let items: [(path: String, plan: Reminder)] = [
-                    ("遠い", once(300)), ("近い", once(10)), ("過ぎた", once(-10)),
-                    ("毎週", weekly), ("中くらい", once(60)), ("無い", Reminder()),
-                ]
-                let got = Bell.pick(items, now: now, cap: 3)
-                return got == ["毎週", "近い", "中くらい"] ? nil : "選んだもの: \(got.sorted())"
-            }
-            // **前書きだけを変えても、ファイルに保存されることを確認する**（依頼 722）。
-            // 「タグ設定」と「通知設定」は前書きだけを書き換える（`adopt`）。保存が必要かを
-            // 本文だけで判定すると、どちらの変更もファイルに保存されないため。画面とベルの
-            // アイコンは変わるので、利用者は気づけない。画面と同じ処理（`Desk`）で実行する。
-            step("タグ設定と通知設定：前書きだけを変えても、ファイルに保存される") {
-                guard let n = try store.make(titled: "前書きだけの試し") else { return "作れませんでした" }
-                defer { desk.close(n.path); try? store.remove(n) }
-                desk.open(n, store)
-                try desk.load(n.path, store)
-                guard let whole = desk.tabs.first(where: { $0.id == n.path })?.whole else { return "タブがありません" }
-                desk.adopt(n.path, try store.tagged(whole, ["前書きの試し"]), store)
-                if desk.tabs.first(where: { $0.id == n.path })?.dirty != true {
-                    return "前書きを変えても、保存が要らないことになっています"
-                }
-                try desk.save(n.path, store)
-                let (text, _) = try store.open(n)
-                return text.contains("前書きの試し") ? nil : "タグがファイルに入っていません"
-            }
+    /// 四の五。タブ・表示画面の確認・ツリー。
+    private static func tabWalkA(_ store: NotesStore, _ note: Note, _ desk: Desk) async {
+        step("タブ：押したぶんだけ増える（入れ替わらない）") {
+            guard store.notes.count >= 3 else { return "ノートが足りません" }
+            let (a, b, c) = (store.notes[0], store.notes[1], store.notes[2])
+            desk.open(a, store)
+            desk.open(b, store)
+            if desk.tabs.count != 2 { return "二本目で \(desk.tabs.count) 枚です" }
+            desk.open(c, store)
+            if desk.tabs.count != 3 { return "三本目で \(desk.tabs.count) 枚です（入れ替わっています）" }
+            if desk.showing != c.path { return "三本目が出ていません" }
+            return nil
         }
+        step("タブ：同じノートをもう一度押しても増えない") {
+            guard store.notes.count >= 3 else { return "ノートが足りません" }
+            desk.open(store.notes[1], store)
+            if desk.tabs.count != 3 { return "同じ一本で増えました（\(desk.tabs.count) 枚）" }
+            if desk.showing != store.notes[1].path { return "そのタブに移っていません" }
+            guard let id = desk.current?.id else { return "タブが無い" }
+            desk.closeOthers(id)
+            return desk.tabs.count == 1 ? nil : "ほかを閉じられません（\(desk.tabs.count)）"
+        }
+        // **タブの上限はデスクトップ版と同じ 50 枚で、値と閉じる順は core の `tabtrim` が決める**（依頼 799）。
+        // 読み込んでいないタブは保存もファイル名の変更もしないため、存在しないパスのノートで確認できる。
+        step("タブ：50 枚を超えたら、古いものから閉じる（デスクトップ版と同じ上限）") {
+            let many = Desk()
+            func fake(_ i: Int) -> Note? { Note(["path": "/上限の試験/\(i).md"]) }
+            for i in 0..<52 { if let n = fake(i) { many.open(n) } }
+            if many.tabs.count != 50 { return "50 枚に戻っていません（\(many.tabs.count)）" }
+            if many.tabs.contains(where: { $0.id == "/上限の試験/0.md" || $0.id == "/上限の試験/1.md" }) { return "古いものから閉じていません" }
+            if many.showing != "/上限の試験/51.md" { return "表示中のタブが変わりました" }
+            return many.trimmed == nil ? "閉じたことを知らせていません" : nil
+        }
+        // **表示画面の文字を保存できない状態なら、切り替える前に確認する**（PAPER.ja.md 六章の戊・依頼 804）。
+        step("表示画面：保存できない状態では、切り替える前に確認する") {
+            let d = Desk()
+            guard let a = Note(["path": "/戊の試験/a.md"]), let b = Note(["path": "/戊の試験/b.md"]) else { return "ノートを作れません" }
+            d.open(a)
+            d.open(b)
+            var went = false
+            d.leave { went = true }
+            if !went || d.leaving != nil { return "保存できる状態なのに確認しました" }
+            guard let n = d.tabs.firstIndex(where: { $0.id == b.path }) else { return "タブが無い" }
+            d.tabs[n].stuck = true
+            went = false
+            d.leave { went = true }
+            if went { return "確認せずに切り替えました" }
+            guard let go = d.leaving else { return "確認を表示していません" }
+            go()
+            return went ? nil : "「切り替える」で切り替わりません"
+        }
+        step("ツリー：選んだ状態を覚える（初期設定はオフ）") {
+            let was = store.tree
+            defer { store.tree = was }
+            store.tree = true
+            if !UserDefaults.standard.bool(forKey: "amber.tree") { return "オンにしたことを覚えていません" }
+            store.tree = false
+            return UserDefaults.standard.bool(forKey: "amber.tree") ? "オフにしたことを覚えていません" : nil
+        }
+    }
 
-        // MARK: 五。「表示」画面の総当たり（位置 × 操作・`Mesh`）
-        let grid = await Mesh.run()
-        ran += grid.ran
-        bad.append(contentsOf: grid.bad)
+    /// 四の五。通知・通知設定・予定の登録・フォルダへの移動。
+    private static func tabWalkB(_ store: NotesStore, _ note: Note, _ desk: Desk) async {
+        // **ノートに書いてある時刻の予定は、ノートを開いたときに OS へ通知を登録する**（依頼 723）。
+        // 「通知設定」の画面からしか登録しない作りでは、カレンダーから作成した予定と
+        // 同期で受け取った予定のアラームが鳴らないため。過ぎた予定は登録しない。
+        step("通知：ノートに書いてある時刻の予定は、開いたときに預ける（過ぎたものは預けない）") {
+            let f = DateFormatter()
+            f.dateFormat = "yyyy-MM-dd HH:mm"
+            let soon = f.string(from: Date().addingTimeInterval(3600))
+            let past = f.string(from: Date().addingTimeInterval(-3600))
+            guard let a = try store.make(titled: "届いた予定の試し"),
+                  let b = try store.make(titled: "過ぎた予定の試し") else { return "作れませんでした" }
+            defer { try? store.remove(a); try? store.remove(b) }
+            for (n, when) in [(a, soon), (b, past)] {
+                let (text, stamp) = try store.open(n)
+                _ = try store.save(n, text: try store.field(text, "remind", when), stamp: stamp)
+            }
+            store.reload()
+            Bell.asked = []
+            store.catchUp()
+            if !Bell.asked.contains("\(a.path)#once") { return "これからの予定を預けていません" }
+            if Bell.asked.contains("\(b.path)#once") { return "過ぎた予定まで預けています" }
+            return nil
+        }
+        // **「通知設定」で、終日の予定を消さないことを確認する**（依頼 724）。「通知設定」の画面は
+        // 時刻のある一度きりの予定しか読み取れないため、終日の予定があっても「一度だけ知らせる」は
+        // オフの状態で表示される。そのまま決定しても `remind:` を削除しないことを確認する。
+        step("通知設定：終日の予定があるノートで、オフのまま決めても予定は消えない") {
+            let text = "---\ntitle: 終日\nremind: 2026-12-05\n---\n# 終日\n"
+            let had = try store.reminder(of: text)
+            if had.day != "2026-12-05" { return "終日の予定を読めていません: \(had.day)" }
+            let kept = try Ringing.written(text, had: had, once: nil, store)
+            if !kept.contains("remind: 2026-12-05") { return "終日の予定が消えました" }
+            let none = try Ringing.written("---\ntitle: x\nremind: 2026-12-05 09:00\n---\n", had: Reminder(), once: nil, store)
+            if none.contains("remind:") { return "時刻のある一度きりをオフにしても消えません" }
+            let set = try Ringing.written(text, had: had, once: "2026-12-05 09:00", store)
+            return set.contains("remind: 2026-12-05 09:00") ? nil : "オンにした時刻が書かれていません"
+        }
+        // **予定の登録画面の入力の確認が正しいことを確認する**（依頼 728）。夜をまたぐ予定を
+        // 誤って断らないことと、「いつまで」が開始より前の予定は断ることを確認する。
+        step("予定の登録：夜をまたぐ予定は通し、逆さの「いつまで」は断る") {
+            let ok = { (start: String, till: String, last: String) in
+                EventForm.check(title: "夜勤", allDay: false, start: start, till: till,
+                                         day: "2026-12-05", lastDay: last)
+            }
+            if let why = ok("22:00", "02:00", "2026-12-06") { return "夜をまたぐ予定を断りました: \(why)" }
+            if ok("10:00", "09:00", "2026-12-05") == nil { return "同じ日の逆さの時刻を通しました" }
+            if ok("09:00", "10:00", "2026-12-04") == nil { return "始まりより前の「いつまで」を通しました" }
+            if ok("09:00", "10:00", "2026-12-05") != nil { return "ふつうの予定を断りました" }
+            return nil
+        }
+        // **開いているノートをフォルダへ移動しても、タブが新しい場所を指すことを確認する**
+        // （依頼 730）。ファイルを移動しても、タブが古いパスのままだと、そのあとの
+        // 保存が古い場所に書き込まれるため。パスを2か所で持つ場合に起きる不具合である。
+        step("フォルダへ移動：開いているノートを移しても、そのあとの編集は新しい場所に保存される") {
+            guard let p = store.places.first(where: { $0.id == store.placeId }),
+                  let root = store.url(of: p) else { return "保存ディレクトリが無い" }
+            try FileManager.default.createDirectory(at: root.appendingPathComponent("移動先"), withIntermediateDirectories: true)
+            guard let n = try store.make(titled: "移す試し") else { return "作れませんでした" }
+            let old = n.path
+            desk.open(n, store)
+            try desk.load(old, store)
+            try desk.move(old, to: "移動先", store)
+            let new = root.appendingPathComponent("移動先/移す試し.md").path
+            defer {
+                desk.close(desk.current?.id ?? old)
+                try? FileManager.default.removeItem(atPath: new)
+                try? FileManager.default.removeItem(atPath: old)
+                try? FileManager.default.removeItem(at: root.appendingPathComponent("移動先"))
+                store.reload()
+            }
+            guard let at = desk.tabs.firstIndex(where: { $0.id == new }) else {
+                return "タブが新しい場所を指していません（\(desk.tabs.map(\.id).map { ($0 as NSString).lastPathComponent })）"
+            }
+            desk.tabs[at].text += "\n移したあとの一行\n"
+            try desk.save(new, store)
+            if FileManager.default.fileExists(atPath: old) { return "古い場所にファイルができました" }
+            let text = try String(contentsOfFile: new, encoding: .utf8)
+            return text.contains("移したあとの一行") ? nil : "新しい場所に編集が入っていません"
+        }
+    }
 
-        finish()
+    /// 四の五。フォルダの名前・一覧からの移動・通知の上限・前書きだけの変更。
+    private static func tabWalkC(_ store: NotesStore, _ note: Note, _ desk: Desk) async {
+        // **フォルダの作成と名前の変更では、「/」を全角に置き換え、階層を作らない**（依頼 211・797）。
+        // デスクトップ版と同じく、下の階層は親のフォルダから作成するため。
+        step("フォルダ：名前の「/」は全角になり、階層を作らない（作成・名前の変更）") {
+            guard let p = store.places.first(where: { $0.id == store.placeId }),
+                  let root = store.url(of: p) else { return "保存ディレクトリが無い" }
+            let fm = FileManager.default
+            let made = root.appendingPathComponent("区切り／作成")
+            let renamed = root.appendingPathComponent("区切り／変更")
+            defer {
+                // 記録しない: 試験の後片付けで、無いファイルを消せなくても試験の結果は変わらないため。
+                for u in [made, renamed, root.appendingPathComponent("区切り")] { try? fm.removeItem(at: u) }
+                store.reload()
+            }
+            let was = store.at
+            store.at = ""
+            defer { store.at = was }
+            try store.makeBook("区切り/作成")
+            if !fm.fileExists(atPath: made.path) { return "「区切り/作成」が1つの名前のフォルダになりません" }
+            if fm.fileExists(atPath: root.appendingPathComponent("区切り").path) { return "「/」で階層ができました" }
+            try store.rename("区切り／作成", to: "区切り/変更")
+            return fm.fileExists(atPath: renamed.path) ? nil : "名前の変更で「/」が全角になりません"
+        }
+        // **一覧から移動しても・フォルダの名前を変えても、開いているタブが新しい場所を指すことを確認する**
+        // （依頼 730）。一覧の「移す」・ドラッグでの移動・共有・フォルダの名前の変更は、
+        // いずれも開いているタブに変更を伝える必要があるため。削除したノートのタブは閉じる。
+        step("フォルダへ移動：一覧から移しても・フォルダの名前を変えても、開いているタブが付いてくる") {
+            guard let p = store.places.first(where: { $0.id == store.placeId }),
+                  let root = store.url(of: p) else { return "保存ディレクトリが無い" }
+            let fm = FileManager.default
+            try fm.createDirectory(at: root.appendingPathComponent("付いてくる"), withIntermediateDirectories: true)
+            defer {
+                try? fm.removeItem(at: root.appendingPathComponent("付いてくる"))
+                try? fm.removeItem(at: root.appendingPathComponent("付いてきた"))
+                store.reload()
+            }
+            guard let n = try store.make(titled: "付いてくる試し") else { return "作れませんでした" }
+            desk.open(n, store)
+            try desk.load(n.path, store)
+            try store.move(n, to: "付いてくる")
+            let moved = root.appendingPathComponent("付いてくる/付いてくる試し.md").path
+            if !desk.tabs.contains(where: { $0.id == moved }) { return "一覧から移したのに、タブが古い場所のまま" }
+            try store.rename("付いてくる", to: "付いてきた")
+            let renamed = root.appendingPathComponent("付いてきた/付いてくる試し.md").path
+            if !desk.tabs.contains(where: { $0.id == renamed }) { return "フォルダの名前を変えたのに、タブが古い場所のまま" }
+            guard let now = store.notes.first(where: { $0.path == renamed }) else { return "移したノートが一覧に無い" }
+            try store.remove(now)
+            return desk.tabs.contains(where: { $0.id == renamed }) ? "消したノートのタブが残っています" : nil
+        }
+        // **OS に登録する通知は、近い順に 64 件までとする**（依頼 745）。繰り返しの予定を先に選び、
+        // 一度きりの予定は早い順に選ぶ。
+        step("通知：OS に預けるのは近い順に上限まで（繰り返しが先・過ぎたものは除く）") {
+            let now = Date(timeIntervalSince1970: 1_800_000_000)
+            let f = DateFormatter()
+            f.calendar = Calendar(identifier: .gregorian)
+            f.dateFormat = "yyyy-MM-dd HH:mm"
+            func once(_ min: Double) -> Reminder { var r = Reminder(); r.once = f.string(from: now.addingTimeInterval(min * 60)); return r }
+            var weekly = Reminder(); weekly.kind = "weekly"
+            let items: [(path: String, plan: Reminder)] = [
+                ("遠い", once(300)), ("近い", once(10)), ("過ぎた", once(-10)),
+                ("毎週", weekly), ("中くらい", once(60)), ("無い", Reminder()),
+            ]
+            let got = Bell.pick(items, now: now, cap: 3)
+            return got == ["毎週", "近い", "中くらい"] ? nil : "選んだもの: \(got.sorted())"
+        }
+        // **前書きだけを変えても、ファイルに保存されることを確認する**（依頼 722）。
+        // 「タグ設定」と「通知設定」は前書きだけを書き換える（`adopt`）。保存が必要かを
+        // 本文だけで判定すると、どちらの変更もファイルに保存されないため。画面とベルの
+        // アイコンは変わるので、利用者は気づけない。画面と同じ処理（`Desk`）で実行する。
+        step("タグ設定と通知設定：前書きだけを変えても、ファイルに保存される") {
+            guard let n = try store.make(titled: "前書きだけの試し") else { return "作れませんでした" }
+            defer { desk.close(n.path); try? store.remove(n) }
+            desk.open(n, store)
+            try desk.load(n.path, store)
+            guard let whole = desk.tabs.first(where: { $0.id == n.path })?.whole else { return "タブがありません" }
+            desk.adopt(n.path, try store.tagged(whole, ["前書きの試し"]), store)
+            if desk.tabs.first(where: { $0.id == n.path })?.dirty != true {
+                return "前書きを変えても、保存が要らないことになっています"
+            }
+            try desk.save(n.path, store)
+            let (text, _) = try store.open(n)
+            return text.contains("前書きの試し") ? nil : "タグがファイルに入っていません"
+        }
     }
 
     /// 試験用の Drive（`scripts/fake-drive.js`）を相手に、アップロード・ダウンロード・
     /// 名前の変更の反映・削除を確認する。
     /// 相手の端末の操作は `/_put` `/_move` `/_trash` で再現する（デスクトップ版の `walk-sync.mjs` と同じ）。
     private static func syncWalk(_ store: NotesStore, _ drive: String) async {
-        func talk(_ path: String, _ body: [String: Any]? = nil) async -> [String: Any] {
-            var req = URLRequest(url: URL(string: drive + path)!)
-            if let body {
-                req.httpMethod = "POST"
-                req.httpBody = try? JSONSerialization.data(withJSONObject: body)
-            }
-            guard let (data, _) = try? await URLSession.shared.data(for: req) else { return [:] }
-            if let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any] { return obj }
-            if let arr = try? JSONSerialization.jsonObject(with: data) as? [[String: Any]] { return ["list": arr] }
-            return [:]
-        }
-        func rels() async -> [String] {
-            let got = await talk("/_list")
-            return (got["list"] as? [[String: Any]] ?? []).compactMap { ($0["appProperties"] as? [String: Any])?["rel"] as? String }
-        }
-        _ = await talk("/_reset", [:])
+        await syncWalkA(store, drive)
+        await syncWalkB(store, drive)
+        await syncWalkC(store, drive)
+    }
+
+    /// 同期の前半：アップロード・ダウンロード・ほかの利用者のノート・名前の変更の反映。
+    private static func syncWalkA(_ store: NotesStore, _ drive: String) async {
+        _ = await talk(drive, "/_reset", [:])
         let sync = Syncing.shared
         sync.store = store
         sync.auto = false
@@ -1028,21 +1079,21 @@ enum Walk {
             return r.up >= store.notes.count ? nil : "\(r.up) 本しか上がりません（\(store.notes.count) 本のはず）"
         }
         await step("同期：同期先に同じパスで並ぶ") {
-            let there = await rels()
+            let there = await driveRels(drive)
             return there.contains("ambər へようこそ.md") ? nil : "同期先の一覧: " + there.prefix(6).joined(separator: " / ")
         }
         await step("同期：2回目の同期では何も転送しない") {
             guard let r = await sync.now("手") else { return "同期を実行できませんでした" }
             return r.up == 0 && r.down == 0 && r.clash == 0 ? nil : "\(r.up)/\(r.down)/\(r.clash)"
         }
-        _ = await talk("/_put", ["rel": "太郎から.md", "text": "---\ncreated: 2026-09-12\n---\n\n# 太郎から\n\nMac で書いた。\n", "by": "太郎の Mac"])
+        _ = await talk(drive, "/_put", ["rel": "太郎から.md", "text": "---\ncreated: 2026-09-12\n---\n\n# 太郎から\n\nMac で書いた。\n", "by": "太郎の Mac"])
         await step("同期：同期先に追加されたノートが、この端末にダウンロードされる") {
             guard let r = await sync.now("手") else { return "同期を実行できませんでした" }
             if r.down != 1 { return "下りたのが \(r.down) 本" }
             return store.notes.contains { $0.title == "太郎から" } ? nil : "一覧に出ません"
         }
         // ほかの利用者が所有するファイルは、同期の対象にしない（依頼 521・デスクトップ版の `gui/drive.js` と同じ）。
-        _ = await talk("/_put", ["rel": "花子の共有.md", "text": "# 花子の共有\n\n共有された。\n", "by": "花子の Mac", "others": true])
+        _ = await talk(drive, "/_put", ["rel": "花子の共有.md", "text": "# 花子の共有\n\n共有された。\n", "by": "花子の Mac", "others": true])
         await step("同期：ほかの利用者が所有するノートは、ダウンロードしない") {
             guard let r = await sync.now("手") else { return "同期を実行できませんでした" }
             if r.down != 0 { return "下りたのが \(r.down) 本" }
@@ -1054,10 +1105,10 @@ enum Walk {
             _ = try store.save(note, text: text + "\niPhone で足した。\n", stamp: stamp)
             guard let r = await sync.now("手") else { return "同期を実行できませんでした" }
             if r.up != 1 { return "上がったのが \(r.up) 本" }
-            let got = await talk("/_get?rel=" + ("太郎から.md".addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? ""))
+            let got = await talk(drive, "/_get?rel=" + ("太郎から.md".addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? ""))
             return (got["text"] as? String ?? "").contains("iPhone で足した。") ? nil : "同期先の文字が古いままです"
         }
-        _ = await talk("/_move", ["rel": "太郎から.md", "to": "太郎のメモ.md"])
+        _ = await talk(drive, "/_move", ["rel": "太郎から.md", "to": "太郎のメモ.md"])
         await step("同期：同期先で名前が変わると、この端末のファイルの名前も変わる") {
             guard let r = await sync.now("手") else { return "同期を実行できませんでした" }
             if r.moved != 1 { return "改名が \(r.moved) 本（\(r.trouble.joined(separator: " / ")))" }
@@ -1065,6 +1116,11 @@ enum Walk {
             if here.contains("太郎から.md") { return "古い名前が残っています" }
             return here.contains("太郎のメモ.md") ? nil : "新しい名前がありません: " + here.prefix(6).joined(separator: " / ")
         }
+    }
+
+    /// 同期の中ほど：同じ行を両方で修正した場合と、タイトルに合わせた名前の変更。
+    private static func syncWalkB(_ store: NotesStore, _ drive: String) async {
+        let sync = Syncing.shared
         // 同じ行を両方の端末で修正した場合は、両方の内容を残し、どちらを採るかの選択画面を表示する（依頼 501）。
         let desk = Desk()
         desk.store = store
@@ -1077,9 +1133,9 @@ enum Walk {
             desk.tabs[at].text = desk.tabs[at].text.replacingOccurrences(of: "iPhone で足した。", with: "iPhone で足した（こちらは十個）。")
             _ = try desk.save(note.path, store)
             _ = await sync.now("手")
-            let there = await talk("/_get?rel=" + ("太郎のメモ.md".addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? ""))
+            let there = await talk(drive, "/_get?rel=" + ("太郎のメモ.md".addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? ""))
             let far = (there["text"] as? String ?? "").replacingOccurrences(of: "こちらは十個", with: "向こうは六個")
-            _ = await talk("/_put", ["rel": "太郎のメモ.md", "text": far, "by": "太郎の Mac"])
+            _ = await talk(drive, "/_put", ["rel": "太郎のメモ.md", "text": far, "by": "太郎の Mac"])
             // **分かれたあとに、こちらも同じ行を直す**（依頼 682）。こちらの修正が
             // 1回目の同期より前だけだと、分かれたあとに修正したのは相手だけになる。
             // その場合は「相手の内容を採る」が正しい結果で、競合が起きないため、
@@ -1105,7 +1161,7 @@ enum Walk {
             if tab.clashing { return "選択画面が残っています" }
             guard let r = await sync.now("手") else { return "同期を実行できませんでした" }
             if r.up != 1 { return "上がったのが \(r.up) 本" }
-            let there = await talk("/_get?rel=" + ("太郎のメモ.md".addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? ""))
+            let there = await talk(drive, "/_get?rel=" + ("太郎のメモ.md".addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? ""))
             let t = there["text"] as? String ?? ""
             desk.close(note.path)
             return t.contains("九個") && !t.contains("六個") ? nil : "同期先の文字が違います"
@@ -1135,12 +1191,17 @@ enum Walk {
         await step("同期：改名したノートは、同期先でも同じ ID のままパスが変わる") {
             guard let r = await sync.now("手") else { return "同期を実行できませんでした" }
             if r.trouble.first != nil { return "困りごと: " + r.trouble[0] }
-            let there = await rels()
+            let there = await driveRels(drive)
             return there.contains("名前は一行目から.md") && there.contains("めそぽたみあ.md") ? nil : "同期先: " + there.suffix(6).joined(separator: " / ")
         }
+    }
+
+    /// 同期の後半：画像・削除・受け取った共有フォルダ。
+    private static func syncWalkC(_ store: NotesStore, _ drive: String) async {
+        let sync = Syncing.shared
         Syncing.shared.desk = nil
         let png = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=="
-        _ = await talk("/_put", ["rel": "attachments/太郎の絵.png", "b64": png, "by": "太郎の Mac"])
+        _ = await talk(drive, "/_put", ["rel": "attachments/太郎の絵.png", "b64": png, "by": "太郎の Mac"])
         await step("同期：同期先に追加された画像が、同じバイト列のままダウンロードされる") {
             guard let r = await sync.now("手") else { return "同期を実行できませんでした" }
             if r.down != 1 { return "下りたのが \(r.down) 本（\(r.trouble.joined(separator: " / ")))" }
@@ -1151,7 +1212,7 @@ enum Walk {
         // ノートを閉じたときにタイトル（# 太郎から）に合わせて 太郎から.md に名前が変わり、
         // 相手の側も同じ名前になっている。そのため、今の名前で削除する。
         let taro = store.notes.first { $0.title == "太郎から" }.map { $0.path.split(separator: "/").last.map(String.init) ?? "" } ?? "太郎から.md"
-        _ = await talk("/_trash", ["rel": taro])
+        _ = await talk(drive, "/_trash", ["rel": taro])
         await step("同期：同期先で削除したノートは、この端末からも削除される") {
             guard let r = await sync.now("手") else { return "同期を実行できませんでした" }
             if r.gone != 1 { return "消えたのが \(r.gone) 本（\(taro)・\(r.trouble.joined(separator: " / ")))" }
@@ -1162,12 +1223,12 @@ enum Walk {
             try store.remove(note)
             guard let r = await sync.now("手") else { return "同期を実行できませんでした" }
             if r.gone != 1 { return "消えたのが \(r.gone) 本" }
-            return (await rels()).contains("ストラテジーパターン.md") ? "同期先に残っています" : nil
+            return (await driveRels(drive)).contains("ストラテジーパターン.md") ? "同期先に残っています" : nil
         }
         // 受け取る側の共有フォルダ（RQ-F-SYN-23）。花子が共有フォルダを作り、こちらを招待した。
-        let share = await talk("/_share", ["rel": "花子のおつかい"])
+        let share = await talk(drive, "/_share", ["rel": "花子のおつかい"])
         let shareId = share["id"] as? String ?? ""
-        _ = await talk("/_put", ["rel": "花子のおつかい/卵.md", "text": "# 卵\n\n- 6個\n", "by": "花子の iPhone",
+        _ = await talk(drive, "/_put", ["rel": "花子のおつかい/卵.md", "text": "# 卵\n\n- 6個\n", "by": "花子の iPhone",
                                  "others": true, "parent": shareId])
         let inbox = store.rootPath + "/花子のおつかい"
         await step("共有の受け取り：花子の共有フォルダを受け取り、移動の操作を表示しない") {
@@ -1184,18 +1245,38 @@ enum Walk {
             _ = try Cian.call("write", ["path": inbox + "/返事.md", "text": "# 返事\n\n了解\n", "force": true])
             guard let r = await sync.now("手") else { return "同期を実行できませんでした" }
             if r.up != 1 { return "アップロードが \(r.up) 件（\(r.trouble.joined(separator: " / "))）" }
-            let list = (await talk("/_list"))["list"] as? [[String: Any]] ?? []
+            let list = (await talk(drive, "/_list"))["list"] as? [[String: Any]] ?? []
             let reply = list.first { ($0["appProperties"] as? [String: Any])?["rel"] as? String == "花子のおつかい/返事.md" }
             if (reply?["parents"] as? [String])?.first != shareId { return "返事が花子のフォルダにありません" }
             guard let again = await sync.now("手") else { return "同期を実行できませんでした" }
             return again.up == 0 && again.down == 0 ? nil : "二度目も転送しています（\(again.up)/\(again.down)）"
         }
         // 後の項目の件数を変えないため、受け取ったフォルダを片付ける。
-        _ = await talk("/_trash", ["rel": "花子のおつかい"])
+        _ = await talk(drive, "/_trash", ["rel": "花子のおつかい"])
         try? FileManager.default.removeItem(atPath: inbox)  // 記録しない: 試験の片付けで、残っても次の起動で作り直すため
         store.reload()
         sync.auto = true
     }
+
+    /// 試験用の Drive（fake-drive.js）に、相手の端末の操作を1つ送る。body がある場合は POST で送る。
+    private static func talk(_ drive: String, _ path: String, _ body: [String: Any]? = nil) async -> [String: Any] {
+        var req = URLRequest(url: URL(string: drive + path)!)
+        if let body {
+            req.httpMethod = "POST"
+            req.httpBody = try? JSONSerialization.data(withJSONObject: body)
+        }
+        guard let (data, _) = try? await URLSession.shared.data(for: req) else { return [:] }
+        if let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any] { return obj }
+        if let arr = try? JSONSerialization.jsonObject(with: data) as? [[String: Any]] { return ["list": arr] }
+        return [:]
+    }
+
+    /// 試験用の Drive にあるファイルの rel の一覧を返す。
+    private static func driveRels(_ drive: String) async -> [String] {
+        let got = await talk(drive, "/_list")
+        return (got["list"] as? [[String: Any]] ?? []).compactMap { ($0["appProperties"] as? [String: Any])?["rel"] as? String }
+    }
+
 
     /// **保存ディレクトリを2つ使う場合を確認する**（依頼 511・デスクトップ版の「二十の四」と同じ）。
     /// 追加・切り替え・作成・移動・同期・解除を順に実行する。2つ目の保存ディレクトリは
@@ -1264,37 +1345,7 @@ enum Walk {
             guard let n = store.notes.first(where: { $0.title == "別口" }) else { return "別口が無い" }
             return store.bookLabel(n) == "二つ目" ? nil : store.bookLabel(n)
         }
-        if let drive {
-            func rels() async -> [String] {
-                guard let url = URL(string: drive + "/_list"),
-                      let (data, _) = try? await URLSession.shared.data(from: url),
-                      let arr = try? JSONSerialization.jsonObject(with: data) as? [[String: Any]] else { return [] }
-                return arr.compactMap { ($0["appProperties"] as? [String: Any])?["rel"] as? String }
-            }
-            let sync = Syncing.shared
-            sync.store = store
-            sync.auto = false
-            await step("同期：二つ目を Drive にすると、同期先では ambər/二つ目/ の下にアップロードされる") {
-                guard let p = store.places.first(where: { $0.name == "二つ目" }) else { return "二つ目が無い" }
-                store.setSync(p.id, "drive")
-                guard let r = await sync.now("手") else { return "同期を実行できませんでした" }
-                if let t = r.trouble.first { return "困りごと: " + t }
-                guard let two = r.places["二つ目"], two.up >= 2 else { return "二つ目のぶんが上がっていません: \(r.places.keys.sorted())" }
-                let there = await rels()
-                if !there.contains("二つ目/別口.md") || !there.contains("二つ目/持ち帰り/宿題.md") {
-                    return "同期先の一覧: " + there.filter { $0.contains("二つ目") || $0.contains("別口") }.joined(separator: " / ")
-                }
-                if !sync.freshWords(r).contains("二つ目:") { return "列に名前が付いていません: " + sync.freshWords(r) }
-                return nil
-            }
-            await step("同期：二つ目を「同期しない」に戻すと、一つ目だけを同期する") {
-                guard let p = store.places.first(where: { $0.name == "二つ目" }) else { return "二つ目が無い" }
-                store.setSync(p.id, "none")
-                guard let r = await sync.now("手") else { return "同期を実行できませんでした" }
-                return r.places.keys.contains("二つ目") ? "二つ目も同期しています" : nil
-            }
-            sync.auto = true
-        }
+        if let drive { await placeSyncWalk(store, drive) }
         step("保存ディレクトリ：外すと一覧から消える（ファイルは残る）") {
             guard let p = store.places.first(where: { $0.name == "二つ目" }) else { return "二つ目が無い" }
             if !store.remove(place: p.id) { return "外せません" }
@@ -1303,6 +1354,33 @@ enum Walk {
             return FileManager.default.fileExists(atPath: dir.appendingPathComponent("別口.md").path) ? nil : "ファイルが消えています"
         }
         try? FileManager.default.removeItem(at: dir)
+    }
+
+    /// 2つ目の保存ディレクトリを Drive と同期する場合と、同期をやめた場合を確認する。
+    private static func placeSyncWalk(_ store: NotesStore, _ drive: String) async {
+        let sync = Syncing.shared
+        sync.store = store
+        sync.auto = false
+        await step("同期：二つ目を Drive にすると、同期先では ambər/二つ目/ の下にアップロードされる") {
+            guard let p = store.places.first(where: { $0.name == "二つ目" }) else { return "二つ目が無い" }
+            store.setSync(p.id, "drive")
+            guard let r = await sync.now("手") else { return "同期を実行できませんでした" }
+            if let t = r.trouble.first { return "困りごと: " + t }
+            guard let two = r.places["二つ目"], two.up >= 2 else { return "二つ目のぶんが上がっていません: \(r.places.keys.sorted())" }
+            let there = await driveRels(drive)
+            if !there.contains("二つ目/別口.md") || !there.contains("二つ目/持ち帰り/宿題.md") {
+                return "同期先の一覧: " + there.filter { $0.contains("二つ目") || $0.contains("別口") }.joined(separator: " / ")
+            }
+            if !sync.freshWords(r).contains("二つ目:") { return "列に名前が付いていません: " + sync.freshWords(r) }
+            return nil
+        }
+        await step("同期：二つ目を「同期しない」に戻すと、一つ目だけを同期する") {
+            guard let p = store.places.first(where: { $0.name == "二つ目" }) else { return "二つ目が無い" }
+            store.setSync(p.id, "none")
+            guard let r = await sync.now("手") else { return "同期を実行できませんでした" }
+            return r.places.keys.contains("二つ目") ? "二つ目も同期しています" : nil
+        }
+        sync.auto = true
     }
 
     private static func finish() {

@@ -394,107 +394,7 @@ struct NoteView: View {
     var body: some View {
         Group {
             if tab.reading {
-                // **デスクトップ版と同じ画面を使う。** HTML を組み立てるのは core の `to_html`、
-                // Markdown に書き戻すのは、デスクトップ版と共用する `gui/screen/paper.js` である。
-                // iPhone 版だけ参照のみの画面にすると、同じ名前の画面が2つの amber で別のものに
-                // なるため。SwiftUI で書き直すと書き戻しの処理がもう1つでき、同じ
-                // ノートが端末によって別の文字列として保存される。
-                VStack(spacing: 0) {
-                    lockBand
-                    band
-                    Paper(text: $tab.text, folder: folder,
-                          dark: chosen.map { !$0.light } ?? (look == .dark || (look == .auto && scheme == .dark)),
-                          size: font.px,
-                          onCheck: tickLine, onAt: { tab.at = $0 },
-                          came: tab.came, both: tab.both,
-                          palette: chosen?.vars ?? [:],
-                          onFix: { fixingText = Fixing(md: $0) },
-                          onStuck: { now in
-                              // 戻せなくなった時点で1回だけ知らせる（PAPER.ja.md 六章の戊）。
-                              if now && !tab.stuck { desk.stuckSaid = true }
-                              tab.stuck = now
-                          },
-                          onMenu: {
-                              let t = Tapped(kind: $0, at: $1, line: $2)
-                              held = t
-                              tapped = t
-                          },
-                          hand: hand,
-                          locked: tab.locked && !tab.freed)
-                    // **書式のボタンの列は、「表示」画面にも表示する。** 入力できる画面なのに
-                    // 記号を挿入する手段が無いと、`#` や `- [ ]` を覚えている利用者に
-                    // しか使えないため。iPhone のキーボードには、それらの記号が表示されていない。
-                    if reading { readMarks }
-                }
-                .background(paperColor)
-                .sheet(isPresented: $choosing) {
-                    Choosing(desk: desk, store: store, id: tab.id)
-                }
-                // **図の編集画面（`Studio`）はここで開く。** 図は「表示」画面の中にあり、修正した文字列を
-                // 戻す先はこのノートの本文のため、ほかの画面を経由しない。
-                .sheet(item: $fixingText) { f in
-                    Studio(source: f.md) { now in
-                        tab.text = swapFence(tab.text, was: fence(f.md), now: now)
-                    }
-                }
-                // **直接編集できないブロックとリンクは、タップすると操作を確認する**（デスクトップ版の
-                // 吹き出しと同じ項目・依頼 403）。タップできるものをタップして何も
-                // 起きないと、利用者には壊れているのと区別できないため。
-                //
-                // **タップされたものの種類ごとに、別のダイアログを書く。** 1つのダイアログの
-                // 中でボタンを組み替えるより、どれをタップすると何が並ぶかをコードから
-                // 読み取りやすいため。種類は4つしかない。
-                .confirmationDialog("枠", isPresented: showing("pre"),
-                                    titleVisibility: .visible) {
-                    Button("コードで直す") { toCode(held?.line ?? -1) }
-                    Button("消す", role: .destructive) { hand.did("drop") }
-                    Button("やめる", role: .cancel) {}
-                }
-                .confirmationDialog("図", isPresented: showing("fig"),
-                                    titleVisibility: .visible) {
-                    Button("図で直す") { if let md = held?.at { fixingText = Fixing(md: md) } }
-                    Button("消す", role: .destructive) { hand.did("drop") }
-                    Button("やめる", role: .cancel) {}
-                }
-                .confirmationDialog("画像", isPresented: showing("img"),
-                                    titleVisibility: .visible) {
-                    // **原寸で見る**（依頼 637）。画像は画面の幅に合わせて表示するため、
-                    // 文字の入ったスクリーンショットは縮小されて読めない。
-                    // デスクトップ版と同じ操作（タップすると原寸で表示する）にする。
-                    Button("原寸で見る") { peeking = picURL(held?.at ?? "") }
-                    // **画像の大きさは、タップして選択できる**（依頼 420）。記法を
-                    // 覚えていない利用者が、最も変更したい項目であるため。
-                    // **説明文はタップして直せる**（依頼 806）。画像を表示できないときと読み上げのときに使われる。
-                    Button("説明を直す") { altering = (try? store.pictureAlt(held?.at ?? "")) ?? "" } // 記録しない: 読めない場合は空の欄から入力させるため
-                    Button("大きさを指定") { sizing = true }
-                    Button("消す", role: .destructive) { hand.did("drop") }
-                    Button("やめる", role: .cancel) {}
-                }
-                .alert("画像の説明文", isPresented: Binding(get: { altering != nil }, set: { if !$0 { altering = nil } })) {
-                    TextField("説明文", text: Binding(get: { altering ?? "" }, set: { altering = $0 }))
-                    Button("やめる", role: .cancel) {}
-                    Button("直す") { if let a = altering { describe(a) } }
-                } message: {
-                    Text("画像を表示できないときと、読み上げのときに使われます")
-                }
-                .confirmationDialog("画像の大きさ", isPresented: $sizing,
-                                    titleVisibility: .visible) {
-                    // 数値は入力させない。数値を入力できる利用者は記法で書く（`![w:200px]`）。
-                    // この画面を使うのは記法を使わない利用者のため、文言で選択させる。
-                    Button("小さめ（横 200px）") { size("200px") }
-                    Button("中くらい（横 400px）") { size("400px") }
-                    Button("大きめ（横 640px）") { size("640px") }
-                    Button("はばいっぱい") { size(nil) }
-                    Button("やめる", role: .cancel) {}
-                }
-                .fullScreenCover(item: $peeking) { at in Peeking(at: at) }
-                .confirmationDialog(held?.at ?? "リンク", isPresented: showing("link"),
-                                    titleVisibility: .visible) {
-                    Button("開く") { open(held?.at ?? "") }
-                    Button("文字を直す") { hand.did("edit") }
-                    Button("リンク先をコピー") { UIPasteboard.general.string = held?.at }
-                    Button("やめる", role: .cancel) {}
-                }
+                readingView
             } else {
                 VStack(spacing: 0) {
                     lockBand
@@ -532,6 +432,116 @@ struct NoteView: View {
             guard let line else { return }
             jump(line)
             desk.jumping = nil
+        }
+    }
+
+    /// 「表示」の画面の本体（Paper）と、選択と図の編集のシート。
+    private var paperView: some View {
+        // **デスクトップ版と同じ画面を使う。** HTML を組み立てるのは core の `to_html`、
+        // Markdown に書き戻すのは、デスクトップ版と共用する `gui/screen/paper.js` である。
+        // iPhone 版だけ参照のみの画面にすると、同じ名前の画面が2つの amber で別のものに
+        // なるため。SwiftUI で書き直すと書き戻しの処理がもう1つでき、同じ
+        // ノートが端末によって別の文字列として保存される。
+        VStack(spacing: 0) {
+            lockBand
+            band
+            Paper(text: $tab.text, folder: folder,
+                  dark: chosen.map { !$0.light } ?? (look == .dark || (look == .auto && scheme == .dark)),
+                  size: font.px,
+                  onCheck: tickLine, onAt: { tab.at = $0 },
+                  came: tab.came, both: tab.both,
+                  palette: chosen?.vars ?? [:],
+                  onFix: { fixingText = Fixing(md: $0) },
+                  onStuck: { now in
+                      // 戻せなくなった時点で1回だけ知らせる（PAPER.ja.md 六章の戊）。
+                      if now && !tab.stuck { desk.stuckSaid = true }
+                      tab.stuck = now
+                  },
+                  onMenu: {
+                      let t = Tapped(kind: $0, at: $1, line: $2)
+                      held = t
+                      tapped = t
+                  },
+                  hand: hand,
+                  locked: tab.locked && !tab.freed)
+            // **書式のボタンの列は、「表示」画面にも表示する。** 入力できる画面なのに
+            // 記号を挿入する手段が無いと、`#` や `- [ ]` を覚えている利用者に
+            // しか使えないため。iPhone のキーボードには、それらの記号が表示されていない。
+            if reading { readMarks }
+        }
+        .background(paperColor)
+        .sheet(isPresented: $choosing) {
+            Choosing(desk: desk, store: store, id: tab.id)
+        }
+        // **図の編集画面（`Studio`）はここで開く。** 図は「表示」画面の中にあり、修正した文字列を
+        // 戻す先はこのノートの本文のため、ほかの画面を経由しない。
+        .sheet(item: $fixingText) { f in
+            Studio(source: f.md) { now in
+                tab.text = swapFence(tab.text, was: fence(f.md), now: now)
+            }
+        }
+    }
+
+    /// 「表示」の画面（デスクトップ版と共用する paper.js の画面）と、ブロックを押下したときの選択肢。
+    private var readingView: some View {
+        paperView
+        // **直接編集できないブロックとリンクは、タップすると操作を確認する**（デスクトップ版の
+        // 吹き出しと同じ項目・依頼 403）。タップできるものをタップして何も
+        // 起きないと、利用者には壊れているのと区別できないため。
+        //
+        // **タップされたものの種類ごとに、別のダイアログを書く。** 1つのダイアログの
+        // 中でボタンを組み替えるより、どれをタップすると何が並ぶかをコードから
+        // 読み取りやすいため。種類は4つしかない。
+        .confirmationDialog("枠", isPresented: showing("pre"),
+                            titleVisibility: .visible) {
+            Button("コードで直す") { toCode(held?.line ?? -1) }
+            Button("消す", role: .destructive) { hand.did("drop") }
+            Button("やめる", role: .cancel) {}
+        }
+        .confirmationDialog("図", isPresented: showing("fig"),
+                            titleVisibility: .visible) {
+            Button("図で直す") { if let md = held?.at { fixingText = Fixing(md: md) } }
+            Button("消す", role: .destructive) { hand.did("drop") }
+            Button("やめる", role: .cancel) {}
+        }
+        .confirmationDialog("画像", isPresented: showing("img"),
+                            titleVisibility: .visible) {
+            // **原寸で見る**（依頼 637）。画像は画面の幅に合わせて表示するため、
+            // 文字の入ったスクリーンショットは縮小されて読めない。
+            // デスクトップ版と同じ操作（タップすると原寸で表示する）にする。
+            Button("原寸で見る") { peeking = picURL(held?.at ?? "") }
+            // **画像の大きさは、タップして選択できる**（依頼 420）。記法を
+            // 覚えていない利用者が、最も変更したい項目であるため。
+            // **説明文はタップして直せる**（依頼 806）。画像を表示できないときと読み上げのときに使われる。
+            Button("説明を直す") { altering = (try? store.pictureAlt(held?.at ?? "")) ?? "" } // 記録しない: 読めない場合は空の欄から入力させるため
+            Button("大きさを指定") { sizing = true }
+            Button("消す", role: .destructive) { hand.did("drop") }
+            Button("やめる", role: .cancel) {}
+        }
+        .alert("画像の説明文", isPresented: Binding(get: { altering != nil }, set: { if !$0 { altering = nil } })) {
+            TextField("説明文", text: Binding(get: { altering ?? "" }, set: { altering = $0 }))
+            Button("やめる", role: .cancel) {}
+            Button("直す") { if let a = altering { describe(a) } }
+        } message: {
+            Text("画像を表示できないときと、読み上げのときに使われます")
+        }
+        .confirmationDialog("画像の大きさ", isPresented: $sizing,
+                            titleVisibility: .visible) {
+            // 数値は入力させない。数値を入力できる利用者は記法で書く（`![w:200px]`）。
+            // この画面を使うのは記法を使わない利用者のため、文言で選択させる。
+            Button("小さめ（横 200px）") { size("200px") }
+            Button("中くらい（横 400px）") { size("400px") }
+            Button("大きめ（横 640px）") { size("640px") }
+            Button("はばいっぱい") { size(nil) }
+            Button("やめる", role: .cancel) {}
+        }
+        .fullScreenCover(item: $peeking) { at in Peeking(at: at) }
+        .confirmationDialog(held?.at ?? "リンク", isPresented: showing("link"),
+                            titleVisibility: .visible) {
+            Button("開く") { open(held?.at ?? "") }
+            Button("文字を直す") { hand.did("edit") }
+            Button("リンク先をコピー") { UIPasteboard.general.string = held?.at }
+            Button("やめる", role: .cancel) {}
         }
     }
 
